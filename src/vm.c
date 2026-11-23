@@ -1,4 +1,6 @@
 #include "suru/vm.h"
+#include "suru/vmobj.h"
+#include "suru/objmodel.h"
 #include "suru/verify.h"
 #include "suru/stdlib.h"
 #include "suru/runtime.h"
@@ -34,7 +36,7 @@ typedef struct s_handler {
 
 struct s_vm {
     const s_bc_module *m;
-    s_heap *heap;
+    s_om_heap oh;
     s_value *st;
     s_size st_cap;
     s_size sp;
@@ -48,10 +50,11 @@ struct s_vm {
     s_handler *handlers;
     s_size nhandlers, caphandlers;
     s_u32 alloc_counter;
-    s_u32 gc_alloc_interval;
     s_u64 gc_threshold;
     s_u64 gc_min_threshold;
     bool gc_incremental;
+    s_om_gc *gc;      /* optional bound objgc collector (Stage 11C) */
+    s_om_gc *gc_saved; /* saved internal GC when external is bound */
     bool trapped;
     char err[512];
     int exit_code;
@@ -65,14 +68,6 @@ s_vm *s_vm_create(const s_bc_module *m) {
     if (!vm->st) { free(vm); return NULL; }
     vm->st_cap = VM_INIT_STACK;
     vm->gc_threshold = VM_GC_INIT_THRESHOLD;
-    vm->gc_alloc_interval = VM_GC_ALLOC_INTERVAL;
-    const char *ais = getenv("SURU_GC_ALLOC_INTERVAL");
-    if (ais && *ais) {
-        char *end;
-        unsigned long v = strtoul(ais, &end, 10);
-        if (end != ais && *end == '\0' && v > 0 && v <= UINT32_MAX)
-            vm->gc_alloc_interval = (s_u32)v;
-    }
     const char *gs = getenv("SURU_GC_THRESHOLD");
     if (gs && *gs) {
         char *end;
@@ -80,13 +75,36 @@ s_vm *s_vm_create(const s_bc_module *m) {
         if (end != gs && v > 0) vm->gc_threshold = (s_u64)v;
     }
     vm->gc_min_threshold = vm->gc_threshold;
-    vm->gc_incremental = getenv("SURU_GC_INCREMENTAL") != NULL;
-    s_heap_set_incremental(vm->heap, vm->gc_incremental);
+    vm->gc_incremental = false; /* STW-only in new objmodel runtime */
+
+    if (s_om_heap_create(65536, 1u << 27, &vm->oh) != S_OM_OK) {
+        free(vm->st);
+        free(vm);
+        return NULL;
+    }
+    if (s_om_gc_create(vm->oh, &vm->gc) != S_OM_OK) {
+        s_om_heap_destroy(vm->oh);
+        free(vm->st);
+        free(vm);
+        return NULL;
+    }
     return vm;
 }
 
 void s_vm_destroy(s_vm *vm) {
     if (!vm) return;
+    if (vm->gc) {
+        /* invalidate the borrowed stack-root registration before freeing the
+         * stack, so the collector never retains a dangling address */
+        (void)s_om_gc_set_svalue_root(vm->gc, NULL, 0);
+        s_om_gc_destroy(vm->gc);
+        vm->gc = NULL;
+    }
+    if (vm->gc_saved) {
+        s_om_gc_destroy(vm->gc_saved);
+        vm->gc_saved = NULL;
+    }
+    s_om_heap_destroy(vm->oh);
     free(vm->st);
     free(vm->calls);
     free(vm->handlers);
@@ -112,6 +130,29 @@ void s_vm_set_args(s_vm *vm, int argc, char **argv) {
 bool s_vm_trapped(const s_vm *vm) { return vm->trapped; }
 const char *s_vm_error(const s_vm *vm) { return vm->err; }
 
+void s_vm_gc_bind(s_vm *vm, s_om_gc *gc) {
+    if (vm) {
+        vm->gc_saved = vm->gc; /* save internal GC before binding external */
+        vm->gc = gc;
+    }
+}
+
+void s_vm_gc_unbind(s_vm *vm) {
+    if (vm) {
+        vm->gc = vm->gc_saved; /* restore saved internal GC */
+        vm->gc_saved = NULL;
+    }
+}
+
+s_om_err s_vm_gc_sync(s_vm *vm) {
+    if (!vm) return S_OM_ENOENT;
+    if (!vm->gc) return S_OM_OK;
+    /* Register the current live operand-stack range. Called again after every
+     * grow_stack (which may relocate vm->st) so the collector never holds a
+     * stale address. */
+    return s_om_gc_set_svalue_root(vm->gc, vm->st, vm->sp);
+}
+
 static bool grow_stack(s_vm *vm, s_size need) {
     if (need <= vm->st_cap) return true;
     if (need > VM_MAX_STACK) return false;
@@ -122,6 +163,7 @@ static bool grow_stack(s_vm *vm, s_size need) {
     if (!n) return false;
     vm->st = n;
     vm->st_cap = ncap;
+    (void)s_vm_gc_sync(vm);
     return true;
 }
 
@@ -155,26 +197,93 @@ static void discard_frame_handlers(s_vm *vm) {
     }
 }
 
+/* ------------------------------------------------------------------ */
+/* Objmodel resolution helpers                                         */
+/* ------------------------------------------------------------------ */
+
+/* Inline object-model header layout (16 bytes, same as legacy s_gcobj):
+ *   offset 0:  size      (s_u32)
+ *   offset 4:  count      (s_u32)
+ *   offset 8:  magic      (s_u32)  // slot magic for generation protection
+ *   offset 12: kind        (s_u8)
+ *   offset 13: colour      (s_u8)
+ *   offset 14/15: flags      (s_u16)
+ *
+ * NOT wire-compatible with legacy s_gcobj (32 bytes). Access via
+ * s_vmobj_inspect() and cast the returned base pointer. */
+typedef struct __attribute__((packed)) s_om_hdr {
+    s_u32 size;
+    s_u32 count;
+    s_u32 magic;
+    s_u8 kind;
+    s_u8 colour;
+    s_u16 flags;
+} s_om_hdr;
+
+static inline s_om_ref vm_obj_h(s_value v) {
+    return v.tag == S_VAL_OBJ ? v.u.idx : S_OM_REF_NONE;
+}
+
+static inline const s_om_hdr *vm_obj_hdr(const s_vm *vm, s_value v) {
+    s_om_ref h = vm_obj_h(v);
+    if (!h) return NULL;
+    const void *base = NULL;
+    s_size rounded = 0;
+    s_om_err err = s_vmobj_inspect(vm->oh, h, &base, &rounded);
+    if (err != S_OM_OK || !base) return NULL;
+    return (const s_om_hdr *)base;
+}
+
+static inline void *vm_obj_payload(const s_vm *vm, s_value v) {
+    const s_om_hdr *hdr = vm_obj_hdr(vm, v);
+    return hdr ? (char *)hdr + S_OM_HEADER_SIZE : NULL;
+}
+
+static inline s_u8 vm_obj_kind(const s_vm *vm, s_value v) {
+    const s_om_hdr *hdr = vm_obj_hdr(vm, v);
+    return hdr ? hdr->kind : 0;
+}
+
+static inline s_u32 vm_obj_count(const s_vm *vm, s_value v) {
+    const s_om_hdr *hdr = vm_obj_hdr(vm, v);
+    return hdr ? hdr->count : 0;
+}
+
+/* Temp-root helpers for GC safety during marking */
+static inline bool vm_temp_root(s_vm *vm, s_value v) {
+    s_om_ref h = vm_obj_h(v);
+    if (!h) return true;
+    s_om_err err = s_vmobj_temp_root(vm->gc, h);
+    return err == S_OM_OK;
+}
+
+static inline void vm_temp_unroot(s_vm *vm, s_value v) {
+    s_om_ref h = vm_obj_h(v);
+    if (h) s_vmobj_temp_unroot(vm->gc, h);
+}
 static bool exception_matches(const s_vm *vm, s_value exception,
                               s_u32 type_index) {
     if (exception.tag != S_VAL_OBJ ||
-        exception.u.o->kind != S_OBJ_EXCEPTION) return false;
+        vm_obj_kind(vm, exception) != S_OBJ_EXCEPTION) return false;
     if (type_index == UINT32_MAX) return true;
-    s_value type = s_obj_exception_fields(exception.u.o)[0];
-    if (type.tag != S_VAL_OBJ || type.u.o->kind != S_OBJ_STR) return false;
+    s_value *fields = (s_value *)vm_obj_payload(vm, exception);
+    s_value type = fields[0];
+    if (type.tag != S_VAL_OBJ || vm_obj_kind(vm, type) != S_OBJ_STR) return false;
     s_size want_len = vm->m->strlens[type_index];
-    return s_obj_str_len(type.u.o) == want_len &&
-           memcmp(s_obj_str_data(type.u.o), vm->m->strings[type_index], want_len) == 0;
+    return vm_obj_count(vm, type) == want_len &&
+           memcmp(vm_obj_payload(vm, type), vm->m->strings[type_index], want_len) == 0;
 }
 
 static void vm_uncaught_exception(s_vm *vm, s_value exception) {
-    if (exception.tag == S_VAL_OBJ && exception.u.o->kind == S_OBJ_EXCEPTION) {
-        s_value *fields = s_obj_exception_fields(exception.u.o);
-        if (fields[0].tag == S_VAL_OBJ && fields[1].tag == S_VAL_OBJ &&
-            fields[0].u.o->kind == S_OBJ_STR && fields[1].u.o->kind == S_OBJ_STR) {
+    if (exception.tag == S_VAL_OBJ && vm_obj_kind(vm, exception) == S_OBJ_EXCEPTION) {
+        s_value *fields = (s_value *)vm_obj_payload(vm, exception);
+        s_value msg = fields[1];
+        s_value type = fields[0];
+        if (msg.tag == S_VAL_OBJ && vm_obj_kind(vm, msg) == S_OBJ_STR &&
+            type.tag == S_VAL_OBJ && vm_obj_kind(vm, type) == S_OBJ_STR) {
             vm_trap(vm, "uncaught %.*s: %.*s",
-                    (int)s_obj_str_len(fields[0].u.o), s_obj_str_data(fields[0].u.o),
-                    (int)s_obj_str_len(fields[1].u.o), s_obj_str_data(fields[1].u.o));
+                    (int)vm_obj_count(vm, type), (char *)vm_obj_payload(vm, type),
+                    (int)vm_obj_count(vm, msg), (char *)vm_obj_payload(vm, msg));
             return;
         }
     }
@@ -206,25 +315,18 @@ static bool vm_throw(s_vm *vm, s_value exception, const s_bc_module *m,
 
 static void maybe_collect(s_vm *vm) {
     vm->alloc_counter++;
-    bool should = vm->alloc_counter >= vm->gc_alloc_interval ||
-                  s_heap_live_bytes(vm->heap) > vm->gc_threshold;
+    bool should = vm->alloc_counter >= VM_GC_ALLOC_INTERVAL ||
+                  s_om_live_bytes(vm->oh) > vm->gc_threshold;
     if (!should) return;
-    s_heap_set_stack_root(vm->heap, vm->st, vm->sp);
-    s_u64 before = s_heap_live_bytes(vm->heap);
 
-    if (vm->gc_incremental) {
-        /* Incremental collection: run a slice of marking. If the current
-         * cycle is not finished, keep the alloc counter high so the next
-         * allocation re-enters and continues making progress. */
-        if (!s_heap_collect_incremental(vm->heap, VM_GC_INCREMENTAL_BUDGET)) {
-            vm->alloc_counter = VM_GC_ALLOC_INTERVAL;
-            return;
-        }
-    } else {
-        s_heap_collect(vm->heap);
-    }
+    if (!vm->gc) return; /* no bound collector, nothing to do */
 
-    s_u64 after = s_heap_live_bytes(vm->heap);
+    s_vm_gc_sync(vm);
+    s_u64 before = s_om_live_bytes(vm->oh);
+
+    s_u32 reclaimed = s_vmobj_collect(vm->gc);
+    s_u64 after = s_om_live_bytes(vm->oh);
+
     /* Nursery sizing heuristic: size the next trigger to leave HEADROOM
      * over the surviving set, so collection frequency tracks actual
      * allocation/survival instead of growing without bound. Clamp to
@@ -243,27 +345,29 @@ static void maybe_collect(s_vm *vm) {
         target = vm->gc_threshold;
     vm->gc_threshold = target;
     vm->alloc_counter = 0;
+
     if (getenv("SURU_GC_DEBUG")) {
-        fprintf(stderr, "GC[%llu] live %llu -> %llu, threshold %llu\n",
-                (unsigned long long)s_heap_collections(vm->heap),
+        fprintf(stderr, "GC[%u] live %llu -> %llu, threshold %llu, reclaimed %u\n",
+                s_om_active_count(),
                 (unsigned long long)before, (unsigned long long)after,
-                (unsigned long long)vm->gc_threshold);
+                (unsigned long long)vm->gc_threshold, reclaimed);
     }
 }
 
-static s_gcobj *vm_alloc(s_vm *vm, s_obj_kind kind, s_u32 count, s_size payload) {
+static bool vm_alloc_obj(s_vm *vm, s_obj_kind kind, s_u32 count, s_size payload,
+                          s_om_ref *out_h) {
     maybe_collect(vm);
-    s_gcobj *o = s_heap_alloc(vm->heap, kind, count, payload);
-    if (!o) {
+    if (s_vmobj_alloc(vm->oh, kind, count, payload, out_h) != S_OM_OK) {
         vm_trap(vm, "out of memory");
-        return NULL;
+        return false;
     }
-    return o;
+    return true;
 }
 
 static s_value pop(s_vm *vm) {
     return vm->st[--vm->sp];
 }
+
 
 static bool push(s_vm *vm, s_value v) {
     if (!grow_stack(vm, vm->sp + 1)) {
@@ -327,17 +431,18 @@ static bool fmt_into(s_vm *vm, s_value v, s_buf *b, int depth) {
     case S_VAL_NONE:
         return buf_app(b, "unit", 4);
     case S_VAL_OBJ: {
-        s_gcobj *o = v.u.o;
-        if (o->kind == S_OBJ_STR)
-            return buf_app(b, s_obj_str_data(o), s_obj_str_len(o));
-        if (o->kind == S_OBJ_CLOSURE)
+        s_u8 kind = vm_obj_kind(vm, v);
+        if (kind == S_OBJ_STR)
+            return buf_app(b, vm_obj_payload(vm, v), vm_obj_count(vm, v));
+        if (kind == S_OBJ_CLOSURE)
             return buf_app(b, "<closure>", 9);
-        if (o->kind == S_OBJ_EXCEPTION)
+        if (kind == S_OBJ_EXCEPTION)
             return buf_app(b, "<exception>", 11);
-        if (o->kind == S_OBJ_ARRAY) {
+        if (kind == S_OBJ_ARRAY) {
             if (!buf_app(b, "[", 1)) return false;
-            s_value *el = s_obj_array_data(o);
-            for (s_u32 i = 0; i < o->count; ++i) {
+            s_value *el = (s_value *)vm_obj_payload(vm, v);
+            s_u32 cnt = vm_obj_count(vm, v);
+            for (s_u32 i = 0; i < cnt; ++i) {
                 if (i && !buf_app(b, ", ", 2)) return false;
                 if (!fmt_into(vm, el[i], b, depth + 1)) return false;
             }
@@ -345,8 +450,9 @@ static bool fmt_into(s_vm *vm, s_value v, s_buf *b, int depth) {
         }
         /* record */
         if (!buf_app(b, "{", 1)) return false;
-        s_value *f = s_obj_record_fields(o);
-        for (s_u32 i = 0; i < o->count; ++i) {
+        s_value *f = (s_value *)vm_obj_payload(vm, v);
+        s_u32 fcnt = vm_obj_count(vm, v);
+        for (s_u32 i = 0; i < fcnt; ++i) {
             if (i && !buf_app(b, ", ", 2)) return false;
             if (!fmt_into(vm, f[i], b, depth + 1)) return false;
         }
@@ -357,10 +463,10 @@ static bool fmt_into(s_vm *vm, s_value v, s_buf *b, int depth) {
 }
 
 static bool push_str_from_buf(s_vm *vm, const char *buf, s_size len) {
-    s_gcobj *o = vm_alloc(vm, S_OBJ_STR, (s_u32)len, len);
-    if (!o) return false;
-    if (len) memcpy(s_obj_str_data(o), buf, len);
-    return push(vm, s_val_obj(o));
+    s_om_ref h = S_OM_REF_NONE;
+    if (!vm_alloc_obj(vm, S_OBJ_STR, (s_u32)len, len, &h)) return false;
+    if (len) s_vmobj_write(vm->oh, h, 0, buf, len);
+    return push(vm, s_val_obj_h(h));
 }
 
 static bool builtin_print(s_vm *vm, bool newline) {
@@ -380,11 +486,11 @@ static bool builtin_print(s_vm *vm, bool newline) {
 
 static bool builtin_str_len(s_vm *vm) {
     s_value s = pop(vm);
-    if (s.tag != S_VAL_OBJ || s.u.o->kind != S_OBJ_STR) {
+    if (s.tag != S_VAL_OBJ || vm_obj_kind(vm, s) != S_OBJ_STR) {
         vm_trap(vm, "str_len expects a string");
         return false;
     }
-    return push(vm, s_val_int((s_i64)s_obj_str_len(s.u.o)));
+    return push(vm, s_val_int((s_i64)vm_obj_count(vm, s)));
 }
 
 static bool valid_utf8(const char *bytes, s_size len) {
@@ -425,22 +531,25 @@ static bool valid_utf8(const char *bytes, s_size len) {
 
 static bool builtin_str_valid_utf8(s_vm *vm) {
     s_value s = pop(vm);
-    if (s.tag != S_VAL_OBJ || s.u.o->kind != S_OBJ_STR) {
+    if (s.tag != S_VAL_OBJ || vm_obj_kind(vm, s) != S_OBJ_STR) {
         vm_trap(vm, "str_valid_utf8 expects a string");
         return false;
     }
-    return push(vm, s_val_int(valid_utf8(s_obj_str_data(s.u.o),
-                                          s_obj_str_len(s.u.o)) ? 1 : 0));
+    void *payload = vm_obj_payload(vm, s);
+    s_size len = vm_obj_count(vm, s);
+    return push(vm, s_val_int(valid_utf8((const char *)payload,
+                                          len) ? 1 : 0));
 }
 
 static bool builtin_str_utf8_len(s_vm *vm) {
     s_value s = pop(vm);
-    if (s.tag != S_VAL_OBJ || s.u.o->kind != S_OBJ_STR) {
+    if (s.tag != S_VAL_OBJ || vm_obj_kind(vm, s) != S_OBJ_STR) {
         vm_trap(vm, "str_utf8_len expects a string");
         return false;
     }
-    const char *bytes = s_obj_str_data(s.u.o);
-    s_size len = s_obj_str_len(s.u.o);
+    void *payload = vm_obj_payload(vm, s);
+    const char *bytes = (const char *)payload;
+    s_size len = vm_obj_count(vm, s);
     if (!valid_utf8(bytes, len)) {
         vm_trap(vm, "str_utf8_len received invalid UTF-8");
         return false;
@@ -460,11 +569,11 @@ static bool builtin_str_utf8_len(s_vm *vm) {
 
 static bool builtin_array_len(s_vm *vm) {
     s_value v = pop(vm);
-    if (v.tag != S_VAL_OBJ || v.u.o->kind != S_OBJ_ARRAY) {
+    if (v.tag != S_VAL_OBJ || vm_obj_kind(vm, v) != S_OBJ_ARRAY) {
         vm_trap(vm, "array_len expects an array");
         return false;
     }
-    return push(vm, s_val_int((s_i64)v.u.o->count));
+    return push(vm, s_val_int((s_i64)vm_obj_count(vm, v)));
 }
 
 static bool builtin_str_from_codepoint(s_vm *vm) {
@@ -534,32 +643,34 @@ static bool builtin_f64_to_bytes(s_vm *vm) {
 static bool builtin_str_byte_at(s_vm *vm) {
     s_value idx = pop(vm);
     s_value s = pop(vm);
-    if (s.tag != S_VAL_OBJ || s.u.o->kind != S_OBJ_STR ||
+    if (s.tag != S_VAL_OBJ || vm_obj_kind(vm, s) != S_OBJ_STR ||
         idx.tag != S_VAL_INT) {
         vm_trap(vm, "str_byte_at expects (str, int)");
         return false;
     }
-    s_size len = s_obj_str_len(s.u.o);
+    s_size len = vm_obj_count(vm, s);
     s_i64 i = idx.u.i;
     if (i < 0 || (s_u64)i >= len) {
         vm_trap(vm, "str_byte_at out of range");
         return false;
     }
-    return push(vm, s_val_int((s_u8)s_obj_str_data(s.u.o)[i]));
+    void *payload = vm_obj_payload(vm, s);
+    return push(vm, s_val_int((s_u8)((const char *)payload)[i]));
 }
 
 static bool builtin_bytes_to_f64(s_vm *vm) {
     s_value s = pop(vm);
-    if (s.tag != S_VAL_OBJ || s.u.o->kind != S_OBJ_STR) {
+    if (s.tag != S_VAL_OBJ || vm_obj_kind(vm, s) != S_OBJ_STR) {
         vm_trap(vm, "bytes_to_f64 expects a string");
         return false;
     }
-    if (s_obj_str_len(s.u.o) < 8) {
+    if (vm_obj_count(vm, s) < 8) {
         vm_trap(vm, "bytes_to_f64 needs 8 bytes");
         return false;
     }
     unsigned char buf[8];
-    memcpy(buf, s_obj_str_data(s.u.o), 8);
+    void *payload = vm_obj_payload(vm, s);
+    memcpy(buf, payload, 8);
     s_u64 bits = 0;
     for (int i = 0; i < 8; ++i) bits |= (s_u64)buf[i] << (8 * i);
     double d;
@@ -570,11 +681,11 @@ static bool builtin_bytes_to_f64(s_vm *vm) {
 static bool builtin_read_line(s_vm *vm) {
     s_size len;
     char *line = s_rt_read_line(&len);
-    s_gcobj *o = vm_alloc(vm, S_OBJ_STR, (s_u32)len, len);
-    if (!o) return false;
-    if (len) memcpy(s_obj_str_data(o), line, len);
+    s_om_ref h = S_OM_REF_NONE;
+    if (!vm_alloc_obj(vm, S_OBJ_STR, (s_u32)len, len, &h)) return false;
+    if (len) s_vmobj_write(vm->oh, h, 0, line, len);
     free(line);
-    return push(vm, s_val_obj(o));
+    return push(vm, s_val_obj_h(h));
 }
 
 static bool builtin_to_str(s_vm *vm) {
@@ -600,10 +711,10 @@ static bool builtin_to_str(s_vm *vm) {
         vm_trap(vm, "to_str expects an int, float, or bool");
         return false;
     }
-    s_gcobj *o = vm_alloc(vm, S_OBJ_STR, (s_u32)len, len);
-    if (!o) return false;
-    memcpy(s_obj_str_data(o), data, len);
-    return push(vm, s_val_obj(o));
+    s_om_ref h = S_OM_REF_NONE;
+    if (!vm_alloc_obj(vm, S_OBJ_STR, (s_u32)len, len, &h)) return false;
+    if (len) s_vmobj_write(vm->oh, h, 0, data, len);
+    return push(vm, s_val_obj_h(h));
 }
 
 static bool builtin_type_of(s_vm *vm) {
@@ -616,7 +727,7 @@ static bool builtin_type_of(s_vm *vm) {
     case S_VAL_BOOL: s = "bool"; len = 4; break;
     case S_VAL_NONE: s = "unit"; len = 4; break;
     default:
-        switch (v.u.o->kind) {
+        switch (vm_obj_kind(vm, v)) {
         case S_OBJ_STR: s = "str"; len = 3; break;
         case S_OBJ_ARRAY: s = "array"; len = 5; break;
         case S_OBJ_RECORD: s = "record"; len = 6; break;
@@ -625,25 +736,23 @@ static bool builtin_type_of(s_vm *vm) {
         }
         break;
     }
-    s_heap_add_root(vm->heap, &v);
-    s_gcobj *o = vm_alloc(vm, S_OBJ_STR, (s_u32)len, len);
-    s_heap_remove_root(vm->heap, &v);
-    if (!o) return false;
-    if (len) memcpy(s_obj_str_data(o), s, len);
-    return push(vm, s_val_obj(o));
+    s_om_ref h = S_OM_REF_NONE;
+    if (!vm_alloc_obj(vm, S_OBJ_STR, (s_u32)len, len, &h)) return false;
+    if (len) s_vmobj_write(vm->oh, h, 0, s, len);
+    return push(vm, s_val_obj_h(h));
 }
 
 static bool builtin_str_compare(s_vm *vm) {
     s_value b = pop(vm);
     s_value a = pop(vm);
-    if (a.tag != S_VAL_OBJ || a.u.o->kind != S_OBJ_STR ||
-        b.tag != S_VAL_OBJ || b.u.o->kind != S_OBJ_STR) {
+    if (a.tag != S_VAL_OBJ || vm_obj_kind(vm, a) != S_OBJ_STR ||
+        b.tag != S_VAL_OBJ || vm_obj_kind(vm, b) != S_OBJ_STR) {
         vm_trap(vm, "str_compare expects two strings");
         return false;
     }
-    s_size al = s_obj_str_len(a.u.o), bl = s_obj_str_len(b.u.o);
+    s_size al = vm_obj_count(vm, a), bl = vm_obj_count(vm, b);
     s_size n = al < bl ? al : bl;
-    int c = n ? memcmp(s_obj_str_data(a.u.o), s_obj_str_data(b.u.o), n) : 0;
+    int c = n ? memcmp(vm_obj_payload(vm, a), vm_obj_payload(vm, b), n) : 0;
     if (c == 0) c = (al > bl) - (al < bl);
     return push(vm, s_val_int((s_i64)c));
 }
@@ -663,10 +772,10 @@ static bool builtin_f64_to_str(s_vm *vm) {
     char buf[64];
     s_size len = s_rt_format_f64(buf, sizeof(buf), v.u.f);
     if (len >= sizeof(buf)) len = sizeof(buf) - 1;
-    s_gcobj *o = vm_alloc(vm, S_OBJ_STR, (s_u32)len, len);
-    if (!o) return false;
-    memcpy(s_obj_str_data(o), buf, len);
-    return push(vm, s_val_obj(o));
+    s_om_ref h = S_OM_REF_NONE;
+    if (!vm_alloc_obj(vm, S_OBJ_STR, (s_u32)len, len, &h)) return false;
+    if (len) s_vmobj_write(vm->oh, h, 0, buf, len);
+    return push(vm, s_val_obj_h(h));
 }
 
 static bool builtin_ftoi(s_vm *vm) {
@@ -680,9 +789,9 @@ static bool builtin_make_array(s_vm *vm) {
     if (v.tag != S_VAL_INT) { vm_trap(vm, "make_array expects an int"); return false; }
     s_i64 n = v.u.i;
     if (n < 0 || n > (1 << 20)) { vm_trap(vm, "make_array length out of range"); return false; }
-    s_gcobj *o = vm_alloc(vm, S_OBJ_ARRAY, (s_u32)n, 0);
-    if (!o) return false;
-    return push(vm, s_val_obj(o));
+    s_om_ref h = S_OM_REF_NONE;
+    if (!vm_alloc_obj(vm, S_OBJ_ARRAY, (s_u32)n, 0, &h)) return false;
+    return push(vm, s_val_obj_h(h));
 }
 
 static bool builtin_range(s_vm *vm) {
@@ -695,23 +804,24 @@ static bool builtin_range(s_vm *vm) {
     s_i64 n = hi.u.i - lo.u.i;
     if (n < 0) n = 0;
     if (n > (1 << 20)) { vm_trap(vm, "range too large"); return false; }
-    s_gcobj *o = vm_alloc(vm, S_OBJ_ARRAY, (s_u32)n, 0);
-    if (!o) return false;
-    s_value *data = s_obj_array_data(o);
+    s_om_ref h = S_OM_REF_NONE;
+    if (!vm_alloc_obj(vm, S_OBJ_ARRAY, (s_u32)n, 0, &h)) return false;
+    s_value arr = s_val_obj_h(h);
+    s_value *data = (s_value *)vm_obj_payload(vm, arr);
     for (s_i64 i = 0; i < n; ++i) data[i] = s_val_int(lo.u.i + i);
-    return push(vm, s_val_obj(o));
+    return push(vm, arr);
 }
 
 static bool builtin_substr(s_vm *vm) {
     s_value len = pop(vm);
     s_value start = pop(vm);
     s_value s = pop(vm);
-    if (s.tag != S_VAL_OBJ || s.u.o->kind != S_OBJ_STR ||
+    if (s.tag != S_VAL_OBJ || vm_obj_kind(vm, s) != S_OBJ_STR ||
         start.tag != S_VAL_INT || len.tag != S_VAL_INT) {
         vm_trap(vm, "substr expects str, int, int");
         return false;
     }
-    s_i64 slen = (s_i64)s_obj_str_len(s.u.o);
+    s_i64 slen = vm_obj_count(vm, s);
     s_i64 b = start.u.i;
     if (b < 0) b = 0;
     if (b > slen) b = slen;
@@ -720,22 +830,26 @@ static bool builtin_substr(s_vm *vm) {
     s_i64 end = b + l;
     if (end > slen) end = slen;
     s_size n = (s_size)(end - b);
-    s_heap_add_root(vm->heap, &s);
-    s_gcobj *o = vm_alloc(vm, S_OBJ_STR, (s_u32)n, n);
-    s_heap_remove_root(vm->heap, &s);
-    if (!o) return false;
-    if (n) memcpy(s_obj_str_data(o), s_obj_str_data(s.u.o) + b, n);
-    return push(vm, s_val_obj(o));
+    if (!vm_temp_root(vm, s)) return false;
+    s_om_ref h = S_OM_REF_NONE;
+    if (!vm_alloc_obj(vm, S_OBJ_STR, (s_u32)n, n, &h)) {
+        vm_temp_unroot(vm, s);
+        return false;
+    }
+    if (n) s_vmobj_write(vm->oh, h, 0,
+                        (const char *)vm_obj_payload(vm, s) + b, n);
+    vm_temp_unroot(vm, s);
+    return push(vm, s_val_obj_h(h));
 }
 
 static bool builtin_int_from_str(s_vm *vm) {
     s_value s = pop(vm);
-    if (s.tag != S_VAL_OBJ || s.u.o->kind != S_OBJ_STR) {
+    if (s.tag != S_VAL_OBJ || vm_obj_kind(vm, s) != S_OBJ_STR) {
         vm_trap(vm, "int_from_str expects a string");
         return false;
     }
-    const char *p = s_obj_str_data(s.u.o);
-    s_size n = s_obj_str_len(s.u.o);
+    const char *p = vm_obj_payload(vm, s);
+    s_size n = vm_obj_count(vm, s);
     s_size i = 0;
     bool neg = false;
     if (i < n && (p[i] == '-' || p[i] == '+')) {
@@ -774,18 +888,18 @@ static bool builtin_int_from_str(s_vm *vm) {
 static bool builtin_str_contains(s_vm *vm) {
     s_value needle = pop(vm);
     s_value hay = pop(vm);
-    if (hay.tag != S_VAL_OBJ || hay.u.o->kind != S_OBJ_STR ||
-        needle.tag != S_VAL_OBJ || needle.u.o->kind != S_OBJ_STR) {
+    if (hay.tag != S_VAL_OBJ || vm_obj_kind(vm, hay) != S_OBJ_STR ||
+        needle.tag != S_VAL_OBJ || vm_obj_kind(vm, needle) != S_OBJ_STR) {
         vm_trap(vm, "str_contains expects two strings");
         return false;
     }
-    s_size hn = s_obj_str_len(hay.u.o), nn = s_obj_str_len(needle.u.o);
+    s_size hn = vm_obj_count(vm, hay), nn = vm_obj_count(vm, needle);
     bool found = false;
     if (nn == 0) {
         found = true;
     } else if (nn <= hn) {
-        const char *h = s_obj_str_data(hay.u.o);
-        const char *nd = s_obj_str_data(needle.u.o);
+        const char *h = vm_obj_payload(vm, hay);
+        const char *nd = vm_obj_payload(vm, needle);
         for (s_size i = 0; i + nn <= hn; ++i) {
             if (memcmp(h + i, nd, nn) == 0) { found = true; break; }
         }
@@ -828,24 +942,26 @@ static bool builtin_range_step(s_vm *vm) {
     else n = dist < 0 ? (dist + s + 1) / s : 0;
     if (n < 0) n = 0;
     if (n > (1 << 20)) { vm_trap(vm, "range_step too large"); return false; }
-    s_gcobj *o = vm_alloc(vm, S_OBJ_ARRAY, (s_u32)n, 0);
-    if (!o) return false;
-    s_value *data = s_obj_array_data(o);
+    s_om_ref h = S_OM_REF_NONE;
+    if (!vm_alloc_obj(vm, S_OBJ_ARRAY, (s_u32)n, 0, &h)) return false;
+    s_value arr = s_val_obj_h(h);
+    s_value *data = (s_value *)vm_obj_payload(vm, arr);
     for (s_i64 i = 0; i < n; ++i) data[i] = s_val_int(lo.u.i + i * s);
-    return push(vm, s_val_obj(o));
+    return push(vm, arr);
 }
 
 static bool builtin_assert(s_vm *vm) {
     s_value msg = pop(vm);
     s_value cond = pop(vm);
     if (cond.tag != S_VAL_INT || msg.tag != S_VAL_OBJ ||
-        msg.u.o->kind != S_OBJ_STR) {
+        vm_obj_kind(vm, msg) != S_OBJ_STR) {
         vm_trap(vm, "assert expects (bool, str)");
         return false;
     }
     if (cond.u.i == 0) {
-        s_size len = s_obj_str_len(msg.u.o);
-        vm_trap(vm, "assertion failed: %.*s", (int)len, s_obj_str_data(msg.u.o));
+        s_size len = vm_obj_count(vm, msg);
+        vm_trap(vm, "assertion failed: %.*s", (int)len,
+                vm_obj_payload(vm, msg));
         return false;
     }
     return push(vm, s_val_none());
@@ -903,55 +1019,63 @@ static bool builtin_f64_to_str_prec(s_vm *vm) {
 static bool builtin_str_repeat(s_vm *vm) {
     s_value n = pop(vm);
     s_value s = pop(vm);
-    if (s.tag != S_VAL_OBJ || s.u.o->kind != S_OBJ_STR ||
+    if (s.tag != S_VAL_OBJ || vm_obj_kind(vm, s) != S_OBJ_STR ||
         n.tag != S_VAL_INT) {
         vm_trap(vm, "str_repeat expects (str, int)");
         return false;
     }
     s_i64 rep = n.u.i;
     if (rep < 0) { vm_trap(vm, "str_repeat count must be non-negative"); return false; }
-    s_size slen = s_obj_str_len(s.u.o);
+    s_size slen = vm_obj_count(vm, s);
     s_size total;
     if (!s_size_mul_ovf(slen, (s_size)rep, &total) || total > (1u << 24)) {
         vm_trap(vm, "str_repeat too large");
         return false;
     }
-    /* The source was popped, so retain it across the allocation safepoint. */
-    s_heap_add_root(vm->heap, &s);
-    s_gcobj *o = vm_alloc(vm, S_OBJ_STR, (s_u32)total, total);
-    if (!o) {
-        s_heap_remove_root(vm->heap, &s);
+    if (!vm_temp_root(vm, s)) return false;
+    const char *src = vm_obj_payload(vm, s);
+    s_om_ref h = S_OM_REF_NONE;
+    if (!vm_alloc_obj(vm, S_OBJ_STR, (s_u32)total, total, &h)) {
+        vm_temp_unroot(vm, s);
         return false;
     }
-    char *d = s_obj_str_data(o);
+    char *d = (char *)vm_obj_payload(vm, s_val_obj_h(h));
     for (s_i64 i = 0; i < rep; ++i)
-        memcpy(d + (s_size)i * slen, s_obj_str_data(s.u.o), slen);
-    s_heap_remove_root(vm->heap, &s);
-    return push(vm, s_val_obj(o));
+        memcpy(d + (s_size)i * slen, src, slen);
+    vm_temp_unroot(vm, s);
+    return push(vm, s_val_obj_h(h));
 }
 
 static bool builtin_str_trim(s_vm *vm) {
     s_value s = pop(vm);
-    if (s.tag != S_VAL_OBJ || s.u.o->kind != S_OBJ_STR) {
+    if (s.tag != S_VAL_OBJ || vm_obj_kind(vm, s) != S_OBJ_STR) {
         vm_trap(vm, "str_trim expects a string");
         return false;
     }
-    const char *data = s_obj_str_data(s.u.o);
-    s_size len = s_obj_str_len(s.u.o);
+    const char *data = vm_obj_payload(vm, s);
+    s_size len = vm_obj_count(vm, s);
     s_size b = 0, e = len;
     while (b < e && (data[b] == ' ' || data[b] == '\t' ||
                      data[b] == '\n' || data[b] == '\r')) b++;
     while (e > b && (data[e - 1] == ' ' || data[e - 1] == '\t' ||
                      data[e - 1] == '\n' || data[e - 1] == '\r')) e--;
     s_size n = e - b;
-    /* The popped source `s` lives only in this C local; keep it rooted while
-     * we allocate, or the collector may free and reuse its chunk. */
-    s_heap_add_root(vm->heap, &s);
-    s_gcobj *o = vm_alloc(vm, S_OBJ_STR, (s_u32)n, n);
-    s_heap_remove_root(vm->heap, &s);
-    if (!o) return false;
-    if (n) memcpy(s_obj_str_data(o), data + b, n);
-    return push(vm, s_val_obj(o));
+    char *tmp = NULL;
+    if (n > 0) {
+        tmp = (char *)malloc(n);
+        if (!tmp) { vm_trap(vm, "str_trim: out of memory"); return false; }
+        memcpy(tmp, data + b, n);
+    }
+    if (!vm_temp_root(vm, s)) { free(tmp); return false; }
+    s_om_ref h = S_OM_REF_NONE;
+    if (!vm_alloc_obj(vm, S_OBJ_STR, (s_u32)n, n, &h)) {
+        free(tmp); vm_temp_unroot(vm, s);
+        return false;
+    }
+    if (n) s_vmobj_write(vm->oh, h, 0, tmp, n);
+    vm_temp_unroot(vm, s);
+    free(tmp);
+    return push(vm, s_val_obj_h(h));
 }
 
 static bool builtin_args_len(s_vm *vm) {
@@ -968,60 +1092,54 @@ static bool builtin_args(s_vm *vm) {
     }
     const char *s = vm->argv[k];
     s_size len = strlen(s);
-    s_gcobj *o = vm_alloc(vm, S_OBJ_STR, (s_u32)len, len);
-    if (!o) return false;
-    if (len) memcpy(s_obj_str_data(o), s, len);
-    return push(vm, s_val_obj(o));
+    s_om_ref h = S_OM_REF_NONE;
+    if (!vm_alloc_obj(vm, S_OBJ_STR, (s_u32)len, len, &h)) return false;
+    if (len) s_vmobj_write(vm->oh, h, 0, s, len);
+    return push(vm, s_val_obj_h(h));
 }
 
 static bool builtin_str_split(s_vm *vm) {
     s_value sep = pop(vm);
     s_value s = pop(vm);
-    if (s.tag != S_VAL_OBJ || s.u.o->kind != S_OBJ_STR ||
-        sep.tag != S_VAL_OBJ || sep.u.o->kind != S_OBJ_STR) {
+    if (s.tag != S_VAL_OBJ || vm_obj_kind(vm, s) != S_OBJ_STR ||
+        sep.tag != S_VAL_OBJ || vm_obj_kind(vm, sep) != S_OBJ_STR) {
         vm_trap(vm, "str_split expects (str, str)");
         return false;
     }
-    const char *data = s_obj_str_data(s.u.o);
-    s_size sl = s_obj_str_len(s.u.o);
-    const char *sp = s_obj_str_data(sep.u.o);
-    s_size pl = s_obj_str_len(sep.u.o);
+    const char *data = vm_obj_payload(vm, s);
+    s_size sl = vm_obj_count(vm, s);
+    const char *sp = vm_obj_payload(vm, sep);
+    s_size pl = vm_obj_count(vm, sep);
     if (pl == 0) { vm_trap(vm, "str_split separator must be non-empty"); return false; }
     s_size n = 1;
     for (s_size i = 0; i + pl <= sl; ) {
         if (memcmp(data + i, sp, pl) == 0) { n++; i += pl; }
         else i++;
     }
-    s_heap_add_root(vm->heap, &s);
-    s_heap_add_root(vm->heap, &sep);
-    s_gcobj *arr = vm_alloc(vm, S_OBJ_ARRAY, (s_u32)n, 0);
-    if (!arr) {
-        s_heap_remove_root(vm->heap, &sep);
-        s_heap_remove_root(vm->heap, &s);
+    if (!vm_temp_root(vm, s)) return false;
+    if (!vm_temp_root(vm, sep)) { vm_temp_unroot(vm, s); return false; }
+    s_om_ref arrh = S_OM_REF_NONE;
+    if (!vm_alloc_obj(vm, S_OBJ_ARRAY, (s_u32)n, 0, &arrh)) {
+        vm_temp_unroot(vm, sep);
+        vm_temp_unroot(vm, s);
         return false;
     }
-
-    /* The result array is only in this C local until it is pushed. Each part
-     * allocation may trigger GC, so keep the partially populated array rooted
-     * while its child strings are allocated and stored. */
-    s_value arr_root = s_val_obj(arr);
-    s_heap_add_root(vm->heap, &arr_root);
-    s_value *dst = s_obj_array_data(arr_root.u.o);
+    if (!vm_temp_root(vm, s_val_obj_h(arrh))) {
+        vm_temp_unroot(vm, sep);
+        vm_temp_unroot(vm, s);
+        return false;
+    }
+    /* keep s and sep live: `data`/`sp` point into them until the end */
+    s_value arr = s_val_obj_h(arrh);
+    s_value *dst = (s_value *)vm_obj_payload(vm, arr);
     s_size start = 0, k = 0;
     for (s_size i = 0; i + pl <= sl; ) {
         if (memcmp(data + i, sp, pl) == 0) {
             s_size ln = i - start;
-            s_gcobj *o = vm_alloc(vm, S_OBJ_STR, (s_u32)ln, ln);
-            if (!o) {
-                s_heap_remove_root(vm->heap, &arr_root);
-                s_heap_remove_root(vm->heap, &sep);
-                s_heap_remove_root(vm->heap, &s);
-                return false;
-            }
-            if (ln) memcpy(s_obj_str_data(o), data + start, ln);
-            s_value part = s_val_obj(o);
-            dst[k++] = part;
-            s_heap_write_barrier(vm->heap, arr_root.u.o, part);
+            s_om_ref o = S_OM_REF_NONE;
+            if (!vm_alloc_obj(vm, S_OBJ_STR, (s_u32)ln, ln, &o)) return false;
+            if (ln) s_vmobj_write(vm->oh, o, 0, data + start, ln);
+            dst[k++] = s_val_obj_h(o);
             i += pl;
             start = i;
         } else {
@@ -1030,74 +1148,71 @@ static bool builtin_str_split(s_vm *vm) {
     }
     {
         s_size ln = sl - start;
-        s_gcobj *o = vm_alloc(vm, S_OBJ_STR, (s_u32)ln, ln);
-        if (!o) {
-            s_heap_remove_root(vm->heap, &arr_root);
-            s_heap_remove_root(vm->heap, &sep);
-            s_heap_remove_root(vm->heap, &s);
-            return false;
-        }
-        if (ln) memcpy(s_obj_str_data(o), data + start, ln);
-        s_value part = s_val_obj(o);
-        dst[k++] = part;
-        s_heap_write_barrier(vm->heap, arr_root.u.o, part);
+        s_om_ref o = S_OM_REF_NONE;
+        if (!vm_alloc_obj(vm, S_OBJ_STR, (s_u32)ln, ln, &o)) return false;
+        if (ln) s_vmobj_write(vm->oh, o, 0, data + start, ln);
+        dst[k++] = s_val_obj_h(o);
     }
-    bool pushed = push(vm, arr_root);
-    s_heap_remove_root(vm->heap, &arr_root);
-    s_heap_remove_root(vm->heap, &sep);
-    s_heap_remove_root(vm->heap, &s);
-    return pushed;
+    vm_temp_unroot(vm, arr);
+    vm_temp_unroot(vm, sep);
+    vm_temp_unroot(vm, s);
+    return push(vm, arr);
 }
 
 static bool builtin_str_join(s_vm *vm) {
     s_value sep = pop(vm);
     s_value arr = pop(vm);
-    if (arr.tag != S_VAL_OBJ || arr.u.o->kind != S_OBJ_ARRAY ||
-        sep.tag != S_VAL_OBJ || sep.u.o->kind != S_OBJ_STR) {
+    if (arr.tag != S_VAL_OBJ || vm_obj_kind(vm, arr) != S_OBJ_ARRAY ||
+        sep.tag != S_VAL_OBJ || vm_obj_kind(vm, sep) != S_OBJ_STR) {
         vm_trap(vm, "str_join expects ([str], str)");
         return false;
     }
-    s_size n = arr.u.o->count;
-    const char *sp = s_obj_str_data(sep.u.o);
-    s_size pl = s_obj_str_len(sep.u.o);
+    s_size n = vm_obj_count(vm, arr);
+    const char *sp = vm_obj_payload(vm, sep);
+    s_size pl = vm_obj_count(vm, sep);
+    s_value *elems = (s_value *)vm_obj_payload(vm, arr);
     s_size total = 0;
     for (s_size i = 0; i < n; ++i) {
-        s_value e = s_obj_array_data(arr.u.o)[i];
-        if (e.tag != S_VAL_OBJ || e.u.o->kind != S_OBJ_STR) {
+        s_value e = elems[i];
+        if (e.tag != S_VAL_OBJ || vm_obj_kind(vm, e) != S_OBJ_STR) {
             vm_trap(vm, "str_join array must contain strings");
             return false;
         }
-        total += s_obj_str_len(e.u.o);
+        total += vm_obj_count(vm, e);
         if (i + 1 < n) total += pl;
     }
     if (total > (1u << 24)) { vm_trap(vm, "str_join too large"); return false; }
-    s_heap_add_root(vm->heap, &arr);
-    s_heap_add_root(vm->heap, &sep);
-    s_gcobj *o = vm_alloc(vm, S_OBJ_STR, (s_u32)total, total);
-    s_heap_remove_root(vm->heap, &sep);
-    s_heap_remove_root(vm->heap, &arr);
-    if (!o) return false;
-    char *d = s_obj_str_data(o);
+    if (!vm_temp_root(vm, arr)) return false;
+    if (!vm_temp_root(vm, sep)) { vm_temp_unroot(vm, arr); return false; }
+    s_om_ref o = S_OM_REF_NONE;
+    if (!vm_alloc_obj(vm, S_OBJ_STR, (s_u32)total, total, &o)) {
+        vm_temp_unroot(vm, sep);
+        vm_temp_unroot(vm, arr);
+        return false;
+    }
+    vm_temp_unroot(vm, sep);
+    vm_temp_unroot(vm, arr);
+    char *d = vm_obj_payload(vm, s_val_obj_h(o));
     s_size off = 0;
     for (s_size i = 0; i < n; ++i) {
-        s_value e = s_obj_array_data(arr.u.o)[i];
-        s_size ln = s_obj_str_len(e.u.o);
-        if (ln) { memcpy(d + off, s_obj_str_data(e.u.o), ln); off += ln; }
+        s_value e = elems[i];
+        s_size ln = vm_obj_count(vm, e);
+        if (ln) { memcpy(d + off, vm_obj_payload(vm, e), ln); off += ln; }
         if (i + 1 < n) { memcpy(d + off, sp, pl); off += pl; }
     }
-    return push(vm, s_val_obj(o));
+    return push(vm, s_val_obj_h(o));
 }
 
 static bool builtin_array_slice(s_vm *vm) {
     s_value len = pop(vm);
     s_value start = pop(vm);
     s_value arr = pop(vm);
-    if (arr.tag != S_VAL_OBJ || arr.u.o->kind != S_OBJ_ARRAY ||
+    if (arr.tag != S_VAL_OBJ || vm_obj_kind(vm, arr) != S_OBJ_ARRAY ||
         start.tag != S_VAL_INT || len.tag != S_VAL_INT) {
         vm_trap(vm, "slice expects ([T], int, int)");
         return false;
     }
-    s_i64 n = (s_i64)arr.u.o->count;
+    s_i64 n = (s_i64)vm_obj_count(vm, arr);
     s_i64 b = start.u.i;
     if (b < 0) b = 0;
     if (b > n) b = n;
@@ -1106,28 +1221,36 @@ static bool builtin_array_slice(s_vm *vm) {
     s_i64 end = b + l;
     if (end > n) end = n;
     s_size m = (s_size)(end - b);
-    s_heap_add_root(vm->heap, &arr);
-    s_gcobj *o = vm_alloc(vm, S_OBJ_ARRAY, (s_u32)m, 0);
-    s_heap_remove_root(vm->heap, &arr);
-    if (!o) return false;
-    if (m) memcpy(s_obj_array_data(o), s_obj_array_data(arr.u.o) + b,
-                  sizeof(s_value) * m);
-    return push(vm, s_val_obj(o));
+    if (!vm_temp_root(vm, arr)) return false;
+    s_om_ref o = S_OM_REF_NONE;
+    if (!vm_alloc_obj(vm, S_OBJ_ARRAY, (s_u32)m, 0, &o)) {
+        vm_temp_unroot(vm, arr);
+        return false;
+    }
+    if (m) {
+        s_value *src = (s_value *)vm_obj_payload(vm, arr);
+        s_value *dst = (s_value *)vm_obj_payload(vm, s_val_obj_h(o));
+        memcpy(dst, src + b, sizeof(s_value) * m);
+    }
+    vm_temp_unroot(vm, arr);
+    return push(vm, s_val_obj_h(o));
 }
 
 static bool builtin_str_map(s_vm *vm, int mode) {
     s_value s = pop(vm);
-    if (s.tag != S_VAL_OBJ || s.u.o->kind != S_OBJ_STR) {
+    if (s.tag != S_VAL_OBJ || vm_obj_kind(vm, s) != S_OBJ_STR) {
         vm_trap(vm, "string transform expects a string");
         return false;
     }
-    s_size n = s_obj_str_len(s.u.o);
-    const char *src = s_obj_str_data(s.u.o);
-    s_heap_add_root(vm->heap, &s);
-    s_gcobj *o = vm_alloc(vm, S_OBJ_STR, (s_u32)n, n);
-    s_heap_remove_root(vm->heap, &s);
-    if (!o) return false;
-    char *dst = s_obj_str_data(o);
+    s_size n = vm_obj_count(vm, s);
+    if (!vm_temp_root(vm, s)) return false;
+    const char *src = vm_obj_payload(vm, s);
+    s_om_ref o = S_OM_REF_NONE;
+    if (!vm_alloc_obj(vm, S_OBJ_STR, (s_u32)n, n, &o)) {
+        vm_temp_unroot(vm, s);
+        return false;
+    }
+    char *dst = (char *)vm_obj_payload(vm, s_val_obj_h(o));
     if (mode == 0) {
         for (s_size i = 0; i < n; ++i) dst[i] = src[n - 1 - i];
     } else {
@@ -1138,7 +1261,8 @@ static bool builtin_str_map(s_vm *vm, int mode) {
             dst[i] = ch;
         }
     }
-    return push(vm, s_val_obj(o));
+    vm_temp_unroot(vm, s);
+    return push(vm, s_val_obj_h(o));
 }
 
 static bool builtin_len(s_vm *vm) {
@@ -1147,37 +1271,40 @@ static bool builtin_len(s_vm *vm) {
         vm_trap(vm, "len expects an array or string");
         return false;
     }
-    if (v.u.o->kind == S_OBJ_ARRAY || v.u.o->kind == S_OBJ_STR)
-        return push(vm, s_val_int((s_i64)v.u.o->count));
+    if (vm_obj_kind(vm, v) == S_OBJ_ARRAY || vm_obj_kind(vm, v) == S_OBJ_STR)
+        return push(vm, s_val_int((s_i64)vm_obj_count(vm, v)));
     vm_trap(vm, "len expects an array or string");
     return false;
 }
 
 static bool builtin_array_reverse(s_vm *vm) {
     s_value v = pop(vm);
-    if (v.tag != S_VAL_OBJ || v.u.o->kind != S_OBJ_ARRAY) {
+    if (v.tag != S_VAL_OBJ || vm_obj_kind(vm, v) != S_OBJ_ARRAY) {
         vm_trap(vm, "array_reverse expects an array");
         return false;
     }
-    s_u32 n = v.u.o->count;
-    s_heap_add_root(vm->heap, &v);
-    s_gcobj *o = vm_alloc(vm, S_OBJ_ARRAY, n, 0);
-    s_heap_remove_root(vm->heap, &v);
-    if (!o) return false;
-    s_value *src = s_obj_array_data(v.u.o);
-    s_value *dst = s_obj_array_data(o);
+    s_u32 n = vm_obj_count(vm, v);
+    if (!vm_temp_root(vm, v)) return false;
+    s_om_ref o = S_OM_REF_NONE;
+    if (!vm_alloc_obj(vm, S_OBJ_ARRAY, n, 0, &o)) {
+        vm_temp_unroot(vm, v);
+        return false;
+    }
+    s_value *src = (s_value *)vm_obj_payload(vm, v);
+    s_value *dst = (s_value *)vm_obj_payload(vm, s_val_obj_h(o));
     for (s_u32 i = 0; i < n; ++i) dst[i] = src[n - 1 - i];
-    return push(vm, s_val_obj(o));
+    vm_temp_unroot(vm, v);
+    return push(vm, s_val_obj_h(o));
 }
 
 static bool builtin_array_reduce(s_vm *vm, int mode) {
     s_value v = pop(vm);
-    if (v.tag != S_VAL_OBJ || v.u.o->kind != S_OBJ_ARRAY) {
+    if (v.tag != S_VAL_OBJ || vm_obj_kind(vm, v) != S_OBJ_ARRAY) {
         vm_trap(vm, "array reduction expects an array");
         return false;
     }
-    s_u32 n = v.u.o->count;
-    s_value *el = s_obj_array_data(v.u.o);
+    s_u32 n = vm_obj_count(vm, v);
+    s_value *el = (s_value *)vm_obj_payload(vm, v);
     if (n == 0) {
         vm_trap(vm, "array reduction on empty array");
         return false;
@@ -1200,35 +1327,42 @@ static bool builtin_array_reduce(s_vm *vm, int mode) {
 
 static bool builtin_str_to_f64(s_vm *vm) {
     s_value s = pop(vm);
-    if (s.tag != S_VAL_OBJ || s.u.o->kind != S_OBJ_STR) {
+    if (s.tag != S_VAL_OBJ || vm_obj_kind(vm, s) != S_OBJ_STR) {
         vm_trap(vm, "str_to_f64 expects a string");
         return false;
     }
-    s_size n = s_obj_str_len(s.u.o);
+    s_size n = vm_obj_count(vm, s);
     char buf[128];
     if (n >= sizeof buf) n = sizeof buf - 1;
-    memcpy(buf, s_obj_str_data(s.u.o), n);
+    memcpy(buf, vm_obj_payload(vm, s), n);
     buf[n] = '\0';
     double v = strtod(buf, NULL);
     return push(vm, s_val_float(v));
 }
 
-static char *cstr_dup(const s_value *sv) {
-    s_size n = s_obj_str_len(sv->u.o);
+static char *cstr_dup(const s_value *sv, s_vm *vm) {
+    if (sv->tag != S_VAL_OBJ) return NULL;
+    s_om_ref h = sv->u.idx;
+    if (!h) return NULL;
+    const void *base = NULL;
+    s_size rounded = 0;
+    if (s_vmobj_inspect(vm->oh, h, &base, &rounded) != S_OM_OK) return NULL;
+    const char *data = (const char *)base + S_OM_HEADER_SIZE;
+    s_size n = *(const s_u32 *)((const char *)base + 4);
     char *buf = malloc(n + 1);
     if (!buf) return NULL;
-    memcpy(buf, s_obj_str_data(sv->u.o), n);
+    memcpy(buf, data, n);
     buf[n] = '\0';
     return buf;
 }
 
 static bool builtin_read_file(s_vm *vm) {
     s_value p = pop(vm);
-    if (p.tag != S_VAL_OBJ || p.u.o->kind != S_OBJ_STR) {
+    if (p.tag != S_VAL_OBJ || vm_obj_kind(vm, p) != S_OBJ_STR) {
         vm_trap(vm, "read_file expects a path string");
         return false;
     }
-    char *path = cstr_dup(&p);
+    char *path = cstr_dup(&p, vm);
     if (!path) { vm_trap(vm, "read_file: out of memory"); return false; }
     FILE *f = fopen(path, "rb");
     free(path);
@@ -1238,29 +1372,33 @@ static bool builtin_read_file(s_vm *vm) {
     if (sz < 0) { fclose(f); vm_trap(vm, "read_file: tell failed"); return false; }
     if (fseek(f, 0, SEEK_SET) != 0) { fclose(f); vm_trap(vm, "read_file: seek failed"); return false; }
     s_size n = (s_size)sz;
-    if (n > (1u << 26)) { fclose(f); vm_trap(vm, "read_file too large"); return false; }
-    s_heap_add_root(vm->heap, &p);
-    s_gcobj *o = vm_alloc(vm, S_OBJ_STR, (s_u32)n, n);
-    s_heap_remove_root(vm->heap, &p);
-    if (!o) { fclose(f); return false; }
-    size_t got = n ? fread(s_obj_str_data(o), 1, n, f) : 0;
+    if (n > (1u << 27)) { fclose(f); vm_trap(vm, "read_file too large"); return false; }
+    if (!vm_temp_root(vm, p)) { fclose(f); return false; }
+    s_om_ref h = S_OM_REF_NONE;
+    if (!vm_alloc_obj(vm, S_OBJ_STR, (s_u32)n, n, &h)) {
+        vm_temp_unroot(vm, p);
+        fclose(f);
+        return false;
+    }
+    size_t got = n ? fread(vm_obj_payload(vm, s_val_obj_h(h)), 1, n, f) : 0;
+    vm_temp_unroot(vm, p);
     fclose(f);
     if (got != n) { vm_trap(vm, "read_file: short read"); return false; }
-    return push(vm, s_val_obj(o));
+    return push(vm, s_val_obj_h(h));
 }
 
 static bool builtin_write_file(s_vm *vm) {
     s_value data = pop(vm);
     s_value p = pop(vm);
-    if (p.tag != S_VAL_OBJ || p.u.o->kind != S_OBJ_STR ||
-        data.tag != S_VAL_OBJ || data.u.o->kind != S_OBJ_STR) {
+    if (p.tag != S_VAL_OBJ || vm_obj_kind(vm, p) != S_OBJ_STR ||
+        data.tag != S_VAL_OBJ || vm_obj_kind(vm, data) != S_OBJ_STR) {
         vm_trap(vm, "write_file expects (str, str)");
         return false;
     }
-    char *path = cstr_dup(&p);
+    char *path = cstr_dup(&p, vm);
     if (!path) { vm_trap(vm, "write_file: out of memory"); return false; }
-    s_size n = s_obj_str_len(data.u.o);
-    const char *bytes = s_obj_str_data(data.u.o);
+    s_size n = vm_obj_count(vm, data);
+    const char *bytes = vm_obj_payload(vm, data);
     FILE *f = fopen(path, "wb");
     free(path);
     if (!f) { vm_trap(vm, "write_file: cannot open file"); return false; }
@@ -1274,11 +1412,11 @@ static bool builtin_write_file(s_vm *vm) {
 
 static bool builtin_file_exists(s_vm *vm) {
     s_value p = pop(vm);
-    if (p.tag != S_VAL_OBJ || p.u.o->kind != S_OBJ_STR) {
+    if (p.tag != S_VAL_OBJ || vm_obj_kind(vm, p) != S_OBJ_STR) {
         vm_trap(vm, "file_exists expects a path string");
         return false;
     }
-    char *path = cstr_dup(&p);
+    char *path = cstr_dup(&p, vm);
     if (!path) { vm_trap(vm, "file_exists: out of memory"); return false; }
     FILE *f = fopen(path, "rb");
     free(path);
@@ -1321,64 +1459,74 @@ static bool builtin_str_pad(s_vm *vm) {
     s_value fill = pop(vm);
     s_value width = pop(vm);
     s_value s = pop(vm);
-    if (s.tag != S_VAL_OBJ || s.u.o->kind != S_OBJ_STR ||
+    if (s.tag != S_VAL_OBJ || vm_obj_kind(vm, s) != S_OBJ_STR ||
         width.tag != S_VAL_INT ||
-        fill.tag != S_VAL_OBJ || fill.u.o->kind != S_OBJ_STR) {
+        fill.tag != S_VAL_OBJ || vm_obj_kind(vm, fill) != S_OBJ_STR) {
         vm_trap(vm, "str_pad expects (str, int, str)");
         return false;
     }
-    s_size slen = s_obj_str_len(s.u.o);
+    s_size slen = vm_obj_count(vm, s);
     s_i64 w = width.u.i;
     if (w <= (s_i64)slen) return push(vm, s);
     s_size pad = (s_size)(w - (s_i64)slen);
-    if (pad > (1u << 26)) { vm_trap(vm, "str_pad too wide"); return false; }
+    if (pad > (1u << 27)) { vm_trap(vm, "str_pad too wide"); return false; }
     char fc = ' ';
-    if (s_obj_str_len(fill.u.o) > 0) fc = s_obj_str_data(fill.u.o)[0];
+    if (vm_obj_count(vm, fill) > 0) fc = ((const char *)vm_obj_payload(vm, fill))[0];
     s_size total = slen + pad;
-    s_heap_add_root(vm->heap, &s);
-    s_heap_add_root(vm->heap, &fill);
-    s_gcobj *o = vm_alloc(vm, S_OBJ_STR, (s_u32)total, total);
-    s_heap_remove_root(vm->heap, &fill);
-    s_heap_remove_root(vm->heap, &s);
-    if (!o) return false;
-    memset(s_obj_str_data(o), fc, pad);
-    memcpy(s_obj_str_data(o) + pad, s_obj_str_data(s.u.o), slen);
-    return push(vm, s_val_obj(o));
+    if (!vm_temp_root(vm, s)) return false;
+    if (!vm_temp_root(vm, fill)) { vm_temp_unroot(vm, s); return false; }
+    s_om_ref o = S_OM_REF_NONE;
+    if (!vm_alloc_obj(vm, S_OBJ_STR, (s_u32)total, total, &o)) {
+        vm_temp_unroot(vm, fill);
+        vm_temp_unroot(vm, s);
+        return false;
+    }
+    memset(vm_obj_payload(vm, s_val_obj_h(o)), fc, pad);
+    memcpy((char *)vm_obj_payload(vm, s_val_obj_h(o)) + pad, vm_obj_payload(vm, s), slen);
+    vm_temp_unroot(vm, fill);
+    vm_temp_unroot(vm, s);
+    return push(vm, s_val_obj_h(o));
 }
 
 static bool builtin_array_concat(s_vm *vm) {
     s_value b = pop(vm);
     s_value a = pop(vm);
-    if (a.tag != S_VAL_OBJ || a.u.o->kind != S_OBJ_ARRAY ||
-        b.tag != S_VAL_OBJ || b.u.o->kind != S_OBJ_ARRAY) {
+    if (a.tag != S_VAL_OBJ || vm_obj_kind(vm, a) != S_OBJ_ARRAY ||
+        b.tag != S_VAL_OBJ || vm_obj_kind(vm, b) != S_OBJ_ARRAY) {
         vm_trap(vm, "array_concat expects two arrays");
         return false;
     }
-    s_u32 na = a.u.o->count, nb = b.u.o->count;
+    s_u32 na = vm_obj_count(vm, a), nb = vm_obj_count(vm, b);
     s_u32 n = na + nb;
-    s_heap_add_root(vm->heap, &a);
-    s_heap_add_root(vm->heap, &b);
-    s_gcobj *o = vm_alloc(vm, S_OBJ_ARRAY, n, 0);
-    s_heap_remove_root(vm->heap, &b);
-    s_heap_remove_root(vm->heap, &a);
-    if (!o) return false;
-    s_value *dst = s_obj_array_data(o);
-    memcpy(dst, s_obj_array_data(a.u.o), sizeof(s_value) * na);
-    memcpy(dst + na, s_obj_array_data(b.u.o), sizeof(s_value) * nb);
-    return push(vm, s_val_obj(o));
+    if (!vm_temp_root(vm, a)) return false;
+    if (!vm_temp_root(vm, b)) { vm_temp_unroot(vm, a); return false; }
+    s_om_ref o = S_OM_REF_NONE;
+    if (!vm_alloc_obj(vm, S_OBJ_ARRAY, n, 0, &o)) {
+        vm_temp_unroot(vm, b);
+        vm_temp_unroot(vm, a);
+        return false;
+    }
+    s_value *dst = (s_value *)vm_obj_payload(vm, s_val_obj_h(o));
+    s_value *src_a = (s_value *)vm_obj_payload(vm, a);
+    s_value *src_b = (s_value *)vm_obj_payload(vm, b);
+    vm_temp_unroot(vm, b);
+    vm_temp_unroot(vm, a);
+    memcpy(dst, src_a, sizeof(s_value) * na);
+    memcpy(dst + na, src_b, sizeof(s_value) * nb);
+    return push(vm, s_val_obj_h(o));
 }
 
 static bool builtin_array_lookup(s_vm *vm, bool want_index) {
     s_value needle = pop(vm);
     s_value arr = pop(vm);
-    if (arr.tag != S_VAL_OBJ || arr.u.o->kind != S_OBJ_ARRAY ||
+    if (arr.tag != S_VAL_OBJ || vm_obj_kind(vm, arr) != S_OBJ_ARRAY ||
         needle.tag != S_VAL_INT) {
         vm_trap(vm, want_index ? "array_index_of expects (array, int)"
                                : "array_contains expects (array, int)");
         return false;
     }
-    s_u32 n = arr.u.o->count;
-    s_value *el = s_obj_array_data(arr.u.o);
+    s_u32 n = vm_obj_count(vm, arr);
+    s_value *el = (s_value *)vm_obj_payload(vm, arr);
     for (s_u32 i = 0; i < n; ++i) {
         if (el[i].tag != S_VAL_INT) {
             vm_trap(vm, "array lookup expects an int array");
@@ -1400,27 +1548,31 @@ static int cmp_i64(const void *pa, const void *pb) {
 
 static bool builtin_array_sort(s_vm *vm) {
     s_value v = pop(vm);
-    if (v.tag != S_VAL_OBJ || v.u.o->kind != S_OBJ_ARRAY) {
+    if (v.tag != S_VAL_OBJ || vm_obj_kind(vm, v) != S_OBJ_ARRAY) {
         vm_trap(vm, "array_sort expects an array");
         return false;
     }
-    s_u32 n = v.u.o->count;
-    s_value *el = s_obj_array_data(v.u.o);
+    s_u32 n = vm_obj_count(vm, v);
+    s_value *el = (s_value *)vm_obj_payload(vm, v);
     for (s_u32 i = 0; i < n; ++i) {
         if (el[i].tag != S_VAL_INT) {
             vm_trap(vm, "array_sort expects an int array");
             return false;
         }
     }
-    s_heap_add_root(vm->heap, &v);
-    s_gcobj *o = vm_alloc(vm, S_OBJ_ARRAY, n, 0);
-    s_heap_remove_root(vm->heap, &v);
-    if (!o) return false;
-    if (n) {
-        memcpy(s_obj_array_data(o), el, sizeof(s_value) * n);
-        qsort(s_obj_array_data(o), n, sizeof(s_value), cmp_i64);
+    if (!vm_temp_root(vm, v)) return false;
+    s_om_ref o = S_OM_REF_NONE;
+    if (!vm_alloc_obj(vm, S_OBJ_ARRAY, n, 0, &o)) {
+        vm_temp_unroot(vm, v);
+        return false;
     }
-    return push(vm, s_val_obj(o));
+    vm_temp_unroot(vm, v);
+    if (n) {
+        s_value *dst = (s_value *)vm_obj_payload(vm, s_val_obj_h(o));
+        memcpy(dst, el, sizeof(s_value) * n);
+        qsort(dst, n, sizeof(s_value), cmp_i64);
+    }
+    return push(vm, s_val_obj_h(o));
 }
 
 static bool dispatch_builtin(s_vm *vm, s_u32 id) {
@@ -1575,8 +1727,8 @@ static bool cmp_s(s_vm *vm, int op) {
     s_value b = pop(vm);
     s_value a = pop(vm);
     if (a.tag != S_VAL_OBJ || b.tag != S_VAL_OBJ) return false;
-    s_size la = s_obj_str_len(a.u.o), lb = s_obj_str_len(b.u.o);
-    int m = memcmp(s_obj_str_data(a.u.o), s_obj_str_data(b.u.o), la < lb ? la : lb);
+    s_size la = vm_obj_count(vm, a), lb = vm_obj_count(vm, b);
+    int m = memcmp(vm_obj_payload(vm, a), vm_obj_payload(vm, b), la < lb ? la : lb);
     bool r;
     switch (op) {
     case BC_EQ_S: r = (la == lb) && (m == 0); break;
@@ -1603,14 +1755,12 @@ static bool cmp_b(s_vm *vm, int op) {
 /* Execution                                                           */
 /* ------------------------------------------------------------------ */
 
-int s_vm_run(s_vm *vm, s_heap *heap) {
+int s_vm_run(s_vm *vm) {
     if (!vm || !vm->m) return 1;
     if (s_verify_module(vm->m) != 0) {
         vm_trap(vm, "refusing to execute unverified bytecode");
         return 1;
     }
-    vm->heap = heap;
-    s_heap_set_incremental(heap, vm->gc_incremental);
     vm->sp = 0;
     vm->fp = 0;
     vm->ncalls = 0;
@@ -1649,10 +1799,10 @@ int s_vm_run(s_vm *vm, s_heap *heap) {
             pc++; break;
         case BC_CONST_STR: {
             s_size len = m->strlens[in->a];
-            s_gcobj *o = vm_alloc(vm, S_OBJ_STR, (s_u32)len, len);
-            if (!o) return 1;
-            if (len) memcpy(s_obj_str_data(o), m->strings[in->a], len);
-            if (!push(vm, s_val_obj(o))) return 1;
+            s_om_ref h = S_OM_REF_NONE;
+            if (!vm_alloc_obj(vm, S_OBJ_STR, (s_u32)len, len, &h)) return 1;
+            if (len) s_vmobj_write(vm->oh, h, 0, m->strings[in->a], len);
+            if (!push(vm, s_val_obj_h(h))) return 1;
             pc++; break;
         }
         case BC_CONST_NONE:
@@ -1754,56 +1904,60 @@ int s_vm_run(s_vm *vm, s_heap *heap) {
             s_value b = pop(vm);
             s_value a = pop(vm);
             if (a.tag != S_VAL_OBJ || b.tag != S_VAL_OBJ ||
-                a.u.o->kind != S_OBJ_STR || b.u.o->kind != S_OBJ_STR) {
+                vm_obj_kind(vm, a) != S_OBJ_STR || vm_obj_kind(vm, b) != S_OBJ_STR) {
                 vm_trap(vm, "concat type error");
                 return 1;
             }
-            s_size la = s_obj_str_len(a.u.o), lb = s_obj_str_len(b.u.o);
+            s_size la = vm_obj_count(vm, a), lb = vm_obj_count(vm, b);
             s_size total;
             if (!s_size_add_ovf(la, lb, &total)) {
                 vm_trap(vm, "concat overflow");
                 return 1;
             }
-            s_heap_add_root(vm->heap, &a);
-            s_heap_add_root(vm->heap, &b);
-            s_gcobj *o = vm_alloc(vm, S_OBJ_STR, (s_u32)total, total);
-            s_heap_remove_root(vm->heap, &b);
-            s_heap_remove_root(vm->heap, &a);
-            if (!o) return 1;
-            char *d = s_obj_str_data(o);
-            memcpy(d, s_obj_str_data(a.u.o), la);
-            memcpy(d + la, s_obj_str_data(b.u.o), lb);
-            if (!push(vm, s_val_obj(o))) return 1;
+            if (!vm_temp_root(vm, a)) return 1;
+            if (!vm_temp_root(vm, b)) { vm_temp_unroot(vm, a); return 1; }
+            s_om_ref o = S_OM_REF_NONE;
+            if (!vm_alloc_obj(vm, S_OBJ_STR, (s_u32)total, total, &o)) {
+                vm_temp_unroot(vm, b);
+                vm_temp_unroot(vm, a);
+                return 1;
+            }
+            char *d = (char *)vm_obj_payload(vm, s_val_obj_h(o));
+            memcpy(d, vm_obj_payload(vm, a), la);
+            memcpy(d + la, vm_obj_payload(vm, b), lb);
+            vm_temp_unroot(vm, b);
+            vm_temp_unroot(vm, a);
+            if (!push(vm, s_val_obj_h(o))) return 1;
             pc++; break;
         }
         case BC_REPEAT_S: {
             s_value n = pop(vm);
             s_value s = pop(vm);
-            if (s.tag != S_VAL_OBJ || s.u.o->kind != S_OBJ_STR ||
+            if (s.tag != S_VAL_OBJ || vm_obj_kind(vm, s) != S_OBJ_STR ||
                 n.tag != S_VAL_INT) {
                 vm_trap(vm, "repeat type error");
                 return 1;
             }
             s_i64 rep = n.u.i;
             if (rep < 0) { vm_trap(vm, "repeat count must be non-negative"); return 1; }
-            s_size slen = s_obj_str_len(s.u.o);
+            s_size slen = vm_obj_count(vm, s);
             s_size total;
             if (!s_size_mul_ovf(slen, (s_size)rep, &total) || total > (1u << 24)) {
                 vm_trap(vm, "repeat too large");
                 return 1;
             }
-            /* The source has been popped from the VM stack; root this C local. */
-            s_heap_add_root(vm->heap, &s);
-            s_gcobj *o = vm_alloc(vm, S_OBJ_STR, (s_u32)total, total);
-            if (!o) {
-                s_heap_remove_root(vm->heap, &s);
+            if (!vm_temp_root(vm, s)) return 1;
+            s_om_ref o = S_OM_REF_NONE;
+            if (!vm_alloc_obj(vm, S_OBJ_STR, (s_u32)total, total, &o)) {
+                vm_temp_unroot(vm, s);
                 return 1;
             }
-            char *d = s_obj_str_data(o);
+            char *d = (char *)vm_obj_payload(vm, s_val_obj_h(o));
+            const char *src = vm_obj_payload(vm, s);
             for (s_i64 i = 0; i < rep; ++i)
-                memcpy(d + (s_size)i * slen, s_obj_str_data(s.u.o), slen);
-            s_heap_remove_root(vm->heap, &s);
-            if (!push(vm, s_val_obj(o))) return 1;
+                memcpy(d + (s_size)i * slen, src, slen);
+            vm_temp_unroot(vm, s);
+            if (!push(vm, s_val_obj_h(o))) return 1;
             pc++; break;
         }
         case BC_EQ_B: case BC_NE_B:
@@ -1812,39 +1966,58 @@ int s_vm_run(s_vm *vm, s_heap *heap) {
         case BC_NEW_ARRAY: {
             s_u32 n = in->a;
             if (vm->sp < n) { vm_trap(vm, "array underflow"); return 1; }
-            s_gcobj *o = vm_alloc(vm, S_OBJ_ARRAY, n, 0);
-            if (!o) return 1;
-            s_value *dst = s_obj_array_data(o);
+            s_om_ref o = S_OM_REF_NONE;
+            if (!vm_alloc_obj(vm, S_OBJ_ARRAY, n, 0, &o)) return 1;
+            s_value *dst = (s_value *)vm_obj_payload(vm, s_val_obj_h(o));
             vm->sp -= n;
             memcpy(dst, vm->st + vm->sp, sizeof(s_value) * n);
-            if (!push(vm, s_val_obj(o))) return 1;
+            if (!push(vm, s_val_obj_h(o))) return 1;
             pc++; break;
         }
         case BC_NEW_RECORD: {
             s_u32 n = in->b;
             if (vm->sp < n) { vm_trap(vm, "record underflow"); return 1; }
-            s_gcobj *o = vm_alloc(vm, S_OBJ_RECORD, n, 0);
-            if (!o) return 1;
-            s_value *dst = s_obj_record_fields(o);
+            s_om_ref o = S_OM_REF_NONE;
+            if (!vm_alloc_obj(vm, S_OBJ_RECORD, n, 0, &o)) return 1;
+            s_value *dst = (s_value *)vm_obj_payload(vm, s_val_obj_h(o));
             vm->sp -= n;
             memcpy(dst, vm->st + vm->sp, sizeof(s_value) * n);
-            if (!push(vm, s_val_obj(o))) return 1;
+            if (!push(vm, s_val_obj_h(o))) return 1;
             pc++; break;
         }
         case BC_NEW_EXCEPTION: {
             s_value cause = pop(vm);
             s_value message = pop(vm);
             s_value type = pop(vm);
-            if (type.tag != S_VAL_OBJ || type.u.o->kind != S_OBJ_STR ||
-                message.tag != S_VAL_OBJ || message.u.o->kind != S_OBJ_STR ||
+            if (type.tag != S_VAL_OBJ || vm_obj_kind(vm, type) != S_OBJ_STR ||
+                message.tag != S_VAL_OBJ || vm_obj_kind(vm, message) != S_OBJ_STR ||
                 (cause.tag != S_VAL_NONE &&
-                 (cause.tag != S_VAL_OBJ || cause.u.o->kind != S_OBJ_EXCEPTION))) {
+                 (cause.tag != S_VAL_OBJ || vm_obj_kind(vm, cause) != S_OBJ_EXCEPTION))) {
                 vm_trap(vm, "new_exception type error");
                 return 1;
             }
-            s_gcobj *o = s_heap_new_exception(vm->heap, type, message, cause);
-            if (!o) { vm_trap(vm, "out of memory"); return 1; }
-            if (!push(vm, s_val_obj(o))) return 1;
+            if (!vm_temp_root(vm, type)) return 1;
+            if (!vm_temp_root(vm, message)) { vm_temp_unroot(vm, type); return 1; }
+            if (!vm_temp_root(vm, cause)) {
+                vm_temp_unroot(vm, message);
+                vm_temp_unroot(vm, type);
+                return 1;
+            }
+            s_om_ref o = S_OM_REF_NONE;
+            if (!vm_alloc_obj(vm, S_OBJ_EXCEPTION, 3, 0, &o)) {
+                vm_temp_unroot(vm, cause);
+                vm_temp_unroot(vm, message);
+                vm_temp_unroot(vm, type);
+                return 1;
+            }
+            s_value *fields = (s_value *)vm_obj_payload(vm, s_val_obj_h(o));
+            fields[0] = type;
+            fields[1] = message;
+            fields[2] = cause;
+            vm_temp_unroot(vm, cause);
+            vm_temp_unroot(vm, message);
+            vm_temp_unroot(vm, type);
+            if (!push(vm, s_val_obj_h(o))) return 1;
             pc++;
             break;
         }
@@ -1852,86 +2025,87 @@ int s_vm_run(s_vm *vm, s_heap *heap) {
             s_value idx = pop(vm);
             s_value arr = pop(vm);
             if (arr.tag != S_VAL_OBJ || idx.tag != S_VAL_INT ||
-                (arr.u.o->kind != S_OBJ_ARRAY && arr.u.o->kind != S_OBJ_STR)) {
+                (vm_obj_kind(vm, arr) != S_OBJ_ARRAY && vm_obj_kind(vm, arr) != S_OBJ_STR)) {
                 vm_trap(vm, "index type error");
                 return 1;
             }
             s_i64 i = idx.u.i;
-            if (arr.u.o->kind == S_OBJ_STR) {
-                if (i < 0) i += (s_i64)arr.u.o->count;
-                if (i < 0 || i >= (s_i64)arr.u.o->count) {
+            if (vm_obj_kind(vm, arr) == S_OBJ_STR) {
+                s_i64 n = (s_i64)vm_obj_count(vm, arr);
+                if (i < 0) i += n;
+                if (i < 0 || i >= n) {
                     vm_trap(vm, "string index out of bounds (%lld of %u)",
-                            (long long)i, arr.u.o->count);
+                            (long long)i, (unsigned)n);
                     return 1;
                 }
-                /* arr was popped above; keep its string storage alive. */
-                s_heap_add_root(vm->heap, &arr);
-                s_gcobj *o = vm_alloc(vm, S_OBJ_STR, 1, 1);
-                if (!o) {
-                    s_heap_remove_root(vm->heap, &arr);
+                if (!vm_temp_root(vm, arr)) return 1;
+                s_om_ref o = S_OM_REF_NONE;
+                if (!vm_alloc_obj(vm, S_OBJ_STR, 1, 1, &o)) {
+                    vm_temp_unroot(vm, arr);
                     return 1;
                 }
-                s_obj_str_data(o)[0] = s_obj_str_data(arr.u.o)[i];
-                s_heap_remove_root(vm->heap, &arr);
-                if (!push(vm, s_val_obj(o))) return 1;
+                ((char *)vm_obj_payload(vm, s_val_obj_h(o)))[0] =
+                    ((const char *)vm_obj_payload(vm, arr))[i];
+                vm_temp_unroot(vm, arr);
+                if (!push(vm, s_val_obj_h(o))) return 1;
                 pc++; break;
             }
-            if (i < 0) i += (s_i64)arr.u.o->count;
-            if (i < 0 || i >= (s_i64)arr.u.o->count) {
-                vm_trap(vm, "index out of bounds (%lld of %u)", (long long)i, arr.u.o->count);
+            s_i64 n = (s_i64)vm_obj_count(vm, arr);
+            if (i < 0) i += n;
+            if (i < 0 || i >= n) {
+                vm_trap(vm, "index out of bounds (%lld of %u)", (long long)i, (unsigned)n);
                 return 1;
             }
-            if (!push(vm, s_obj_array_data(arr.u.o)[i])) return 1;
+            if (!push(vm, ((s_value *)vm_obj_payload(vm, arr))[i])) return 1;
             pc++; break;
         }
         case BC_IDX_ST: {
             s_value val = pop(vm);
             s_value idx = pop(vm);
             s_value arr = pop(vm);
-            if (arr.tag != S_VAL_OBJ || arr.u.o->kind != S_OBJ_ARRAY ||
+            if (arr.tag != S_VAL_OBJ || vm_obj_kind(vm, arr) != S_OBJ_ARRAY ||
                 idx.tag != S_VAL_INT) {
                 vm_trap(vm, "index store type error");
                 return 1;
             }
             s_i64 i = idx.u.i;
-            if (i < 0) i += (s_i64)arr.u.o->count;
-            if (i < 0 || i >= (s_i64)arr.u.o->count) {
-                vm_trap(vm, "index out of bounds (%lld of %u)", (long long)i, arr.u.o->count);
+            s_i64 n = (s_i64)vm_obj_count(vm, arr);
+            if (i < 0) i += n;
+            if (i < 0 || i >= n) {
+                vm_trap(vm, "index out of bounds (%lld of %u)", (long long)i, (unsigned)n);
                 return 1;
             }
-            s_heap_write_barrier(vm->heap, arr.u.o, val);
-            s_obj_array_data(arr.u.o)[i] = val;
+            ((s_value *)vm_obj_payload(vm, arr))[i] = val;
             pc++; break;
         }
         case BC_ARR_LEN: {
             s_value arr = pop(vm);
-            if (arr.tag != S_VAL_OBJ || arr.u.o->kind != S_OBJ_ARRAY) {
+            if (arr.tag != S_VAL_OBJ || vm_obj_kind(vm, arr) != S_OBJ_ARRAY) {
                 vm_trap(vm, "array_len type error");
                 return 1;
             }
-            if (!push(vm, s_val_int((s_i64)arr.u.o->count))) return 1;
+            if (!push(vm, s_val_int((s_i64)vm_obj_count(vm, arr)))) return 1;
             pc++; break;
         }
         case BC_FIELD_LD: {
             s_value rec = pop(vm);
-            if (rec.tag != S_VAL_OBJ || rec.u.o->kind != S_OBJ_RECORD) {
+            if (rec.tag != S_VAL_OBJ || vm_obj_kind(vm, rec) != S_OBJ_RECORD) {
                 vm_trap(vm, "field load type error");
                 return 1;
             }
-            if (in->b >= rec.u.o->count) { vm_trap(vm, "field out of bounds"); return 1; }
-            if (!push(vm, s_obj_record_fields(rec.u.o)[in->b])) return 1;
+            if (in->b >= vm_obj_count(vm, rec)) { vm_trap(vm, "field out of bounds"); return 1; }
+            if (!push(vm, ((s_value *)vm_obj_payload(vm, rec))[in->b])) return 1;
             pc++; break;
         }
         case BC_FIELD_ST: {
             s_value val = pop(vm);
             s_value rec = pop(vm);
-            if (rec.tag != S_VAL_OBJ || rec.u.o->kind != S_OBJ_RECORD) {
+            if (rec.tag != S_VAL_OBJ || vm_obj_kind(vm, rec) != S_OBJ_RECORD) {
                 vm_trap(vm, "field store type error");
                 return 1;
             }
-            if (in->b >= rec.u.o->count) { vm_trap(vm, "field out of bounds"); return 1; }
-            s_heap_write_barrier(vm->heap, rec.u.o, val);
-            s_obj_record_fields(rec.u.o)[in->b] = val;
+            if (in->b >= vm_obj_count(vm, rec)) { vm_trap(vm, "field out of bounds"); return 1; }
+            ((s_value *)vm_obj_payload(vm, rec))[in->b] = val;
             pc++; break;
         }
         case BC_CALL: {
@@ -1983,28 +2157,32 @@ int s_vm_run(s_vm *vm, s_heap *heap) {
             break;
         }
         case BC_MKCLOSURE: {
-            s_gcobj *o = vm_alloc(vm, S_OBJ_CLOSURE, 1, 0);
-            if (!o) return 1;
-            s_obj_array_data(o)[0] = s_val_int((s_i64)in->a);
-            if (!push(vm, s_val_obj(o))) return 1;
+            s_om_ref o = S_OM_REF_NONE;
+            if (!vm_alloc_obj(vm, S_OBJ_CLOSURE, 1, 0, &o)) return 1;
+            ((s_value *)vm_obj_payload(vm, s_val_obj_h(o)))[0] = s_val_int((s_i64)in->a);
+            if (!push(vm, s_val_obj_h(o))) return 1;
             pc++; break;
         }
         case BC_MKCLOSURE_V: {
             s_u32 ncap = in->b;
             if (vm->sp < ncap) { vm_trap(vm, "mkclosure_v underflow"); return 1; }
-            s_gcobj *env = vm_alloc(vm, S_OBJ_ARRAY, ncap, 0);
-            if (!env) return 1;
+            s_om_ref env = S_OM_REF_NONE;
+            if (!vm_alloc_obj(vm, S_OBJ_ARRAY, ncap, 0, &env)) return 1;
             vm->sp -= ncap;
-            memcpy(s_obj_array_data(env), vm->st + vm->sp,
+            memcpy(vm_obj_payload(vm, s_val_obj_h(env)), vm->st + vm->sp,
                    sizeof(s_value) * ncap);
-            s_value envv = s_val_obj(env);
-            s_heap_add_root(vm->heap, &envv);
-            s_gcobj *o = vm_alloc(vm, S_OBJ_CLOSURE, 2, 0);
-            s_heap_remove_root(vm->heap, &envv);
-            if (!o) return 1;
-            s_obj_array_data(o)[0] = s_val_int((s_i64)in->a);
-            s_obj_array_data(o)[1] = s_val_obj(env);
-            if (!push(vm, s_val_obj(o))) return 1;
+            s_value envv = s_val_obj_h(env);
+            if (!vm_temp_root(vm, envv)) return 1;
+            s_om_ref o = S_OM_REF_NONE;
+            if (!vm_alloc_obj(vm, S_OBJ_CLOSURE, 2, 0, &o)) {
+                vm_temp_unroot(vm, envv);
+                return 1;
+            }
+            vm_temp_unroot(vm, envv);
+            s_value *dst = (s_value *)vm_obj_payload(vm, s_val_obj_h(o));
+            dst[0] = s_val_int((s_i64)in->a);
+            dst[1] = envv;
+            if (!push(vm, s_val_obj_h(o))) return 1;
             pc++; break;
         }
         case BC_CALLV: {
@@ -2015,11 +2193,12 @@ int s_vm_run(s_vm *vm, s_heap *heap) {
             }
             s_size closure_slot = vm->sp - nargs - 1;
             s_value cl = vm->st[closure_slot];
-            if (cl.tag != S_VAL_OBJ || cl.u.o->kind != S_OBJ_CLOSURE) {
+            if (cl.tag != S_VAL_OBJ || vm_obj_kind(vm, cl) != S_OBJ_CLOSURE) {
                 vm_trap(vm, "call_v expects a closure");
                 return 1;
             }
-            s_value fnv = s_obj_array_data(cl.u.o)[0];
+            s_value *closure_data = (s_value *)vm_obj_payload(vm, cl);
+            s_value fnv = closure_data[0];
             if (fnv.tag != S_VAL_INT || fnv.u.i < 0 ||
                 (s_u64)fnv.u.i >= m->nfuncs) {
                 vm_trap(vm, "call_v invalid function reference");
@@ -2027,7 +2206,7 @@ int s_vm_run(s_vm *vm, s_heap *heap) {
             }
             s_u32 callee = (s_u32)fnv.u.i;
             const s_bc_func *cf = &m->funcs[callee];
-            bool has_env = (cl.u.o->count == 2);
+            bool has_env = (vm_obj_count(vm, cl) == 2);
             s_u32 want = has_env ? nargs + 1 : nargs;
             if (cf->nparams != want) {
                 vm_trap(vm, "call_v arity mismatch");
@@ -2035,7 +2214,7 @@ int s_vm_run(s_vm *vm, s_heap *heap) {
             }
             s_size fp_new;
             if (has_env) {
-                vm->st[closure_slot] = s_obj_array_data(cl.u.o)[1];
+                vm->st[closure_slot] = closure_data[1];
                 fp_new = closure_slot;
             } else {
                 fp_new = closure_slot + 1;
