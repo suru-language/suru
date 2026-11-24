@@ -1197,8 +1197,8 @@ static bool builtin_str_join(s_vm *vm) {
     for (s_size i = 0; i < n; ++i) {
         s_value e = elems[i];
         s_size ln = vm_obj_count(vm, e);
-        if (ln) { memcpy(d + off, vm_obj_payload(vm, e), ln); off += ln; }
-        if (i + 1 < n) { memcpy(d + off, sp, pl); off += pl; }
+        if (ln) { memmove(d + off, vm_obj_payload(vm, e), ln); off += ln; }
+        if (i + 1 < n) { memmove(d + off, sp, pl); off += pl; }
     }
     return push(vm, s_val_obj_h(o));
 }
@@ -1482,7 +1482,7 @@ static bool builtin_str_pad(s_vm *vm) {
         return false;
     }
     memset(vm_obj_payload(vm, s_val_obj_h(o)), fc, pad);
-    memcpy((char *)vm_obj_payload(vm, s_val_obj_h(o)) + pad, vm_obj_payload(vm, s), slen);
+    memmove((char *)vm_obj_payload(vm, s_val_obj_h(o)) + pad, vm_obj_payload(vm, s), slen);
     vm_temp_unroot(vm, fill);
     vm_temp_unroot(vm, s);
     return push(vm, s_val_obj_h(o));
@@ -1511,8 +1511,11 @@ static bool builtin_array_concat(s_vm *vm) {
     s_value *src_b = (s_value *)vm_obj_payload(vm, b);
     vm_temp_unroot(vm, b);
     vm_temp_unroot(vm, a);
-    memcpy(dst, src_a, sizeof(s_value) * na);
-    memcpy(dst + na, src_b, sizeof(s_value) * nb);
+    /* The object model uses a bump-pointer arena, so the newly allocated
+     * array may be adjacent to (or overlap with) the source arrays in
+     * memory. Use memmove to handle potential overlap safely. */
+    memmove(dst, src_a, sizeof(s_value) * na);
+    memmove(dst + na, src_b, sizeof(s_value) * nb);
     return push(vm, s_val_obj_h(o));
 }
 
@@ -1923,8 +1926,8 @@ int s_vm_run(s_vm *vm) {
                 return 1;
             }
             char *d = (char *)vm_obj_payload(vm, s_val_obj_h(o));
-            memcpy(d, vm_obj_payload(vm, a), la);
-            memcpy(d + la, vm_obj_payload(vm, b), lb);
+            memmove(d, vm_obj_payload(vm, a), la);
+            memmove(d + la, vm_obj_payload(vm, b), lb);
             vm_temp_unroot(vm, b);
             vm_temp_unroot(vm, a);
             if (!push(vm, s_val_obj_h(o))) return 1;
