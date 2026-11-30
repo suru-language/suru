@@ -49,6 +49,11 @@ func nas_finish(source: str, position: int, node: str) -> [str] {
 func nas_parse_type(source: str, position: int) -> [str] {
     let first = natural_next(source, position);
     let text: str = first.text;
+    if first.text == "optional" {
+        let inner = nas_parse_type(source, first.next);
+        if inner[0] != "ok" { return inner; }
+        return nas_ok(int_from_str(inner[1]), "optional " + inner[2]);
+    }
     if first.kind == NT_PUNCT and text == "[" {
         let inner = nas_parse_type(source, first.next);
         if inner[0] != "ok" { return inner; }
@@ -105,9 +110,7 @@ func nas_parse_binding(source: str, first: NToken, mode: str) -> [str] {
     if ne_is_ok(expression) == false {
         return nas_fail(equals.next, ne_message(expression));
     }
-    let node = na_make("binding", first.line,
-                       mode + " " + name.text + annotation + " = " +
-                       ne_value(expression));
+    let node = na_make_binding(first.line, mode, name.text, annotation, ne_value(expression));
     return nas_finish(source, ne_next(expression), na_render(node));
 }
 
@@ -124,8 +127,7 @@ func nas_parse_assignment(source: str, first: NToken) -> [str] {
     if ne_is_ok(expression) == false {
         return nas_fail(to_word.next, ne_message(expression));
     }
-    let node = na_make("assignment", first.line,
-                       ne_value(target) + " to " + ne_value(expression));
+    let node = na_make_assignment(first.line, ne_value(target), ne_value(expression));
     return nas_finish(source, ne_next(expression), na_render(node));
 }
 
@@ -138,7 +140,7 @@ func nas_parse_show(source: str, first: NToken) -> [str] {
     }
     let close = natural_next(source, nas_skip_lines(source, ne_next(expression)));
     if close.text != ")" { return nas_fail(close.start, "show requires ')'"); }
-    let node = na_make("show", first.line, ne_value(expression));
+    let node = na_make_show(first.line, ne_value(expression));
     return nas_finish(source, close.next, na_render(node));
 }
 
@@ -156,7 +158,7 @@ func nas_parse_give(source: str, first: NToken) -> [str] {
     } else {
         position = next.start;
     }
-    let node = na_make("give", first.line, value);
+    let node = na_make_give(first.line, value);
     return nas_finish(source, position, na_render(node));
 }
 

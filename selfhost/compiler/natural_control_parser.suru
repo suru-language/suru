@@ -59,7 +59,7 @@ func nac_parse_when(source: str, first: NToken) -> [str] {
     if ne_is_ok(expression) == false {
         return nac_fail(first.next, ne_message(expression));
     }
-    let node = na_make("when", first.line, ne_value(expression));
+    let node = na_make_when(first.line, ne_value(expression));
     return nac_finish(source, ne_next(expression), na_render(node), "push", "when");
 }
 
@@ -87,8 +87,7 @@ func nac_parse_each(source: str, first: NToken) -> [str] {
         if ne_is_ok(expression) == false {
             return nac_fail(mode.next, ne_message(expression));
         }
-        let node = na_make("each", first.line,
-                           item.text + " across " + ne_value(expression));
+        let node = na_make_each(first.line, item.text, EACH_ACROSS, ne_value(expression));
         return nac_finish(source, ne_next(expression), na_render(node), "push", "each");
     }
     if mode.text != "from" {
@@ -102,9 +101,7 @@ func nac_parse_each(source: str, first: NToken) -> [str] {
     }
     let finish = ne_parse_expression(source, range_mode.next, 0);
     if ne_is_ok(finish) == false { return nac_fail(range_mode.next, ne_message(finish)); }
-    let node = na_make("each", first.line,
-                       item.text + " from " + ne_value(start) + " " +
-                       range_mode.text + " " + ne_value(finish));
+    let node = na_make_each_from(first.line, item.text, ne_value(start), range_mode.text, ne_value(finish));
     return nac_finish(source, ne_next(finish), na_render(node), "push", "each");
 }
 
@@ -113,7 +110,7 @@ func nac_parse_choose(source: str, first: NToken) -> [str] {
     if ne_is_ok(expression) == false {
         return nac_fail(first.next, ne_message(expression));
     }
-    let node = na_make("choose", first.line, ne_value(expression));
+    let node = na_make_choose(first.line, ne_value(expression));
     return nac_finish(source, ne_next(expression), na_render(node), "push", "choose");
 }
 
@@ -125,10 +122,10 @@ func nac_parse_clause(source: str, first: NToken, stack: [str]) -> [str] {
         if next.text == "when" {
             let expression = ne_parse_expression(source, next.next, 0);
             if ne_is_ok(expression) == false { return nac_fail(next.next, ne_message(expression)); }
-            let node = na_make("otherwise-when", first.line, ne_value(expression));
+            let node = na_make_otherwise_when(first.line, ne_value(expression));
             return nac_finish(source, ne_next(expression), na_render(node), "none", "");
         }
-        let node = na_make("otherwise", first.line, "");
+        let node = na_make_otherwise(first.line);
         return nac_finish(source, first.next, na_render(node), "none", "");
     }
     if owner != "choose" { return nac_fail(first.start, "case has no owning choose"); }
@@ -145,8 +142,61 @@ func nac_parse_end(source: str, first: NToken, stack: [str]) -> [str] {
     if kind.text != owner {
         return nac_fail(kind.start, "mismatched block terminator");
     }
-    let node = na_make("end-" + owner, first.line, "");
+    let node = na_make_end_block(first.line, owner);
     return nac_finish(source, kind.next, na_render(node), "pop", owner);
+}
+
+func nac_skip_to_end(source: str, position: int, end_kind: str) -> int {
+    mut depth: int = 1;
+    mut pos: int = position;
+    while depth > 0 {
+        let t = natural_next(source, pos);
+        if t.kind == NT_EOF { return -1; }
+        if t.text == "end" {
+            let next = natural_next(source, t.next);
+            if next.text == end_kind {
+                let after = natural_next(source, next.next);
+                if after.text == end_kind and after.kind == NT_WORD {
+                    depth += 1;
+                    pos = after.next;
+                } else if after.kind == NT_NEWLINE or after.kind == NT_EOF {
+                    depth -= 1;
+                    if depth == 0 { return t.next; }
+                    pos = next.next;
+                } else {
+                    pos = next.next;
+                }
+            } else {
+                pos = t.next;
+            }
+            continue;
+        }
+        if t.text == end_kind and t.kind == NT_WORD {
+            let next = natural_next(source, t.next);
+            if next.text == end_kind {
+                depth += 1;
+                pos = next.next;
+            } else if next.kind == NT_NEWLINE or next.kind == NT_EOF {
+                depth -= 1;
+                if depth == 0 { return t.next; }
+            }
+        }
+        pos = t.next;
+    }
+    return -1;
+}
+
+func nac_skip_declaration(source: str, first: NToken) -> [str] {
+    let kind: str = first.text;
+    if kind != "routine" and kind != "record" and kind != "choice" and kind != "contract" and kind != "attempt" {
+        return nac_fail(first.start, "not a declaration");
+    }
+    let end_pos = nac_skip_to_end(source, first.next, kind);
+    if end_pos < 0 {
+        return nac_fail(first.start, "unterminated " + kind);
+    }
+    let t = natural_next(source, end_pos);
+    return nac_ok(t.next, "", "skip", kind);
 }
 
 func natural_control_ast_check(source: str) -> int {
@@ -183,6 +233,21 @@ func natural_control_ast_check(source: str) -> int {
             result = nac_parse_clause(source, first, stack);
         } else if first.text == "end" {
             result = nac_parse_end(source, first, stack);
+        } else if first.text == "routine" or first.text == "record" or first.text == "choice" or first.text == "contract" or first.text == "attempt" {
+            result = nac_skip_declaration(source, first);
+        } else if first.text == "bring" {
+            mut t = natural_next(source, first.next);
+            while t.kind != NT_NEWLINE and t.kind != NT_EOF {
+                t = natural_next(source, t.next);
+            }
+            result = nac_ok(t.next, "", "skip", "bring");
+        } else if first.text == "expose" {
+            let next = natural_next(source, first.next);
+            if next.text == "routine" {
+                result = nac_skip_declaration(source, next);
+            } else {
+                result = nac_fail(first.start, "expose must precede routine");
+            }
         } else {
             let statement = nas_statement(source, position);
             if nas_is_ok(statement) {

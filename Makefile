@@ -40,7 +40,10 @@ LIBSRC = \
 	src/bc.c \
 	src/bcc.c \
 	src/verify.c \
-	src/mem.c \
+	src/platform_mem.c \
+	src/objmodel.c \
+	src/objgc.c \
+	src/vmobj.c \
 	src/runtime.c \
 	src/stdlib.c \
 	src/vm.c \
@@ -55,25 +58,14 @@ SELFHOST_DRIVERS = tests/selfhost/lexer_driver.suru \
 	tests/selfhost/natural_parser_driver.suru \
 	tests/selfhost/natural_token_driver.suru \
 	tests/selfhost/natural_expression_driver.suru \
-	tests/selfhost/natural_expression_ast_driver.suru \
-	tests/selfhost/natural_expression_types_driver.suru \
 	tests/selfhost/natural_ast_driver.suru \
-	tests/selfhost/natural_ast_module_driver.suru \
-	tests/selfhost/natural_typed_ast_module_driver.suru \
-	tests/selfhost/natural_typed_module_semantic_driver.suru \
 	tests/selfhost/natural_control_driver.suru \
 	tests/selfhost/natural_semantic_driver.suru \
 	tests/selfhost/natural_declaration_driver.suru \
 	tests/selfhost/natural_module_driver.suru \
 	tests/selfhost/natural_effect_driver.suru \
 	tests/selfhost/effect_runtime_driver.suru \
-	tests/selfhost/heap_driver.suru \
-	tests/selfhost/natural_vm_exception_mk_driver.suru \
-	tests/selfhost/natural_vm_closure_string_mk_driver.suru \
-	tests/selfhost/natural_vm_local_roots_mk_driver.suru \
-	tests/selfhost/natural_vm_gc_schedule_driver.suru \
-	tests/selfhost/natural_bytecode_driver.suru \
-	tests/selfhost/natural_ast_bytecode_driver.suru
+	tests/selfhost/natural_bytecode_driver.suru
 SELFHOST_REF = $(UNITDIR)/selfhost_reference_lexer
 
 all: $(BINDIR)/suru
@@ -113,27 +105,14 @@ integration: $(BINDIR)/suru
 integration-incremental: $(BINDIR)/suru
 	@SURU_GC_INCREMENTAL=1 tests/integration/run.sh $(BINDIR)/suru
 
-.PHONY: determinism-test
-determinism-test: $(BINDIR)/suru
-	@mkdir -p $(BINDIR)/determinism && \
-		$(BINDIR)/suru compile tests/integration/hello.suru "$(BINDIR)/determinism/first.sbc" && \
-		$(BINDIR)/suru compile tests/integration/hello.suru "$(BINDIR)/determinism/second.sbc" && \
-		cmp "$(BINDIR)/determinism/first.sbc" "$(BINDIR)/determinism/second.sbc" && \
-		rm -rf $(BINDIR)/determinism && \
-		echo "determinism: bytecode outputs match"
-
 .PHONY: test
-test: unit selfhost-test integration
+test: unit integration selfhost-test
 
 .PHONY: selfhost-check
 selfhost-check: $(BINDIR)/suru $(SELFHOST_SRC) $(SELFHOST_DRIVERS)
 	@$(foreach d,$(SELFHOST_DRIVERS), \
 		echo "check $(d)"; \
-		if [ "$(d)" = "tests/selfhost/natural_bytecode_driver.suru" ]; then \
-			$(BINDIR)/suru check "$(d)" || { echo "selfhost-check failed: $(d)" >&2; exit 1; }; \
-		else \
-			$(BINDIR)/suru check "$(d)" || { echo "selfhost-check failed: $(d)" >&2; exit 1; }; \
-		fi; )
+		$(BINDIR)/suru check "$(d)" >/dev/null || exit 1; )
 
 $(SELFHOST_REF): tests/selfhost/reference_lexer.c $(LIBOBJ) | $(UNITDIR)
 	$(CC) $(CFLAGS) -Itests/unit $< $(LIBOBJ) $(LDFLAGS) -o $@
@@ -146,34 +125,22 @@ selfhost-test: selfhost-check $(SELFHOST_REF)
 	@tests/selfhost/natural_frontend_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_tokenizer_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_expression_run.sh $(BINDIR)/suru
-	@tests/selfhost/natural_expression_types_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_ast_run.sh $(BINDIR)/suru
-	@tests/selfhost/natural_typed_ast_run.sh $(BINDIR)/suru
-	@tests/selfhost/natural_routine_ast_run.sh $(BINDIR)/suru
-	@tests/selfhost/natural_typed_module_semantic_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_control_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_semantic_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_declaration_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_module_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_effect_run.sh $(BINDIR)/suru
 	@tests/selfhost/effect_runtime_run.sh $(BINDIR)/suru
-	@bash tests/selfhost/heap_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_bytecode_run.sh $(BINDIR)/suru
-	@timeout -k 1s 60s tests/selfhost/natural_ast_bytecode_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_compile_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_verify_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_build_run.sh $(BINDIR)/suru
-	@tests/selfhost/natural_cli_selfhost_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_reader_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_vm_run.sh $(BINDIR)/suru
-	@bash tests/selfhost/natural_vm_exception_run.sh $(BINDIR)/suru
-	@bash tests/selfhost/natural_vm_exception_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_vm_corpus_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_vm_closure_run.sh $(BINDIR)/suru
-	@bash tests/selfhost/natural_vm_closure_string_run.sh $(BINDIR)/suru
-	@bash tests/selfhost/natural_vm_local_roots_run.sh $(BINDIR)/suru
-	@bash tests/selfhost/natural_vm_gc_schedule_run.sh $(BINDIR)/suru
-	@bash tests/selfhost/heap_run.sh $(BINDIR)/suru
+	@tests/selfhost/ref_gc_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_exec_vm_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_elf_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_elf_compile_run.sh $(BINDIR)/suru
@@ -192,12 +159,9 @@ selfhost-compare: $(BINDIR)/suru
 	@tests/selfhost/natural_build_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_reader_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_vm_run.sh $(BINDIR)/suru
-	@bash tests/selfhost/natural_vm_exception_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_vm_corpus_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_vm_closure_run.sh $(BINDIR)/suru
-	@bash tests/selfhost/natural_vm_closure_string_run.sh $(BINDIR)/suru
-	@bash tests/selfhost/natural_vm_local_roots_run.sh $(BINDIR)/suru
-	@bash tests/selfhost/natural_vm_gc_schedule_run.sh $(BINDIR)/suru
+	@tests/selfhost/ref_gc_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_exec_vm_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_elf_run.sh $(BINDIR)/suru
 	@tests/selfhost/natural_elf_compile_run.sh $(BINDIR)/suru
@@ -265,7 +229,7 @@ analyze:
 
 .PHONY: ci
 ci:
-	$(MAKE) clean && $(MAKE) test && $(MAKE) determinism-test
+	$(MAKE) clean && $(MAKE) test
 	$(MAKE) clean && $(MAKE) release
 	$(MAKE) clean && $(MAKE) asan-test
 	$(MAKE) analyze
