@@ -108,6 +108,15 @@ integration-incremental: $(BINDIR)/suru
 .PHONY: test
 test: unit integration selfhost-test
 
+.PHONY: determinism-test
+determinism-test: $(BINDIR)/suru
+	@mkdir -p $(BINDIR)/determinism && \
+		$(BINDIR)/suru compile tests/integration/hello.suru "$(BINDIR)/determinism/first.sbc" && \
+		$(BINDIR)/suru compile tests/integration/hello.suru "$(BINDIR)/determinism/second.sbc" && \
+		cmp "$(BINDIR)/determinism/first.sbc" "$(BINDIR)/determinism/second.sbc" && \
+		rm -rf $(BINDIR)/determinism && \
+		echo "determinism: bytecode outputs match"
+
 .PHONY: selfhost-check
 selfhost-check: $(BINDIR)/suru $(SELFHOST_SRC) $(SELFHOST_DRIVERS)
 	@$(foreach d,$(SELFHOST_DRIVERS), \
