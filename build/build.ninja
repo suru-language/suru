@@ -42,6 +42,18 @@ include CMakeFiles/rules.ninja
 cmake_ninja_workdir = /home/error51/project/suru/build/
 
 #############################################
+# Utility command for test
+
+build CMakeFiles/test.util: CUSTOM_COMMAND
+  COMMAND = cd /home/error51/project/suru/build && /usr/bin/ctest
+  DESC = Running tests...
+  pool = console
+  restat = 1
+
+build test: phony CMakeFiles/test.util
+
+
+#############################################
 # Utility command for edit_cache
 
 build CMakeFiles/edit_cache.util: CUSTOM_COMMAND
@@ -144,6 +156,18 @@ build compiler/suru: C_EXECUTABLE_LINKER__suru_Debug compiler/CMakeFiles/suru.di
   TARGET_FILE = compiler/suru
   TARGET_PDB = suru.dbg
   TARGET_SUPPORT_DIR = compiler/CMakeFiles/suru.dir
+
+
+#############################################
+# Utility command for test
+
+build compiler/CMakeFiles/test.util: CUSTOM_COMMAND
+  COMMAND = cd /home/error51/project/suru/build/compiler && /usr/bin/ctest
+  DESC = Running tests...
+  pool = console
+  restat = 1
+
+build compiler/test: phony compiler/CMakeFiles/test.util
 
 
 #############################################
@@ -269,6 +293,18 @@ build tests/test_lexer: C_EXECUTABLE_LINKER__test_lexer_Debug tests/CMakeFiles/t
 
 
 #############################################
+# Utility command for test
+
+build tests/CMakeFiles/test.util: CUSTOM_COMMAND
+  COMMAND = cd /home/error51/project/suru/build/tests && /usr/bin/ctest
+  DESC = Running tests...
+  pool = console
+  restat = 1
+
+build tests/test: phony tests/CMakeFiles/test.util
+
+
+#############################################
 # Utility command for edit_cache
 
 build tests/CMakeFiles/edit_cache.util: CUSTOM_COMMAND
@@ -340,7 +376,7 @@ build tests/all: phony tests/test_lexer_cases tests/test_lexer
 #############################################
 # Re-run CMake if any of its inputs changed.
 
-build build.ninja /home/error51/project/suru/build/cmake_install.cmake /home/error51/project/suru/build/compiler/cmake_install.cmake /home/error51/project/suru/build/tests/cmake_install.cmake /home/error51/project/suru/build/tests/CTestTestfile.cmake: RERUN_CMAKE | /home/error51/project/suru/CMakeLists.txt /home/error51/project/suru/compiler/CMakeLists.txt /home/error51/project/suru/tests/CMakeLists.txt /usr/lib/llvm-21/cmake/FindFFI.cmake /usr/lib/llvm-21/cmake/FindLibEdit.cmake /usr/lib/llvm-21/cmake/Findzstd.cmake /usr/lib/llvm-21/cmake/LLVMConfig.cmake /usr/lib/llvm-21/cmake/LLVMConfigVersion.cmake /usr/lib/llvm-21/lib/cmake/llvm/LLVM-Config.cmake /usr/lib/llvm-21/lib/cmake/llvm/LLVMExports-relwithdebinfo.cmake /usr/lib/llvm-21/lib/cmake/llvm/LLVMExports.cmake /usr/share/cmake-4.2/Modules/CMakeCInformation.cmake /usr/share/cmake-4.2/Modules/CMakeCommonLanguageInclude.cmake /usr/share/cmake-4.2/Modules/CMakeGenericSystem.cmake /usr/share/cmake-4.2/Modules/CMakeInitializeConfigs.cmake /usr/share/cmake-4.2/Modules/CMakeLanguageInformation.cmake /usr/share/cmake-4.2/Modules/CMakePushCheckState.cmake /usr/share/cmake-4.2/Modules/CMakeSystemSpecificInformation.cmake /usr/share/cmake-4.2/Modules/CMakeSystemSpecificInitialize.cmake /usr/share/cmake-4.2/Modules/CheckCSourceCompiles.cmake /usr/share/cmake-4.2/Modules/CheckIncludeFile.cmake /usr/share/cmake-4.2/Modules/Compiler/CMakeCommonCompilerMacros.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU-C.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU.cmake /usr/share/cmake-4.2/Modules/FindCURL.cmake /usr/share/cmake-4.2/Modules/FindLibXml2.cmake /usr/share/cmake-4.2/Modules/FindPackageHandleStandardArgs.cmake /usr/share/cmake-4.2/Modules/FindPackageMessage.cmake /usr/share/cmake-4.2/Modules/FindPkgConfig.cmake /usr/share/cmake-4.2/Modules/FindZLIB.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeCLinkerInformation.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeCommonLinkerInformation.cmake /usr/share/cmake-4.2/Modules/Internal/CheckSourceCompiles.cmake /usr/share/cmake-4.2/Modules/Linker/GNU-C.cmake /usr/share/cmake-4.2/Modules/Linker/GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/Linux-GNU-C.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/Linux-GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-GNU-C.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-Initialize.cmake /usr/share/cmake-4.2/Modules/Platform/Linux.cmake /usr/share/cmake-4.2/Modules/Platform/UnixPaths.cmake /usr/share/cmake-4.2/Modules/SelectLibraryConfigurations.cmake CMakeCache.txt CMakeFiles/4.2.3/CMakeCCompiler.cmake CMakeFiles/4.2.3/CMakeSystem.cmake
+build build.ninja /home/error51/project/suru/build/cmake_install.cmake /home/error51/project/suru/build/compiler/cmake_install.cmake /home/error51/project/suru/build/tests/cmake_install.cmake /home/error51/project/suru/build/CTestTestfile.cmake /home/error51/project/suru/build/compiler/CTestTestfile.cmake /home/error51/project/suru/build/tests/CTestTestfile.cmake: RERUN_CMAKE | /home/error51/project/suru/CMakeLists.txt /home/error51/project/suru/compiler/CMakeLists.txt /home/error51/project/suru/tests/CMakeLists.txt /usr/lib/llvm-21/cmake/FindFFI.cmake /usr/lib/llvm-21/cmake/FindLibEdit.cmake /usr/lib/llvm-21/cmake/Findzstd.cmake /usr/lib/llvm-21/cmake/LLVMConfig.cmake /usr/lib/llvm-21/cmake/LLVMConfigVersion.cmake /usr/lib/llvm-21/lib/cmake/llvm/LLVM-Config.cmake /usr/lib/llvm-21/lib/cmake/llvm/LLVMExports-relwithdebinfo.cmake /usr/lib/llvm-21/lib/cmake/llvm/LLVMExports.cmake /usr/share/cmake-4.2/Modules/CMakeCInformation.cmake /usr/share/cmake-4.2/Modules/CMakeCommonLanguageInclude.cmake /usr/share/cmake-4.2/Modules/CMakeGenericSystem.cmake /usr/share/cmake-4.2/Modules/CMakeInitializeConfigs.cmake /usr/share/cmake-4.2/Modules/CMakeLanguageInformation.cmake /usr/share/cmake-4.2/Modules/CMakePushCheckState.cmake /usr/share/cmake-4.2/Modules/CMakeSystemSpecificInformation.cmake /usr/share/cmake-4.2/Modules/CMakeSystemSpecificInitialize.cmake /usr/share/cmake-4.2/Modules/CheckCSourceCompiles.cmake /usr/share/cmake-4.2/Modules/CheckIncludeFile.cmake /usr/share/cmake-4.2/Modules/Compiler/CMakeCommonCompilerMacros.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU-C.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU.cmake /usr/share/cmake-4.2/Modules/FindCURL.cmake /usr/share/cmake-4.2/Modules/FindLibXml2.cmake /usr/share/cmake-4.2/Modules/FindPackageHandleStandardArgs.cmake /usr/share/cmake-4.2/Modules/FindPackageMessage.cmake /usr/share/cmake-4.2/Modules/FindPkgConfig.cmake /usr/share/cmake-4.2/Modules/FindZLIB.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeCLinkerInformation.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeCommonLinkerInformation.cmake /usr/share/cmake-4.2/Modules/Internal/CheckSourceCompiles.cmake /usr/share/cmake-4.2/Modules/Linker/GNU-C.cmake /usr/share/cmake-4.2/Modules/Linker/GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/Linux-GNU-C.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/Linux-GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-GNU-C.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-Initialize.cmake /usr/share/cmake-4.2/Modules/Platform/Linux.cmake /usr/share/cmake-4.2/Modules/Platform/UnixPaths.cmake /usr/share/cmake-4.2/Modules/SelectLibraryConfigurations.cmake CMakeCache.txt CMakeFiles/4.2.3/CMakeCCompiler.cmake CMakeFiles/4.2.3/CMakeSystem.cmake
   pool = console
 
 
