@@ -8,3 +8,5 @@
 1	100	1796926104640076319	tests/CMakeFiles/test_lexer_cases.dir/__/compiler/src/lexer/lexer.c.o	4ec04dc10e87971
 1	100	1796926104638750455	tests/CMakeFiles/test_lexer_cases.dir/lexer/test_lexer_cases.c.o	c674c34d958713aa
 101	126	1796926104739166059	tests/test_lexer_cases	50a405e64a95fda1
+10	118	1796926857419648535	tests/CMakeFiles/test_lexer_cases.dir/lexer/test_lexer_cases.c.o	c674c34d958713aa
+119	143	1796926857528648664	tests/test_lexer_cases	50a405e64a95fda1

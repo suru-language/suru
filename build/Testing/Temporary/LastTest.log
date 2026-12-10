@@ -1,21 +1,18 @@
-Start testing: Dec 10 21:16 EAT
+Start testing: Dec 10 21:20 EAT
 ----------------------------------------------------------
 1/6 Testing: lexer_cases
 1/6 Test: lexer_cases
 Command: "/home/error51/project/suru/build/tests/test_lexer_cases"
 Directory: /home/error51/project/suru/build/tests
-"lexer_cases" start time: Dec 10 21:16 EAT
+"lexer_cases" start time: Dec 10 21:20 EAT
 Output:
 ----------------------------------------------------------
-FAIL /home/error51/project/suru/tests/lexer/test_lexer_cases.c:86: int is on line 3 (expected 3, got 2)
-FAIL /home/error51/project/suru/tests/lexer/test_lexer_cases.c:89: finish is on line 4 (expected 4, got 3)
-FAIL /home/error51/project/suru/tests/lexer/test_lexer_cases.c:90: finish is at column 1 (expected 1, got 5)
-23 checks, 3 failures
+24 checks, 0 failures
 <end of output>
 Test time =   0.00 sec
 ----------------------------------------------------------
-Test Failed.
-"lexer_cases" end time: Dec 10 21:16 EAT
+Test Passed.
+"lexer_cases" end time: Dec 10 21:20 EAT
 "lexer_cases" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -23,7 +20,7 @@ Test Failed.
 2/6 Test: lexer_hello
 Command: "/home/error51/project/suru/build/tests/test_lexer" "/home/error51/project/suru/tests/programs/valid/hello.suru"
 Directory: /home/error51/project/suru/build/tests
-"lexer_hello" start time: Dec 10 21:16 EAT
+"lexer_hello" start time: Dec 10 21:20 EAT
 Output:
 ----------------------------------------------------------
 1:1 TOK_CRAFT
@@ -39,7 +36,7 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"lexer_hello" end time: Dec 10 21:16 EAT
+"lexer_hello" end time: Dec 10 21:20 EAT
 "lexer_hello" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -47,7 +44,7 @@ Test Passed.
 3/6 Test: lexer_arithmetic
 Command: "/home/error51/project/suru/build/tests/test_lexer" "/home/error51/project/suru/tests/programs/valid/arithmetic.suru"
 Directory: /home/error51/project/suru/build/tests
-"lexer_arithmetic" start time: Dec 10 21:16 EAT
+"lexer_arithmetic" start time: Dec 10 21:20 EAT
 Output:
 ----------------------------------------------------------
 1:1 TOK_CRAFT
@@ -87,7 +84,7 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"lexer_arithmetic" end time: Dec 10 21:16 EAT
+"lexer_arithmetic" end time: Dec 10 21:20 EAT
 "lexer_arithmetic" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -95,7 +92,7 @@ Test Passed.
 4/6 Test: lexer_conditional
 Command: "/home/error51/project/suru/build/tests/test_lexer" "/home/error51/project/suru/tests/programs/valid/conditional.suru"
 Directory: /home/error51/project/suru/build/tests
-"lexer_conditional" start time: Dec 10 21:16 EAT
+"lexer_conditional" start time: Dec 10 21:20 EAT
 Output:
 ----------------------------------------------------------
 1:1 TOK_CRAFT
@@ -131,7 +128,7 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"lexer_conditional" end time: Dec 10 21:16 EAT
+"lexer_conditional" end time: Dec 10 21:20 EAT
 "lexer_conditional" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -139,7 +136,7 @@ Test Passed.
 5/6 Test: lexer_function
 Command: "/home/error51/project/suru/build/tests/test_lexer" "/home/error51/project/suru/tests/programs/valid/function.suru"
 Directory: /home/error51/project/suru/build/tests
-"lexer_function" start time: Dec 10 21:16 EAT
+"lexer_function" start time: Dec 10 21:20 EAT
 Output:
 ----------------------------------------------------------
 1:1 TOK_CRAFT
@@ -166,7 +163,7 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"lexer_function" end time: Dec 10 21:16 EAT
+"lexer_function" end time: Dec 10 21:20 EAT
 "lexer_function" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -174,7 +171,7 @@ Test Passed.
 6/6 Test: lexer_expression
 Command: "/home/error51/project/suru/build/tests/test_lexer" "/home/error51/project/suru/tests/programs/valid/expression.suru"
 Directory: /home/error51/project/suru/build/tests
-"lexer_expression" start time: Dec 10 21:16 EAT
+"lexer_expression" start time: Dec 10 21:20 EAT
 Output:
 ----------------------------------------------------------
 1:1 TOK_CRAFT
@@ -203,13 +200,30 @@ Output:
 5:10 TOK_IDENT 'c'
 5:12 TOK_AS
 5:15 TOK_NOT
-5:19 TOK_ERROR
+5:19 TOK_IDENT 'x'
+5:21 TOK_IS
+5:24 TOK_IDENT 'y'
+5:26 TOK_AND
+5:30 TOK_IDENT 'x'
+5:32 TOK_ABOVE
+5:38 TOK_INT 0
+5:39 TOK_NEWLINE
+6:5 TOK_SHOW
+6:10 TOK_IDENT 'b'
+6:11 TOK_NEWLINE
+7:5 TOK_SHOW
+7:10 TOK_IDENT 'c'
+7:11 TOK_NEWLINE
+8:1 TOK_FINISH
+8:8 TOK_CRAFT
+8:13 TOK_NEWLINE
+9:1 TOK_EOF
 <end of output>
 Test time =   0.00 sec
 ----------------------------------------------------------
-Test Failed.
-"lexer_expression" end time: Dec 10 21:16 EAT
+Test Passed.
+"lexer_expression" end time: Dec 10 21:20 EAT
 "lexer_expression" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-End testing: Dec 10 21:16 EAT
+End testing: Dec 10 21:20 EAT
