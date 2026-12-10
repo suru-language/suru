@@ -1,6 +1,0 @@
-type Pair { let left: int; let right: iit; }
-func main() {
-    let p = Pair(4, 4);
-    l%tt;
-   boooooooooooooooooooooooooooooooooooooooooooooooooooprln(to_str(sum));
-}

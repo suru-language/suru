@@ -1,4 +1,0 @@
-func min() {
-    for x in ranke_step(0, 10, 3) { println(x); }
-rintln("assert-0k");
-}

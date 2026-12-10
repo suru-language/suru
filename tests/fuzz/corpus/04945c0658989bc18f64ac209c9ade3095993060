@@ -1,5 +1,0 @@
-func main() {
-  ntintln("hi");
-    prntintln("hi");
-    println(ab(("2.5")));
-}

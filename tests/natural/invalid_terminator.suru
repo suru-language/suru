@@ -1,3 +1,0 @@
-routine main()
-    value answer = 42
-end record

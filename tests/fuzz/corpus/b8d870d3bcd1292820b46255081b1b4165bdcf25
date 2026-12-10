@@ -1,3 +1,0 @@
-func main() {
-    py----------rintln("hello word");
-}

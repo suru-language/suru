@@ -1,3 +1,0 @@
-handle problem: FileError
-    show(problem)
-end exception

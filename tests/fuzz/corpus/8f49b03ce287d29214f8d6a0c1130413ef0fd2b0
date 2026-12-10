@@ -1,5 +1,0 @@
-func main() {
-  rintln(min(3, 9));
-    prr+ntln(fx(3, 9));
-    pr+ntln();
-}

@@ -1,4 +1,0 @@
-type Pair { }
-func main() {
- n(to_(sum));
-}

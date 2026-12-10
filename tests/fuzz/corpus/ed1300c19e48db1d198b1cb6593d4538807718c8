@@ -1,4 +1,0 @@
-type Pair { let left: int; }
-func main() {
------- println(to_str(sum));
-}

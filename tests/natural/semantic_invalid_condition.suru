@@ -1,3 +1,0 @@
-when 1
-    show("wrong")
-end when

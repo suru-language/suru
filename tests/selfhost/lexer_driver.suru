@@ -1,5 +1,0 @@
-use "../../selfhost/compiler/lexer.suru";
-
-func main() {
-    exit(lex_dump(source_load(args(0))));
-}

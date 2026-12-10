@@ -1,6 +1,0 @@
-func main() {
-    println(42);
- //////n() {
-    println(42);
- ////////
-}

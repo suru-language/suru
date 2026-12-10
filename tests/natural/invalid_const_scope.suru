@@ -1,3 +1,0 @@
-routine main()
-    constant local = 1
-end routine

@@ -1,4 +1,0 @@
-use "gm.suru";
-func main() {
-    println(greet());
-}

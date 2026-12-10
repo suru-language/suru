@@ -1,6 +1,0 @@
-type Pair { let left: int; let right: int; }
-func main() {
-    lr(3, 4);
-    let sum = p.left + p.right;
-    println(to_str(sum));
-}

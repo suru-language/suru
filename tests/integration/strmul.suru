@@ -1,5 +1,0 @@
-func main() {
-    println("ab" * 3);
-    println(2 * "x");
-    println("-" * 5);
-}

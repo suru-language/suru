@@ -1,4 +1,0 @@
-type Pair { let left: int; let ri0ht: int; }
-func main() {
-    ~~(tr(sum));
-}

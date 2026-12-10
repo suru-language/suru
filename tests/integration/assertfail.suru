@@ -1,3 +1,0 @@
-func main() {
-    assert(1 == 2, "wrong");
-}

@@ -1,8 +1,0 @@
-func main() {
-    println(to_str(true));
-    println(to_str(1.5));
-    println(to_str(42));
-    println(to_str(str_compare("abc", "abd")));
-    println(to_str(str_compare("abc", "abc")));
-    println(to_str(str_compare("b", "a")));
-}

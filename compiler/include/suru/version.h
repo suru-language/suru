@@ -1,9 +1,0 @@
-#ifndef SURU_VERSION_H
-#define SURU_VERSION_H
-
-#define SURU_VERSION_MAJOR 0
-#define SURU_VERSION_MINOR 1
-#define SURU_VERSION_PATCH 0
-#define SURU_VERSION_STRING "0.1.0"
-
-#endif

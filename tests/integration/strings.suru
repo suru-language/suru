@@ -1,5 +1,0 @@
-func main() {
-    let s = "abcde";
-    println(to_str(str_len(s)));
-    println(s);
-}

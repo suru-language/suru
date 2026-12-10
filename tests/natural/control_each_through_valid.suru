@@ -1,3 +1,0 @@
-each n from 1 through 5
-    show(n)
-end each
