@@ -11,5 +11,11 @@ endif()
 
 option(SURU_BUILD_TESTS "Build tests" ON)
 
+if(SURU_BUILD_TESTS)
+    enable_testing()
+endif()
+
 add_subdirectory(compiler)
-add_subdirectory(tests)
+if(SURU_BUILD_TESTS)
+    add_subdirectory(tests)
+endif()
