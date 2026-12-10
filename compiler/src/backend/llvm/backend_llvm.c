@@ -1,5 +1,7 @@
 #include "suru/backend.h"
 
+#include <stddef.h>
+
 #include <llvm-c/Core.h>
 #include <llvm/Config/llvm-config.h>
 
