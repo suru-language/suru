@@ -1,10 +1,12 @@
 #include <stdio.h>
 #include <string.h>
 #include "suru/lexer.h"
+#include "suru/parser.h"
+#include "suru/ast.h"
 
 #define SURU_VERSION "0.1.0"
 
-static int cmd_tokenize(const char *path) {
+static int cmd_tokens(const char *path) {
     Lexer *l = lexer_open(path);
     if (!l) {
         fprintf(stderr, "suru: cannot open '%s'\n", path);
@@ -33,6 +35,26 @@ static int cmd_tokenize(const char *path) {
     return failed;
 }
 
+/* Parse and report syntax errors. Exit 0 = OK, 1 = error. */
+static int cmd_check(const char *path) {
+    Parser *p = parser_open(path);
+    if (!p) {
+        fprintf(stderr, "suru: cannot open '%s'\n", path);
+        return 1;
+    }
+    AstNode *program = parser_parse_program(p);
+    if (!program) {
+        fprintf(stderr, "%s:%d:%d: error: %s\n",
+                path, parser_error_line(p), parser_error_column(p),
+                parser_error(p));
+        parser_close(p);
+        return 1;
+    }
+    parser_close(p);
+    ast_free(program);
+    return 0;
+}
+
 static void usage(FILE *out) {
     fprintf(out,
         "suru %s - the SURU language compiler\n"
@@ -40,7 +62,7 @@ static void usage(FILE *out) {
         "Usage:\n"
         "  suru version            Print the compiler version\n"
         "  suru tokens <file>      Tokenize a .suru file (debug)\n"
-        "  suru check <file>       Parse and type-check (not yet implemented)\n"
+        "  suru check <file>       Parse and report syntax errors\n"
         "  suru build <file>       Compile to a native executable (not yet implemented)\n"
         "  suru run <file>         Build and run (not yet implemented)\n",
         SURU_VERSION);
@@ -57,10 +79,13 @@ int main(int argc, char **argv) {
     }
     if (strcmp(argv[1], "tokens") == 0) {
         if (argc != 3) { usage(stderr); return 2; }
-        return cmd_tokenize(argv[2]);
+        return cmd_tokens(argv[2]);
     }
-    if (strcmp(argv[1], "check") == 0 ||
-        strcmp(argv[1], "build") == 0 ||
+    if (strcmp(argv[1], "check") == 0) {
+        if (argc != 3) { usage(stderr); return 2; }
+        return cmd_check(argv[2]);
+    }
+    if (strcmp(argv[1], "build") == 0 ||
         strcmp(argv[1], "run") == 0) {
         fprintf(stderr, "suru: '%s' is not implemented yet in version %s\n",
                 argv[1], SURU_VERSION);

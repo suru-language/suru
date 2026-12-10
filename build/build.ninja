@@ -137,6 +137,24 @@ build compiler/CMakeFiles/suru.dir/src/lexer/lexer.c.o: C_COMPILER__suru_unscann
   OBJECT_FILE_DIR = compiler/CMakeFiles/suru.dir/src/lexer
   TARGET_SUPPORT_DIR = compiler/CMakeFiles/suru.dir
 
+build compiler/CMakeFiles/suru.dir/src/ast/ast.c.o: C_COMPILER__suru_unscanned_Debug /home/error51/project/suru/compiler/src/ast/ast.c || cmake_object_order_depends_target_suru
+  CONFIG = Debug
+  DEP_FILE = compiler/CMakeFiles/suru.dir/src/ast/ast.c.o.d
+  FLAGS = -g -std=c11   -D_GNU_SOURCE -DEXPERIMENTAL_KEY_INSTRUCTIONS -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -Wall -Wextra -Wpedantic
+  INCLUDES = -I/usr/lib/llvm-21/include -I/home/error51/project/suru/compiler/include
+  OBJECT_DIR = compiler/CMakeFiles/suru.dir
+  OBJECT_FILE_DIR = compiler/CMakeFiles/suru.dir/src/ast
+  TARGET_SUPPORT_DIR = compiler/CMakeFiles/suru.dir
+
+build compiler/CMakeFiles/suru.dir/src/parser/parser.c.o: C_COMPILER__suru_unscanned_Debug /home/error51/project/suru/compiler/src/parser/parser.c || cmake_object_order_depends_target_suru
+  CONFIG = Debug
+  DEP_FILE = compiler/CMakeFiles/suru.dir/src/parser/parser.c.o.d
+  FLAGS = -g -std=c11   -D_GNU_SOURCE -DEXPERIMENTAL_KEY_INSTRUCTIONS -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -Wall -Wextra -Wpedantic
+  INCLUDES = -I/usr/lib/llvm-21/include -I/home/error51/project/suru/compiler/include
+  OBJECT_DIR = compiler/CMakeFiles/suru.dir
+  OBJECT_FILE_DIR = compiler/CMakeFiles/suru.dir/src/parser
+  TARGET_SUPPORT_DIR = compiler/CMakeFiles/suru.dir
+
 
 # =============================================================================
 # Link build statements for EXECUTABLE target suru
@@ -145,7 +163,7 @@ build compiler/CMakeFiles/suru.dir/src/lexer/lexer.c.o: C_COMPILER__suru_unscann
 #############################################
 # Link the executable compiler/suru
 
-build compiler/suru: C_EXECUTABLE_LINKER__suru_Debug compiler/CMakeFiles/suru.dir/src/main.c.o compiler/CMakeFiles/suru.dir/src/lexer/lexer.c.o
+build compiler/suru: C_EXECUTABLE_LINKER__suru_Debug compiler/CMakeFiles/suru.dir/src/main.c.o compiler/CMakeFiles/suru.dir/src/lexer/lexer.c.o compiler/CMakeFiles/suru.dir/src/ast/ast.c.o compiler/CMakeFiles/suru.dir/src/parser/parser.c.o
   CONFIG = Debug
   DEP_FILE = compiler/CMakeFiles/suru.dir/link.d
   FLAGS = -g

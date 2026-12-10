@@ -23,6 +23,8 @@ include_directories(${CMAKE_CURRENT_SOURCE_DIR}/include)
 set(SURU_SOURCES
     src/main.c
     src/lexer/lexer.c
+    src/ast/ast.c
+    src/parser/parser.c
 )
 
 add_executable(suru ${SURU_SOURCES})
