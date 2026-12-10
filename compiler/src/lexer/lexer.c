@@ -1,0 +1,356 @@
+#include "suru/lexer.h"
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include <stdio.h>
+#include <stdarg.h>
+
+/* ------------------------------------------------------------------ */
+/*  Keyword table                                                       */
+/* ------------------------------------------------------------------ */
+typedef struct { const char *name; TokenType type; } Keyword;
+
+static const Keyword KEYWORDS[] = {
+    {"hold",       TOK_HOLD},
+    {"vary",       TOK_VARY},
+    {"set",        TOK_SET},
+    {"craft",      TOK_CRAFT},
+    {"invoke",     TOK_INVOKE},
+    {"choose",     TOK_CHOOSE},
+    {"when",       TOK_WHEN},
+    {"otherwise",  TOK_OTHERWISE},
+    {"finish",     TOK_FINISH},
+    {"show",       TOK_SHOW},
+    {"give",       TOK_GIVE},
+    {"repeat",     TOK_REPEAT},
+    {"using",      TOK_USING},
+    {"to",         TOK_TO},
+    {"as",         TOK_AS},
+    {"plus",       TOK_PLUS},
+    {"minus",      TOK_MINUS},
+    {"times",      TOK_TIMES},
+    {"divided",    TOK_DIVIDED},
+    {"by",         TOK_BY},
+    {"remainder",  TOK_REMAINDER},
+    {"of",         TOK_OF},
+    {"above",      TOK_ABOVE},
+    {"below",      TOK_BELOW},
+    {"at",         TOK_AT},
+    {"least",      TOK_LEAST},
+    {"most",       TOK_MOST},
+    {"is",         TOK_IS},
+    {"differs",    TOK_DIFFERS},
+    {"from",       TOK_FROM},
+    {"and",        TOK_AND},
+    {"or",         TOK_OR},
+    {"not",        TOK_NOT},
+    {"true",       TOK_TRUE},
+    {"false",      TOK_FALSE},
+    {NULL,         0}
+};
+
+static TokenType keyword_type(const char *word) {
+    for (const Keyword *k = KEYWORDS; k->name; k++) {
+        if (strcmp(word, k->name) == 0) return k->type;
+    }
+    return TOK_IDENT;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Lexer state                                                         */
+/* ------------------------------------------------------------------ */
+struct Lexer {
+    const char *file;
+    FILE *fp;
+    int line;     /* 1-based; line of next character */
+    int column;   /* 1-based; column of next character */
+    int next;     /* next character to process, or EOF */
+    char err[256];
+};
+
+static int peek(Lexer *l)  { return l->next; }
+
+static int advance(Lexer *l) {
+    int c = l->next;
+    if (c == '\n') {
+        l->line++;
+        l->column = 1;
+    } else if (c != EOF) {
+        l->column++;
+    }
+    l->next = fgetc(l->fp);
+    return c;
+}
+
+Lexer *lexer_open(const char *file_name) {
+    FILE *fp = fopen(file_name, "r");
+    if (!fp) return NULL;
+    Lexer *l = (Lexer *)malloc(sizeof(Lexer));
+    l->file = file_name;
+    l->fp   = fp;
+    l->line = 1;
+    l->column = 1;
+    l->next = fgetc(fp);
+    l->err[0] = '\0';
+    return l;
+}
+
+void lexer_close(Lexer *l) {
+    if (l) {
+        if (l->fp) fclose(l->fp);
+        free(l);
+    }
+}
+
+const char *lexer_error(const Lexer *l) {
+    return l->err[0] ? l->err : NULL;
+}
+
+static void set_error(Lexer *l, const char *fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(l->err, sizeof(l->err), fmt, args);
+    va_end(args);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Token construction helpers                                          */
+/* ------------------------------------------------------------------ */
+static Token make(TokenType type, int line, int col) {
+    Token t;
+    t.type = type;
+    t.line = line;
+    t.column = col;
+    t.value.int_val = 0;
+    return t;
+}
+
+static Token make_int(long v, int line, int col) {
+    Token t = make(TOK_INT, line, col);
+    t.value.int_val = v;
+    return t;
+}
+
+static Token make_str(TokenType type, char *s, int line, int col) {
+    Token t = make(type, line, col);
+    t.value.str_val = s;
+    return t;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Low-level helpers                                                  */
+/* ------------------------------------------------------------------ */
+static void skip_space(Lexer *l) {
+    while (peek(l) == ' ' || peek(l) == '\t')
+        advance(l);
+}
+
+static int is_ident_start(int c) {
+    return isalpha(c) || c == '_';
+}
+
+static int is_ident_char(int c) {
+    return isalnum(c) || c == '_';
+}
+
+/* Read identifier into a heap-allocated buffer (caller frees). */
+static char *read_ident(Lexer *l) {
+    size_t cap = 32;
+    size_t len = 0;
+    char *buf = (char *)malloc(cap);
+    while (is_ident_char(peek(l))) {
+        if (len + 1 >= cap) { cap *= 2; buf = (char *)realloc(buf, cap); }
+        buf[len++] = (char)advance(l);
+    }
+    buf[len] = '\0';
+    return buf;
+}
+
+/* Read integer value. */
+static long read_int(Lexer *l) {
+    long v = 0;
+    while (isdigit(peek(l))) {
+        v = v * 10 + (advance(l) - '0');
+    }
+    return v;
+}
+
+/*
+ * Read braced content (comment or text literal).
+ * The opening brace has already been consumed.
+ * Returns heap-allocated string for text; NULL for comment.
+ * Sets l->err on error and returns NULL.
+ * depth: tracks brace nesting (starts at 1).
+ */
+static char *read_brace_content(Lexer *l, int is_text) {
+    size_t cap = 128;
+    size_t len = 0;
+    char *buf = is_text ? (char *)malloc(cap) : NULL;
+    int depth = 1;
+
+    while (depth > 0) {
+        int c = peek(l);
+        if (c == EOF) {
+            set_error(l, "unterminated %s literal", is_text ? "text" : "comment");
+            free(buf);
+            return NULL;
+        }
+        c = advance(l);
+
+        if (is_text && c == '\\') {
+            int n = peek(l);
+            if (n == '{' || n == '}' || n == '\\') {
+                c = advance(l);
+            } else {
+                set_error(l, "invalid escape '\\%c' in text literal", n);
+                free(buf);
+                return NULL;
+            }
+        }
+
+        if (c == '{') {
+            depth++;
+        } else if (c == '}') {
+            depth--;
+            if (depth == 0) break; /* not part of content */
+        }
+
+        if (is_text) {
+            if (len + 1 >= cap) { cap *= 2; buf = (char *)realloc(buf, cap); }
+            buf[len++] = (char)c;
+        }
+    }
+
+    if (is_text) {
+        buf[len] = '\0';
+        return buf;
+    }
+    return NULL;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Public API                                                         */
+/* ------------------------------------------------------------------ */
+Token lexer_next(Lexer *l) {
+    for (;;) {
+        /* Skip horizontal whitespace */
+        skip_space(l);
+
+        int line = l->line;
+        int col  = l->column;
+        int c = peek(l);
+
+        /* EOF */
+        if (c == EOF) {
+            return make(TOK_EOF, line, col);
+        }
+
+        /* Newline */
+        if (c == '\n') {
+            advance(l);
+            return make(TOK_NEWLINE, line, col);
+        }
+
+        /* Identifier or keyword */
+        if (is_ident_start(c)) {
+            char *word = read_ident(l);
+
+            /* Check for 'note{' comment start */
+            if (strcmp(word, "note") == 0 && peek(l) == '{') {
+                free(word);
+                advance(l); /* consume '{' */
+                if (!read_brace_content(l, 0)) {
+                    /* error already set */
+                    return make(TOK_ERROR, line, col);
+                }
+                continue; /* skip comment, get next token */
+            }
+
+            /* Check for 'text{' literal start */
+            if (strcmp(word, "text") == 0 && peek(l) == '{') {
+                free(word);
+                advance(l); /* consume '{' */
+                char *content = read_brace_content(l, 1);
+                if (!content) {
+                    /* error already set */
+                    return make(TOK_ERROR, line, col);
+                }
+                return make_str(TOK_TEXT, content, line, col);
+            }
+
+            TokenType kt = keyword_type(word);
+            if (kt != TOK_IDENT) {
+                free(word);
+                return make(kt, line, col);
+            }
+            return make_str(TOK_IDENT, word, line, col);
+        }
+
+        /* Integer literal */
+        if (isdigit(c)) {
+            long v = read_int(l);
+            return make_int(v, line, col);
+        }
+
+        /* Unknown character */
+        advance(l);
+        set_error(l, "unexpected character '%c' (ASCII %d)", c, c);
+        return make(TOK_ERROR, line, col);
+    }
+}
+
+const char *token_type_to_string(TokenType type) {
+    switch (type) {
+#define X(t) case t: return #t;
+        X(TOK_EOF)
+        X(TOK_NEWLINE)
+        X(TOK_IDENT)
+        X(TOK_INT)
+        X(TOK_TEXT)
+        X(TOK_ERROR)
+        X(TOK_HOLD)
+        X(TOK_VARY)
+        X(TOK_SET)
+        X(TOK_CRAFT)
+        X(TOK_INVOKE)
+        X(TOK_CHOOSE)
+        X(TOK_WHEN)
+        X(TOK_OTHERWISE)
+        X(TOK_FINISH)
+        X(TOK_SHOW)
+        X(TOK_GIVE)
+        X(TOK_REPEAT)
+        X(TOK_USING)
+        X(TOK_TO)
+        X(TOK_AS)
+        X(TOK_PLUS)
+        X(TOK_MINUS)
+        X(TOK_TIMES)
+        X(TOK_DIVIDED)
+        X(TOK_BY)
+        X(TOK_REMAINDER)
+        X(TOK_OF)
+        X(TOK_ABOVE)
+        X(TOK_BELOW)
+        X(TOK_AT)
+        X(TOK_LEAST)
+        X(TOK_MOST)
+        X(TOK_IS)
+        X(TOK_DIFFERS)
+        X(TOK_FROM)
+        X(TOK_AND)
+        X(TOK_OR)
+        X(TOK_NOT)
+        X(TOK_TRUE)
+        X(TOK_FALSE)
+#undef X
+        default: return "<unknown>";
+    }
+}
+
+void token_free(Token *t) {
+    if ((t->type == TOK_IDENT || t->type == TOK_TEXT) && t->value.str_val) {
+        free(t->value.str_val);
+        t->value.str_val = NULL;
+    }
+}

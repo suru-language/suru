@@ -1,0 +1,9 @@
+{
+	"InstallScripts" : 
+	[
+		"/home/error51/project/suru/build/cmake_install.cmake",
+		"/home/error51/project/suru/build/compiler/cmake_install.cmake",
+		"/home/error51/project/suru/build/tests/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

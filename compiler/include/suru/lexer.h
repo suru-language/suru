@@ -1,0 +1,72 @@
+#ifndef SURU_LEXER_H
+#define SURU_LEXER_H
+
+#include <stddef.h>
+#include <stdio.h>
+
+typedef struct Lexer Lexer;
+
+typedef enum {
+    TOK_EOF,
+    TOK_NEWLINE,
+    TOK_IDENT,
+    TOK_INT,
+    TOK_TEXT,
+    TOK_ERROR,
+
+    TOK_HOLD,
+    TOK_VARY,
+    TOK_SET,
+    TOK_CRAFT,
+    TOK_INVOKE,
+    TOK_CHOOSE,
+    TOK_WHEN,
+    TOK_OTHERWISE,
+    TOK_FINISH,
+    TOK_SHOW,
+    TOK_GIVE,
+    TOK_REPEAT,
+    TOK_USING,
+    TOK_TO,
+    TOK_AS,
+
+    TOK_PLUS,
+    TOK_MINUS,
+    TOK_TIMES,
+    TOK_DIVIDED,   /* part of "divided by" */
+    TOK_BY,
+    TOK_REMAINDER, /* part of "remainder of" */
+    TOK_OF,
+    TOK_ABOVE,
+    TOK_BELOW,
+    TOK_AT,
+    TOK_LEAST,
+    TOK_MOST,
+    TOK_IS,
+    TOK_DIFFERS,   /* part of "differs from" */
+    TOK_FROM,
+    TOK_AND,
+    TOK_OR,
+    TOK_NOT,
+    TOK_TRUE,
+    TOK_FALSE
+} TokenType;
+
+typedef struct {
+    TokenType type;
+    int line;      /* 1-based */
+    int column;    /* 1-based */
+    union {
+        long int_val;
+        char *str_val; /* heap-allocated; caller frees via token_free */
+    } value;
+} Token;
+
+Lexer *lexer_open(const char *file_name);
+void lexer_close(Lexer *l);
+Token lexer_next(Lexer *l);
+const char *lexer_error(const Lexer *l);
+void token_free(Token *t);
+const char *token_type_to_string(TokenType type);
+
+#endif /* SURU_LEXER_H */
