@@ -26,9 +26,10 @@ cd build && ctest --output-on-failure
 ## Milestone status
 
 - M0 Foundation: done (builds, `suru version`).
-- M1 Spec: `docs/language/spec-0.1.md` drafted.
-- M2 Lexer: implemented; unit test `lexer_hello` registered; expand coverage.
-- M3-M9: pending.
+- M1 Spec: `docs/language/spec-0.1.md` finalized.
+- M2 Lexer: done. 29-assertion suite + 5 fixture smoke tests, all passing (`ctest`).
+- M3 Parser & AST: in progress.
+- M4-M9: pending.
 
 ## Conventions
 
