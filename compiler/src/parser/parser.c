@@ -381,8 +381,12 @@ static AstNode *parse_statement(Parser *p) {
     if (at(p, TOK_HOLD) || at(p, TOK_VARY)) {
         int mutable_ = at(p, TOK_VARY);
         advance(p);
-        if (!expect(p, TOK_IDENT, "variable name")) return NULL;
-        char *name = strdup(p->cur.value.str_val);
+        if (!at(p, TOK_IDENT)) {
+            perr(p, "expected variable name, found '%s'",
+                 token_type_to_string(p->cur.type));
+            return NULL;
+        }
+        char *name = strdup(p->cur.value.str_val); /* capture before consuming */
         advance(p);
         if (!expect(p, TOK_AS, "'as'")) { free(name); return NULL; }
         AstNode *init = parse_or(p);
@@ -397,8 +401,12 @@ static AstNode *parse_statement(Parser *p) {
 
     if (at(p, TOK_SET)) {
         advance(p);
-        if (!expect(p, TOK_IDENT, "variable name")) return NULL;
-        char *name = strdup(p->cur.value.str_val);
+        if (!at(p, TOK_IDENT)) {
+            perr(p, "expected variable name, found '%s'",
+                 token_type_to_string(p->cur.type));
+            return NULL;
+        }
+        char *name = strdup(p->cur.value.str_val); /* capture before consuming */
         advance(p);
         if (!expect(p, TOK_TO, "'to'")) { free(name); return NULL; }
         AstNode *value = parse_or(p);
@@ -424,8 +432,12 @@ static AstNode *parse_statement(Parser *p) {
 
     if (at(p, TOK_INVOKE)) {
         advance(p);
-        if (!expect(p, TOK_IDENT, "function name")) return NULL;
-        char *name = strdup(p->cur.value.str_val);
+        if (!at(p, TOK_IDENT)) {
+            perr(p, "expected function name, found '%s'",
+                 token_type_to_string(p->cur.type));
+            return NULL;
+        }
+        char *name = strdup(p->cur.value.str_val); /* capture before consuming */
         advance(p);
         if (!expect(p, TOK_USING, "'using'")) { free(name); return NULL; }
         if (!expect(p, TOK_NEWLINE, "newline after invocation")) {
@@ -447,8 +459,12 @@ static AstNode *parse_statement(Parser *p) {
 static AstNode *parse_function(Parser *p) {
     int line = p->cur.line, col = p->cur.column;
     expect(p, TOK_CRAFT, "'craft'");
-    if (!expect(p, TOK_IDENT, "function name")) return NULL;
-    char *name = strdup(p->cur.value.str_val);
+    if (!at(p, TOK_IDENT)) {
+        perr(p, "expected function name, found '%s'",
+             token_type_to_string(p->cur.type));
+        return NULL;
+    }
+    char *name = strdup(p->cur.value.str_val); /* capture before consuming */
     advance(p);
     if (!expect(p, TOK_NEWLINE, "newline after function header")) {
         free(name);
