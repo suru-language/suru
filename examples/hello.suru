@@ -1,0 +1,3 @@
+craft main
+    show text{Hello, SURU!}
+finish craft

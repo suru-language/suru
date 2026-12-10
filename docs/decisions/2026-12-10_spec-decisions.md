@@ -14,7 +14,7 @@ Date: 2026-12-10
   - Level 5: additive (`plus`, `minus`)
   - Level 6: multiplicative (`times`, `divided by`, `remainder of`)
   - Level 7: unary (`not`, `minus`)
-- **Multi‑word tokens**: The lexer will combine `differs`+`from`, `divided`+`by`, `remainder`+`of`, `at`+`least`, `at`+`most` into single tokens.
+- **Multi‑word operators**: The lexer emits separate tokens for each word; the parser will combine them when they appear consecutively. This simplifies lexing while keeping the language grammar clear.
 - **No parameters or return values in 0.1**: The `give` keyword is reserved; functions are void and take no arguments. Invocation uses `invoke name using`.
 - **Conditional syntax**: `choose` with one or more `when` arms and an optional `otherwise`, terminated by `finish choose`.
 - **Block scoping**: Each `choose` body and function body creates a new scope; shadowing allowed.
@@ -22,7 +22,7 @@ Date: 2026-12-10
 
 ## 2. Implementation
 
-- **Lexer**: Will treat comments `note{...}` and text `text{...}` as balanced‑brace regions.
+- **Lexer**: Recognises `note{...}` and `text{...}` as balanced‑brace regions; treats newline as a token.
 - **Parser**: Recursive descent with precedence climbing.
 - **IR**: A custom text‑based IR will be generated before LLVM codegen.
 
