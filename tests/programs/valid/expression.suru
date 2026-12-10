@@ -1,0 +1,8 @@
+craft main
+    hold x as 10
+    hold y as 20
+    hold b as x plus y times 2
+    hold c as not (x is y) and (x above 0)
+    show b
+    show c
+finish craft
