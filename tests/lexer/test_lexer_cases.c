@@ -83,20 +83,23 @@ static void t1_cb(Token *t, void *ctx) {
     }
     if (t->type == TOK_INT) {
         CHECK_EQ_INT(t->value.int_val, 42, "integer value 42");
-        CHECK_EQ_INT(t->line, 3, "int is on line 3");
+        CHECK_EQ_INT(t->line, 2, "int is on line 2");
     }
     if (t->type == TOK_FINISH) {
-        CHECK_EQ_INT(t->line, 4, "finish is on line 4");
-        CHECK_EQ_INT(t->column, 1, "finish is at column 1");
+        CHECK_EQ_INT(t->line, 3, "finish is on line 3");
+        CHECK_EQ_INT(t->column, 5, "finish is at column 5 (4-space indent)");
     }
 }
 static void test_valid_input(void) {
     t1_seen_show = 0;
     int rc = lex_content("t1.suru",
-        "craft main\n    show 42\n    finish craft\n",
+        "craft main\n"
+        "    show 42\n"
+        "    finish craft\n",
         t1_cb, NULL);
     CHECK_EQ_INT(rc, 0, "valid input lexes cleanly");
     CHECK(t1_seen_show, "show token was seen");
+    CHECK_EQ_INT(t1_seen_show, 1, "show token seen once");
 }
 
 /* --- Test 2: text literal with escapes and multiline content --- */
