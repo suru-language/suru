@@ -4,5 +4,15 @@
 # 
 # This file includes the relevant testing commands required for 
 # testing this directory and lists subdirectories to be tested as well.
+add_test(lexer_cases "/home/error51/project/suru/build/tests/test_lexer_cases")
+set_tests_properties(lexer_cases PROPERTIES  _BACKTRACE_TRIPLES "/home/error51/project/suru/tests/CMakeLists.txt;11;add_test;/home/error51/project/suru/tests/CMakeLists.txt;0;")
 add_test(lexer_hello "/home/error51/project/suru/build/tests/test_lexer" "/home/error51/project/suru/tests/programs/valid/hello.suru")
-set_tests_properties(lexer_hello PROPERTIES  _BACKTRACE_TRIPLES "/home/error51/project/suru/tests/CMakeLists.txt;13;add_test;/home/error51/project/suru/tests/CMakeLists.txt;0;")
+set_tests_properties(lexer_hello PROPERTIES  _BACKTRACE_TRIPLES "/home/error51/project/suru/tests/CMakeLists.txt;18;add_test;/home/error51/project/suru/tests/CMakeLists.txt;0;")
+add_test(lexer_arithmetic "/home/error51/project/suru/build/tests/test_lexer" "/home/error51/project/suru/tests/programs/valid/arithmetic.suru")
+set_tests_properties(lexer_arithmetic PROPERTIES  _BACKTRACE_TRIPLES "/home/error51/project/suru/tests/CMakeLists.txt;18;add_test;/home/error51/project/suru/tests/CMakeLists.txt;0;")
+add_test(lexer_conditional "/home/error51/project/suru/build/tests/test_lexer" "/home/error51/project/suru/tests/programs/valid/conditional.suru")
+set_tests_properties(lexer_conditional PROPERTIES  _BACKTRACE_TRIPLES "/home/error51/project/suru/tests/CMakeLists.txt;18;add_test;/home/error51/project/suru/tests/CMakeLists.txt;0;")
+add_test(lexer_function "/home/error51/project/suru/build/tests/test_lexer" "/home/error51/project/suru/tests/programs/valid/function.suru")
+set_tests_properties(lexer_function PROPERTIES  _BACKTRACE_TRIPLES "/home/error51/project/suru/tests/CMakeLists.txt;18;add_test;/home/error51/project/suru/tests/CMakeLists.txt;0;")
+add_test(lexer_expression "/home/error51/project/suru/build/tests/test_lexer" "/home/error51/project/suru/tests/programs/valid/expression.suru")
+set_tests_properties(lexer_expression PROPERTIES  _BACKTRACE_TRIPLES "/home/error51/project/suru/tests/CMakeLists.txt;18;add_test;/home/error51/project/suru/tests/CMakeLists.txt;0;")

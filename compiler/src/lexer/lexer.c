@@ -178,11 +178,11 @@ static long read_int(Lexer *l) {
 /*
  * Read braced content (comment or text literal).
  * The opening brace has already been consumed.
- * Returns heap-allocated string for text; NULL for comment.
- * Sets l->err on error and returns NULL.
- * depth: tracks brace nesting (starts at 1).
+ * is_text: 1 for text literal, 0 for comment.
+ * On success: returns heap-allocated string for text, NULL for comment.
+ * On error: sets *err to 1 and returns NULL.
  */
-static char *read_brace_content(Lexer *l, int is_text) {
+static char *read_brace_content(Lexer *l, int is_text, int *err) {
     size_t cap = 128;
     size_t len = 0;
     char *buf = is_text ? (char *)malloc(cap) : NULL;
@@ -191,7 +191,8 @@ static char *read_brace_content(Lexer *l, int is_text) {
     while (depth > 0) {
         int c = peek(l);
         if (c == EOF) {
-            set_error(l, "unterminated %s literal", is_text ? "text" : "comment");
+            *err = 1;
+            set_error(l, "unterminated %s", is_text ? "text" : "comment");
             free(buf);
             return NULL;
         }
@@ -202,7 +203,8 @@ static char *read_brace_content(Lexer *l, int is_text) {
             if (n == '{' || n == '}' || n == '\\') {
                 c = advance(l);
             } else {
-                set_error(l, "invalid escape '\\%c' in text literal", n);
+                *err = 1;
+                set_error(l, "invalid escape");
                 free(buf);
                 return NULL;
             }
@@ -259,10 +261,9 @@ Token lexer_next(Lexer *l) {
             if (strcmp(word, "note") == 0 && peek(l) == '{') {
                 free(word);
                 advance(l); /* consume '{' */
-                if (!read_brace_content(l, 0)) {
-                    /* error already set */
-                    return make(TOK_ERROR, line, col);
-                }
+                int err;
+                read_brace_content(l, 0, &err);
+                if (err) return make(TOK_ERROR, line, col);
                 continue; /* skip comment, get next token */
             }
 
@@ -270,11 +271,9 @@ Token lexer_next(Lexer *l) {
             if (strcmp(word, "text") == 0 && peek(l) == '{') {
                 free(word);
                 advance(l); /* consume '{' */
-                char *content = read_brace_content(l, 1);
-                if (!content) {
-                    /* error already set */
-                    return make(TOK_ERROR, line, col);
-                }
+                int err;
+                char *content = read_brace_content(l, 1, &err);
+                if (err) return make(TOK_ERROR, line, col);
                 return make_str(TOK_TEXT, content, line, col);
             }
 
