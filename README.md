@@ -1,80 +1,88 @@
 # SURU
 
-SURU is an independent, statically typed, compiled general-purpose programming
-language implemented from scratch in ISO C17. It has its own syntax, its own
-bytecode, its own verifier, its own virtual machine, and its own runtime with a
-custom managed heap and tracing garbage collector. The C17 implementation is
-the current bootstrap and reference implementation; SURU self-hosting is the
-next development phase.
+SURU is an original general-purpose programming language under incremental
+development. This repository contains the C bootstrap compiler targeting
+SURU 0.1.0.
 
-## Highlights
+## Current status
 
-- **Original implementation.** Lexer, parser, semantic engine, bytecode,
-  verifier, VM, and runtime are all written from scratch. No reused source
-  from another project.
-- **Memory safe.** No raw pointers in the language; bounds-checked arrays;
-  overflow-safe arithmetic; a custom tracing GC.
-- **Verified bytecode.** The VM refuses to run a module that has not passed the
-  bytecode verifier.
-- **Portable.** The bytecode format is architecture-independent; Linux
-  x86-64 is the bootstrapped target.
+Milestone 0 provides the build foundation, an isolated LLVM C API adapter, and
+a real `suru version` command. It does **not** yet read or compile `.suru`
+files. The lexer, parser, semantic analysis, SURU IR, native code generation,
+runtime, and the `check`, `build`, and `run` commands remain unimplemented.
 
-## Build
+## Development environment
 
-Requires a C17 compiler (GCC or Clang) and GNU make.
+The initial platform is Linux x86-64. The development tools used for this
+milestone are:
 
-```
-make            # debug build
-make release    # optimized build
-make asan       # AddressSanitizer build
-make ubsan      # UndefinedBehaviorSanitizer build
-make test       # run the full test suite
-make selfhost-check  # check the transitional SURU lexer module
-make selfhost-test   # differential tests for the SURU-written compiler/VM
-suru --syntax=natural --compiler=selfhost compile hello.suru out.sbc
-```
+| Dependency | Version |
+| --- | --- |
+| GCC | 15.2.0 |
+| Clang | 21.1.8 |
+| CMake / CTest | 4.2.3 |
+| Ninja | 1.13.2 |
+| LLVM development package | **21.1.8 (exactly required)** |
+| GNU ld | 2.46 |
 
-A CMake build is also provided (gcc/clang on Linux/macOS, and the MSVC
-toolchain on Windows):
+CMake 3.20 or newer and another standards-compliant C11 compiler may be used,
+but LLVM must be exactly 21.1.8. No Python installation or third-party test
+framework is required.
 
-```
-cmake -B build -DCMAKE_BUILD_TYPE=Debug
+## Build and test
+
+On the documented Ubuntu/LLVM installation:
+
+```sh
+cmake -S . -B build -G Ninja \
+  -DCMAKE_BUILD_TYPE=Debug \
+  -DLLVM_DIR=/usr/lib/llvm-21/lib/cmake/llvm
 cmake --build build
-ctest --test-dir build
-# AddressSanitizer + UndefinedBehaviorSanitizer build:
+ctest --test-dir build --output-on-failure
+```
+
+For a different LLVM 21.1.8 installation, point `LLVM_DIR` at the directory
+containing its `LLVMConfig.cmake`. Configuration intentionally fails for a
+missing or different LLVM version. See [the build guide](docs/compiler/build.md)
+for clean builds and troubleshooting.
+
+A sanitizer build:
+
+```sh
 cmake -B build-asan -DSU_SANITIZE=ON
 cmake --build build-asan
 ctest --test-dir build-asan
 ```
 
-See `docs/architecture.md` for details. The builtin contract is in
-`docs/builtins.md`; the self-hosting status is in `docs/bootstrap.md` and
-`docs/self-hosting.md`.
+## Command line
 
-## Usage
-
-```
-suru run hello.suru [args...]   # compile and run (args via args()/args_len())
-suru check hello.suru            # compile and type-check only
-suru compile hello.suru out.sbc  # emit a bytecode module
-suru exec out.sbc [args...]      # run a precompiled module
-suru --version | --help
+```sh
+./build/compiler/suru version
 ```
 
-Banner `#!` lines are ignored, so `.suru` files can be made directly
-executable. `use "mod.suru"` imports another file, resolved relative to the
-current file and then via the `SURU_MOD_PATH` search path.
+Expected output:
 
-## Layout
-
-```
-docs/               specification, grammar, architecture, memory, security, roadmap
-include/suru/       public interfaces
-src/                implementation
-tests/              unit, integration, fuzz
+```text
+SURU 0.1.0
+LLVM backend 21.1.8
 ```
 
-## Language features
+Exit codes are 0 for success, 1 for backend initialization failure, and 2 for
+invalid command-line usage. All other commands currently return exit code 2.
+
+## Repository map
+
+- `compiler/` — C bootstrap sources and public compiler interfaces.
+- `tests/` — native unit tests and CTest CLI behavior tests.
+- `bootstrap/stage0/c-bootstrap/` — stage-0 ownership and dependency ledger.
+- `docs/architecture/` — compiler pipeline and component boundaries.
+- `docs/compiler/` — reproducible build instructions.
+- `docs/decisions/` — accepted architectural decisions.
+
+Future source, runtime, standard-library, and tooling directories will be added
+with their implementations rather than as empty placeholders.
+
+## Language features (planned)
 
 Functions (first-class, higher-order, returning), **generics** (type-erased
 `func f<T>`), records (positional and named-field construction), arrays and
@@ -82,18 +90,19 @@ strings (indexing, iteration, slicing, split/join), enums, compile-time
 `const` expressions, closures with capture-by-value, `use` module includes,
 and a CLI with program arguments. Operators cover arithmetic (with mixed
 int/float promotion), comparison, logical, bitwise/shift, and a ternary
-conditional. The bytecode optimizer performs dead-code elimination and
-constant folding.
+conditional.
 
-## Status
+## Highlights (planned)
 
-The C17 Stage-0 reference compiler and VM remain the complete default
-toolchain. Natural Syntax 2.0 now has a SURU-written lexer, parser, semantic
-passes, typed expression AST, and a partial bytecode compiler. The CLI exposes
-`--syntax=natural --compiler=selfhost` to run that SURU-written compiler under
-the Stage-0 VM; the self-hosted path is differentially tested on its supported
-corpus but does not yet cover the full language. The SURU VM/runtime/GC port,
-complete compiler parity, native backend completeness, and C-independent
-self-rebuild remain in progress. See `docs/document-a-2.0.md`,
-`docs/bootstrap.md`, and `docs/self-hosting.md` for status and acceptance
-gates.
+- **Original implementation.** Lexer, parser, semantic engine, bytecode,
+  verifier, VM, and runtime written from scratch.
+- **Memory safe.** No raw pointers in the language; bounds-checked arrays;
+  overflow-safe arithmetic; a custom tracing GC.
+- **Verified bytecode.** The VM refuses to run a module that has not passed the
+  bytecode verifier.
+- **Portable.** The bytecode format is architecture-independent; Linux
+  x86-64 is the bootstrapped target.
+
+## License
+
+SURU is available under the [MIT License](LICENSE).
