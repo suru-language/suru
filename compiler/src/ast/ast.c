@@ -15,7 +15,16 @@ static AstNode *node_new(AstKind kind, int line, int column) {
 }
 
 static char *dup_str(const char *s) {
-    return s ? strdup(s) : NULL;
+    if (!s) return NULL;
+    size_t len = strlen(s) + 1;
+    char *out = (char *)malloc(len);
+    if (out) memcpy(out, s, len);
+    return out;
+}
+
+/* Internal helper for callers needing an owned copy of a token string. */
+char *suru_strdup(const char *s) {
+    return dup_str(s);
 }
 
 static AstNode **list_new(void) {

@@ -125,6 +125,9 @@ void ast_add_arm(AstNode *choose, AstNode *arm);
 /* Free an entire tree (recursively). Safe to call with NULL. */
 void ast_free(AstNode *node);
 
+/* C11-safe owned string copy (strdup is POSIX, not C11). */
+char *suru_strdup(const char *s);
+
 /* Debugging: pretty-print the tree to stdout. */
 void ast_dump(const AstNode *node, int indent);
 
