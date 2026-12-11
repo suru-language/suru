@@ -531,8 +531,6 @@ static void check_stmts(SemAnalyzer *sa, AstNode **stmts, int n) {
 /* ------------------------------------------------------------------ */
 /*  Top-level driver                                                    */
 /* ------------------------------------------------------------------ */
-static SuruType type_of_probe; /* suppress unused warning below */
-
 int sem_analyze(SemAnalyzer *sa, const AstNode *program) {
     if (!program || program->kind != AST_PROGRAM) {
         set_error(sa, 0, 0, "internal error: not a program");
@@ -575,6 +573,28 @@ int sem_analyze(SemAnalyzer *sa, const AstNode *program) {
         }
         sig->next = sa->signatures;
         sa->signatures = sig;
+    }
+
+    /* Hoist top-level variable declarations into the global scope so
+     * function bodies can reference globals declared later in the file.
+     * Initializer types are computed by typing the initializer expression
+     * in the global scope (earlier globals already visible). */
+    for (int i = 0; i < program->n_body; i++) {
+        AstNode *stmt = program->body[i];
+        if (stmt->kind == AST_VAR_DECL) {
+            if (scope_declares_here(sa->global_scope, stmt->name)) {
+                set_error(sa, stmt->line, stmt->column,
+                          "variable '%s' is already declared in this scope",
+                          stmt->name);
+                continue;
+            }
+            /* Type the initializer with globals-so-far visible. */
+            Scope *saved = sa->scope;
+            sa->scope = sa->global_scope;
+            SuruType t = type_of_expr(sa, stmt->init);
+            sa->scope = saved;
+            scope_add(sa->global_scope, stmt->name, stmt->mutable_, 1, t);
+        }
     }
 
     /* Check each function body (global scope is the parent scope). */
