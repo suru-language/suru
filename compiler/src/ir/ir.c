@@ -220,11 +220,11 @@ static int materialize(LowerCtx *c, Value v) {
     in->dest_type = v.type;
     if (v.is_const) {
         if (v.type == TYPE_INT) { in->op = IR_CONST_I64; in->a_int = v.iconst; }
-        else if (v.type == TYPE_TEXT) { in->op = IR_CONST_TEXT; in->a_text = v.text; }
+        else if (v.type == TYPE_TEXT) { in->op = IR_CONST_TEXT; in->a_text = xstrdup(v.text); }
         else { in->op = IR_CONST_BOOL; in->a_bool = v.bconst; }
     } else {
         in->op = IR_LOAD;
-        in->target = v.var;
+        in->target = xstrdup(v.var);
         in->a_var = v.var;
         in->a_type = v.type;
     }
@@ -295,14 +295,13 @@ static Value lower_expr(LowerCtx *c, const AstNode *expr) {
 /*  Statement lowering                                                  */
 /* ------------------------------------------------------------------ */
 static void lower_stmts(LowerCtx *c, AstNode **stmts, int n);
-static void lower_arm(LowerCtx *c, const AstNode *arm, const char *merge_label);
 static void emit_store(LowerCtx *c, const char *slot, Value v, SuruType ty) {
     int t = materialize(c, v);
     IrInstr *in = block_add_instr(c->block);
     in->op = IR_STORE;
     in->a_temp = t;
     in->a_type = ty;
-    in->target = slot;
+    in->target = xstrdup(slot);
 }
 
 /*
@@ -504,8 +503,10 @@ void ir_free(IrModule *m) {
         free(fn->name);
         for (int b = 0; b < fn->n_blocks; b++) {
             for (int k = 0; k < fn->blocks[b].n_instrs; k++) {
-                free((char *)fn->blocks[b].instrs[k].target);
-                free((char *)fn->blocks[b].instrs[k].target2);
+                IrInstr *in = &fn->blocks[b].instrs[k];
+                free((char *)in->target);
+                free((char *)in->target2);
+                if (in->op == IR_CONST_TEXT) free((char *)in->a_text);
             }
             free(fn->blocks[b].label);
             free(fn->blocks[b].instrs);
