@@ -134,93 +134,93 @@ static void test_valid_programs(void) {
 }
 
 static void test_immutability(void) {
-    const char *err = NULL;
+    char err[256]; err[0] = 0;
     CHECK(analyze("e_imm.suru", WRAP_MAIN(
         "    hold x as 1\n"
-        "    set x to 2\n"), &err) == 0, "set on hold rejected");
+        "    set x to 2\n"), err) == 0, "set on hold rejected");
     CHECK(err && strstr(err, "immutable") != NULL, "immutability message");
 }
 
 static void test_undefined(void) {
-    const char *err = NULL;
+    char err[256]; err[0] = 0;
     CHECK(analyze("e_undef.suru", WRAP_MAIN(
-        "    show y\n"), &err) == 0, "undefined ident rejected");
+        "    show y\n"), err) == 0, "undefined ident rejected");
     CHECK(err && strstr(err, "undefined") != NULL, "undefined message");
 
-    err = NULL;
+    err[0] = 0;
     CHECK(analyze("e_undef_assign.suru", WRAP_MAIN(
-        "    set q to 3\n"), &err) == 0, "assign to undefined rejected");
+        "    set q to 3\n"), err) == 0, "assign to undefined rejected");
     CHECK(err && strstr(err, "undeclared") != NULL, "undeclared message");
 }
 
 static void test_redeclaration(void) {
-    const char *err = NULL;
+    char err[256]; err[0] = 0;
     CHECK(analyze("e_redecl.suru", WRAP_MAIN(
         "    hold x as 1\n"
-        "    hold x as 2\n"), &err) == 0, "redeclare in same scope rejected");
+        "    hold x as 2\n"), err) == 0, "redeclare in same scope rejected");
     CHECK(err && strstr(err, "already declared") != NULL, "redeclare message");
 }
 
 static void test_type_errors(void) {
-    const char *err = NULL;
+    char err[256]; err[0] = 0;
     CHECK(analyze("e_ty1.suru", WRAP_MAIN(
-        "    hold x as text{a} plus 3\n"), &err) == 0,
+        "    hold x as text{a} plus 3\n"), err) == 0,
           "text plus int rejected");
     CHECK(err && strstr(err, "Int") != NULL, "type error mentions Int");
 
-    err = NULL;
+    err[0] = 0;
     CHECK(analyze("e_ty2.suru", WRAP_MAIN(
-        "    hold x as 1 is text{a}\n"), &err) == 0,
+        "    hold x as 1 is text{a}\n"), err) == 0,
           "int is text rejected");
     CHECK(err && strstr(err, "same type") != NULL, "equality type message");
 
-    err = NULL;
+    err[0] = 0;
     CHECK(analyze("e_ty3.suru", WRAP_MAIN(
-        "    hold x as 1 and true\n"), &err) == 0,
+        "    hold x as 1 and true\n"), err) == 0,
           "and on non-bool rejected");
 
-    err = NULL;
+    err[0] = 0;
     CHECK(analyze("e_ty4.suru", WRAP_MAIN(
-        "    hold x as not 5\n"), &err) == 0,
+        "    hold x as not 5\n"), err) == 0,
           "not on int rejected");
 
-    err = NULL;
+    err[0] = 0;
     CHECK(analyze("e_ty5.suru", WRAP_MAIN(
         "    vary x as 1\n"
-        "    set x to text{a}\n"), &err) == 0,
+        "    set x to text{a}\n"), err) == 0,
           "assign type mismatch rejected");
 }
 
 static void test_condition_must_be_bool(void) {
-    const char *err = NULL;
+    char err[256]; err[0] = 0;
     CHECK(analyze("e_cond.suru", WRAP_MAIN(
         "    choose\n"
         "        when 5\n"
         "            show 1\n"
-        "    finish choose\n"), &err) == 0, "int condition rejected");
+        "    finish choose\n"), err) == 0, "int condition rejected");
     CHECK(err && strstr(err, "Bool") != NULL, "condition message mentions Bool");
 }
 
 static void test_unknown_function(void) {
-    const char *err = NULL;
+    char err[256]; err[0] = 0;
     CHECK(analyze("e_fn.suru", WRAP_MAIN(
-        "    invoke nosuch using\n"), &err) == 0, "unknown function rejected");
+        "    invoke nosuch using\n"), err) == 0, "unknown function rejected");
     CHECK(err && strstr(err, "undefined function") != NULL, "unknown fn message");
 }
 
 static void test_duplicate_function(void) {
-    const char *err = NULL;
+    char err[256]; err[0] = 0;
     CHECK(analyze("e_dup.suru",
         "craft main\n    show 1\nfinish craft\n"
-        "craft main\n    show 2\nfinish craft\n", &err) == 0,
+        "craft main\n    show 2\nfinish craft\n", err) == 0,
           "duplicate main rejected");
     CHECK(err && strstr(err, "duplicate") != NULL, "duplicate message");
 }
 
 static void test_entry_point(void) {
-    const char *err = NULL;
+    char err[256]; err[0] = 0;
     CHECK(analyze("e_main.suru",
-        "craft helper\n    show 1\nfinish craft\n", &err) == 0,
+        "craft helper\n    show 1\nfinish craft\n", err) == 0,
           "missing main rejected");
     CHECK(err && strstr(err, "entry point") != NULL, "entry point message");
 }
