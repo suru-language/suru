@@ -6,6 +6,7 @@
 #include "suru/ast.h"
 #include "suru/semantic.h"
 #include "suru/ir.h"
+#include "suru/optimizer.h"
 #include "suru/backend.h"
 
 #define SURU_VERSION "0.2.0-dev"
@@ -45,7 +46,7 @@ static int cmd_tokens(const char *path) {
 
 /* Parse, analyze, lower to IR, verify, and optionally dump.
  * Exit 0 = OK, 1 = error. */
-static int build_pipeline(const char *path, int dump_ir) {
+static int build_pipeline(const char *path, int dump_ir, int opt_level) {
     Parser *p = parser_open(path);
     if (!p) {
         fprintf(stderr, "suru: cannot open '%s'\n", path);
@@ -88,6 +89,28 @@ static int build_pipeline(const char *path, int dump_ir) {
         return 1;
     }
 
+    char *oerr = NULL;
+    if (!optimizer_run(ir, opt_level, &oerr)) {
+        fprintf(stderr, "%s: optimizer error: %s\n",
+                path, oerr ? oerr : "unknown");
+        free(oerr);
+        ir_free(ir);
+        ast_free(program);
+        return 1;
+    }
+    free(oerr);
+
+    /* Re-verify after optimization: passes must preserve validity. */
+    if (!ir_verify(ir, &verr)) {
+        fprintf(stderr, "%s: IR verification failed after optimization: %s\n",
+                path, verr ? verr : "unknown error");
+        free(verr);
+        ir_free(ir);
+        ast_free(program);
+        return 1;
+    }
+    free(verr);
+
     if (dump_ir) ir_dump(ir);
 
     ir_free(ir);
@@ -124,7 +147,7 @@ static int cmd_check(const char *path) {
 
 /* Compile: front end -> IR -> object -> native executable.
  * Output executable path: derived from source (dir/<base>) unless -o given. */
-static int cmd_build(const char *path, const char *out_override) {
+static int cmd_build(const char *path, const char *out_override, int opt_level) {
     /* 1. front end through verified IR */
     Parser *p = parser_open(path);
     if (!p) {
@@ -167,6 +190,27 @@ static int cmd_build(const char *path, const char *out_override) {
         ast_free(program);
         return 1;
     }
+    free(verr);
+
+    char *oerr = NULL;
+    if (!optimizer_run(ir, opt_level, &oerr)) {
+        fprintf(stderr, "%s: optimizer error: %s\n",
+                path, oerr ? oerr : "unknown");
+        free(oerr);
+        ir_free(ir);
+        ast_free(program);
+        return 1;
+    }
+    free(oerr);
+    if (!ir_verify(ir, &verr)) {
+        fprintf(stderr, "%s: IR verification failed after optimization: %s\n",
+                path, verr ? verr : "unknown");
+        free(verr);
+        ir_free(ir);
+        ast_free(program);
+        return 1;
+    }
+    free(verr);
 
     /* 2. derive the executable output path */
     char out_exe[1024];
@@ -225,7 +269,7 @@ static int cmd_build(const char *path, const char *out_override) {
 }
 
 /* Build then execute the produced binary. */
-static int cmd_run(const char *path) {
+static int cmd_run(const char *path, int opt_level) {
     /* Reuse the build logic by capturing its output path. */
     /* For simplicity, re-derive the path the same way cmd_build does. */
     char out_exe[1024];
@@ -243,7 +287,7 @@ static int cmd_run(const char *path) {
     }
     (void)remove(out_exe); /* force rebuild */
 
-    int rc = cmd_build(path, NULL);
+    int rc = cmd_build(path, NULL, opt_level);
     if (rc != 0) return rc;
     /* Relative paths without a directory component need a ./ prefix for
      * the shell to execute them. */
@@ -263,13 +307,23 @@ static void usage(FILE *out) {
         "suru %s - the SURU language compiler\n"
         "\n"
         "Usage:\n"
-        "  suru version            Print the compiler version\n"
-        "  suru tokens <file>      Tokenize a .suru file (debug)\n"
-        "  suru check <file>       Parse and validate (syntax + semantics)\n"
-        "  suru ir <file>          Lower to IR, verify, and dump (debug)\n"
-        "  suru build <file>       Compile to a native executable (not yet implemented)\n"
-        "  suru run <file>         Build and run (not yet implemented)\n",
+        "  suru version                      Print the compiler version\n"
+        "  suru tokens <file>                Tokenize a file (debug)\n"
+        "  suru check <file>                 Parse and validate\n"
+        "  suru ir <file> [--optimized]      Lower to IR and dump (debug)\n"
+        "  suru build <file> [-o out] [-O0|-O1]  Compile to a native executable\n"
+        "  suru run <file> [-O0|-O1]         Build and run\n"
+        "\n"
+        "Optimization: -O0 (default, no optional passes), -O1 (conservative\n"
+        "passes). The default is -O0.\n",
         SURU_VERSION);
+}
+
+/* Parse an optimization flag; returns level or -1 if not an -O flag. */
+static int parse_opt_flag(const char *arg) {
+    if (strcmp(arg, "-O0") == 0) return 0;
+    if (strcmp(arg, "-O1") == 0) return 1;
+    return -1;
 }
 
 int main(int argc, char **argv) {
@@ -290,18 +344,45 @@ int main(int argc, char **argv) {
         return cmd_check(argv[2]);
     }
     if (strcmp(argv[1], "ir") == 0) {
-        if (argc != 3) { usage(stderr); return 2; }
-        return build_pipeline(argv[2], 1);
+        if (argc != 3 && argc != 4) { usage(stderr); return 2; }
+        int opt = 0;
+        if (argc == 4) {
+            if (strcmp(argv[3], "--optimized") == 0) {
+                opt = 1;
+            } else {
+                fprintf(stderr, "suru: unknown option '%s' for 'ir'\n", argv[3]);
+                return 2;
+            }
+        }
+        return build_pipeline(argv[2], 1, opt);
     }
     if (strcmp(argv[1], "build") == 0) {
-        if (argc != 3 && argc != 5) { usage(stderr); return 2; }
+        /* Grammar: build <file> [-o <out>] [-O0|-O1] in any order after file. */
+        if (argc < 3) { usage(stderr); return 2; }
         const char *out = NULL;
-        if (argc == 5 && strcmp(argv[3], "-o") == 0) out = argv[4];
-        return cmd_build(argv[2], out);
+        int opt = 0;
+        for (int i = 3; i < argc; i++) {
+            int lvl = parse_opt_flag(argv[i]);
+            if (lvl >= 0) { opt = lvl; continue; }
+            if (strcmp(argv[i], "-o") == 0 && i + 1 < argc) {
+                out = argv[++i];
+                continue;
+            }
+            fprintf(stderr, "suru: invalid build option '%s'\n", argv[i]);
+            return 2;
+        }
+        return cmd_build(argv[2], out, opt);
     }
     if (strcmp(argv[1], "run") == 0) {
-        if (argc != 3) { usage(stderr); return 2; }
-        return cmd_run(argv[2]);
+        if (argc < 3) { usage(stderr); return 2; }
+        int opt = 0;
+        for (int i = 3; i < argc; i++) {
+            int lvl = parse_opt_flag(argv[i]);
+            if (lvl >= 0) { opt = lvl; continue; }
+            fprintf(stderr, "suru: invalid run option '%s'\n", argv[i]);
+            return 2;
+        }
+        return cmd_run(argv[2], opt);
     }
     fprintf(stderr, "suru: unknown command '%s'\n", argv[1]);
     usage(stderr);

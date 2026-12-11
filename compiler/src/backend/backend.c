@@ -81,7 +81,33 @@ typedef struct {
     LLVMValueRef fn_show_text;
     LLVMValueRef fn_show_bool;
     LLVMValueRef fn_strcmp;
+    LLVMTypeRef ty_show_int_fn;
+    LLVMTypeRef ty_show_text_fn;
+    LLVMTypeRef ty_show_bool_fn;
+    LLVMTypeRef ty_strcmp_fn;
+
+    /* name -> declared LLVM function type (for LLVMBuildCall2). */
+    struct { char *name; LLVMTypeRef ty; } *fn_types;
+    int n_fn_types;
 } Backend;
+
+static void fn_type_put(Backend *b, const char *name, LLVMTypeRef ty) {
+    b->fn_types = realloc(b->fn_types,
+        (size_t)(b->n_fn_types + 1) * sizeof(*b->fn_types));
+    size_t len = strlen(name) + 1;
+    char *copy = (char *)malloc(len);
+    memcpy(copy, name, len);
+    b->fn_types[b->n_fn_types].name = copy;
+    b->fn_types[b->n_fn_types].ty = ty;
+    b->n_fn_types++;
+}
+
+static LLVMTypeRef fn_type_get(Backend *b, const char *name) {
+    for (int i = 0; i < b->n_fn_types; i++) {
+        if (strcmp(b->fn_types[i].name, name) == 0) return b->fn_types[i].ty;
+    }
+    return NULL;
+}
 
 static int fail(Backend *b, const char *msg) {
     if (b->err_buf && b->err_cap > 0) {
@@ -191,8 +217,7 @@ static int gen_binop(FnGen *g, const IrInstr *in) {
                 (in->binop == OP_IS) ? LLVMIntEQ : LLVMIntNE;
             if (in->a_type == TYPE_TEXT) {
                 LLVMValueRef args[2] = { lhs, rhs };
-                LLVMTypeRef strcmp_ty = LLVMGlobalGetValueType(be->fn_strcmp);
-                LLVMValueRef cmp = LLVMBuildCall2(be->builder, strcmp_ty,
+                LLVMValueRef cmp = LLVMBuildCall2(be->builder, be->ty_strcmp_fn,
                                                   be->fn_strcmp, args, 2, "strcmp");
                 LLVMValueRef zero = LLVMConstInt(be->ty_i32, 0, 0);
                 result = LLVMBuildICmp(be->builder, pred_ne, cmp, zero, "texteq");
@@ -267,7 +292,8 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             const char *target = in->target;
             LLVMValueRef callee = LLVMGetNamedFunction(be->module, target);
             if (!callee) return 1;
-            LLVMTypeRef callee_ty = LLVMGlobalGetValueType(callee);
+            LLVMTypeRef callee_ty = fn_type_get(be, target);
+            if (!callee_ty) return 1;
             /* build args from temps */
             int n = in->n_args;
             LLVMValueRef *args = NULL;
@@ -280,7 +306,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
                 }
             }
             LLVMValueRef r = LLVMBuildCall2(be->builder, callee_ty, callee, args, n,
-                                            in->dest >= 0 ? "call" : NULL);
+                                            in->dest >= 0 ? "call" : "");
             if (in->dest >= 0) temp_set(g, in->dest, r);
             return 0;
         }
@@ -288,12 +314,16 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef v = temp_get(g, in->a_temp);
             if (!v) return 1;
             LLVMValueRef callee = NULL;
-            if (in->a_type == TYPE_INT) callee = be->fn_show_int;
-            else if (in->a_type == TYPE_TEXT) callee = be->fn_show_text;
-            else callee = be->fn_show_bool;
+            LLVMTypeRef callee_ty = NULL;
+            if (in->a_type == TYPE_INT) {
+                callee = be->fn_show_int; callee_ty = be->ty_show_int_fn;
+            } else if (in->a_type == TYPE_TEXT) {
+                callee = be->fn_show_text; callee_ty = be->ty_show_text_fn;
+            } else {
+                callee = be->fn_show_bool; callee_ty = be->ty_show_bool_fn;
+            }
             LLVMValueRef args[1] = { v };
-            LLVMTypeRef callee_ty = LLVMGlobalGetValueType(callee);
-            LLVMBuildCall2(be->builder, callee_ty, callee, args, 1, NULL);
+            LLVMBuildCall2(be->builder, callee_ty, callee, args, 1, "");
             return 0;
         }
         case IR_BR: {
@@ -453,17 +483,17 @@ int backend_emit_object(const IrModule *m, const char *object_path,
     /* Runtime declarations. */
     {
         LLVMTypeRef p1_i64[1] = { be.ty_i64 };
-        be.fn_show_int = LLVMAddFunction(be.module, SURU_RT_SHOW_INT,
-            LLVMFunctionType(be.ty_void, p1_i64, 1, 0));
+        be.ty_show_int_fn = LLVMFunctionType(be.ty_void, p1_i64, 1, 0);
+        be.fn_show_int = LLVMAddFunction(be.module, SURU_RT_SHOW_INT, be.ty_show_int_fn);
         LLVMTypeRef p1_ptr[1] = { be.ty_ptr };
-        be.fn_show_text = LLVMAddFunction(be.module, SURU_RT_SHOW_TEXT,
-            LLVMFunctionType(be.ty_void, p1_ptr, 1, 0));
+        be.ty_show_text_fn = LLVMFunctionType(be.ty_void, p1_ptr, 1, 0);
+        be.fn_show_text = LLVMAddFunction(be.module, SURU_RT_SHOW_TEXT, be.ty_show_text_fn);
         LLVMTypeRef p1_i1[1] = { be.ty_i1 };
-        be.fn_show_bool = LLVMAddFunction(be.module, SURU_RT_SHOW_BOOL,
-            LLVMFunctionType(be.ty_void, p1_i1, 1, 0));
+        be.ty_show_bool_fn = LLVMFunctionType(be.ty_void, p1_i1, 1, 0);
+        be.fn_show_bool = LLVMAddFunction(be.module, SURU_RT_SHOW_BOOL, be.ty_show_bool_fn);
         LLVMTypeRef p2_ptr[2] = { be.ty_ptr, be.ty_ptr };
-        be.fn_strcmp = LLVMAddFunction(be.module, "strcmp",
-            LLVMFunctionType(be.ty_i32, p2_ptr, 2, 0));
+        be.ty_strcmp_fn = LLVMFunctionType(be.ty_i32, p2_ptr, 2, 0);
+        be.fn_strcmp = LLVMAddFunction(be.module, "strcmp", be.ty_strcmp_fn);
     }
 
     /* Declare all SURU functions. The IR entry function becomes LLVM main. */
@@ -476,6 +506,7 @@ int backend_emit_object(const IrModule *m, const char *object_path,
             is_main[i] = 1;
             LLVMTypeRef ty = LLVMFunctionType(be.ty_i32, NULL, 0, 0);
             llvm_fns[i] = LLVMAddFunction(be.module, "main", ty);
+            fn_type_put(&be, fn->name, ty);
         } else {
             /* build param types + ret type */
             LLVMTypeRef *params = NULL;
@@ -490,6 +521,7 @@ int backend_emit_object(const IrModule *m, const char *object_path,
             LLVMTypeRef ty = LLVMFunctionType(ret, params, (unsigned)fn->n_params, 0);
             free(params);
             llvm_fns[i] = LLVMAddFunction(be.module, fn->name, ty);
+            fn_type_put(&be, fn->name, ty);
         }
     }
 
