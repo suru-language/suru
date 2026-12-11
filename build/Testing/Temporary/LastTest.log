@@ -1,10 +1,10 @@
-Start testing: Dec 11 06:19 EAT
+Start testing: Dec 11 06:37 EAT
 ----------------------------------------------------------
 1/8 Testing: lexer_cases
 1/8 Test: lexer_cases
 Command: "/home/error51/project/suru/build/tests/test_lexer_cases"
 Directory: /home/error51/project/suru/build/tests
-"lexer_cases" start time: Dec 11 06:19 EAT
+"lexer_cases" start time: Dec 11 06:37 EAT
 Output:
 ----------------------------------------------------------
 24 checks, 0 failures
@@ -12,7 +12,7 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"lexer_cases" end time: Dec 11 06:19 EAT
+"lexer_cases" end time: Dec 11 06:37 EAT
 "lexer_cases" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -20,7 +20,7 @@ Test Passed.
 2/8 Test: parser_cases
 Command: "/home/error51/project/suru/build/tests/test_parser"
 Directory: /home/error51/project/suru/build/tests
-"parser_cases" start time: Dec 11 06:19 EAT
+"parser_cases" start time: Dec 11 06:37 EAT
 Output:
 ----------------------------------------------------------
 49 checks, 0 failures
@@ -28,7 +28,7 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"parser_cases" end time: Dec 11 06:19 EAT
+"parser_cases" end time: Dec 11 06:37 EAT
 "parser_cases" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -36,25 +36,15 @@ Test Passed.
 3/8 Test: semantic_cases
 Command: "/home/error51/project/suru/build/tests/test_semantic"
 Directory: /home/error51/project/suru/build/tests
-"semantic_cases" start time: Dec 11 06:19 EAT
+"semantic_cases" start time: Dec 11 06:37 EAT
 Output:
 ----------------------------------------------------------
-FAIL /home/error51/project/suru/tests/semantic/test_semantic.c:135: immutability message
-FAIL /home/error51/project/suru/tests/semantic/test_semantic.c:142: undefined message
-FAIL /home/error51/project/suru/tests/semantic/test_semantic.c:147: undeclared message
-FAIL /home/error51/project/suru/tests/semantic/test_semantic.c:155: redeclare message
-FAIL /home/error51/project/suru/tests/semantic/test_semantic.c:163: type error mentions Int
-FAIL /home/error51/project/suru/tests/semantic/test_semantic.c:169: equality type message
-FAIL /home/error51/project/suru/tests/semantic/test_semantic.c:195: condition message mentions Bool
-FAIL /home/error51/project/suru/tests/semantic/test_semantic.c:202: unknown fn message
-FAIL /home/error51/project/suru/tests/semantic/test_semantic.c:211: duplicate message
-FAIL /home/error51/project/suru/tests/semantic/test_semantic.c:219: entry point message
-31 checks, 10 failures
+21 checks, 0 failures
 <end of output>
 Test time =   0.00 sec
 ----------------------------------------------------------
-Test Failed.
-"semantic_cases" end time: Dec 11 06:19 EAT
+Test Passed.
+"semantic_cases" end time: Dec 11 06:37 EAT
 "semantic_cases" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -62,7 +52,7 @@ Test Failed.
 4/8 Test: lexer_hello
 Command: "/home/error51/project/suru/build/tests/test_lexer" "/home/error51/project/suru/tests/programs/valid/hello.suru"
 Directory: /home/error51/project/suru/build/tests
-"lexer_hello" start time: Dec 11 06:19 EAT
+"lexer_hello" start time: Dec 11 06:37 EAT
 Output:
 ----------------------------------------------------------
 1:1 TOK_CRAFT
@@ -78,7 +68,7 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"lexer_hello" end time: Dec 11 06:19 EAT
+"lexer_hello" end time: Dec 11 06:37 EAT
 "lexer_hello" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -86,7 +76,7 @@ Test Passed.
 5/8 Test: lexer_arithmetic
 Command: "/home/error51/project/suru/build/tests/test_lexer" "/home/error51/project/suru/tests/programs/valid/arithmetic.suru"
 Directory: /home/error51/project/suru/build/tests
-"lexer_arithmetic" start time: Dec 11 06:19 EAT
+"lexer_arithmetic" start time: Dec 11 06:37 EAT
 Output:
 ----------------------------------------------------------
 1:1 TOK_CRAFT
@@ -126,7 +116,7 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"lexer_arithmetic" end time: Dec 11 06:19 EAT
+"lexer_arithmetic" end time: Dec 11 06:37 EAT
 "lexer_arithmetic" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -134,7 +124,7 @@ Test Passed.
 6/8 Test: lexer_conditional
 Command: "/home/error51/project/suru/build/tests/test_lexer" "/home/error51/project/suru/tests/programs/valid/conditional.suru"
 Directory: /home/error51/project/suru/build/tests
-"lexer_conditional" start time: Dec 11 06:19 EAT
+"lexer_conditional" start time: Dec 11 06:37 EAT
 Output:
 ----------------------------------------------------------
 1:1 TOK_CRAFT
@@ -170,7 +160,7 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"lexer_conditional" end time: Dec 11 06:19 EAT
+"lexer_conditional" end time: Dec 11 06:37 EAT
 "lexer_conditional" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -178,7 +168,7 @@ Test Passed.
 7/8 Test: lexer_function
 Command: "/home/error51/project/suru/build/tests/test_lexer" "/home/error51/project/suru/tests/programs/valid/function.suru"
 Directory: /home/error51/project/suru/build/tests
-"lexer_function" start time: Dec 11 06:19 EAT
+"lexer_function" start time: Dec 11 06:37 EAT
 Output:
 ----------------------------------------------------------
 1:1 TOK_CRAFT
@@ -205,7 +195,7 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"lexer_function" end time: Dec 11 06:19 EAT
+"lexer_function" end time: Dec 11 06:37 EAT
 "lexer_function" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -213,7 +203,7 @@ Test Passed.
 8/8 Test: lexer_expression
 Command: "/home/error51/project/suru/build/tests/test_lexer" "/home/error51/project/suru/tests/programs/valid/expression.suru"
 Directory: /home/error51/project/suru/build/tests
-"lexer_expression" start time: Dec 11 06:19 EAT
+"lexer_expression" start time: Dec 11 06:37 EAT
 Output:
 ----------------------------------------------------------
 1:1 TOK_CRAFT
@@ -263,8 +253,8 @@ Output:
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"lexer_expression" end time: Dec 11 06:19 EAT
+"lexer_expression" end time: Dec 11 06:37 EAT
 "lexer_expression" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-End testing: Dec 11 06:19 EAT
+End testing: Dec 11 06:37 EAT

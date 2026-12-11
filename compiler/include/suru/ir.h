@@ -1,0 +1,85 @@
+#ifndef SURU_IR_H
+#define SURU_IR_H
+
+#include "suru/ast.h"
+#include "suru/semantic.h"
+
+/*
+ * SURU-owned intermediate representation (Milestone 5).
+ *
+ * Module -> function -> basic block -> instruction.
+ * Variables are explicit named slots (store/load); expressions use
+ * SSA-like temporaries %t0, %t1, ... per function.
+ */
+
+typedef enum {
+    IR_CONST_I64,
+    IR_CONST_TEXT,
+    IR_CONST_BOOL,
+    IR_LOAD,
+    IR_STORE,
+    IR_BINOP,
+    IR_UNOP,
+    IR_CALL,
+    IR_SHOW,
+    IR_BR_COND,
+    IR_BR,
+    IR_RET
+} IrOp;
+
+typedef struct {
+    IrOp op;
+    /* Destination temp index, or -1 for instructions without a result. */
+    int dest;
+    SuruType dest_type;
+
+    /* Operand A (and B for binary ops). For STORE, A is the source value. */
+    int a_temp;          /* >=0 if temp operand */
+    const char *a_var;   /* if a_temp < 0 and op uses a var */
+    long a_int;          /* immediates */
+    const char *a_text;  /* text literal content */
+    int a_bool;
+    SuruType a_type;
+
+    int b_temp;
+    const char *b_var;
+    SuruType b_type;
+
+    SuruOp binop;        /* for IR_BINOP */
+    SuruOp unop;         /* for IR_UNOP */
+
+    const char *target;    /* var name (LOAD dest-var / STORE), fn (CALL), label (BR) */
+    const char *target2;   /* false label (BR_COND) */
+} IrInstr;
+
+typedef struct IrBlock {
+    char *label;
+    IrInstr *instrs;
+    int n_instrs;
+    int cap_instrs;
+} IrBlock;
+
+typedef struct IrFunction {
+    char *name;
+    IrBlock *blocks;
+    int n_blocks;
+    int cap_blocks;
+} IrFunction;
+
+typedef struct IrModule {
+    IrFunction *functions;
+    int n_functions;
+    int cap_functions;
+} IrModule;
+
+/* Lower a validated AST program into IR. Returns module or NULL. */
+IrModule *ir_lower(const AstNode *program);
+void ir_free(IrModule *m);
+
+/* Verify IR; returns 1 valid, 0 invalid (message in *err_out, malloc'ed). */
+int ir_verify(const IrModule *m, char **err_out);
+
+/* Pretty-print the module (for debugging / tests). */
+void ir_dump(const IrModule *m);
+
+#endif /* SURU_IR_H */
