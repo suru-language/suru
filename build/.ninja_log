@@ -31,3 +31,7 @@
 1	46	1796959191222684464	compiler/CMakeFiles/suru.dir/src/semantic/semantic.c.o	2ae1da8e5f808eba
 36	55	1796959191257684477	tests/test_semantic	adab63367191e050
 46	63	1796959191267684481	compiler/suru	aca8ce120c2fec64
+1	63	1796960075541219115	tests/CMakeFiles/test_semantic.dir/semantic/test_semantic.c.o	c4c2718f8aac2032
+64	90	1796960075604003187	tests/test_semantic	adab63367191e050
+0	29	1796960118833251254	tests/CMakeFiles/test_semantic.dir/semantic/test_semantic.c.o	c4c2718f8aac2032
+29	44	1796960118862251276	tests/test_semantic	adab63367191e050
