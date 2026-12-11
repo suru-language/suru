@@ -27,9 +27,9 @@ cd build && ctest --output-on-failure
 
 - M0 Foundation: done (builds, `suru version`).
 - M1 Spec: `docs/language/spec-0.1.md` finalized.
-- M2 Lexer: done. 29-assertion suite + 5 fixture smoke tests, all passing (`ctest`).
-- M3 Parser & AST: in progress.
-- M4-M9: pending.
+- M2 Lexer: done. 24-assertion suite + 5 fixture smoke tests, all passing (`ctest`).
+- M3 Parser & AST: done. 49-assertion parser suite + all valid/invalid fixtures.
+- M4 Semantic Analysis: in progress.
 
 ## Conventions
 

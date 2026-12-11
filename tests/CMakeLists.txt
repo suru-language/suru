@@ -20,6 +20,17 @@ add_executable(test_parser
 target_compile_options(test_parser PRIVATE -Wall -Wextra)
 add_test(NAME parser_cases COMMAND test_parser)
 
+# ---- Semantic test suite --------------------------------------------
+add_executable(test_semantic
+    semantic/test_semantic.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/lexer/lexer.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/ast.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/parser/parser.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/semantic/semantic.c
+)
+target_compile_options(test_semantic PRIVATE -Wall -Wextra)
+add_test(NAME semantic_cases COMMAND test_semantic)
+
 # ---- Token-dump smoke tests over valid program fixtures --------------
 add_executable(test_lexer lexer/test_lexer.c ${LEXER_SRC})
 target_compile_options(test_lexer PRIVATE -Wall -Wextra)

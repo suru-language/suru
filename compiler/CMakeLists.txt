@@ -25,6 +25,7 @@ set(SURU_SOURCES
     src/lexer/lexer.c
     src/ast/ast.c
     src/parser/parser.c
+    src/semantic/semantic.c
 )
 
 add_executable(suru ${SURU_SOURCES})

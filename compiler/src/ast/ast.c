@@ -27,16 +27,9 @@ char *suru_strdup(const char *s) {
     return dup_str(s);
 }
 
+static AstNode **list_new(void) __attribute__((unused));
 static AstNode **list_new(void) {
     return (AstNode **)calloc(4, sizeof(AstNode *));
-}
-
-static void list_push(AstNode ***list, int *count, int *cap, AstNode *item) {
-    if (*count >= *cap) {
-        *cap = *cap ? *cap * 2 : 4;
-        *list = (AstNode **)realloc(*list, (size_t)(*cap) * sizeof(AstNode *));
-    }
-    (*list)[(*count)++] = item;
 }
 
 /* ------------------------------------------------------------------ */
