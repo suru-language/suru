@@ -1,0 +1,45 @@
+# SURU IR Optimizer
+
+The optimizer operates on SURU IR (never on source text), after verification.
+Passes preserve observable program behavior (stdout and exit status).
+
+## Levels
+
+- **`-O0` (default):** no optional passes. Lower → verify → backend.
+- **`-O1`:** pipeline below, applied to fixpoint where noted.
+- Invalid levels (`-O2`, `-O`, …) are a CLI usage error (exit 2).
+
+## Passes (in order, 0.2)
+
+1. **Constant folding** — `binop`/`unop` on constant operands become the
+   constant result. Arithmetic follows the *normative* semantics in
+   `spec-0.2.md` §8: wrap on add/sub/mul; **never fold** `div`/`mod` with a
+   zero divisor or Int64-min ÷ −1 (runtime traps). Text `eq`/`ne` on two
+   constants folds by string equality. Comparison folding on constants.
+2. **Local constant propagation** — within a block, temps holding
+   constants are substituted into later instructions; `store`→`load`
+   forwarding per variable slot within a block (until the slot is stored
+   again in the same block).
+3. **Dead code elimination** — instructions whose destination temp has no
+   uses are removed (iterate to fixpoint). Side-effecting instructions are
+   never removed: `show`, `call`, `store`, terminators.
+4. **Constant branch simplification** — `brc` on a constant becomes an
+   unconditional `br` to the taken label (and the untaken label loses an
+   edge).
+5. **Unreachable block removal** — blocks (except `entry`) with no incoming
+   edges are dropped.
+6. **Redundant jump threading** — `br L` chains collapsed where correctness
+   is local and obvious (a block containing only `br L` is bypassed).
+
+Passes 1–5 repeat as a fixpoint pipeline until no change; then pass 6.
+
+## Equivalence contract
+
+For every valid program, `-O0` and `-O1` must produce **byte-identical**
+stdout and equal exit status. Enforced by an automated harness over every
+valid fixture (`tests/optimizer/` equivalence runner) on each `ctest`.
+
+## Deferred
+
+Loop optimizations, inlining, global propagation across calls, text-buffer
+pooling, profile-guided passes — beyond 0.2.
