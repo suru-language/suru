@@ -8,7 +8,7 @@
 #include "suru/ir.h"
 #include "suru/backend.h"
 
-#define SURU_VERSION "0.1.0"
+#define SURU_VERSION "0.2.0-dev"
 
 #ifndef SURU_RUNTIME_ARCHIVE
 #define SURU_RUNTIME_ARCHIVE "runtime/libsuru-runtime.a"
