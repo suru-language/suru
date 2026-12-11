@@ -337,7 +337,7 @@ static void emit_store(LowerCtx *c, const char *slot, Value v, SuruType ty) {
 static void lower_choose(LowerCtx *c, const AstNode *choose) {
     char merge[64];
     make_label(c, merge, sizeof(merge), "choose_end");
-    IrBlock *merge_block = find_or_new_block(c->fn, merge);
+    int merge_idx = find_or_new_block_idx(c->fn, merge);
 
     for (int i = 0; i < choose->n_arms; i++) {
         AstNode *arm = choose->arms[i];
@@ -357,8 +357,8 @@ static void lower_choose(LowerCtx *c, const AstNode *choose) {
                 snprintf(next_label, sizeof(next_label), "%s", merge);
             }
 
-            IrBlock *arm_block = find_or_new_block(c->fn, arm_label);
-            IrBlock *next_block = find_or_new_block(c->fn, next_label);
+            int arm_idx = find_or_new_block_idx(c->fn, arm_label);
+            int next_idx = find_or_new_block_idx(c->fn, next_label);
 
             IrInstr *br = block_add_instr(cur_block(c));
             br->op = IR_BR_COND;
@@ -368,7 +368,7 @@ static void lower_choose(LowerCtx *c, const AstNode *choose) {
             br->target2 = xstrdup(next_label);
 
             /* arm body in its own block and scope */
-            c->block = arm_block;
+            c->block_idx = arm_idx;
             enter_scope(c);
             lower_stmts(c, arm->body, arm->n_body);
             leave_scope(c);
@@ -378,7 +378,7 @@ static void lower_choose(LowerCtx *c, const AstNode *choose) {
             to_merge->op = IR_BR;
             to_merge->target = xstrdup(merge);
 
-            c->block = next_block;
+            c->block_idx = next_idx;
         } else if (arm->kind == AST_OTHERWISE_ARM) {
             /* fallthrough block: body runs here, then br merge */
             enter_scope(c);
@@ -389,10 +389,10 @@ static void lower_choose(LowerCtx *c, const AstNode *choose) {
             IrInstr *to_merge = block_add_instr(cur_block(c));
             to_merge->op = IR_BR;
             to_merge->target = xstrdup(merge);
-            c->block = merge_block;
+            c->block_idx = merge_idx;
         }
     }
-    c->block = merge_block;
+    c->block_idx = merge_idx;
 }
 
 static void lower_stmt(LowerCtx *c, const AstNode *stmt) {
