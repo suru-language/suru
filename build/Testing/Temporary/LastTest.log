@@ -1,0 +1,229 @@
+Start testing: Dec 11 05:56 EAT
+----------------------------------------------------------
+1/6 Testing: lexer_cases
+1/6 Test: lexer_cases
+Command: "/home/error51/project/suru/build/tests/test_lexer_cases"
+Directory: /home/error51/project/suru/build/tests
+"lexer_cases" start time: Dec 11 05:56 EAT
+Output:
+----------------------------------------------------------
+24 checks, 0 failures
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"lexer_cases" end time: Dec 11 05:56 EAT
+"lexer_cases" time elapsed: 00:00:00
+----------------------------------------------------------
+
+2/6 Testing: lexer_hello
+2/6 Test: lexer_hello
+Command: "/home/error51/project/suru/build/tests/test_lexer" "/home/error51/project/suru/tests/programs/valid/hello.suru"
+Directory: /home/error51/project/suru/build/tests
+"lexer_hello" start time: Dec 11 05:56 EAT
+Output:
+----------------------------------------------------------
+1:1 TOK_CRAFT
+1:7 TOK_IDENT 'main'
+1:11 TOK_NEWLINE
+2:5 TOK_SHOW
+2:10 TOK_TEXT 'Hello, SURU!'
+2:28 TOK_NEWLINE
+3:1 TOK_FINISH
+3:8 TOK_CRAFT
+3:13 TOK_EOF
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"lexer_hello" end time: Dec 11 05:56 EAT
+"lexer_hello" time elapsed: 00:00:00
+----------------------------------------------------------
+
+3/6 Testing: lexer_arithmetic
+3/6 Test: lexer_arithmetic
+Command: "/home/error51/project/suru/build/tests/test_lexer" "/home/error51/project/suru/tests/programs/valid/arithmetic.suru"
+Directory: /home/error51/project/suru/build/tests
+"lexer_arithmetic" start time: Dec 11 05:56 EAT
+Output:
+----------------------------------------------------------
+1:1 TOK_CRAFT
+1:7 TOK_IDENT 'main'
+1:11 TOK_NEWLINE
+2:5 TOK_HOLD
+2:10 TOK_IDENT 'a'
+2:12 TOK_AS
+2:15 TOK_INT 10
+2:17 TOK_NEWLINE
+3:5 TOK_VARY
+3:10 TOK_IDENT 'b'
+3:12 TOK_AS
+3:15 TOK_INT 20
+3:17 TOK_NEWLINE
+4:5 TOK_SET
+4:9 TOK_IDENT 'b'
+4:11 TOK_TO
+4:14 TOK_IDENT 'b'
+4:16 TOK_PLUS
+4:21 TOK_IDENT 'a'
+4:22 TOK_NEWLINE
+5:5 TOK_HOLD
+5:10 TOK_IDENT 'total'
+5:16 TOK_AS
+5:19 TOK_IDENT 'a'
+5:21 TOK_TIMES
+5:27 TOK_IDENT 'b'
+5:28 TOK_NEWLINE
+6:5 TOK_SHOW
+6:10 TOK_IDENT 'total'
+6:15 TOK_NEWLINE
+7:1 TOK_FINISH
+7:8 TOK_CRAFT
+7:13 TOK_EOF
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"lexer_arithmetic" end time: Dec 11 05:56 EAT
+"lexer_arithmetic" time elapsed: 00:00:00
+----------------------------------------------------------
+
+4/6 Testing: lexer_conditional
+4/6 Test: lexer_conditional
+Command: "/home/error51/project/suru/build/tests/test_lexer" "/home/error51/project/suru/tests/programs/valid/conditional.suru"
+Directory: /home/error51/project/suru/build/tests
+"lexer_conditional" start time: Dec 11 05:56 EAT
+Output:
+----------------------------------------------------------
+1:1 TOK_CRAFT
+1:7 TOK_IDENT 'main'
+1:11 TOK_NEWLINE
+2:5 TOK_HOLD
+2:10 TOK_IDENT 'age'
+2:14 TOK_AS
+2:17 TOK_INT 25
+2:19 TOK_NEWLINE
+3:5 TOK_CHOOSE
+3:11 TOK_NEWLINE
+4:9 TOK_WHEN
+4:14 TOK_IDENT 'age'
+4:18 TOK_ABOVE
+4:24 TOK_INT 18
+4:26 TOK_NEWLINE
+5:13 TOK_SHOW
+5:18 TOK_TEXT 'Adult'
+5:29 TOK_NEWLINE
+6:9 TOK_OTHERWISE
+6:18 TOK_NEWLINE
+7:13 TOK_SHOW
+7:18 TOK_TEXT 'Minor'
+7:29 TOK_NEWLINE
+8:5 TOK_FINISH
+8:12 TOK_CHOOSE
+8:18 TOK_NEWLINE
+9:1 TOK_FINISH
+9:8 TOK_CRAFT
+9:13 TOK_EOF
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"lexer_conditional" end time: Dec 11 05:56 EAT
+"lexer_conditional" time elapsed: 00:00:00
+----------------------------------------------------------
+
+5/6 Testing: lexer_function
+5/6 Test: lexer_function
+Command: "/home/error51/project/suru/build/tests/test_lexer" "/home/error51/project/suru/tests/programs/valid/function.suru"
+Directory: /home/error51/project/suru/build/tests
+"lexer_function" start time: Dec 11 05:56 EAT
+Output:
+----------------------------------------------------------
+1:1 TOK_CRAFT
+1:7 TOK_IDENT 'greet'
+1:12 TOK_NEWLINE
+2:5 TOK_SHOW
+2:10 TOK_TEXT 'Hello from SURU!'
+2:32 TOK_NEWLINE
+3:1 TOK_FINISH
+3:8 TOK_CRAFT
+3:13 TOK_NEWLINE
+4:1 TOK_NEWLINE
+5:1 TOK_CRAFT
+5:7 TOK_IDENT 'main'
+5:11 TOK_NEWLINE
+6:5 TOK_INVOKE
+6:12 TOK_IDENT 'greet'
+6:18 TOK_USING
+6:23 TOK_NEWLINE
+7:1 TOK_FINISH
+7:8 TOK_CRAFT
+7:13 TOK_EOF
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"lexer_function" end time: Dec 11 05:56 EAT
+"lexer_function" time elapsed: 00:00:00
+----------------------------------------------------------
+
+6/6 Testing: lexer_expression
+6/6 Test: lexer_expression
+Command: "/home/error51/project/suru/build/tests/test_lexer" "/home/error51/project/suru/tests/programs/valid/expression.suru"
+Directory: /home/error51/project/suru/build/tests
+"lexer_expression" start time: Dec 11 05:56 EAT
+Output:
+----------------------------------------------------------
+1:1 TOK_CRAFT
+1:7 TOK_IDENT 'main'
+1:11 TOK_NEWLINE
+2:5 TOK_HOLD
+2:10 TOK_IDENT 'x'
+2:12 TOK_AS
+2:15 TOK_INT 10
+2:17 TOK_NEWLINE
+3:5 TOK_HOLD
+3:10 TOK_IDENT 'y'
+3:12 TOK_AS
+3:15 TOK_INT 20
+3:17 TOK_NEWLINE
+4:5 TOK_HOLD
+4:10 TOK_IDENT 'b'
+4:12 TOK_AS
+4:15 TOK_IDENT 'x'
+4:17 TOK_PLUS
+4:22 TOK_IDENT 'y'
+4:24 TOK_TIMES
+4:30 TOK_INT 2
+4:31 TOK_NEWLINE
+5:5 TOK_HOLD
+5:10 TOK_IDENT 'c'
+5:12 TOK_AS
+5:15 TOK_NOT
+5:19 TOK_IDENT 'x'
+5:21 TOK_IS
+5:24 TOK_IDENT 'y'
+5:26 TOK_AND
+5:30 TOK_IDENT 'x'
+5:32 TOK_ABOVE
+5:38 TOK_INT 0
+5:39 TOK_NEWLINE
+6:5 TOK_SHOW
+6:10 TOK_IDENT 'b'
+6:11 TOK_NEWLINE
+7:5 TOK_SHOW
+7:10 TOK_IDENT 'c'
+7:11 TOK_NEWLINE
+8:1 TOK_FINISH
+8:8 TOK_CRAFT
+8:13 TOK_NEWLINE
+9:1 TOK_EOF
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"lexer_expression" end time: Dec 11 05:56 EAT
+"lexer_expression" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Dec 11 05:56 EAT

@@ -1,0 +1,7 @@
+lexer_cases 1 0.00175867
+lexer_hello 1 0.000977262
+lexer_arithmetic 1 0.00115473
+lexer_conditional 1 0.00113537
+lexer_function 1 0.000951679
+lexer_expression 1 0.00097748
+---
