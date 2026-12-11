@@ -188,6 +188,20 @@ static VarEntry *declare_var(LowerCtx *c, const char *name, SuruType type,
     return e;
 }
 
+/* Parameters use the raw parameter name as their slot so the backend's
+ * argument initialization and loads reference the same alloca. */
+static VarEntry *declare_param(LowerCtx *c, const char *name, SuruType type) {
+    VarEntry *e = (VarEntry *)calloc(1, sizeof(VarEntry));
+    e->name = xstrdup(name);
+    e->unique = xstrdup(name);
+    e->type = type;
+    e->next = c->scope_top;
+    c->scope_top = e;
+    e->all_next = c->all_vars;
+    c->all_vars = e;
+    return e;
+}
+
 /* ------------------------------------------------------------------ */
 /*  Expression lowering                                                 */
 /* ------------------------------------------------------------------ */
