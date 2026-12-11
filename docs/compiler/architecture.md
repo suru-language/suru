@@ -20,7 +20,10 @@ AST        compiler/src/ast       single tagged-node struct, arena-free (malloc)
 semantic   compiler/src/semantic  scoped symbol tables, types, entry point
    v
 IR         compiler/src/ir        SURU-owned text IR (see docs/compiler/ir.md)
-   |         + verifier (run before codegen)
+   |         + verifier (before optimizer and before codegen)
+   v
+optimizer  compiler/src/optimizer -O0 (none) / -O1 conservative passes
+   |                                (see docs/compiler/optimizer.md)
    v
 backend    compiler/src/backend   LLVM 21 C API -> native object (PIC)
    |
@@ -55,6 +58,16 @@ native executable (Linux x86-64)
   pointer, because the block array is realloc'd during lowering.
 - The LLVM target machine uses PIC + default triple so emitted objects link
   into the system default (PIE) executables.
+
+## 0.2 additions
+
+- Function signatures (params/return types) are hoisted before body
+  validation; calls are checked for exact arity and argument types.
+- The IR entry function `_suru_entry` carries the top-level statements and
+  becomes the native `main` symbol in the backend.
+- Loop lowering produces condition/body/exit blocks with a back-edge;
+  `leave`/`skip` become branches to the exit/condition block.
+- The optimizer runs only after verification and its output is re-verified.
 
 ## Milestone status
 

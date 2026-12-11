@@ -2,45 +2,46 @@
 
 All notable changes to SURU will be documented in this file.
 
-## [0.1.0] - Unreleased
+## [0.2.0] - Unreleased
+
+### Changed (language revision)
+
+- **Functions**: `weave` replaces `craft`; `finish weave` ends a function.
+  `craft` is rejected with a migration hint (no silent alias).
+- **Entry point**: top-level executable statements are the program body,
+  executed in source order. There is no source-level `main`; `main` is an
+  ordinary identifier. The compiler generates a private native entry symbol.
+- **Parentheses**: `(expr)` grouping implemented (0.1 spec grammar gap).
+- Top-level `hold`/`vary` are module globals, readable from functions and
+  settable when declared `vary`.
 
 ### Added
 
-- Repository foundation: CMake + Ninja build, LLVM 21 (via `llvm-config`) dev
-  dependency, C11 compiler with strict warnings.
-- Language specification (`docs/language/spec-0.1.md`) and design decisions.
-- Lexer (`compiler/src/lexer/`) supporting keywords, identifiers, integers,
-  `text{...}` literals (balanced braces, `\{`, `\}`, `\\` escapes, multiline),
-  `note{...}` comments, newline tokens, source locations, and precise errors.
-- Parser and AST (`compiler/src/parser/`, `compiler/src/ast/`) with
-  recursive-descent parsing and the spec precedence table (`or` < `and` <
-  equality < relational < additive < multiplicative < unary < primary),
-  including multi-word operators (`divided by`, `differs from`, ...).
-- Semantic analysis (`compiler/src/semantic/`) with block-scoped symbol
-  tables, type checking (Int/Text/Bool), immutability enforcement for `hold`,
-  undefined-identifier and redeclaration errors, function/duplicate-call
-  validation, and the single-`main` entry-point rule.
-- SURU-owned intermediate representation (`compiler/src/ir/`,
-  `docs/compiler/ir.md`) with AST lowering, a verifier, and `suru ir` dumping.
-- LLVM backend (`compiler/src/backend/`, isolated behind `backend.h`):
-  verified IR → native object (Linux x86-64, PIC), then linked with the
-  system C compiler.
-- Minimal runtime (`runtime/suru_runtime.c`): `show` primitives for Int,
-  Text, and Bool.
-- CLI (`suru`): `version`, `tokens` (debug), `check`, `ir` (debug),
-  `build [-o out]`, `run`.
-- Test suite (`tests/`): 24 lexer assertions + 5 fixture smokes,
-  49 parser assertions, 21 semantic assertions, 21 IR assertions,
-  18 end-to-end checks (native build + execution + invalid-program rejection).
-- Examples (`examples/`).
+- Typed function parameters: `weave f taking a as Int, b as Text gives Bool`.
+- Return values: `gives Int|Text|Bool` and `give <expr>`; bare `give` in
+  `Nothing` functions. Return-path analysis over `choose` arms and loops.
+- Invocations in expression position with comma-separated arguments
+  (greedy argument rule, decision D5); forward calls, direct and mutual
+  recursion.
+- `repeat while <Bool> ... finish repeat` loops, `leave repeat`,
+  `skip repeat` (innermost loop; invalid outside loops).
+- IR: typed functions, parameter/call/return instructions, loop
+  condition/body/exit blocks with back-edges, `unreachable` terminator.
+- IR verifier: signature/arity/operand/return-type checks, terminator and
+  CFG validation.
+- Optimizer (`compiler/src/optimizer/`): constant folding (wrapping
+  arithmetic; never folds trapping div/mod cases), local constant
+  propagation, dead code elimination, constant branch simplification,
+  unreachable block removal. `-O0` (default) and `-O1`.
+- CLI: `suru build [-o out] [-O0|-O1]`, `suru run [-O0|-O1]`,
+  `suru ir --optimized`; invalid options exit 2.
+- Tests: function suite, loop suite, optimizer suite with -O0/-O1
+  equivalence harness, CLI suite; all 0.1 suites migrated to 0.2 syntax.
+- `scripts/test-v010-baseline.sh` reproduces the v0.1.0 tag and runs its
+  full suite (historical regression baseline).
 
-### Not yet implemented (by design)
+## [0.1.0] - 2026-12-11
 
-- Parameters, arguments, return values, `give`.
-- Loops (`repeat`).
-- Typed variable annotations, modules, imports.
-- Self-hosting (the compiler is still bootstrapped in C).
-
-## [Unreleased]
-
-- This changelog itself.
+- Initial release: lexer, parser/AST, semantic analysis, SURU IR + verifier,
+  LLVM 21 backend, minimal runtime, CLI (`version/tokens/check/ir/build/run`),
+  full test suite. Tagged `v0.1.0`.

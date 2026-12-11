@@ -84,6 +84,11 @@ add_test(NAME opt_equivalence
 set_tests_properties(opt_equivalence PROPERTIES
     ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru")
 
+# ---- CLI behavior tests ----------------------------------------------
+add_test(NAME cli_cases COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-cli.sh)
+set_tests_properties(cli_cases PROPERTIES
+    ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru")
+
 # ---- End-to-end native compilation tests ----------------------------
 add_executable(test_e2e compiler/test_e2e.c)
 target_compile_options(test_e2e PRIVATE -Wall -Wextra)

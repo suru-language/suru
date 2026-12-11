@@ -2,23 +2,26 @@
 
 SURU is a new general-purpose programming language with an English-inspired syntax.
 
-In development since 2026. The first release target is **SURU 0.1**.
+The first release, **SURU 0.1.0**, established the compiler pipeline (lexer,
+parser, semantic analysis, SURU IR, LLVM backend, runtime, CLI, tests).
+**SURU 0.2.0** adds typed functions with parameters and return values, loops
+with `leave`/`skip`, top-level program statements as the entry model, and a
+conservative IR optimizer.
 
-## Status
-
-SURU 0.1 is in active development. Current milestone progress:
+## Status (0.2.0-dev)
 
 | Area | Status |
 |------|--------|
-| Repository foundation | Implemented |
 | Lexer | Implemented |
-| Parser / AST | Implemented |
-| Semantic analysis | Implemented |
-| Intermediate representation | Implemented |
-| LLVM backend | Implemented |
-| Minimal runtime | Implemented |
-| CLI | Implemented |
-| 0.1 release | Released (`v0.1.0`) |
+| Parser / AST | Implemented (0.2 grammar: `weave`, `taking`/`gives`, parens, loops) |
+| Semantic analysis | Implemented (signatures, arity/types, return paths, globals) |
+| Intermediate representation | Implemented (typed functions, calls, returns, loops/back-edges) |
+| IR verifier | Implemented (signatures, arity, return types, CFG) |
+| Optimizer | Implemented (`-O0` default, `-O1` conservative passes) |
+| LLVM backend | Implemented (params, calls, returns, PIC objects) |
+| Minimal runtime | Implemented (`show` primitives) |
+| CLI | Implemented (`version/tokens/check/ir/build/run`, `-O0/-O1`) |
+| 0.2.0 release | Pending final tag |
 
 ## Building
 
@@ -35,11 +38,10 @@ ninja
 
 ```bash
 ./build/compiler/suru version
-./build/compiler/suru tokens tests/programs/valid/hello.suru
-./build/compiler/suru check tests/programs/valid/hello.suru
-./build/compiler/suru build tests/programs/valid/hello.suru
-./tests/programs/valid/hello
-./build/compiler/suru run examples/hello.suru
+./build/compiler/suru check  examples/hello.suru
+./build/compiler/suru ir     examples/hello.suru --optimized
+./build/compiler/suru build  examples/hello.suru -o /tmp/hello -O1
+./build/compiler/suru run    examples/functions.suru
 ```
 
 Run the test suite:
@@ -48,27 +50,38 @@ Run the test suite:
 cd build && ctest --output-on-failure
 ```
 
-## Language overview
+Reproduce the preserved v0.1.0 baseline (from its git tag):
 
-```suru
-craft main
-    hold age as 25
-    choose
-        when age above 18
-            show text{Adult}
-        otherwise
-            show text{Minor}
-    finish choose
-finish craft
+```bash
+./scripts/test-v010-baseline.sh
 ```
 
-See `docs/language/spec-0.1.md` for the full specification.
+## Language example (0.2)
+
+```suru
+weave add taking left as Int, right as Int gives Int
+    give left plus right
+finish weave
+
+vary count as 1
+repeat while count at most 3
+    show invoke add using count, 10
+    set count to count plus 1
+finish repeat
+```
+
+Top-level statements are the program body (no `main` function). Functions are
+declared with `weave` and ended with `finish weave`.
+
+See `docs/language/spec-0.2.md` for the full specification.
 
 ## Repository layout
 
 - `compiler/` - the bootstrap C compiler
-- `tests/` - automated test suite
-- `docs/` - specification and architecture
+- `runtime/` - minimal runtime library
+- `tests/` - automated test suites
+- `scripts/` - baseline, CLI, and optimization-equivalence checks
+- `docs/` - specification, architecture, optimizer, decision records
 - `examples/` - example SURU programs
 
 ## License
