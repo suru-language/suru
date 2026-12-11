@@ -190,7 +190,6 @@ static char *read_brace_content(Lexer *l, int is_text, int *err) {
 
     while (depth > 0) {
         int c = peek(l);
-        fprintf(stderr, "(brace c=%d depth=%d ftell=%ld) ", c, depth, ftell(l->fp));
         if (c == EOF) {
             *err = 1;
             set_error(l, "unterminated %s", is_text ? "text" : "comment");
@@ -235,7 +234,6 @@ static char *read_brace_content(Lexer *l, int is_text, int *err) {
 /*  Public API                                                         */
 /* ------------------------------------------------------------------ */
 Token lexer_next(Lexer *l) {
-    fprintf(stderr, "[L ftell=%ld line=%d col=%d] ", ftell(l->fp), l->line, l->column);
     for (;;) {
         /* Skip horizontal whitespace */
         skip_space(l);
