@@ -72,21 +72,22 @@ struct AstNode {
     int column;
 
     /* AST_PROGRAM */
-    AstNode **functions;        /* weave declarations (order as written) */
+    AstNode **functions;        /* weave declarations (source order)      */
     int n_functions;
-    AstNode **body;             /* top-level statements (source order)   */
+
+    /* Statement lists: program top-level, function body,
+       when/otherwise arm bodies, repeat body (per kind). */
+    AstNode **body;
     int n_body;
 
-    /* AST_FUNC_DECL */
-    char *name;                 /* also AST_INVOKE/AST_CALL_EXPR callee  */
+    /* AST_FUNC_DECL (+ callee name for AST_INVOKE / AST_CALL_EXPR) */
+    char *name;
     AstNode **params;           /* AST_PARAM nodes                        */
     int n_params;
     SuruType ret_type;          /* TYPE_NOTHING when no `gives` clause    */
-    AstNode **body;             /* also used by AST_WHEN/OTHERWISE arms   */
-    int n_body;
 
-    /* AST_PARAM / AST_VAR_DECL share: name + type info */
-    SuruType param_type;        /* AST_PARAM declared type                */
+    /* AST_PARAM declared type */
+    SuruType param_type;
 
     /* AST_VAR_DECL */
     int mutable_;               /* 0 = hold, 1 = vary */
@@ -95,22 +96,22 @@ struct AstNode {
     /* AST_ASSIGN */
     char *target;               /* variable name being assigned */
 
-    /* AST_SHOW / AST_GIVE */
-    AstNode *expr;              /* NULL for bare give */
+    /* AST_SHOW / AST_GIVE (expr NULL for bare give) */
+    AstNode *expr;
 
     /* AST_CHOOSE */
     AstNode **arms;             /* when arms; otherwise arm last if present */
     int n_arms;
 
-    /* AST_REPEAT */
-    AstNode *cond;              /* loop condition (also AST_WHEN_ARM cond) */
+    /* AST_WHEN_ARM / AST_REPEAT condition */
+    AstNode *cond;
 
-    /* AST_BINARY / AST_UNARY */
+    /* AST_BINARY */
     SuruOp op;
     AstNode *lhs;
     AstNode *rhs;
 
-    /* AST_UNARY single operand */
+    /* AST_UNARY */
     AstNode *operand;
 
     /* AST_IDENT */

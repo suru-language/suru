@@ -22,14 +22,9 @@ static char *dup_str(const char *s) {
     return out;
 }
 
-/* Internal helper for callers needing an owned copy of a token string. */
+/* C11-safe owned string copy (strdup is POSIX, not C11). */
 char *suru_strdup(const char *s) {
     return dup_str(s);
-}
-
-static AstNode **list_new(void) __attribute__((unused));
-static AstNode **list_new(void) {
-    return (AstNode **)calloc(4, sizeof(AstNode *));
 }
 
 /* ------------------------------------------------------------------ */
@@ -42,6 +37,14 @@ AstNode *ast_program_new(void) {
 AstNode *ast_func_new(const char *name, int line, int column) {
     AstNode *n = node_new(AST_FUNC_DECL, line, column);
     n->name = dup_str(name);
+    n->ret_type = TYPE_NOTHING;
+    return n;
+}
+
+AstNode *ast_param_new(const char *name, SuruType type, int line, int column) {
+    AstNode *n = node_new(AST_PARAM, line, column);
+    n->name = dup_str(name);
+    n->param_type = type;
     return n;
 }
 
@@ -49,7 +52,7 @@ AstNode *ast_var_new(const char *name, int mutable_, AstNode *init,
                      int line, int column) {
     AstNode *n = node_new(AST_VAR_DECL, line, column);
     n->name = dup_str(name);
-    n->mutable = mutable_;
+    n->mutable_ = mutable_;
     n->init = init;
     return n;
 }
@@ -65,6 +68,12 @@ AstNode *ast_assign_new(const char *target, AstNode *value,
 AstNode *ast_show_new(AstNode *expr, int line, int column) {
     AstNode *n = node_new(AST_SHOW, line, column);
     n->expr = expr;
+    return n;
+}
+
+AstNode *ast_give_new(AstNode *expr, int line, int column) {
+    AstNode *n = node_new(AST_GIVE, line, column);
+    n->expr = expr; /* NULL for bare give */
     return n;
 }
 
@@ -91,9 +100,38 @@ AstNode *ast_otherwise_new(AstNode **body, int n_body, int line, int column) {
     return n;
 }
 
-AstNode *ast_invoke_new(const char *callee, int line, int column) {
+AstNode *ast_repeat_new(AstNode *cond, AstNode **body, int n_body,
+                        int line, int column) {
+    AstNode *n = node_new(AST_REPEAT, line, column);
+    n->cond = cond;
+    n->body = body;
+    n->n_body = n_body;
+    return n;
+}
+
+AstNode *ast_leave_new(int line, int column) {
+    return node_new(AST_LEAVE, line, column);
+}
+
+AstNode *ast_skip_new(int line, int column) {
+    return node_new(AST_SKIP, line, column);
+}
+
+AstNode *ast_invoke_new(const char *callee, AstNode **args, int n_args,
+                        int line, int column) {
     AstNode *n = node_new(AST_INVOKE, line, column);
     n->name = dup_str(callee);
+    n->args = args;
+    n->n_args = n_args;
+    return n;
+}
+
+AstNode *ast_call_new(const char *callee, AstNode **args, int n_args,
+                      int line, int column) {
+    AstNode *n = node_new(AST_CALL_EXPR, line, column);
+    n->name = dup_str(callee);
+    n->args = args;
+    n->n_args = n_args;
     return n;
 }
 
@@ -141,47 +179,38 @@ AstNode *ast_bool_new(int value, int line, int column) {
 /*  Child list management                                               */
 /* ------------------------------------------------------------------ */
 void ast_add_function(AstNode *program, AstNode *fn) {
-    /* reuse n_functions with functions list; track capacity implicitly */
-    static int dummy;
-    (void)dummy;
-    /* We store capacity in a hidden field: reuse n_arms? No.
-       Simplest: grow by realloc using count stored externally.
-       We instead store capacity in the unused `mutable` field? No.
-       Use a parallel approach: list_push needs capacity; store it in
-       the node by allocating with capacity encoded in n_functions*2. */
-    /* Simpler correct approach below. */
-    int cap = program->n_functions ? 0 : 0;
-    (void)cap;
-    /* fall through to generic push with capacity derived from allocation */
-    if (!program->functions) {
-        program->functions = list_new();
-    }
-    /* We track capacity by doubling when n_functions is a power of two. */
-    /* To keep this simple and correct, store capacity in a static map is
-       overkill; instead always realloc to n_functions+1. O(n^2) but fine
-       for 0.1 program sizes. */
     program->functions = (AstNode **)realloc(
         program->functions, (size_t)(program->n_functions + 1) * sizeof(AstNode *));
     program->functions[program->n_functions++] = fn;
 }
 
 void ast_add_body_stmt(AstNode *node, AstNode *stmt) {
-    if (!node->body) {
-        node->body = list_new();
-    }
-    /* O(n^2) growth acceptable for 0.1 */
     node->body = (AstNode **)realloc(
         node->body, (size_t)(node->n_body + 1) * sizeof(AstNode *));
     node->body[node->n_body++] = stmt;
 }
 
+void ast_add_top_stmt(AstNode *program, AstNode *stmt) {
+    /* same list as body (n_body on the program node) */
+    ast_add_body_stmt(program, stmt);
+}
+
 void ast_add_arm(AstNode *choose, AstNode *arm) {
-    if (!choose->arms) {
-        choose->arms = list_new();
-    }
     choose->arms = (AstNode **)realloc(
         choose->arms, (size_t)(choose->n_arms + 1) * sizeof(AstNode *));
     choose->arms[choose->n_arms++] = arm;
+}
+
+void ast_add_param(AstNode *fn, AstNode *param) {
+    fn->params = (AstNode **)realloc(
+        fn->params, (size_t)(fn->n_params + 1) * sizeof(AstNode *));
+    fn->params[fn->n_params++] = param;
+}
+
+void ast_add_arg(AstNode *call, AstNode *arg) {
+    call->args = (AstNode **)realloc(
+        call->args, (size_t)(call->n_args + 1) * sizeof(AstNode *));
+    call->args[call->n_args++] = arg;
 }
 
 /* ------------------------------------------------------------------ */
@@ -198,11 +227,17 @@ void ast_free(AstNode *n) {
     for (int i = 0; i < n->n_functions; i++) ast_free(n->functions[i]);
     free(n->functions);
 
+    for (int i = 0; i < n->n_params; i++) ast_free(n->params[i]);
+    free(n->params);
+
     for (int i = 0; i < n->n_body; i++) ast_free(n->body[i]);
     free(n->body);
 
     for (int i = 0; i < n->n_arms; i++) ast_free(n->arms[i]);
     free(n->arms);
+
+    for (int i = 0; i < n->n_args; i++) ast_free(n->args[i]);
+    free(n->args);
 
     ast_free(n->init);
     ast_free(n->expr);
@@ -221,13 +256,19 @@ const char *ast_kind_to_string(AstKind kind) {
     switch (kind) {
         case AST_PROGRAM:       return "PROGRAM";
         case AST_FUNC_DECL:     return "FUNC_DECL";
+        case AST_PARAM:         return "PARAM";
         case AST_VAR_DECL:      return "VAR_DECL";
         case AST_ASSIGN:        return "ASSIGN";
         case AST_SHOW:          return "SHOW";
+        case AST_GIVE:          return "GIVE";
         case AST_CHOOSE:        return "CHOOSE";
         case AST_WHEN_ARM:      return "WHEN";
         case AST_OTHERWISE_ARM: return "OTHERWISE";
+        case AST_REPEAT:        return "REPEAT";
+        case AST_LEAVE:         return "LEAVE";
+        case AST_SKIP:          return "SKIP";
         case AST_INVOKE:        return "INVOKE";
+        case AST_CALL_EXPR:     return "CALL";
         case AST_BINARY:        return "BINARY";
         case AST_UNARY:         return "UNARY";
         case AST_IDENT:         return "IDENT";
@@ -258,6 +299,16 @@ const char *suru_op_to_string(SuruOp op) {
     }
 }
 
+const char *suru_type_to_string(SuruType type) {
+    switch (type) {
+        case TYPE_INT:     return "Int";
+        case TYPE_TEXT:    return "Text";
+        case TYPE_BOOL:    return "Bool";
+        case TYPE_NOTHING: return "Nothing";
+        default:           return "<error>";
+    }
+}
+
 /* ------------------------------------------------------------------ */
 /*  Debug dump                                                          */
 /* ------------------------------------------------------------------ */
@@ -273,14 +324,18 @@ void ast_dump(const AstNode *n, int indent) {
         case AST_FUNC_DECL:
             printf(" '%s'", n->name);
             break;
+        case AST_PARAM:
+            printf(" '%s' as %s", n->name, suru_type_to_string(n->param_type));
+            break;
         case AST_VAR_DECL:
-            printf(" %s '%s'", n->mutable ? "vary" : "hold", n->name);
+            printf(" %s '%s'", n->mutable_ ? "vary" : "hold", n->name);
             break;
         case AST_ASSIGN:
             printf(" '%s'", n->target);
             break;
         case AST_INVOKE:
-            printf(" '%s'", n->name);
+        case AST_CALL_EXPR:
+            printf(" '%s'(%d args)", n->name, n->n_args);
             break;
         case AST_IDENT:
             printf(" '%s'", n->ident_name);
@@ -303,8 +358,10 @@ void ast_dump(const AstNode *n, int indent) {
     }
     printf("\n");
     for (int i = 0; i < n->n_functions; i++) ast_dump(n->functions[i], indent + 1);
+    for (int i = 0; i < n->n_params; i++) ast_dump(n->params[i], indent + 1);
     for (int i = 0; i < n->n_body; i++) ast_dump(n->body[i], indent + 1);
     for (int i = 0; i < n->n_arms; i++) ast_dump(n->arms[i], indent + 1);
+    for (int i = 0; i < n->n_args; i++) ast_dump(n->args[i], indent + 1);
     ast_dump(n->cond, indent + 1);
     ast_dump(n->init, indent + 1);
     ast_dump(n->expr, indent + 1);

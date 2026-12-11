@@ -13,11 +13,27 @@ typedef enum {
     TOK_INT,
     TOK_TEXT,
     TOK_ERROR,
+    TOK_LPAREN,   /* ( */
+    TOK_RPAREN,   /* ) */
+    TOK_COMMA,    /* , */
 
+    /* 0.2 keywords */
+    TOK_WEAVE,
+    TOK_TAKING,
+    TOK_GIVES,
+    TOK_LEAVE,
+    TOK_SKIP,
+
+    /* Type names */
+    TOK_INT_TYPE,     /* Int */
+    TOK_TEXT_TYPE,    /* Text */
+    TOK_BOOL_TYPE,    /* Bool */
+    TOK_NOTHING,      /* Nothing */
+
+    /* 0.1 keywords retained (TOK_CRAFT removed in 0.2) */
     TOK_HOLD,
     TOK_VARY,
     TOK_SET,
-    TOK_CRAFT,
     TOK_INVOKE,
     TOK_CHOOSE,
     TOK_WHEN,

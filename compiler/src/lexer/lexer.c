@@ -14,7 +14,16 @@ static const Keyword KEYWORDS[] = {
     {"hold",       TOK_HOLD},
     {"vary",       TOK_VARY},
     {"set",        TOK_SET},
-    {"craft",      TOK_CRAFT},
+    {"weave",      TOK_WEAVE},
+    {"taking",     TOK_TAKING},
+    {"gives",      TOK_GIVES},
+    {"nothing",    TOK_NOTHING},
+    {"leave",      TOK_LEAVE},
+    {"skip",       TOK_SKIP},
+    {"Int",        TOK_INT_TYPE},
+    {"Text",       TOK_TEXT_TYPE},
+    {"Bool",       TOK_BOOL_TYPE},
+    {"Nothing",    TOK_NOTHING},
     {"invoke",     TOK_INVOKE},
     {"choose",     TOK_CHOOSE},
     {"when",       TOK_WHEN},
@@ -259,6 +268,14 @@ Token lexer_next(Lexer *l) {
         if (is_ident_start(c)) {
             char *word = read_ident(l);
 
+            /* 0.2 removed 'craft' (functions use 'weave'). */
+            if (strcmp(word, "craft") == 0 && peek(l) != '{') {
+                free(word);
+                set_error(l,
+                    "unknown word 'craft' (functions are declared with 'weave' in SURU 0.2)");
+                return make(TOK_ERROR, line, col);
+            }
+
             /* Check for 'note{' comment start */
             if (strcmp(word, "note") == 0 && peek(l) == '{') {
                 free(word);
@@ -293,6 +310,11 @@ Token lexer_next(Lexer *l) {
             return make_int(v, line, col);
         }
 
+        /* Punctuation (0.2) */
+        if (c == '(') { advance(l); return make(TOK_LPAREN, line, col); }
+        if (c == ')') { advance(l); return make(TOK_RPAREN, line, col); }
+        if (c == ',') { advance(l); return make(TOK_COMMA, line, col); }
+
         /* Unknown character */
         advance(l);
         set_error(l, "unexpected character '%c' (ASCII %d)", c, c);
@@ -309,10 +331,21 @@ const char *token_type_to_string(TokenType type) {
         X(TOK_INT)
         X(TOK_TEXT)
         X(TOK_ERROR)
+        X(TOK_LPAREN)
+        X(TOK_RPAREN)
+        X(TOK_COMMA)
+        X(TOK_WEAVE)
+        X(TOK_TAKING)
+        X(TOK_GIVES)
+        X(TOK_LEAVE)
+        X(TOK_SKIP)
+        X(TOK_INT_TYPE)
+        X(TOK_TEXT_TYPE)
+        X(TOK_BOOL_TYPE)
+        X(TOK_NOTHING)
         X(TOK_HOLD)
         X(TOK_VARY)
         X(TOK_SET)
-        X(TOK_CRAFT)
         X(TOK_INVOKE)
         X(TOK_CHOOSE)
         X(TOK_WHEN)

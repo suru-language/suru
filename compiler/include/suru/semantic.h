@@ -4,31 +4,17 @@
 #include "suru/ast.h"
 
 /*
- * Semantic analysis (Milestone 4).
+ * Semantic analysis (Milestones 4 / 0.2).
  *
- * Validates the AST: symbol tables with block scoping, declaration and
- * assignment rules, immutability enforcement, undefined identifiers,
- * function declaration/duplicate/call validation, expression typing, and
- * the entry-point rule (exactly one `main`).
+ * SuruType is defined in ast.h so every phase shares one vocabulary.
+ *
+ * Validates the AST: signature table (hoisted, forward calls, recursion),
+ * scoped symbol tables (globals + block scopes), declaration/assignment
+ * rules, immutability (hold + parameters), undefined identifiers,
+ * duplicate functions/params, expression typing, exact call arity/types,
+ * give/return correctness, and return-path analysis.
  */
 
-typedef enum {
-    TYPE_NONE,
-    TYPE_INT,
-    TYPE_TEXT,
-    TYPE_BOOL,
-    TYPE_ERROR
-} SuruType;
-
-/*
- * Analyze a parsed program. Returns 1 if the program is valid, 0 if any
- * error was found.
- *
- * On error, up to `max_count` messages are written into `errors`
- * (format: "file:line:col: message" with file = "" meaning use the
- * program name supplied at creation), and the return value is 0.
- * Pass errors=NULL to only count/check.
- */
 typedef struct SemAnalyzer SemAnalyzer;
 
 SemAnalyzer *sem_new(const char *file_name);
@@ -41,7 +27,5 @@ int sem_analyze(SemAnalyzer *sa, const AstNode *program);
 int sem_error_count(const SemAnalyzer *sa);
 const char *sem_error(const SemAnalyzer *sa, int index); /* "file:L:C: msg" */
 int sem_ok(const SemAnalyzer *sa);
-
-const char *suru_type_to_string(SuruType type);
 
 #endif /* SURU_SEMANTIC_H */
