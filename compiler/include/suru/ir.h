@@ -5,7 +5,7 @@
 #include "suru/semantic.h"
 
 /*
- * SURU-owned intermediate representation (Milestone 5).
+ * SURU-owned intermediate representation (version 0.2).
  *
  * Module -> function -> basic block -> instruction.
  * Variables are explicit named slots (store/load); expressions use
@@ -42,14 +42,17 @@ typedef struct {
     SuruType a_type;
 
     int b_temp;
-    const char *b_var;
     SuruType b_type;
 
     SuruOp binop;        /* for IR_BINOP */
     SuruOp unop;         /* for IR_UNOP */
 
-    const char *target;    /* var name (LOAD dest-var / STORE), fn (CALL), label (BR) */
-    const char *target2;   /* false label (BR_COND) */
+    /* IR_CALL: target = callee name; args are temps in arg_temps[0..n_args). */
+    const char *target;
+    int *arg_temps;
+    int n_args;
+
+    const char *target2;  /* false label (BR_COND) */
 } IrInstr;
 
 typedef struct IrBlock {
@@ -59,8 +62,16 @@ typedef struct IrBlock {
     int cap_instrs;
 } IrBlock;
 
+typedef struct IrParam {
+    char *name;
+    SuruType type;
+} IrParam;
+
 typedef struct IrFunction {
     char *name;
+    IrParam *params;
+    int n_params;
+    SuruType ret_type;       /* TYPE_NOTHING for void functions */
     IrBlock *blocks;
     int n_blocks;
     int cap_blocks;
