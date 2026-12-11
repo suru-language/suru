@@ -146,7 +146,7 @@ static AstNode *parse_primary(Parser *p) {
         return ast_bool_new(0, line, col);
     }
     if (at(p, TOK_IDENT)) {
-        char *name = strdup(p->cur.value.str_val);
+        char *name = suru_strdup(p->cur.value.str_val); /* capture before consuming */
         advance(p);
         return ast_ident_new(name, line, col);
     }
