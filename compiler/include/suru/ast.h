@@ -2,23 +2,41 @@
 #define SURU_AST_H
 
 /*
- * SURU abstract syntax tree (version 0.1).
+ * SURU abstract syntax tree (version 0.2).
  *
  * A single node struct covers all node kinds; the `kind` tag determines
  * which fields are meaningful. Memory for strings is owned by the node
  * and released by ast_free.
  */
 
+#include <stddef.h>
+
+/* Shared type vocabulary (semantic.h re-exports this enum). */
+typedef enum {
+    TYPE_NONE,
+    TYPE_INT,
+    TYPE_TEXT,
+    TYPE_BOOL,
+    TYPE_NOTHING,
+    TYPE_ERROR
+} SuruType;
+
 typedef enum {
     AST_PROGRAM,
     AST_FUNC_DECL,
+    AST_PARAM,        /* function parameter (name + type) */
     AST_VAR_DECL,     /* hold / vary */
     AST_ASSIGN,       /* set x to e  */
     AST_SHOW,
+    AST_GIVE,         /* give / give expr */
     AST_CHOOSE,
     AST_WHEN_ARM,
     AST_OTHERWISE_ARM,
-    AST_INVOKE,
+    AST_REPEAT,       /* repeat while cond ... finish repeat */
+    AST_LEAVE,        /* leave repeat */
+    AST_SKIP,         /* skip repeat */
+    AST_INVOKE,       /* statement call: invoke name using args */
+    AST_CALL_EXPR,    /* invocation in expression position */
     AST_BINARY,
     AST_UNARY,
     AST_IDENT,
@@ -54,41 +72,53 @@ struct AstNode {
     int column;
 
     /* AST_PROGRAM */
-    AstNode **functions;
+    AstNode **functions;        /* weave declarations (order as written) */
     int n_functions;
-
-    /* AST_FUNC_DECL */
-    char *name;                 /* also used by AST_INVOKE (callee)     */
-    AstNode **body;             /* also used by AST_WHEN/OTHERWISE arms */
+    AstNode **body;             /* top-level statements (source order)   */
     int n_body;
 
+    /* AST_FUNC_DECL */
+    char *name;                 /* also AST_INVOKE/AST_CALL_EXPR callee  */
+    AstNode **params;           /* AST_PARAM nodes                        */
+    int n_params;
+    SuruType ret_type;          /* TYPE_NOTHING when no `gives` clause    */
+    AstNode **body;             /* also used by AST_WHEN/OTHERWISE arms   */
+    int n_body;
+
+    /* AST_PARAM / AST_VAR_DECL share: name + type info */
+    SuruType param_type;        /* AST_PARAM declared type                */
+
     /* AST_VAR_DECL */
-    int mutable;                /* 0 = hold, 1 = vary */
+    int mutable_;               /* 0 = hold, 1 = vary */
     AstNode *init;              /* initializer expression */
 
     /* AST_ASSIGN */
     char *target;               /* variable name being assigned */
 
-    /* AST_SHOW */
-    AstNode *expr;
+    /* AST_SHOW / AST_GIVE */
+    AstNode *expr;              /* NULL for bare give */
 
     /* AST_CHOOSE */
     AstNode **arms;             /* when arms; otherwise arm last if present */
     int n_arms;
 
-    /* AST_WHEN_ARM */
-    AstNode *cond;
+    /* AST_REPEAT */
+    AstNode *cond;              /* loop condition (also AST_WHEN_ARM cond) */
 
     /* AST_BINARY / AST_UNARY */
     SuruOp op;
     AstNode *lhs;
     AstNode *rhs;
 
-    /* AST_UNARY / AST_BINARY single operand */
+    /* AST_UNARY single operand */
     AstNode *operand;
 
     /* AST_IDENT */
     char *ident_name;
+
+    /* AST_INVOKE / AST_CALL_EXPR arguments */
+    AstNode **args;
+    int n_args;
 
     /* Literals */
     long int_value;             /* AST_INT_LIT  */
@@ -99,16 +129,25 @@ struct AstNode {
 /* Node constructors. All return heap-allocated nodes. */
 AstNode *ast_program_new(void);
 AstNode *ast_func_new(const char *name, int line, int column);
+AstNode *ast_param_new(const char *name, SuruType type, int line, int column);
 AstNode *ast_var_new(const char *name, int mutable_, AstNode *init,
                      int line, int column);
 AstNode *ast_assign_new(const char *target, AstNode *value,
                         int line, int column);
 AstNode *ast_show_new(AstNode *expr, int line, int column);
+AstNode *ast_give_new(AstNode *expr, int line, int column);
 AstNode *ast_choose_new(AstNode **arms, int n_arms, int line, int column);
 AstNode *ast_when_new(AstNode *cond, AstNode **body, int n_body,
                       int line, int column);
 AstNode *ast_otherwise_new(AstNode **body, int n_body, int line, int column);
-AstNode *ast_invoke_new(const char *callee, int line, int column);
+AstNode *ast_repeat_new(AstNode *cond, AstNode **body, int n_body,
+                        int line, int column);
+AstNode *ast_leave_new(int line, int column);
+AstNode *ast_skip_new(int line, int column);
+AstNode *ast_invoke_new(const char *callee, AstNode **args, int n_args,
+                        int line, int column);
+AstNode *ast_call_new(const char *callee, AstNode **args, int n_args,
+                      int line, int column);
 AstNode *ast_binary_new(SuruOp op, AstNode *lhs, AstNode *rhs,
                         int line, int column);
 AstNode *ast_unary_new(SuruOp op, AstNode *operand, int line, int column);
@@ -117,10 +156,13 @@ AstNode *ast_int_new(long value, int line, int column);
 AstNode *ast_text_new(char *value /* takes ownership */, int line, int column);
 AstNode *ast_bool_new(int value, int line, int column);
 
-/* Child list management (grows node->body/functions/arms). */
+/* Child list management. */
 void ast_add_function(AstNode *program, AstNode *fn);
 void ast_add_body_stmt(AstNode *node, AstNode *stmt);
+void ast_add_top_stmt(AstNode *program, AstNode *stmt);
 void ast_add_arm(AstNode *choose, AstNode *arm);
+void ast_add_param(AstNode *fn, AstNode *param);
+void ast_add_arg(AstNode *call, AstNode *arg);
 
 /* Free an entire tree (recursively). Safe to call with NULL. */
 void ast_free(AstNode *node);
@@ -133,5 +175,6 @@ void ast_dump(const AstNode *node, int indent);
 
 const char *ast_kind_to_string(AstKind kind);
 const char *suru_op_to_string(SuruOp op);
+const char *suru_type_to_string(SuruType type);
 
 #endif /* SURU_AST_H */
