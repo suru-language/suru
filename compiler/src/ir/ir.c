@@ -758,8 +758,8 @@ IrModule *ir_lower(const AstNode *program) {
 
         /* Parameters are immutable bindings with real types. */
         for (int p = 0; p < fn_node->n_params; p++) {
-            declare_var(&ctx, fn_node->params[p]->name,
-                        fn_node->params[p]->param_type, 0);
+            declare_param(&ctx, fn_node->params[p]->name,
+                          fn_node->params[p]->param_type);
         }
 
         lower_stmts(&ctx, fn_node->body, fn_node->n_body);
