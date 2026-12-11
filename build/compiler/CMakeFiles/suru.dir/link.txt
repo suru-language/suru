@@ -1,1 +1,0 @@
-/usr/bin/cc -g -Wl,--dependency-file=CMakeFiles/suru.dir/link.d CMakeFiles/suru.dir/src/main.c.o CMakeFiles/suru.dir/src/lexer/lexer.c.o CMakeFiles/suru.dir/src/ast/ast.c.o CMakeFiles/suru.dir/src/parser/parser.c.o -o suru
