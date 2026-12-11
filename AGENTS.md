@@ -34,7 +34,10 @@ cd build && ctest --output-on-failure
 - M6 LLVM backend: done. Native executables verified end-to-end (18-check e2e suite).
 - M7 Runtime: done (`runtime/suru_runtime.c`).
 - M8 CLI: done (`suru check/build/run/version/tokens/ir`).
-- M9 Release prep: in progress.
+- M9 Release prep: done except git tagging (requires explicit approval). Docs
+  updated: `docs/language/features-0.1.md`, `docs/compiler/architecture.md`,
+  `CHANGELOG.md`, README status table; `examples/` populated; clean-build
+  verified (configure + build + `ctest` all pass, zero warnings).
 
 ## Conventions
 
