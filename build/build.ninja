@@ -164,6 +164,15 @@ build compiler/CMakeFiles/suru.dir/src/semantic/semantic.c.o: C_COMPILER__suru_u
   OBJECT_FILE_DIR = compiler/CMakeFiles/suru.dir/src/semantic
   TARGET_SUPPORT_DIR = compiler/CMakeFiles/suru.dir
 
+build compiler/CMakeFiles/suru.dir/src/ir/ir.c.o: C_COMPILER__suru_unscanned_Debug /home/error51/project/suru/compiler/src/ir/ir.c || cmake_object_order_depends_target_suru
+  CONFIG = Debug
+  DEP_FILE = compiler/CMakeFiles/suru.dir/src/ir/ir.c.o.d
+  FLAGS = -g -std=c11   -D_GNU_SOURCE -DEXPERIMENTAL_KEY_INSTRUCTIONS -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -Wall -Wextra -Wpedantic
+  INCLUDES = -I/usr/lib/llvm-21/include -I/home/error51/project/suru/compiler/include
+  OBJECT_DIR = compiler/CMakeFiles/suru.dir
+  OBJECT_FILE_DIR = compiler/CMakeFiles/suru.dir/src/ir
+  TARGET_SUPPORT_DIR = compiler/CMakeFiles/suru.dir
+
 
 # =============================================================================
 # Link build statements for EXECUTABLE target suru
@@ -172,7 +181,7 @@ build compiler/CMakeFiles/suru.dir/src/semantic/semantic.c.o: C_COMPILER__suru_u
 #############################################
 # Link the executable compiler/suru
 
-build compiler/suru: C_EXECUTABLE_LINKER__suru_Debug compiler/CMakeFiles/suru.dir/src/main.c.o compiler/CMakeFiles/suru.dir/src/lexer/lexer.c.o compiler/CMakeFiles/suru.dir/src/ast/ast.c.o compiler/CMakeFiles/suru.dir/src/parser/parser.c.o compiler/CMakeFiles/suru.dir/src/semantic/semantic.c.o
+build compiler/suru: C_EXECUTABLE_LINKER__suru_Debug compiler/CMakeFiles/suru.dir/src/main.c.o compiler/CMakeFiles/suru.dir/src/lexer/lexer.c.o compiler/CMakeFiles/suru.dir/src/ast/ast.c.o compiler/CMakeFiles/suru.dir/src/parser/parser.c.o compiler/CMakeFiles/suru.dir/src/semantic/semantic.c.o compiler/CMakeFiles/suru.dir/src/ir/ir.c.o
   CONFIG = Debug
   DEP_FILE = compiler/CMakeFiles/suru.dir/link.d
   FLAGS = -g
@@ -411,6 +420,89 @@ build tests/test_semantic: C_EXECUTABLE_LINKER__test_semantic_Debug tests/CMakeF
   TARGET_SUPPORT_DIR = tests/CMakeFiles/test_semantic.dir
 
 # =============================================================================
+# Object build statements for EXECUTABLE target test_ir
+
+
+#############################################
+# Order-only phony target for test_ir
+
+build cmake_object_order_depends_target_test_ir: phony || .
+
+build tests/CMakeFiles/test_ir.dir/ir/test_ir.c.o: C_COMPILER__test_ir_unscanned_Debug /home/error51/project/suru/tests/ir/test_ir.c || cmake_object_order_depends_target_test_ir
+  CONFIG = Debug
+  DEP_FILE = tests/CMakeFiles/test_ir.dir/ir/test_ir.c.o.d
+  FLAGS = -g -std=c11 -Wall -Wextra
+  INCLUDES = -I/home/error51/project/suru/compiler/include
+  OBJECT_DIR = tests/CMakeFiles/test_ir.dir
+  OBJECT_FILE_DIR = tests/CMakeFiles/test_ir.dir/ir
+  TARGET_SUPPORT_DIR = tests/CMakeFiles/test_ir.dir
+
+build tests/CMakeFiles/test_ir.dir/__/compiler/src/lexer/lexer.c.o: C_COMPILER__test_ir_unscanned_Debug /home/error51/project/suru/compiler/src/lexer/lexer.c || cmake_object_order_depends_target_test_ir
+  CONFIG = Debug
+  DEP_FILE = tests/CMakeFiles/test_ir.dir/__/compiler/src/lexer/lexer.c.o.d
+  FLAGS = -g -std=c11 -Wall -Wextra
+  INCLUDES = -I/home/error51/project/suru/compiler/include
+  OBJECT_DIR = tests/CMakeFiles/test_ir.dir
+  OBJECT_FILE_DIR = tests/CMakeFiles/test_ir.dir/__/compiler/src/lexer
+  TARGET_SUPPORT_DIR = tests/CMakeFiles/test_ir.dir
+
+build tests/CMakeFiles/test_ir.dir/__/compiler/src/ast/ast.c.o: C_COMPILER__test_ir_unscanned_Debug /home/error51/project/suru/compiler/src/ast/ast.c || cmake_object_order_depends_target_test_ir
+  CONFIG = Debug
+  DEP_FILE = tests/CMakeFiles/test_ir.dir/__/compiler/src/ast/ast.c.o.d
+  FLAGS = -g -std=c11 -Wall -Wextra
+  INCLUDES = -I/home/error51/project/suru/compiler/include
+  OBJECT_DIR = tests/CMakeFiles/test_ir.dir
+  OBJECT_FILE_DIR = tests/CMakeFiles/test_ir.dir/__/compiler/src/ast
+  TARGET_SUPPORT_DIR = tests/CMakeFiles/test_ir.dir
+
+build tests/CMakeFiles/test_ir.dir/__/compiler/src/parser/parser.c.o: C_COMPILER__test_ir_unscanned_Debug /home/error51/project/suru/compiler/src/parser/parser.c || cmake_object_order_depends_target_test_ir
+  CONFIG = Debug
+  DEP_FILE = tests/CMakeFiles/test_ir.dir/__/compiler/src/parser/parser.c.o.d
+  FLAGS = -g -std=c11 -Wall -Wextra
+  INCLUDES = -I/home/error51/project/suru/compiler/include
+  OBJECT_DIR = tests/CMakeFiles/test_ir.dir
+  OBJECT_FILE_DIR = tests/CMakeFiles/test_ir.dir/__/compiler/src/parser
+  TARGET_SUPPORT_DIR = tests/CMakeFiles/test_ir.dir
+
+build tests/CMakeFiles/test_ir.dir/__/compiler/src/semantic/semantic.c.o: C_COMPILER__test_ir_unscanned_Debug /home/error51/project/suru/compiler/src/semantic/semantic.c || cmake_object_order_depends_target_test_ir
+  CONFIG = Debug
+  DEP_FILE = tests/CMakeFiles/test_ir.dir/__/compiler/src/semantic/semantic.c.o.d
+  FLAGS = -g -std=c11 -Wall -Wextra
+  INCLUDES = -I/home/error51/project/suru/compiler/include
+  OBJECT_DIR = tests/CMakeFiles/test_ir.dir
+  OBJECT_FILE_DIR = tests/CMakeFiles/test_ir.dir/__/compiler/src/semantic
+  TARGET_SUPPORT_DIR = tests/CMakeFiles/test_ir.dir
+
+build tests/CMakeFiles/test_ir.dir/__/compiler/src/ir/ir.c.o: C_COMPILER__test_ir_unscanned_Debug /home/error51/project/suru/compiler/src/ir/ir.c || cmake_object_order_depends_target_test_ir
+  CONFIG = Debug
+  DEP_FILE = tests/CMakeFiles/test_ir.dir/__/compiler/src/ir/ir.c.o.d
+  FLAGS = -g -std=c11 -Wall -Wextra
+  INCLUDES = -I/home/error51/project/suru/compiler/include
+  OBJECT_DIR = tests/CMakeFiles/test_ir.dir
+  OBJECT_FILE_DIR = tests/CMakeFiles/test_ir.dir/__/compiler/src/ir
+  TARGET_SUPPORT_DIR = tests/CMakeFiles/test_ir.dir
+
+
+# =============================================================================
+# Link build statements for EXECUTABLE target test_ir
+
+
+#############################################
+# Link the executable tests/test_ir
+
+build tests/test_ir: C_EXECUTABLE_LINKER__test_ir_Debug tests/CMakeFiles/test_ir.dir/ir/test_ir.c.o tests/CMakeFiles/test_ir.dir/__/compiler/src/lexer/lexer.c.o tests/CMakeFiles/test_ir.dir/__/compiler/src/ast/ast.c.o tests/CMakeFiles/test_ir.dir/__/compiler/src/parser/parser.c.o tests/CMakeFiles/test_ir.dir/__/compiler/src/semantic/semantic.c.o tests/CMakeFiles/test_ir.dir/__/compiler/src/ir/ir.c.o
+  CONFIG = Debug
+  DEP_FILE = tests/CMakeFiles/test_ir.dir/link.d
+  FLAGS = -g
+  LINK_FLAGS = -Wl,--dependency-file=tests/CMakeFiles/test_ir.dir/link.d
+  OBJECT_DIR = tests/CMakeFiles/test_ir.dir
+  POST_BUILD = :
+  PRE_LINK = :
+  TARGET_FILE = tests/test_ir
+  TARGET_PDB = test_ir.dbg
+  TARGET_SUPPORT_DIR = tests/CMakeFiles/test_ir.dir
+
+# =============================================================================
 # Object build statements for EXECUTABLE target test_lexer
 
 
@@ -505,6 +597,8 @@ build suru: phony compiler/suru
 
 build target_parser_gen: phony compiler/target_parser_gen
 
+build test_ir: phony tests/test_ir
+
 build test_lexer: phony tests/test_lexer
 
 build test_lexer_cases: phony tests/test_lexer_cases
@@ -537,7 +631,7 @@ build compiler/all: phony compiler/suru
 #############################################
 # Folder: /home/error51/project/suru/build/tests
 
-build tests/all: phony tests/test_lexer_cases tests/test_parser tests/test_semantic tests/test_lexer
+build tests/all: phony tests/test_lexer_cases tests/test_parser tests/test_semantic tests/test_ir tests/test_lexer
 
 # =============================================================================
 # Built-in targets

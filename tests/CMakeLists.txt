@@ -31,6 +31,18 @@ add_executable(test_semantic
 target_compile_options(test_semantic PRIVATE -Wall -Wextra)
 add_test(NAME semantic_cases COMMAND test_semantic)
 
+# ---- IR lowering + verification suite -------------------------------
+add_executable(test_ir
+    ir/test_ir.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/lexer/lexer.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/ast.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/parser/parser.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/semantic/semantic.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ir/ir.c
+)
+target_compile_options(test_ir PRIVATE -Wall -Wextra)
+add_test(NAME ir_cases COMMAND test_ir)
+
 # ---- Token-dump smoke tests over valid program fixtures --------------
 add_executable(test_lexer lexer/test_lexer.c ${LEXER_SRC})
 target_compile_options(test_lexer PRIVATE -Wall -Wextra)
