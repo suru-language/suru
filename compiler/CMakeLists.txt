@@ -27,7 +27,17 @@ set(SURU_SOURCES
     src/parser/parser.c
     src/semantic/semantic.c
     src/ir/ir.c
+    src/backend/backend.c
 )
 
 add_executable(suru ${SURU_SOURCES})
 target_compile_options(suru PRIVATE -Wall -Wextra -Wpedantic)
+
+# LLVM C API libraries (isolated to the backend).
+llvm_map_components_to_libnames(LLVM_LIBS Core Support Analysis CodeGen
+    Target TargetMC X86CodeGen X86Info X86AsmParser X86Desc AsmPrinter MC
+    MCParser Object)
+target_link_libraries(suru PRIVATE ${LLVM_LIBS})
+
+# The `suru build` driver links the compiled program against the runtime
+# using the system C compiler; nothing else is needed at build time.
