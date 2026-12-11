@@ -5,23 +5,18 @@
 #include <stdarg.h>
 
 /*
- * Recursive-descent parser for SURU 0.1 (see docs/language/spec-0.1.md).
+ * Recursive-descent parser for SURU 0.2 (see docs/language/spec-0.2.md).
  *
- * Statement grammar (newline-terminated, per spec):
- *   program      ::= function*
- *   function     ::= "craft" ident NEWLINE statement* "finish" "craft" NEWLINE?
- *   declaration  ::= ("hold"|"vary") ident "as" expression NEWLINE
- *   assignment   ::= "set" ident "to" expression NEWLINE
- *   show         ::= "show" expression NEWLINE
- *   invoke       ::= "invoke" ident "using" NEWLINE
- *   conditional  ::= "choose" NEWLINE when+ otherwise? "finish" "choose" NEWLINE?
- *   when         ::= "when" expression NEWLINE statement+
- *   otherwise    ::= "otherwise" NEWLINE statement+
+ * program       ::= ( function_decl | top_statement )*
+ * function_decl ::= "weave" ident param_clause? return_clause? NEWLINE
+ *                   statement* "finish" "weave"
+ * param_clause  ::= "taking" param ("," param)*
+ * param         ::= ident "as" type_name
+ * return_clause ::= "gives" type_name
  *
- * Expression precedence (lowest to highest), matching the spec:
- *   or < and < equality < relational < additive < multiplicative < unary < primary
- * Multiword operators are combined from two tokens:
- *   DIVIDED+BY, REMAINDER+OF, AT+LEAST, AT+MOST, DIFFERS+FROM
+ * Statements are newline-terminated. Expression precedence per spec 0.2
+ * section 5. Invocation arguments are greedy full expressions (decision D5).
+ * Parenthesized expressions are primaries (decision D3).
  */
 
 struct Parser {
@@ -49,9 +44,10 @@ static void perr(Parser *p, const char *fmt, ...) {
 }
 
 static void advance(Parser *p) {
-    token_free(&p->cur);
+    Token old = p->cur;
     p->cur = p->peek;
     p->peek = lexer_next(p->lexer);
+    token_free(&old);
 }
 
 Parser *parser_open(const char *file_name) {
@@ -108,13 +104,58 @@ static SuruOp multiword_at(Parser *p, TokenType first, TokenType second,
     return OP_NONE;
 }
 
+/* Capture an identifier string before consuming it. */
+static char *take_ident(Parser *p, const char *what) {
+    if (!at(p, TOK_IDENT)) {
+        perr(p, "expected %s, found '%s'", what,
+             token_type_to_string(p->cur.type));
+        return NULL;
+    }
+    char *name = suru_strdup(p->cur.value.str_val);
+    advance(p);
+    return name;
+}
+
 /* ------------------------------------------------------------------ */
-/*  Expression parsing (precedence per spec section 3.4)                */
+/*  Expression parsing (precedence per spec 0.2 section 5)              */
 /* ------------------------------------------------------------------ */
 static AstNode *parse_or(Parser *p);
-static AstNode *parse_primary(Parser *p);
 
 /* ---- primary ---- */
+static AstNode *parse_invocation(Parser *p, int line, int col) {
+    /* cur is TOK_INVOKE */
+    advance(p);
+    char *name = take_ident(p, "function name");
+    if (!name) return NULL;
+
+    AstNode **args = NULL;
+    int n_args = 0, cap = 0;
+
+    if (at(p, TOK_USING)) {
+        advance(p);
+        /* Greedy argument list (decision D5): full expressions,
+         * comma-separated, ended by the statement newline (or a token
+         * that cannot continue an expression). */
+        for (;;) {
+            /* Skip blank lines before the next argument. */
+            while (at(p, TOK_NEWLINE)) advance(p);
+            AstNode *arg = parse_or(p);
+            if (!arg) { free(name); return NULL; }
+            if (n_args + 1 > cap) {
+                cap = cap ? cap * 2 : 4;
+                args = (AstNode **)realloc(args, (size_t)cap * sizeof(AstNode *));
+            }
+            args[n_args++] = arg;
+            if (at(p, TOK_COMMA)) {
+                advance(p);
+                continue;
+            }
+            break;
+        }
+    }
+    return ast_call_new(name, args, n_args, line, col);
+}
+
 static AstNode *parse_primary(Parser *p) {
     int line = p->cur.line, col = p->cur.column;
 
@@ -138,9 +179,22 @@ static AstNode *parse_primary(Parser *p) {
         return ast_bool_new(0, line, col);
     }
     if (at(p, TOK_IDENT)) {
-        char *name = suru_strdup(p->cur.value.str_val); /* capture before consuming */
+        char *name = suru_strdup(p->cur.value.str_val);
         advance(p);
         return ast_ident_new(name, line, col);
+    }
+    if (at(p, TOK_LPAREN)) {
+        advance(p);
+        AstNode *inner = parse_or(p);
+        if (!inner) return NULL;
+        if (!expect(p, TOK_RPAREN, "')'")) {
+            ast_free(inner);
+            return NULL;
+        }
+        return inner;
+    }
+    if (at(p, TOK_INVOKE)) {
+        return parse_invocation(p, line, col);
     }
     perr(p, "expected expression, found '%s'",
          token_type_to_string(p->cur.type));
@@ -240,8 +294,8 @@ static AstNode *parse_equality(Parser *p) {
     return lhs;
 }
 
-/* ---- and ---- */
-static AstNode *parse_and_real(Parser *p) {
+/* ---- and / or ---- */
+static AstNode *parse_and(Parser *p) {
     AstNode *lhs = parse_equality(p);
     if (!lhs) return NULL;
     while (at(p, TOK_AND)) {
@@ -254,14 +308,13 @@ static AstNode *parse_and_real(Parser *p) {
     return lhs;
 }
 
-/* ---- or ---- */
 static AstNode *parse_or(Parser *p) {
-    AstNode *lhs = parse_and_real(p);
+    AstNode *lhs = parse_and(p);
     if (!lhs) return NULL;
     while (at(p, TOK_OR)) {
         int line = p->cur.line, col = p->cur.column;
         advance(p);
-        AstNode *rhs = parse_and_real(p);
+        AstNode *rhs = parse_and(p);
         if (!rhs) return NULL;
         lhs = ast_binary_new(OP_OR, lhs, rhs, line, col);
     }
@@ -273,8 +326,9 @@ static AstNode *parse_or(Parser *p) {
 /* ------------------------------------------------------------------ */
 static AstNode *parse_statement(Parser *p);
 
-/* when/otherwise arm bodies: one or more statements (blank lines skipped) */
-static AstNode **parse_arm_body(Parser *p, int *out_n) {
+/* when/otherwise/repeat-nesting arm-like bodies: one or more statements */
+static AstNode **parse_block_body(Parser *p, const char *context, int *out_n,
+                                  int stop_at_repeat_end) {
     AstNode **body = NULL;
     int n = 0, cap = 0;
     while (!at(p, TOK_WHEN) && !at(p, TOK_OTHERWISE) &&
@@ -290,9 +344,11 @@ static AstNode **parse_arm_body(Parser *p, int *out_n) {
             body = (AstNode **)realloc(body, (size_t)cap * sizeof(AstNode *));
         }
         body[n++] = stmt;
+        (void)context;
+        (void)stop_at_repeat_end;
     }
     if (n == 0) {
-        perr(p, "expected at least one statement in arm body");
+        perr(p, "expected at least one statement in %s body", context);
         goto fail;
     }
     *out_n = n;
@@ -303,6 +359,33 @@ fail:
     return NULL;
 }
 
+/* Parse a comma-terminated argument list for a statement-level invoke. */
+static AstNode **parse_invoke_args(Parser *p, int *out_n) {
+    AstNode **args = NULL;
+    int n = 0, cap = 0;
+    for (;;) {
+        while (at(p, TOK_NEWLINE)) advance(p);
+        AstNode *arg = parse_or(p);
+        if (!arg) goto fail;
+        if (n + 1 > cap) {
+            cap = cap ? cap * 2 : 4;
+            args = (AstNode **)realloc(args, (size_t)cap * sizeof(AstNode *));
+        }
+        args[n++] = arg;
+        if (at(p, TOK_COMMA)) {
+            advance(p);
+            continue;
+        }
+        break;
+    }
+    *out_n = n;
+    return args;
+fail:
+    for (int i = 0; i < n; i++) ast_free(args[i]);
+    free(args);
+    return NULL;
+}
+
 static AstNode *parse_conditional(Parser *p) {
     int line = p->cur.line, col = p->cur.column;
     expect(p, TOK_CHOOSE, "'choose'");
@@ -310,9 +393,7 @@ static AstNode *parse_conditional(Parser *p) {
 
     AstNode **arms = NULL;
     int n_arms = 0, cap = 0;
-    int saw_otherwise = 0;
 
-    /* one or more when arms */
     while (at(p, TOK_WHEN)) {
         int wline = p->cur.line, wcol = p->cur.column;
         advance(p); /* 'when' */
@@ -321,7 +402,7 @@ static AstNode *parse_conditional(Parser *p) {
         expect(p, TOK_NEWLINE, "newline after condition");
 
         int n_body = 0;
-        AstNode **body = parse_arm_body(p, &n_body);
+        AstNode **body = parse_block_body(p, "when", &n_body, 0);
         if (!body) { ast_free(cond); goto fail; }
 
         AstNode *arm = ast_when_new(cond, body, n_body, wline, wcol);
@@ -336,14 +417,12 @@ static AstNode *parse_conditional(Parser *p) {
         goto fail;
     }
 
-    /* optional otherwise */
     if (at(p, TOK_OTHERWISE)) {
-        saw_otherwise = 1;
         int oline = p->cur.line, ocol = p->cur.column;
         advance(p);
         expect(p, TOK_NEWLINE, "newline after 'otherwise'");
         int n_body = 0;
-        AstNode **body = parse_arm_body(p, &n_body);
+        AstNode **body = parse_block_body(p, "otherwise", &n_body, 0);
         if (!body) goto fail;
         AstNode *arm = ast_otherwise_new(body, n_body, oline, ocol);
         if (n_arms + 1 > cap) {
@@ -352,11 +431,9 @@ static AstNode *parse_conditional(Parser *p) {
         }
         arms[n_arms++] = arm;
     }
-    (void)saw_otherwise;
 
     if (!expect(p, TOK_FINISH, "'finish'")) goto fail;
     if (!expect(p, TOK_CHOOSE, "'choose' after 'finish'")) goto fail;
-    /* trailing newline is optional before EOF or next statement */
     if (at(p, TOK_NEWLINE)) advance(p);
 
     return ast_choose_new(arms, n_arms, line, col);
@@ -367,19 +444,49 @@ fail:
     return NULL;
 }
 
+static AstNode *parse_loop(Parser *p) {
+    int line = p->cur.line, col = p->cur.column;
+    expect(p, TOK_REPEAT, "'repeat'");
+    if (!expect(p, TOK_WHEN, "'while' after 'repeat'")) return NULL;
+
+    AstNode *cond = parse_or(p);
+    if (!cond) return NULL;
+    expect(p, TOK_NEWLINE, "newline after loop condition");
+
+    int n_body = 0;
+    AstNode **body = parse_block_body(p, "repeat", &n_body, 0);
+    if (!body) { ast_free(cond); return NULL; }
+
+    if (!expect(p, TOK_FINISH, "'finish'")) {
+        ast_free(cond);
+        return NULL;
+    }
+    if (!expect(p, TOK_REPEAT, "'repeat' after 'finish'")) {
+        ast_free(cond);
+        return NULL;
+    }
+    if (at(p, TOK_NEWLINE)) advance(p);
+
+    return ast_repeat_new(cond, body, n_body, line, col);
+}
+
+static SuruType parse_type_name(Parser *p) {
+    if (at(p, TOK_INT_TYPE))  { advance(p); return TYPE_INT; }
+    if (at(p, TOK_TEXT_TYPE)) { advance(p); return TYPE_TEXT; }
+    if (at(p, TOK_BOOL_TYPE)) { advance(p); return TYPE_BOOL; }
+    perr(p, "expected a type name (Int, Text, or Bool), found '%s'",
+         token_type_to_string(p->cur.type));
+    return TYPE_ERROR;
+}
+
 static AstNode *parse_statement(Parser *p) {
     int line = p->cur.line, col = p->cur.column;
 
     if (at(p, TOK_HOLD) || at(p, TOK_VARY)) {
         int mutable_ = at(p, TOK_VARY);
         advance(p);
-        if (!at(p, TOK_IDENT)) {
-            perr(p, "expected variable name, found '%s'",
-                 token_type_to_string(p->cur.type));
-            return NULL;
-        }
-        char *name = suru_strdup(p->cur.value.str_val); /* capture before consuming */
-        advance(p);
+        char *name = take_ident(p, "variable name");
+        if (!name) return NULL;
         if (!expect(p, TOK_AS, "'as'")) { free(name); return NULL; }
         AstNode *init = parse_or(p);
         if (!init) { free(name); return NULL; }
@@ -393,13 +500,8 @@ static AstNode *parse_statement(Parser *p) {
 
     if (at(p, TOK_SET)) {
         advance(p);
-        if (!at(p, TOK_IDENT)) {
-            perr(p, "expected variable name, found '%s'",
-                 token_type_to_string(p->cur.type));
-            return NULL;
-        }
-        char *name = suru_strdup(p->cur.value.str_val); /* capture before consuming */
-        advance(p);
+        char *name = take_ident(p, "variable name");
+        if (!name) return NULL;
         if (!expect(p, TOK_TO, "'to'")) { free(name); return NULL; }
         AstNode *value = parse_or(p);
         if (!value) { free(name); return NULL; }
@@ -422,25 +524,62 @@ static AstNode *parse_statement(Parser *p) {
         return ast_show_new(expr, line, col);
     }
 
+    if (at(p, TOK_GIVE)) {
+        advance(p);
+        if (at(p, TOK_NEWLINE)) { /* bare give */
+            advance(p);
+            return ast_give_new(NULL, line, col);
+        }
+        AstNode *expr = parse_or(p);
+        if (!expr) return NULL;
+        if (!expect(p, TOK_NEWLINE, "newline after 'give' statement")) {
+            ast_free(expr);
+            return NULL;
+        }
+        return ast_give_new(expr, line, col);
+    }
+
     if (at(p, TOK_INVOKE)) {
-        advance(p);
-        if (!at(p, TOK_IDENT)) {
-            perr(p, "expected function name, found '%s'",
-                 token_type_to_string(p->cur.type));
-            return NULL;
-        }
-        char *name = suru_strdup(p->cur.value.str_val); /* capture before consuming */
-        advance(p);
-        if (!expect(p, TOK_USING, "'using'")) { free(name); return NULL; }
+        /* Statement-level invocation. Also parsed as a primary; here we
+         * allow the trailing argument list to run to the newline. */
+        AstNode *call = parse_invocation(p, line, col);
+        if (!call) return NULL;
         if (!expect(p, TOK_NEWLINE, "newline after invocation")) {
-            free(name);
+            ast_free(call);
             return NULL;
         }
-        return ast_invoke_new(name, line, col);
+        /* convert AST_CALL_EXPR -> AST_INVOKE statement */
+        AstNode *stmt = ast_invoke_new(call->name, call->args, call->n_args,
+                                       line, col);
+        /* transfer ownership of args/name; free the shell node only */
+        free(call->name);
+        call->name = NULL;
+        call->args = NULL;
+        call->n_args = 0;
+        ast_free(call);
+        return stmt;
     }
 
     if (at(p, TOK_CHOOSE)) {
         return parse_conditional(p);
+    }
+
+    if (at(p, TOK_REPEAT)) {
+        return parse_loop(p);
+    }
+
+    if (at(p, TOK_LEAVE)) {
+        advance(p);
+        if (!expect(p, TOK_REPEAT, "'repeat' after 'leave'")) return NULL;
+        if (!expect(p, TOK_NEWLINE, "newline after 'leave repeat'")) return NULL;
+        return ast_leave_new(line, col);
+    }
+
+    if (at(p, TOK_SKIP)) {
+        advance(p);
+        if (!expect(p, TOK_REPEAT, "'repeat' after 'skip'")) return NULL;
+        if (!expect(p, TOK_NEWLINE, "newline after 'skip repeat'")) return NULL;
+        return ast_skip_new(line, col);
     }
 
     perr(p, "expected statement, found '%s'",
@@ -448,44 +587,67 @@ static AstNode *parse_statement(Parser *p) {
     return NULL;
 }
 
+/* ------------------------------------------------------------------ */
+/*  Function parsing                                                    */
+/* ------------------------------------------------------------------ */
 static AstNode *parse_function(Parser *p) {
     int line = p->cur.line, col = p->cur.column;
-    expect(p, TOK_CRAFT, "'craft'");
-    if (!at(p, TOK_IDENT)) {
-        perr(p, "expected function name, found '%s'",
-             token_type_to_string(p->cur.type));
-        return NULL;
-    }
-    char *name = suru_strdup(p->cur.value.str_val); /* capture before consuming */
-    advance(p);
-    if (!expect(p, TOK_NEWLINE, "newline after function header")) {
-        free(name);
-        return NULL;
-    }
+    expect(p, TOK_WEAVE, "'weave'");
+    char *name = take_ident(p, "function name");
+    if (!name) return NULL;
 
     AstNode *fn = ast_func_new(name, line, col);
     free(name);
 
+    /* optional taking clause */
+    if (at(p, TOK_TAKING)) {
+        advance(p);
+        for (;;) {
+            char *pname = take_ident(p, "parameter name");
+            if (!pname) goto fail;
+            if (!expect(p, TOK_AS, "'as' in parameter")) { free(pname); goto fail; }
+            SuruType ty = parse_type_name(p);
+            if (ty == TYPE_ERROR) { free(pname); goto fail; }
+            ast_add_param(fn, ast_param_new(pname, ty, line, col));
+            free(pname);
+            if (at(p, TOK_COMMA)) { advance(p); continue; }
+            break;
+        }
+    }
+
+    /* optional gives clause */
+    if (at(p, TOK_GIVES)) {
+        advance(p);
+        SuruType rt = parse_type_name(p);
+        if (rt == TYPE_ERROR) goto fail;
+        fn->ret_type = rt;
+    }
+
+    if (!expect(p, TOK_NEWLINE, "newline after function header")) goto fail;
+
     while (!at(p, TOK_FINISH) && !at(p, TOK_EOF)) {
-        /* Skip blank lines inside the body. */
         if (at(p, TOK_NEWLINE)) {
             advance(p);
             continue;
         }
         AstNode *stmt = parse_statement(p);
-        if (!stmt) {
-            ast_free(fn);
-            return NULL;
-        }
+        if (!stmt) goto fail;
         ast_add_body_stmt(fn, stmt);
     }
 
-    if (!expect(p, TOK_FINISH, "'finish'")) { ast_free(fn); return NULL; }
-    if (!expect(p, TOK_CRAFT, "'craft' after 'finish'")) { ast_free(fn); return NULL; }
+    if (!expect(p, TOK_FINISH, "'finish'")) goto fail;
+    if (!expect(p, TOK_WEAVE, "'weave' after 'finish'")) goto fail;
     if (at(p, TOK_NEWLINE)) advance(p);
     return fn;
+
+fail:
+    ast_free(fn);
+    return NULL;
 }
 
+/* ------------------------------------------------------------------ */
+/*  Program parsing                                                     */
+/* ------------------------------------------------------------------ */
 AstNode *parser_parse_program(Parser *p) {
     AstNode *program = ast_program_new();
     while (!at(p, TOK_EOF)) {
@@ -493,18 +655,21 @@ AstNode *parser_parse_program(Parser *p) {
             advance(p);
             continue;
         }
-        if (!at(p, TOK_CRAFT)) {
-            perr(p, "expected 'craft' declaration, found '%s'",
-                 token_type_to_string(p->cur.type));
+        if (at(p, TOK_WEAVE)) {
+            AstNode *fn = parse_function(p);
+            if (!fn) {
+                ast_free(program);
+                return NULL;
+            }
+            ast_add_function(program, fn);
+            continue;
+        }
+        AstNode *stmt = parse_statement(p);
+        if (!stmt) {
             ast_free(program);
             return NULL;
         }
-        AstNode *fn = parse_function(p);
-        if (!fn) {
-            ast_free(program);
-            return NULL;
-        }
-        ast_add_function(program, fn);
+        ast_add_top_stmt(program, stmt);
     }
     return program;
 }
