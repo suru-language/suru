@@ -65,6 +65,25 @@ add_executable(test_loops
 target_compile_options(test_loops PRIVATE -Wall -Wextra)
 add_test(NAME loops_cases COMMAND test_loops)
 
+# ---- 0.2 optimizer tests ---------------------------------------------
+add_executable(test_optimizer
+    optimizer/test_optimizer.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/lexer/lexer.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/ast.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/parser/parser.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/semantic/semantic.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ir/ir.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/optimizer/optimizer.c
+)
+target_compile_options(test_optimizer PRIVATE -Wall -Wextra)
+add_test(NAME optimizer_cases COMMAND test_optimizer)
+
+# ---- -O0/-O1 equivalence over all valid fixtures ---------------------
+add_test(NAME opt_equivalence
+         COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-opt-equivalence.sh)
+set_tests_properties(opt_equivalence PROPERTIES
+    ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru")
+
 # ---- End-to-end native compilation tests ----------------------------
 add_executable(test_e2e compiler/test_e2e.c)
 target_compile_options(test_e2e PRIVATE -Wall -Wextra)
