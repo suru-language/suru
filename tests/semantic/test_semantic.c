@@ -41,14 +41,19 @@ static const char *write_fixture(const char *name, const char *content) {
 }
 
 /* Returns 1 if the program is valid, 0 if rejected.
- * err_text receives the FIRST error message substring check (or NULL). */
-static int analyze(const char *name, const char *content, const char **first_err) {
+ * first_err (if non-NULL, size = first_err_cap) receives the first error msg. */
+static int analyze(const char *name, const char *content, char *first_err,
+                   size_t first_err_cap) {
     const char *path = write_fixture(name, content);
+    if (first_err && first_err_cap > 0) first_err[0] = '\0';
     Parser *p = parser_open(path);
-    if (!p) { if (first_err) *first_err = "open failed"; return 0; }
+    if (!p) {
+        if (first_err && first_err_cap) snprintf(first_err, first_err_cap, "%s", "open failed");
+        return 0;
+    }
     AstNode *prog = parser_parse_program(p);
     if (!prog) {
-        if (first_err) *first_err = parser_error(p);
+        if (first_err && first_err_cap) snprintf(first_err, first_err_cap, "%s", parser_error(p));
         parser_close(p);
         return 0;
     }
@@ -56,17 +61,18 @@ static int analyze(const char *name, const char *content, const char **first_err
 
     SemAnalyzer *sa = sem_new(path);
     int valid = sem_analyze(sa, prog);
-    if (!valid && first_err) {
-        if (sem_error_count(sa) > 0) {
-            *first_err = sem_error(sa, 0);
-        } else {
-            *first_err = NULL;
+    if (!valid && first_err && first_err_cap) {
+        if (sem_error_count(sa) > 0 &&
+            sem_error(sa, 0)[0] != '\0') {
+            snprintf(first_err, first_err_cap, "%s", sem_error(sa, 0));
         }
     }
     sem_free(sa);
     ast_free(prog);
     return valid;
 }
+
+#define OK_ANALYZE(code) analyze("ok.suru", code, NULL, 0)
 
 #define WRAP_MAIN(body) "craft main\n" body "finish craft\n"
 
