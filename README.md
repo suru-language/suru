@@ -18,7 +18,7 @@ SURU 0.1 is in active development. Current milestone progress:
 | LLVM backend | Implemented |
 | Minimal runtime | Implemented |
 | CLI | Implemented |
-| 0.1 release | Ready (tag pending approval) |
+| 0.1 release | Released (`v0.1.0`) |
 
 ## Building
 
