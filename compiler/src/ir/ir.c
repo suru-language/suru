@@ -472,20 +472,20 @@ IrModule *ir_lower(const AstNode *program) {
         ctx.fn = fn;
 
         /* entry block */
-        ctx.block = fn_add_block(fn, "entry");
+        ctx.block_idx = 0;
+        fn_add_block(fn, "entry");
         enter_scope(&ctx); /* function-level scope */
 
         lower_stmts(&ctx, fn_node->body, fn_node->n_body);
 
-        /* terminate: add ret if block doesn't already end with br/ret */
+        /* terminate: add ret if the current block doesn't end with a
+           terminator (indices, not pointers: fn->blocks may have grown) */
         if (!ctx.fail) {
-            IrInstr *last = NULL;
-            if (ctx.block->n_instrs > 0) {
-                last = &ctx.block->instrs[ctx.block->n_instrs - 1];
-            }
+            IrBlock *cb = cur_block(&ctx);
+            IrInstr *last = cb->n_instrs > 0 ? &cb->instrs[cb->n_instrs - 1] : NULL;
             if (!last || (last->op != IR_RET && last->op != IR_BR &&
                           last->op != IR_BR_COND)) {
-                IrInstr *ret = block_add_instr(ctx.block);
+                IrInstr *ret = block_add_instr(cb);
                 ret->op = IR_RET;
             }
         }
