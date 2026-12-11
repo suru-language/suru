@@ -279,7 +279,8 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
                     args[i] = a;
                 }
             }
-            LLVMValueRef r = LLVMBuildCall2(be->builder, callee_ty, callee, args, n, "call");
+            LLVMValueRef r = LLVMBuildCall2(be->builder, callee_ty, callee, args, n,
+                                            in->dest >= 0 ? "call" : NULL);
             if (in->dest >= 0) temp_set(g, in->dest, r);
             return 0;
         }
@@ -292,7 +293,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             else callee = be->fn_show_bool;
             LLVMValueRef args[1] = { v };
             LLVMTypeRef callee_ty = LLVMGlobalGetValueType(callee);
-            LLVMBuildCall2(be->builder, callee_ty, callee, args, 1, "");
+            LLVMBuildCall2(be->builder, callee_ty, callee, args, 1, NULL);
             return 0;
         }
         case IR_BR: {
