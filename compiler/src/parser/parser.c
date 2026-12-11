@@ -134,23 +134,26 @@ static AstNode *parse_invocation(Parser *p, int line, int col) {
     if (at(p, TOK_USING)) {
         advance(p);
         /* Greedy argument list (decision D5): full expressions,
-         * comma-separated, ended by the statement newline (or a token
-         * that cannot continue an expression). */
-        for (;;) {
-            /* Skip blank lines before the next argument. */
-            while (at(p, TOK_NEWLINE)) advance(p);
-            AstNode *arg = parse_or(p);
-            if (!arg) { free(name); return NULL; }
-            if (n_args + 1 > cap) {
-                cap = cap ? cap * 2 : 4;
-                args = (AstNode **)realloc(args, (size_t)cap * sizeof(AstNode *));
+         * comma-separated. The list ends at the first newline that is not
+         * preceded by a comma (blank lines after a comma are skipped). */
+        if (!at(p, TOK_NEWLINE) && !at(p, TOK_EOF)) {
+            for (;;) {
+                AstNode *arg = parse_or(p);
+                if (!arg) { free(name); return NULL; }
+                if (n_args + 1 > cap) {
+                    cap = cap ? cap * 2 : 4;
+                    args = (AstNode **)realloc(args, (size_t)cap * sizeof(AstNode *));
+                }
+                args[n_args++] = arg;
+                if (at(p, TOK_COMMA)) {
+                    advance(p);
+                    /* After a comma, blank lines are allowed before the
+                     * next argument. */
+                    while (at(p, TOK_NEWLINE)) advance(p);
+                    continue;
+                }
+                break;
             }
-            args[n_args++] = arg;
-            if (at(p, TOK_COMMA)) {
-                advance(p);
-                continue;
-            }
-            break;
         }
     }
     return ast_call_new(name, args, n_args, line, col);

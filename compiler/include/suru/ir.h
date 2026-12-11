@@ -24,7 +24,8 @@ typedef enum {
     IR_SHOW,
     IR_BR_COND,
     IR_BR,
-    IR_RET
+    IR_RET,
+    IR_UNREACHABLE
 } IrOp;
 
 typedef struct {

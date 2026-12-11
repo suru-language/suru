@@ -315,6 +315,10 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMBuildCondBr(be->builder, cond, t, f);
             return 0;
         }
+        case IR_UNREACHABLE: {
+            LLVMBuildUnreachable(be->builder);
+            return 0;
+        }
         case IR_RET: {
             if (g->is_main_entry) {
                 LLVMValueRef zero = LLVMConstInt(be->ty_i32, 0, 0);

@@ -423,10 +423,14 @@ static void lower_choose(LowerCtx *c, const AstNode *choose) {
             leave_scope(c);
             if (c->fail) return;
 
-            /* If the arm body already returned, don't emit a dead br. */
+            /* If the arm body already terminated (ret/br/leave), don't
+             * emit a dead branch to the merge block. */
             IrBlock *ab = &c->fn->blocks[c->block_idx];
             if (ab->n_instrs == 0 ||
-                ab->instrs[ab->n_instrs - 1].op != IR_RET) {
+                (ab->instrs[ab->n_instrs - 1].op != IR_RET &&
+                 ab->instrs[ab->n_instrs - 1].op != IR_BR &&
+                 ab->instrs[ab->n_instrs - 1].op != IR_BR_COND &&
+                 ab->instrs[ab->n_instrs - 1].op != IR_UNREACHABLE)) {
                 IrInstr *to_merge = block_add_instr(cur_block(c));
                 to_merge->op = IR_BR;
                 to_merge->target = xstrdup(merge);
@@ -440,7 +444,11 @@ static void lower_choose(LowerCtx *c, const AstNode *choose) {
             if (c->fail) return;
 
             IrBlock *ab = &c->fn->blocks[c->block_idx];
-            if (ab->n_instrs == 0 || ab->instrs[ab->n_instrs - 1].op != IR_RET) {
+            if (ab->n_instrs == 0 ||
+                (ab->instrs[ab->n_instrs - 1].op != IR_RET &&
+                 ab->instrs[ab->n_instrs - 1].op != IR_BR &&
+                 ab->instrs[ab->n_instrs - 1].op != IR_BR_COND &&
+                 ab->instrs[ab->n_instrs - 1].op != IR_UNREACHABLE)) {
                 IrInstr *to_merge = block_add_instr(cur_block(c));
                 to_merge->op = IR_BR;
                 to_merge->target = xstrdup(merge);
@@ -768,10 +776,17 @@ IrModule *ir_lower(const AstNode *program) {
             IrBlock *cb = cur_block(&ctx);
             IrInstr *last = cb->n_instrs > 0 ? &cb->instrs[cb->n_instrs - 1] : NULL;
             if (!last || (last->op != IR_RET && last->op != IR_BR &&
-                          last->op != IR_BR_COND)) {
-                IrInstr *ret = block_add_instr(cb);
-                ret->op = IR_RET;
-                ret->a_type = fn_node->ret_type;
+                          last->op != IR_BR_COND &&
+                          last->op != IR_UNREACHABLE)) {
+                IrInstr *term = block_add_instr(cb);
+                if (fn_node->ret_type == TYPE_NOTHING) {
+                    term->op = IR_RET;
+                    term->a_type = TYPE_NOTHING;
+                } else {
+                    /* Falling off the end of a value-returning function is
+                     * a semantic error; the IR marks the path unreachable. */
+                    term->op = IR_UNREACHABLE;
+                }
             }
         }
 
@@ -779,10 +794,15 @@ IrModule *ir_lower(const AstNode *program) {
             IrBlock *blk = &fn->blocks[b];
             IrInstr *last = blk->n_instrs ? &blk->instrs[blk->n_instrs - 1] : NULL;
             if (!last || (last->op != IR_RET && last->op != IR_BR &&
-                          last->op != IR_BR_COND)) {
-                IrInstr *ret = block_add_instr(blk);
-                ret->op = IR_RET;
-                ret->a_type = fn_node->ret_type;
+                          last->op != IR_BR_COND &&
+                          last->op != IR_UNREACHABLE)) {
+                IrInstr *term = block_add_instr(blk);
+                if (fn_node->ret_type == TYPE_NOTHING) {
+                    term->op = IR_RET;
+                    term->a_type = TYPE_NOTHING;
+                } else {
+                    term->op = IR_UNREACHABLE;
+                }
             }
         }
 
@@ -898,9 +918,10 @@ int ir_verify(const IrModule *m, char **err_out) {
             int n_term = 0;
             for (int k = 0; k < blk->n_instrs; k++) {
                 IrOp op = blk->instrs[k].op;
-                if (op == IR_BR || op == IR_BR_COND || op == IR_RET) n_term++;
-                if ((op == IR_BR || op == IR_BR_COND || op == IR_RET) &&
-                    k != blk->n_instrs - 1) {
+                if (op == IR_BR || op == IR_BR_COND || op == IR_RET ||
+                    op == IR_UNREACHABLE) n_term++;
+                if ((op == IR_BR || op == IR_BR_COND || op == IR_RET ||
+                     op == IR_UNREACHABLE) && k != blk->n_instrs - 1) {
                     free(temp_types);
                     return fail_v(err_out, "terminator not last in block");
                 }
@@ -1114,6 +1135,9 @@ void ir_dump(const IrModule *m) {
                     case IR_RET:
                         if (in->a_temp >= 0) printf("ret %%t%d", in->a_temp);
                         else printf("ret");
+                        break;
+                    case IR_UNREACHABLE:
+                        printf("unreachable");
                         break;
                 }
                 printf("\n");
