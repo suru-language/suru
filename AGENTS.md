@@ -46,8 +46,8 @@ Extra harnesses (also run by CTest):
 - M5 Optimizer: done (`-O0`/`-O1`, folding/propagation/DCE/const-branch/
   unreachable; -O0 vs -O1 equivalence harness).
 - M6 CLI: done (`-O0`/`-O1`, `--optimized`, exit codes, CLI tests).
-- M7 Docs/regression: in progress (docs updated; final full-suite run).
-- M8 Release: pending tag `v0.2.0` (needs user approval).
+- M7 Docs/regression: done (docs updated; full suite green at tag).
+- M8 Release: done — annotated tag `v0.2.0` created.
 
 ## Conventions
 
