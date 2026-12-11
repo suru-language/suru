@@ -10,6 +10,16 @@ add_executable(test_lexer_cases lexer/test_lexer_cases.c ${LEXER_SRC})
 target_compile_options(test_lexer_cases PRIVATE -Wall -Wextra)
 add_test(NAME lexer_cases COMMAND test_lexer_cases)
 
+# ---- Parser / AST test suite ----------------------------------------
+add_executable(test_parser
+    parser/test_parser.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/lexer/lexer.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/ast.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/parser/parser.c
+)
+target_compile_options(test_parser PRIVATE -Wall -Wextra)
+add_test(NAME parser_cases COMMAND test_parser)
+
 # ---- Token-dump smoke tests over valid program fixtures --------------
 add_executable(test_lexer lexer/test_lexer.c ${LEXER_SRC})
 target_compile_options(test_lexer PRIVATE -Wall -Wextra)
