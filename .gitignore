@@ -1,1 +1,12 @@
+# Build artifacts
+build/
 Testing/
+
+# Compiled outputs
+*.o
+*.a
+*.exe
+*.suru.o
+
+# Editor
+.DS_Store
