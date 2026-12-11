@@ -309,9 +309,10 @@ static int pass_const_branch(IrFunction *fn) {
             }
             if (!known) continue;
             const char *taken = value ? in->target : in->target2;
+            char *copy = xdup(taken);   /* duplicate BEFORE freeing */
             free((char *)in->target);
             free((char *)in->target2);
-            in->target = xdup(taken);
+            in->target = copy;
             in->target2 = NULL;
             in->op = IR_BR;
             in->a_temp = -1;
