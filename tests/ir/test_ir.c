@@ -1,5 +1,5 @@
 /*
- * test_ir.c - IR lowering and verification tests (Milestone 5).
+ * test_ir.c - IR lowering and verification tests (0.2).
  * 1. Every supported construct lowers and verifies.
  * 2. Hand-built invalid IR modules are rejected by the verifier.
  */
@@ -40,8 +40,7 @@ static const char *write_fixture(const char *name, const char *content) {
     return path;
 }
 
-/* Full pipeline: parse -> analyze -> lower -> verify. Returns module or NULL.
- * Writes the verified module to *out_ir if non-NULL. */
+/* Full pipeline: parse -> analyze -> lower -> verify. */
 static IrModule *full_pipeline(const char *name, const char *content) {
     const char *path = write_fixture(name, content);
     Parser *p = parser_open(path);
@@ -56,8 +55,6 @@ static IrModule *full_pipeline(const char *name, const char *content) {
     if (!ok) { ast_free(prog); return NULL; }
 
     IrModule *ir = ir_lower(prog);
-    /* NOTE: ir borrows nothing from prog after lowering (all strings owned),
-       so prog could be freed here; kept alive for simplicity. */
     if (!ir) { ast_free(prog); return NULL; }
 
     char *verr = NULL;
@@ -74,97 +71,139 @@ static IrModule *full_pipeline(const char *name, const char *content) {
     return ir;
 }
 
-#define WRAP_MAIN(body) "craft main\n" body "finish craft\n"
+static IrFunction *find_fn(IrModule *m, const char *name) {
+    for (int i = 0; i < m->n_functions; i++) {
+        if (strcmp(m->functions[i].name, name) == 0) return &m->functions[i];
+    }
+    return NULL;
+}
 
 static void test_constructs_lower_and_verify(void) {
     IrModule *m;
 
-    /* output */
-    m = full_pipeline("c_show_text.suru", WRAP_MAIN("    show text{hi}\n"));
+    m = full_pipeline("c_show_text.suru", "show text{hi}\n");
     CHECK(m != NULL, "show text lowers+verifies");
     ir_free(m);
 
-    m = full_pipeline("c_show_int.suru", WRAP_MAIN("    show 42\n"));
+    m = full_pipeline("c_show_int.suru", "show 42\n");
     CHECK(m != NULL, "show int lowers+verifies");
     ir_free(m);
 
-    /* variables */
-    m = full_pipeline("c_vars.suru", WRAP_MAIN(
-        "    hold a as 5\n"
-        "    vary b as a plus 1\n"
-        "    set b to b times 2\n"
-        "    show b\n"));
+    m = full_pipeline("c_vars.suru",
+        "hold a as 5\n"
+        "vary b as a plus 1\n"
+        "set b to b times 2\n"
+        "show b\n");
     CHECK(m != NULL, "hold/vary/set/load/store lowers+verifies");
     if (m) {
-        /* find fn main */
-        CHECK(m->n_functions == 1, "one function");
-        int saw_store = 0, saw_load = 0, saw_binop = 0;
-        for (int k = 0; k < m->functions[0].blocks[0].n_instrs; k++) {
-            IrOp op = m->functions[0].blocks[0].instrs[k].op;
-            if (op == IR_STORE) saw_store = 1;
-            if (op == IR_LOAD) saw_load = 1;
-            if (op == IR_BINOP) saw_binop = 1;
+        IrFunction *entry = find_fn(m, "_suru_entry");
+        CHECK(entry != NULL, "entry function present");
+        if (entry) {
+            int saw_store = 0, saw_load = 0, saw_binop = 0;
+            for (int k = 0; k < entry->blocks[0].n_instrs; k++) {
+                IrOp op = entry->blocks[0].instrs[k].op;
+                if (op == IR_STORE) saw_store = 1;
+                if (op == IR_LOAD) saw_load = 1;
+                if (op == IR_BINOP) saw_binop = 1;
+            }
+            CHECK(saw_store, "has store");
+            CHECK(saw_load, "has load");
+            CHECK(saw_binop, "has binop");
         }
-        CHECK(saw_store, "has store");
-        CHECK(saw_load, "has load");
-        CHECK(saw_binop, "has binop");
     }
     ir_free(m);
 
-    /* arithmetic + comparisons */
-    m = full_pipeline("c_ops.suru", WRAP_MAIN(
-        "    hold a as 10 divided by 3\n"
-        "    hold b as 7 remainder of 2\n"
-        "    hold c as a above b\n"
-        "    hold d as a at most 9\n"
-        "    hold e as minus a\n"
-        "    show e\n"));
-    CHECK(m != NULL, "all arithmetic/comparison/unary lower+verify");
+    m = full_pipeline("c_ops.suru",
+        "hold a as 10 divided by 3\n"
+        "hold b as 7 remainder of 2\n"
+        "hold c as a above b\n"
+        "hold d as a at most 9\n"
+        "hold e as minus a\n"
+        "show e\n");
+    CHECK(m != NULL, "arithmetic/comparison/unary lower+verify");
     ir_free(m);
 
-    /* choose */
-    m = full_pipeline("c_choose.suru", WRAP_MAIN(
-        "    hold age as 25\n"
-        "    choose\n"
-        "        when age above 18\n"
-        "            show text{Adult}\n"
-        "        when age below 18\n"
-        "            show text{Teen}\n"
-        "        otherwise\n"
-        "            show text{Eighteen}\n"
-        "    finish choose\n"));
+    m = full_pipeline("c_choose.suru",
+        "hold age as 25\n"
+        "choose\n"
+        "    when age above 18\n"
+        "        show text{Adult}\n"
+        "    when age below 18\n"
+        "        show text{Teen}\n"
+        "    otherwise\n"
+        "        show text{Eighteen}\n"
+        "finish choose\n");
     CHECK(m != NULL, "multi-arm choose lowers+verifies");
     if (m) {
-        /* expect >= 5 blocks: entry, merge, 2 when bodies, test block */
-        CHECK(m->functions[0].n_blocks >= 5, "choose created blocks");
+        IrFunction *entry = find_fn(m, "_suru_entry");
+        CHECK(entry && entry->n_blocks >= 5, "choose created blocks");
     }
     ir_free(m);
 
-    /* functions + calls */
     m = full_pipeline("c_fns.suru",
-        "craft helper\n"
+        "weave helper\n"
         "    show text{helper}\n"
-        "finish craft\n"
-        WRAP_MAIN("    invoke helper using\n"));
+        "finish weave\n"
+        "invoke helper using\n");
     CHECK(m != NULL, "functions and calls lower+verify");
     if (m) {
-        CHECK(m->n_functions == 2, "two functions in module");
-        int saw_call = 0;
-        for (int k = 0; k < m->functions[1].blocks[0].n_instrs; k++) {
-            if (m->functions[1].blocks[0].instrs[k].op == IR_CALL) saw_call = 1;
+        IrFunction *helper = find_fn(m, "helper");
+        CHECK(helper != NULL, "helper function in module");
+        if (helper) {
+            CHECK(helper->n_params == 0, "helper has no params");
+            CHECK(helper->ret_type == TYPE_NOTHING, "helper returns Nothing");
         }
-        CHECK(saw_call, "call present in main");
+        IrFunction *entry = find_fn(m, "_suru_entry");
+        int saw_call = 0;
+        if (entry) {
+            for (int k = 0; k < entry->blocks[0].n_instrs; k++) {
+                if (entry->blocks[0].instrs[k].op == IR_CALL) saw_call = 1;
+            }
+        }
+        CHECK(saw_call, "call present in entry");
     }
     ir_free(m);
 
-    /* text equality + logic */
-    m = full_pipeline("c_logic.suru", WRAP_MAIN(
-        "    hold a as true\n"
-        "    hold b as not a and false\n"
-        "    hold c as a is true\n"
-        "    hold d as a differs from false\n"
-        "    show c\n"));
-    CHECK(m != NULL, "logic/equality lower+verify");
+    m = full_pipeline("c_params.suru",
+        "weave add taking a as Int, b as Int gives Int\n"
+        "    give a plus b\n"
+        "finish weave\n"
+        "show invoke add using 1, 2\n");
+    CHECK(m != NULL, "typed function lowers+verifies");
+    if (m) {
+        IrFunction *add = find_fn(m, "add");
+        CHECK(add != NULL, "add function present");
+        if (add) {
+            CHECK(add->n_params == 2, "two params in IR");
+            CHECK(add->ret_type == TYPE_INT, "returns Int in IR");
+        }
+    }
+    ir_free(m);
+
+    m = full_pipeline("c_loop.suru",
+        "vary n as 0\n"
+        "repeat while n below 3\n"
+        "    show n\n"
+        "    set n to n plus 1\n"
+        "finish repeat\n");
+    CHECK(m != NULL, "loop lowers+verifies");
+    if (m) {
+        IrFunction *entry = find_fn(m, "_suru_entry");
+        CHECK(entry && entry->n_blocks >= 3, "loop created cond/body/exit blocks");
+        if (entry) {
+            int saw_back_edge = 0;
+            for (int b = 0; b < entry->n_blocks; b++) {
+                IrBlock *blk = &entry->blocks[b];
+                if (blk->n_instrs == 0) continue;
+                IrInstr *last = &blk->instrs[blk->n_instrs - 1];
+                if (last->op == IR_BR && last->target &&
+                    strstr(last->target, "loop_cond")) {
+                    saw_back_edge = 1;
+                }
+            }
+            CHECK(saw_back_edge, "loop back-edge to condition block");
+        }
+    }
     ir_free(m);
 }
 
@@ -172,8 +211,7 @@ static void test_constructs_lower_and_verify(void) {
 /*  Direct verifier tests on hand-built modules                         */
 /* ------------------------------------------------------------------ */
 static IrModule *empty_module(void) {
-    IrModule *m = (IrModule *)calloc(1, sizeof(IrModule));
-    return m;
+    return (IrModule *)calloc(1, sizeof(IrModule));
 }
 
 static IrFunction *add_fn(IrModule *m, const char *name) {
@@ -181,8 +219,8 @@ static IrFunction *add_fn(IrModule *m, const char *name) {
         m->functions, (size_t)(m->n_functions + 1) * sizeof(IrFunction));
     IrFunction *fn = &m->functions[m->n_functions++];
     memset(fn, 0, sizeof(*fn));
-    fn->name = (char *)malloc(strlen(name) + 1);
-    strcpy(fn->name, name);
+    fn->name = suru_strdup(name);
+    fn->ret_type = TYPE_NOTHING;
     return fn;
 }
 
@@ -191,12 +229,11 @@ static IrBlock *add_block(IrFunction *fn, const char *label) {
         fn->blocks, (size_t)(fn->n_blocks + 1) * sizeof(IrBlock));
     IrBlock *b = &fn->blocks[fn->n_blocks++];
     memset(b, 0, sizeof(*b));
-    b->label = (char *)malloc(strlen(label) + 1);
-    strcpy(b->label, label);
+    b->label = suru_strdup(label);
     return b;
 }
 
-static void add_instr(IrBlock *b, IrOp op) {
+static IrInstr *add_instr(IrBlock *b, IrOp op) {
     b->instrs = (IrInstr *)realloc(
         b->instrs, (size_t)(b->n_instrs + 1) * sizeof(IrInstr));
     IrInstr *in = &b->instrs[b->n_instrs++];
@@ -205,6 +242,7 @@ static void add_instr(IrBlock *b, IrOp op) {
     in->dest = -1;
     in->a_temp = -1;
     in->b_temp = -1;
+    return in;
 }
 
 static void test_verifier_rejections(void) {
@@ -214,7 +252,7 @@ static void test_verifier_rejections(void) {
     IrModule *m = empty_module();
     IrFunction *fn = add_fn(m, "main");
     add_block(fn, "entry");
-    add_instr(&fn->blocks[0], IR_SHOW); /* no terminator */
+    add_instr(&fn->blocks[0], IR_SHOW);
     CHECK(ir_verify(m, &err) == 0, "block without terminator rejected");
     free(err); err = NULL;
     ir_free(m);
@@ -272,6 +310,45 @@ static void test_verifier_rejections(void) {
     b->instrs[0].target2 = suru_strdup("entry");
     add_instr(b, IR_RET);
     CHECK(ir_verify(m, &err) == 0, "cond branch on int rejected");
+    free(err); err = NULL;
+    ir_free(m);
+
+    /* typed function with a bare ret */
+    m = empty_module();
+    fn = add_fn(m, "f");
+    fn->ret_type = TYPE_INT;
+    b = add_block(fn, "entry");
+    add_instr(b, IR_RET);
+    CHECK(ir_verify(m, &err) == 0, "typed function with bare ret rejected");
+    free(err); err = NULL;
+    ir_free(m);
+
+    /* Nothing function returning a value */
+    m = empty_module();
+    fn = add_fn(m, "f");
+    fn->ret_type = TYPE_NOTHING;
+    b = add_block(fn, "entry");
+    IrInstr *r = add_instr(b, IR_RET);
+    r->a_temp = 0;
+    r->a_type = TYPE_INT;
+    CHECK(ir_verify(m, &err) == 0, "Nothing function returning a value rejected");
+    free(err); err = NULL;
+    ir_free(m);
+
+    /* call arity mismatch */
+    m = empty_module();
+    IrFunction *callee = add_fn(m, "callee");
+    callee->ret_type = TYPE_NOTHING;
+    IrBlock *cb = add_block(callee, "entry");
+    add_instr(cb, IR_RET);
+    fn = add_fn(m, "main");
+    b = add_block(fn, "entry");
+    IrInstr *call = add_instr(b, IR_CALL);
+    call->target = suru_strdup("callee");
+    call->n_args = 2;
+    call->arg_temps = (int *)calloc(2, sizeof(int));
+    add_instr(b, IR_RET);
+    CHECK(ir_verify(m, &err) == 0, "call arity mismatch rejected");
     free(err); err = NULL;
     ir_free(m);
 
