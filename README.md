@@ -25,7 +25,7 @@ conservative IR optimizer.
 | LLVM backend | Implemented (params, calls, returns, PIC objects) |
 | Minimal runtime | Implemented (`show` primitives) |
 | CLI | Implemented (`version/tokens/check/ir/build/run`, `-O0/-O1`) |
-| 0.2.0 release | Ready (tag pending approval) |
+| 0.2.0 release | Released (`v0.2.0`) |
 
 ## Building
 
