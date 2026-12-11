@@ -39,5 +39,10 @@ llvm_map_components_to_libnames(LLVM_LIBS Core Support Analysis CodeGen
     MCParser Object)
 target_link_libraries(suru PRIVATE ${LLVM_LIBS})
 
+# Runtime archive location baked into the compiler so `suru build` can link
+# compiled programs from any working directory.
+target_compile_definitions(suru PRIVATE
+    SURU_RUNTIME_ARCHIVE="${CMAKE_BINARY_DIR}/runtime/libsuru-runtime.a")
+
 # The `suru build` driver links the compiled program against the runtime
 # using the system C compiler; nothing else is needed at build time.

@@ -45,6 +45,7 @@ endif()
 if(NOT CMAKE_INSTALL_LOCAL_ONLY)
   # Include the install script for each subdirectory.
   include("/home/error51/project/suru/build/compiler/cmake_install.cmake")
+  include("/home/error51/project/suru/build/runtime/cmake_install.cmake")
   include("/home/error51/project/suru/build/tests/cmake_install.cmake")
 
 endif()
