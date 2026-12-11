@@ -11,6 +11,7 @@
 /home/error51/project/suru/build/compiler/CMakeFiles/edit_cache.dir
 /home/error51/project/suru/build/compiler/CMakeFiles/rebuild_cache.dir
 /home/error51/project/suru/build/tests/CMakeFiles/test_lexer_cases.dir
+/home/error51/project/suru/build/tests/CMakeFiles/test_parser.dir
 /home/error51/project/suru/build/tests/CMakeFiles/test_lexer.dir
 /home/error51/project/suru/build/tests/CMakeFiles/test.dir
 /home/error51/project/suru/build/tests/CMakeFiles/edit_cache.dir

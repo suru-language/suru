@@ -126,8 +126,6 @@ build compiler/CMakeFiles/suru.dir/src/main.c.o: C_COMPILER__suru_unscanned_Debu
   INCLUDES = -I/usr/lib/llvm-21/include -I/home/error51/project/suru/compiler/include
   OBJECT_DIR = compiler/CMakeFiles/suru.dir
   OBJECT_FILE_DIR = compiler/CMakeFiles/suru.dir/src
-  TARGET_COMPILE_PDB = compiler/CMakeFiles/suru.dir/
-  TARGET_PDB = compiler/suru.pdb
   TARGET_SUPPORT_DIR = compiler/CMakeFiles/suru.dir
 
 build compiler/CMakeFiles/suru.dir/src/lexer/lexer.c.o: C_COMPILER__suru_unscanned_Debug /home/error51/project/suru/compiler/src/lexer/lexer.c || cmake_object_order_depends_target_suru
@@ -137,8 +135,6 @@ build compiler/CMakeFiles/suru.dir/src/lexer/lexer.c.o: C_COMPILER__suru_unscann
   INCLUDES = -I/usr/lib/llvm-21/include -I/home/error51/project/suru/compiler/include
   OBJECT_DIR = compiler/CMakeFiles/suru.dir
   OBJECT_FILE_DIR = compiler/CMakeFiles/suru.dir/src/lexer
-  TARGET_COMPILE_PDB = compiler/CMakeFiles/suru.dir/
-  TARGET_PDB = compiler/suru.pdb
   TARGET_SUPPORT_DIR = compiler/CMakeFiles/suru.dir
 
 build compiler/CMakeFiles/suru.dir/src/ast/ast.c.o: C_COMPILER__suru_unscanned_Debug /home/error51/project/suru/compiler/src/ast/ast.c || cmake_object_order_depends_target_suru
@@ -148,8 +144,6 @@ build compiler/CMakeFiles/suru.dir/src/ast/ast.c.o: C_COMPILER__suru_unscanned_D
   INCLUDES = -I/usr/lib/llvm-21/include -I/home/error51/project/suru/compiler/include
   OBJECT_DIR = compiler/CMakeFiles/suru.dir
   OBJECT_FILE_DIR = compiler/CMakeFiles/suru.dir/src/ast
-  TARGET_COMPILE_PDB = compiler/CMakeFiles/suru.dir/
-  TARGET_PDB = compiler/suru.pdb
   TARGET_SUPPORT_DIR = compiler/CMakeFiles/suru.dir
 
 build compiler/CMakeFiles/suru.dir/src/parser/parser.c.o: C_COMPILER__suru_unscanned_Debug /home/error51/project/suru/compiler/src/parser/parser.c || cmake_object_order_depends_target_suru
@@ -159,8 +153,6 @@ build compiler/CMakeFiles/suru.dir/src/parser/parser.c.o: C_COMPILER__suru_unsca
   INCLUDES = -I/usr/lib/llvm-21/include -I/home/error51/project/suru/compiler/include
   OBJECT_DIR = compiler/CMakeFiles/suru.dir
   OBJECT_FILE_DIR = compiler/CMakeFiles/suru.dir/src/parser
-  TARGET_COMPILE_PDB = compiler/CMakeFiles/suru.dir/
-  TARGET_PDB = compiler/suru.pdb
   TARGET_SUPPORT_DIR = compiler/CMakeFiles/suru.dir
 
 
@@ -179,9 +171,8 @@ build compiler/suru: C_EXECUTABLE_LINKER__suru_Debug compiler/CMakeFiles/suru.di
   OBJECT_DIR = compiler/CMakeFiles/suru.dir
   POST_BUILD = :
   PRE_LINK = :
-  TARGET_COMPILE_PDB = compiler/CMakeFiles/suru.dir/
   TARGET_FILE = compiler/suru
-  TARGET_PDB = compiler/suru.pdb
+  TARGET_PDB = suru.dbg
   TARGET_SUPPORT_DIR = compiler/CMakeFiles/suru.dir
 
 
@@ -240,8 +231,6 @@ build tests/CMakeFiles/test_lexer_cases.dir/lexer/test_lexer_cases.c.o: C_COMPIL
   INCLUDES = -I/home/error51/project/suru/compiler/include
   OBJECT_DIR = tests/CMakeFiles/test_lexer_cases.dir
   OBJECT_FILE_DIR = tests/CMakeFiles/test_lexer_cases.dir/lexer
-  TARGET_COMPILE_PDB = tests/CMakeFiles/test_lexer_cases.dir/
-  TARGET_PDB = tests/test_lexer_cases.pdb
   TARGET_SUPPORT_DIR = tests/CMakeFiles/test_lexer_cases.dir
 
 build tests/CMakeFiles/test_lexer_cases.dir/__/compiler/src/lexer/lexer.c.o: C_COMPILER__test_lexer_cases_unscanned_Debug /home/error51/project/suru/compiler/src/lexer/lexer.c || cmake_object_order_depends_target_test_lexer_cases
@@ -251,8 +240,6 @@ build tests/CMakeFiles/test_lexer_cases.dir/__/compiler/src/lexer/lexer.c.o: C_C
   INCLUDES = -I/home/error51/project/suru/compiler/include
   OBJECT_DIR = tests/CMakeFiles/test_lexer_cases.dir
   OBJECT_FILE_DIR = tests/CMakeFiles/test_lexer_cases.dir/__/compiler/src/lexer
-  TARGET_COMPILE_PDB = tests/CMakeFiles/test_lexer_cases.dir/
-  TARGET_PDB = tests/test_lexer_cases.pdb
   TARGET_SUPPORT_DIR = tests/CMakeFiles/test_lexer_cases.dir
 
 
@@ -271,10 +258,74 @@ build tests/test_lexer_cases: C_EXECUTABLE_LINKER__test_lexer_cases_Debug tests/
   OBJECT_DIR = tests/CMakeFiles/test_lexer_cases.dir
   POST_BUILD = :
   PRE_LINK = :
-  TARGET_COMPILE_PDB = tests/CMakeFiles/test_lexer_cases.dir/
   TARGET_FILE = tests/test_lexer_cases
-  TARGET_PDB = tests/test_lexer_cases.pdb
+  TARGET_PDB = test_lexer_cases.dbg
   TARGET_SUPPORT_DIR = tests/CMakeFiles/test_lexer_cases.dir
+
+# =============================================================================
+# Object build statements for EXECUTABLE target test_parser
+
+
+#############################################
+# Order-only phony target for test_parser
+
+build cmake_object_order_depends_target_test_parser: phony || .
+
+build tests/CMakeFiles/test_parser.dir/parser/test_parser.c.o: C_COMPILER__test_parser_unscanned_Debug /home/error51/project/suru/tests/parser/test_parser.c || cmake_object_order_depends_target_test_parser
+  CONFIG = Debug
+  DEP_FILE = tests/CMakeFiles/test_parser.dir/parser/test_parser.c.o.d
+  FLAGS = -g -std=c11 -Wall -Wextra
+  INCLUDES = -I/home/error51/project/suru/compiler/include
+  OBJECT_DIR = tests/CMakeFiles/test_parser.dir
+  OBJECT_FILE_DIR = tests/CMakeFiles/test_parser.dir/parser
+  TARGET_SUPPORT_DIR = tests/CMakeFiles/test_parser.dir
+
+build tests/CMakeFiles/test_parser.dir/__/compiler/src/lexer/lexer.c.o: C_COMPILER__test_parser_unscanned_Debug /home/error51/project/suru/compiler/src/lexer/lexer.c || cmake_object_order_depends_target_test_parser
+  CONFIG = Debug
+  DEP_FILE = tests/CMakeFiles/test_parser.dir/__/compiler/src/lexer/lexer.c.o.d
+  FLAGS = -g -std=c11 -Wall -Wextra
+  INCLUDES = -I/home/error51/project/suru/compiler/include
+  OBJECT_DIR = tests/CMakeFiles/test_parser.dir
+  OBJECT_FILE_DIR = tests/CMakeFiles/test_parser.dir/__/compiler/src/lexer
+  TARGET_SUPPORT_DIR = tests/CMakeFiles/test_parser.dir
+
+build tests/CMakeFiles/test_parser.dir/__/compiler/src/ast/ast.c.o: C_COMPILER__test_parser_unscanned_Debug /home/error51/project/suru/compiler/src/ast/ast.c || cmake_object_order_depends_target_test_parser
+  CONFIG = Debug
+  DEP_FILE = tests/CMakeFiles/test_parser.dir/__/compiler/src/ast/ast.c.o.d
+  FLAGS = -g -std=c11 -Wall -Wextra
+  INCLUDES = -I/home/error51/project/suru/compiler/include
+  OBJECT_DIR = tests/CMakeFiles/test_parser.dir
+  OBJECT_FILE_DIR = tests/CMakeFiles/test_parser.dir/__/compiler/src/ast
+  TARGET_SUPPORT_DIR = tests/CMakeFiles/test_parser.dir
+
+build tests/CMakeFiles/test_parser.dir/__/compiler/src/parser/parser.c.o: C_COMPILER__test_parser_unscanned_Debug /home/error51/project/suru/compiler/src/parser/parser.c || cmake_object_order_depends_target_test_parser
+  CONFIG = Debug
+  DEP_FILE = tests/CMakeFiles/test_parser.dir/__/compiler/src/parser/parser.c.o.d
+  FLAGS = -g -std=c11 -Wall -Wextra
+  INCLUDES = -I/home/error51/project/suru/compiler/include
+  OBJECT_DIR = tests/CMakeFiles/test_parser.dir
+  OBJECT_FILE_DIR = tests/CMakeFiles/test_parser.dir/__/compiler/src/parser
+  TARGET_SUPPORT_DIR = tests/CMakeFiles/test_parser.dir
+
+
+# =============================================================================
+# Link build statements for EXECUTABLE target test_parser
+
+
+#############################################
+# Link the executable tests/test_parser
+
+build tests/test_parser: C_EXECUTABLE_LINKER__test_parser_Debug tests/CMakeFiles/test_parser.dir/parser/test_parser.c.o tests/CMakeFiles/test_parser.dir/__/compiler/src/lexer/lexer.c.o tests/CMakeFiles/test_parser.dir/__/compiler/src/ast/ast.c.o tests/CMakeFiles/test_parser.dir/__/compiler/src/parser/parser.c.o
+  CONFIG = Debug
+  DEP_FILE = tests/CMakeFiles/test_parser.dir/link.d
+  FLAGS = -g
+  LINK_FLAGS = -Wl,--dependency-file=tests/CMakeFiles/test_parser.dir/link.d
+  OBJECT_DIR = tests/CMakeFiles/test_parser.dir
+  POST_BUILD = :
+  PRE_LINK = :
+  TARGET_FILE = tests/test_parser
+  TARGET_PDB = test_parser.dbg
+  TARGET_SUPPORT_DIR = tests/CMakeFiles/test_parser.dir
 
 # =============================================================================
 # Object build statements for EXECUTABLE target test_lexer
@@ -292,8 +343,6 @@ build tests/CMakeFiles/test_lexer.dir/lexer/test_lexer.c.o: C_COMPILER__test_lex
   INCLUDES = -I/home/error51/project/suru/compiler/include
   OBJECT_DIR = tests/CMakeFiles/test_lexer.dir
   OBJECT_FILE_DIR = tests/CMakeFiles/test_lexer.dir/lexer
-  TARGET_COMPILE_PDB = tests/CMakeFiles/test_lexer.dir/
-  TARGET_PDB = tests/test_lexer.pdb
   TARGET_SUPPORT_DIR = tests/CMakeFiles/test_lexer.dir
 
 build tests/CMakeFiles/test_lexer.dir/__/compiler/src/lexer/lexer.c.o: C_COMPILER__test_lexer_unscanned_Debug /home/error51/project/suru/compiler/src/lexer/lexer.c || cmake_object_order_depends_target_test_lexer
@@ -303,8 +352,6 @@ build tests/CMakeFiles/test_lexer.dir/__/compiler/src/lexer/lexer.c.o: C_COMPILE
   INCLUDES = -I/home/error51/project/suru/compiler/include
   OBJECT_DIR = tests/CMakeFiles/test_lexer.dir
   OBJECT_FILE_DIR = tests/CMakeFiles/test_lexer.dir/__/compiler/src/lexer
-  TARGET_COMPILE_PDB = tests/CMakeFiles/test_lexer.dir/
-  TARGET_PDB = tests/test_lexer.pdb
   TARGET_SUPPORT_DIR = tests/CMakeFiles/test_lexer.dir
 
 
@@ -323,9 +370,8 @@ build tests/test_lexer: C_EXECUTABLE_LINKER__test_lexer_Debug tests/CMakeFiles/t
   OBJECT_DIR = tests/CMakeFiles/test_lexer.dir
   POST_BUILD = :
   PRE_LINK = :
-  TARGET_COMPILE_PDB = tests/CMakeFiles/test_lexer.dir/
   TARGET_FILE = tests/test_lexer
-  TARGET_PDB = tests/test_lexer.pdb
+  TARGET_PDB = test_lexer.dbg
   TARGET_SUPPORT_DIR = tests/CMakeFiles/test_lexer.dir
 
 
@@ -380,6 +426,8 @@ build test_lexer: phony tests/test_lexer
 
 build test_lexer_cases: phony tests/test_lexer_cases
 
+build test_parser: phony tests/test_parser
+
 build vt_gen: phony compiler/vt_gen
 
 # =============================================================================
@@ -404,7 +452,7 @@ build compiler/all: phony compiler/suru
 #############################################
 # Folder: /home/error51/project/suru/build/tests
 
-build tests/all: phony tests/test_lexer_cases tests/test_lexer
+build tests/all: phony tests/test_lexer_cases tests/test_parser tests/test_lexer
 
 # =============================================================================
 # Built-in targets
@@ -413,14 +461,14 @@ build tests/all: phony tests/test_lexer_cases tests/test_lexer
 #############################################
 # Re-run CMake if any of its inputs changed.
 
-build build.ninja /home/error51/project/suru/build/cmake_install.cmake /home/error51/project/suru/build/compiler/cmake_install.cmake /home/error51/project/suru/build/tests/cmake_install.cmake /home/error51/project/suru/build/CTestTestfile.cmake /home/error51/project/suru/build/compiler/CTestTestfile.cmake /home/error51/project/suru/build/tests/CTestTestfile.cmake: RERUN_CMAKE | /home/error51/project/suru/CMakeLists.txt /home/error51/project/suru/compiler/CMakeLists.txt /home/error51/project/suru/tests/CMakeLists.txt /usr/lib/llvm-21/cmake/FindFFI.cmake /usr/lib/llvm-21/cmake/FindLibEdit.cmake /usr/lib/llvm-21/cmake/Findzstd.cmake /usr/lib/llvm-21/cmake/LLVMConfig.cmake /usr/lib/llvm-21/cmake/LLVMConfigVersion.cmake /usr/lib/llvm-21/lib/cmake/llvm/LLVM-Config.cmake /usr/lib/llvm-21/lib/cmake/llvm/LLVMExports-relwithdebinfo.cmake /usr/lib/llvm-21/lib/cmake/llvm/LLVMExports.cmake /usr/share/cmake-4.2/Modules/CMakeCCompiler.cmake.in /usr/share/cmake-4.2/Modules/CMakeCCompilerABI.c /usr/share/cmake-4.2/Modules/CMakeCInformation.cmake /usr/share/cmake-4.2/Modules/CMakeCommonLanguageInclude.cmake /usr/share/cmake-4.2/Modules/CMakeCompilerIdDetection.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineCCompiler.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineCompiler.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineCompilerABI.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineCompilerId.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineCompilerSupport.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineSystem.cmake /usr/share/cmake-4.2/Modules/CMakeFindBinUtils.cmake /usr/share/cmake-4.2/Modules/CMakeGenericSystem.cmake /usr/share/cmake-4.2/Modules/CMakeInitializeConfigs.cmake /usr/share/cmake-4.2/Modules/CMakeLanguageInformation.cmake /usr/share/cmake-4.2/Modules/CMakeNinjaFindMake.cmake /usr/share/cmake-4.2/Modules/CMakeParseImplicitIncludeInfo.cmake /usr/share/cmake-4.2/Modules/CMakeParseImplicitLinkInfo.cmake /usr/share/cmake-4.2/Modules/CMakeParseLibraryArchitecture.cmake /usr/share/cmake-4.2/Modules/CMakePushCheckState.cmake /usr/share/cmake-4.2/Modules/CMakeSystem.cmake.in /usr/share/cmake-4.2/Modules/CMakeSystemSpecificInformation.cmake /usr/share/cmake-4.2/Modules/CMakeSystemSpecificInitialize.cmake /usr/share/cmake-4.2/Modules/CMakeTestCCompiler.cmake /usr/share/cmake-4.2/Modules/CMakeTestCompilerCommon.cmake /usr/share/cmake-4.2/Modules/CheckCSourceCompiles.cmake /usr/share/cmake-4.2/Modules/CheckIncludeFile.cmake /usr/share/cmake-4.2/Modules/Compiler/ADSP-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/ARMCC-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/ARMClang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/AppleClang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Borland-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Bruce-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/CMakeCommonCompilerMacros.cmake /usr/share/cmake-4.2/Modules/Compiler/Clang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Clang-DetermineCompilerInternal.cmake /usr/share/cmake-4.2/Modules/Compiler/Compaq-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Cray-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/CrayClang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Diab-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Embarcadero-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Fujitsu-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/FujitsuClang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/GHS-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU-C.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU-FindBinUtils.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU.cmake /usr/share/cmake-4.2/Modules/Compiler/HP-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/IAR-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/IBMCPP-C-DetermineVersionInternal.cmake /usr/share/cmake-4.2/Modules/Compiler/IBMClang-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Intel-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/IntelLLVM-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/LCC-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/MSVC-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/NVHPC-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/NVIDIA-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/OpenWatcom-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/OrangeC-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/PGI-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/PathScale-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Renesas-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/SCO-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/SDCC-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/SunPro-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/TI-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/TIClang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Tasking-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/TinyCC-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/VisualAge-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Watcom-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/XL-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/XLClang-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/zOS-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/FindCURL.cmake /usr/share/cmake-4.2/Modules/FindLibXml2.cmake /usr/share/cmake-4.2/Modules/FindPackageHandleStandardArgs.cmake /usr/share/cmake-4.2/Modules/FindPackageMessage.cmake /usr/share/cmake-4.2/Modules/FindPkgConfig.cmake /usr/share/cmake-4.2/Modules/FindZLIB.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeCLinkerInformation.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeCommonLinkerInformation.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeDetermineLinkerId.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeInspectCLinker.cmake /usr/share/cmake-4.2/Modules/Internal/CheckSourceCompiles.cmake /usr/share/cmake-4.2/Modules/Internal/FeatureTesting.cmake /usr/share/cmake-4.2/Modules/Linker/GNU-C.cmake /usr/share/cmake-4.2/Modules/Linker/GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/Linux-GNU-C.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/Linux-GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-GNU-C.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-Initialize.cmake /usr/share/cmake-4.2/Modules/Platform/Linux.cmake /usr/share/cmake-4.2/Modules/Platform/UnixPaths.cmake /usr/share/cmake-4.2/Modules/SelectLibraryConfigurations.cmake CMakeCache.txt CMakeFiles/4.2.3/CMakeCCompiler.cmake CMakeFiles/4.2.3/CMakeSystem.cmake
+build build.ninja /home/error51/project/suru/build/cmake_install.cmake /home/error51/project/suru/build/compiler/cmake_install.cmake /home/error51/project/suru/build/tests/cmake_install.cmake /home/error51/project/suru/build/CTestTestfile.cmake /home/error51/project/suru/build/compiler/CTestTestfile.cmake /home/error51/project/suru/build/tests/CTestTestfile.cmake: RERUN_CMAKE | /home/error51/project/suru/CMakeLists.txt /home/error51/project/suru/compiler/CMakeLists.txt /home/error51/project/suru/tests/CMakeLists.txt /usr/lib/llvm-21/cmake/FindFFI.cmake /usr/lib/llvm-21/cmake/FindLibEdit.cmake /usr/lib/llvm-21/cmake/Findzstd.cmake /usr/lib/llvm-21/cmake/LLVMConfig.cmake /usr/lib/llvm-21/cmake/LLVMConfigVersion.cmake /usr/lib/llvm-21/lib/cmake/llvm/LLVM-Config.cmake /usr/lib/llvm-21/lib/cmake/llvm/LLVMExports-relwithdebinfo.cmake /usr/lib/llvm-21/lib/cmake/llvm/LLVMExports.cmake /usr/share/cmake-4.2/Modules/CMakeCInformation.cmake /usr/share/cmake-4.2/Modules/CMakeCommonLanguageInclude.cmake /usr/share/cmake-4.2/Modules/CMakeGenericSystem.cmake /usr/share/cmake-4.2/Modules/CMakeInitializeConfigs.cmake /usr/share/cmake-4.2/Modules/CMakeLanguageInformation.cmake /usr/share/cmake-4.2/Modules/CMakePushCheckState.cmake /usr/share/cmake-4.2/Modules/CMakeSystemSpecificInformation.cmake /usr/share/cmake-4.2/Modules/CMakeSystemSpecificInitialize.cmake /usr/share/cmake-4.2/Modules/CheckCSourceCompiles.cmake /usr/share/cmake-4.2/Modules/CheckIncludeFile.cmake /usr/share/cmake-4.2/Modules/Compiler/CMakeCommonCompilerMacros.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU-C.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU.cmake /usr/share/cmake-4.2/Modules/FindCURL.cmake /usr/share/cmake-4.2/Modules/FindLibXml2.cmake /usr/share/cmake-4.2/Modules/FindPackageHandleStandardArgs.cmake /usr/share/cmake-4.2/Modules/FindPackageMessage.cmake /usr/share/cmake-4.2/Modules/FindPkgConfig.cmake /usr/share/cmake-4.2/Modules/FindZLIB.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeCLinkerInformation.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeCommonLinkerInformation.cmake /usr/share/cmake-4.2/Modules/Internal/CheckSourceCompiles.cmake /usr/share/cmake-4.2/Modules/Linker/GNU-C.cmake /usr/share/cmake-4.2/Modules/Linker/GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/Linux-GNU-C.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/Linux-GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-GNU-C.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-Initialize.cmake /usr/share/cmake-4.2/Modules/Platform/Linux.cmake /usr/share/cmake-4.2/Modules/Platform/UnixPaths.cmake /usr/share/cmake-4.2/Modules/SelectLibraryConfigurations.cmake CMakeCache.txt CMakeFiles/4.2.3/CMakeCCompiler.cmake CMakeFiles/4.2.3/CMakeSystem.cmake
   pool = console
 
 
 #############################################
 # A missing CMake input file is not an error.
 
-build /home/error51/project/suru/CMakeLists.txt /home/error51/project/suru/compiler/CMakeLists.txt /home/error51/project/suru/tests/CMakeLists.txt /usr/lib/llvm-21/cmake/FindFFI.cmake /usr/lib/llvm-21/cmake/FindLibEdit.cmake /usr/lib/llvm-21/cmake/Findzstd.cmake /usr/lib/llvm-21/cmake/LLVMConfig.cmake /usr/lib/llvm-21/cmake/LLVMConfigVersion.cmake /usr/lib/llvm-21/lib/cmake/llvm/LLVM-Config.cmake /usr/lib/llvm-21/lib/cmake/llvm/LLVMExports-relwithdebinfo.cmake /usr/lib/llvm-21/lib/cmake/llvm/LLVMExports.cmake /usr/share/cmake-4.2/Modules/CMakeCCompiler.cmake.in /usr/share/cmake-4.2/Modules/CMakeCCompilerABI.c /usr/share/cmake-4.2/Modules/CMakeCInformation.cmake /usr/share/cmake-4.2/Modules/CMakeCommonLanguageInclude.cmake /usr/share/cmake-4.2/Modules/CMakeCompilerIdDetection.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineCCompiler.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineCompiler.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineCompilerABI.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineCompilerId.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineCompilerSupport.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineSystem.cmake /usr/share/cmake-4.2/Modules/CMakeFindBinUtils.cmake /usr/share/cmake-4.2/Modules/CMakeGenericSystem.cmake /usr/share/cmake-4.2/Modules/CMakeInitializeConfigs.cmake /usr/share/cmake-4.2/Modules/CMakeLanguageInformation.cmake /usr/share/cmake-4.2/Modules/CMakeNinjaFindMake.cmake /usr/share/cmake-4.2/Modules/CMakeParseImplicitIncludeInfo.cmake /usr/share/cmake-4.2/Modules/CMakeParseImplicitLinkInfo.cmake /usr/share/cmake-4.2/Modules/CMakeParseLibraryArchitecture.cmake /usr/share/cmake-4.2/Modules/CMakePushCheckState.cmake /usr/share/cmake-4.2/Modules/CMakeSystem.cmake.in /usr/share/cmake-4.2/Modules/CMakeSystemSpecificInformation.cmake /usr/share/cmake-4.2/Modules/CMakeSystemSpecificInitialize.cmake /usr/share/cmake-4.2/Modules/CMakeTestCCompiler.cmake /usr/share/cmake-4.2/Modules/CMakeTestCompilerCommon.cmake /usr/share/cmake-4.2/Modules/CheckCSourceCompiles.cmake /usr/share/cmake-4.2/Modules/CheckIncludeFile.cmake /usr/share/cmake-4.2/Modules/Compiler/ADSP-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/ARMCC-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/ARMClang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/AppleClang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Borland-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Bruce-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/CMakeCommonCompilerMacros.cmake /usr/share/cmake-4.2/Modules/Compiler/Clang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Clang-DetermineCompilerInternal.cmake /usr/share/cmake-4.2/Modules/Compiler/Compaq-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Cray-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/CrayClang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Diab-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Embarcadero-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Fujitsu-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/FujitsuClang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/GHS-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU-C.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU-FindBinUtils.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU.cmake /usr/share/cmake-4.2/Modules/Compiler/HP-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/IAR-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/IBMCPP-C-DetermineVersionInternal.cmake /usr/share/cmake-4.2/Modules/Compiler/IBMClang-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Intel-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/IntelLLVM-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/LCC-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/MSVC-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/NVHPC-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/NVIDIA-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/OpenWatcom-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/OrangeC-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/PGI-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/PathScale-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Renesas-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/SCO-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/SDCC-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/SunPro-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/TI-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/TIClang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Tasking-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/TinyCC-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/VisualAge-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Watcom-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/XL-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/XLClang-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/zOS-C-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/FindCURL.cmake /usr/share/cmake-4.2/Modules/FindLibXml2.cmake /usr/share/cmake-4.2/Modules/FindPackageHandleStandardArgs.cmake /usr/share/cmake-4.2/Modules/FindPackageMessage.cmake /usr/share/cmake-4.2/Modules/FindPkgConfig.cmake /usr/share/cmake-4.2/Modules/FindZLIB.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeCLinkerInformation.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeCommonLinkerInformation.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeDetermineLinkerId.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeInspectCLinker.cmake /usr/share/cmake-4.2/Modules/Internal/CheckSourceCompiles.cmake /usr/share/cmake-4.2/Modules/Internal/FeatureTesting.cmake /usr/share/cmake-4.2/Modules/Linker/GNU-C.cmake /usr/share/cmake-4.2/Modules/Linker/GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/Linux-GNU-C.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/Linux-GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-GNU-C.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-Initialize.cmake /usr/share/cmake-4.2/Modules/Platform/Linux.cmake /usr/share/cmake-4.2/Modules/Platform/UnixPaths.cmake /usr/share/cmake-4.2/Modules/SelectLibraryConfigurations.cmake CMakeCache.txt CMakeFiles/4.2.3/CMakeCCompiler.cmake CMakeFiles/4.2.3/CMakeSystem.cmake: phony
+build /home/error51/project/suru/CMakeLists.txt /home/error51/project/suru/compiler/CMakeLists.txt /home/error51/project/suru/tests/CMakeLists.txt /usr/lib/llvm-21/cmake/FindFFI.cmake /usr/lib/llvm-21/cmake/FindLibEdit.cmake /usr/lib/llvm-21/cmake/Findzstd.cmake /usr/lib/llvm-21/cmake/LLVMConfig.cmake /usr/lib/llvm-21/cmake/LLVMConfigVersion.cmake /usr/lib/llvm-21/lib/cmake/llvm/LLVM-Config.cmake /usr/lib/llvm-21/lib/cmake/llvm/LLVMExports-relwithdebinfo.cmake /usr/lib/llvm-21/lib/cmake/llvm/LLVMExports.cmake /usr/share/cmake-4.2/Modules/CMakeCInformation.cmake /usr/share/cmake-4.2/Modules/CMakeCommonLanguageInclude.cmake /usr/share/cmake-4.2/Modules/CMakeGenericSystem.cmake /usr/share/cmake-4.2/Modules/CMakeInitializeConfigs.cmake /usr/share/cmake-4.2/Modules/CMakeLanguageInformation.cmake /usr/share/cmake-4.2/Modules/CMakePushCheckState.cmake /usr/share/cmake-4.2/Modules/CMakeSystemSpecificInformation.cmake /usr/share/cmake-4.2/Modules/CMakeSystemSpecificInitialize.cmake /usr/share/cmake-4.2/Modules/CheckCSourceCompiles.cmake /usr/share/cmake-4.2/Modules/CheckIncludeFile.cmake /usr/share/cmake-4.2/Modules/Compiler/CMakeCommonCompilerMacros.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU-C.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU.cmake /usr/share/cmake-4.2/Modules/FindCURL.cmake /usr/share/cmake-4.2/Modules/FindLibXml2.cmake /usr/share/cmake-4.2/Modules/FindPackageHandleStandardArgs.cmake /usr/share/cmake-4.2/Modules/FindPackageMessage.cmake /usr/share/cmake-4.2/Modules/FindPkgConfig.cmake /usr/share/cmake-4.2/Modules/FindZLIB.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeCLinkerInformation.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeCommonLinkerInformation.cmake /usr/share/cmake-4.2/Modules/Internal/CheckSourceCompiles.cmake /usr/share/cmake-4.2/Modules/Linker/GNU-C.cmake /usr/share/cmake-4.2/Modules/Linker/GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/Linux-GNU-C.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/Linux-GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-GNU-C.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-Initialize.cmake /usr/share/cmake-4.2/Modules/Platform/Linux.cmake /usr/share/cmake-4.2/Modules/Platform/UnixPaths.cmake /usr/share/cmake-4.2/Modules/SelectLibraryConfigurations.cmake CMakeCache.txt CMakeFiles/4.2.3/CMakeCCompiler.cmake CMakeFiles/4.2.3/CMakeSystem.cmake: phony
 
 
 #############################################
