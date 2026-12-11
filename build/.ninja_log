@@ -37,3 +37,7 @@
 2	55	1796960964095884822	tests/CMakeFiles/test_ir.dir/__/compiler/src/parser/parser.c.o	4ace0e46aca59a43
 3	75	1796960964096333208	tests/CMakeFiles/test_ir.dir/__/compiler/src/ir/ir.c.o	b127eb860d9f1455
 75	91	1796960964167695017	tests/test_ir	9131b6fa76661828
+1	56	1796961348306125103	tests/CMakeFiles/test_ir.dir/__/compiler/src/ir/ir.c.o	b127eb860d9f1455
+1	67	1796961348304495919	compiler/CMakeFiles/suru.dir/src/ir/ir.c.o	9ab2d23c9a27832d
+56	71	1796961348359496134	tests/test_ir	9131b6fa76661828
+67	85	1796961348370496178	compiler/suru	44f2bfd026e752b8
