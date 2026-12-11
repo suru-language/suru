@@ -234,7 +234,7 @@ static SuruType result_type_of_op(SuruOp op) {
 static int materialize(LowerCtx *c, Value v) {
     if (v.temp >= 0) return v.temp;
     int t = new_temp(c);
-    IrInstr *in = block_add_instr(c->block);
+    IrInstr *in = block_add_instr(cur_block(c));
     in->dest = t;
     in->dest_type = v.type;
     if (v.is_const) {
@@ -276,7 +276,7 @@ static Value lower_expr(LowerCtx *c, const AstNode *expr) {
             if (c->fail) return bad;
             int ot = materialize(c, operand);
             int t = new_temp(c);
-            IrInstr *in = block_add_instr(c->block);
+            IrInstr *in = block_add_instr(cur_block(c));
             in->op = IR_UNOP;
             in->dest = t;
             in->dest_type = (expr->op == OP_NOT) ? TYPE_BOOL : TYPE_INT;
@@ -294,7 +294,7 @@ static Value lower_expr(LowerCtx *c, const AstNode *expr) {
             int lt = materialize(c, lhs);
             int rt = materialize(c, rhs);
             int t = new_temp(c);
-            IrInstr *in = block_add_instr(c->block);
+            IrInstr *in = block_add_instr(cur_block(c));
             in->op = IR_BINOP;
             in->dest = t;
             in->dest_type = result_type_of_op(expr->op);
@@ -316,7 +316,7 @@ static Value lower_expr(LowerCtx *c, const AstNode *expr) {
 static void lower_stmts(LowerCtx *c, AstNode **stmts, int n);
 static void emit_store(LowerCtx *c, const char *slot, Value v, SuruType ty) {
     int t = materialize(c, v);
-    IrInstr *in = block_add_instr(c->block);
+    IrInstr *in = block_add_instr(cur_block(c));
     in->op = IR_STORE;
     in->a_temp = t;
     in->a_type = ty;
@@ -360,7 +360,7 @@ static void lower_choose(LowerCtx *c, const AstNode *choose) {
             IrBlock *arm_block = find_or_new_block(c->fn, arm_label);
             IrBlock *next_block = find_or_new_block(c->fn, next_label);
 
-            IrInstr *br = block_add_instr(c->block);
+            IrInstr *br = block_add_instr(cur_block(c));
             br->op = IR_BR_COND;
             br->a_temp = ct;
             br->a_type = TYPE_BOOL;
@@ -374,7 +374,7 @@ static void lower_choose(LowerCtx *c, const AstNode *choose) {
             leave_scope(c);
             if (c->fail) return;
 
-            IrInstr *to_merge = block_add_instr(c->block);
+            IrInstr *to_merge = block_add_instr(cur_block(c));
             to_merge->op = IR_BR;
             to_merge->target = xstrdup(merge);
 
@@ -386,7 +386,7 @@ static void lower_choose(LowerCtx *c, const AstNode *choose) {
             leave_scope(c);
             if (c->fail) return;
 
-            IrInstr *to_merge = block_add_instr(c->block);
+            IrInstr *to_merge = block_add_instr(cur_block(c));
             to_merge->op = IR_BR;
             to_merge->target = xstrdup(merge);
             c->block = merge_block;
@@ -421,14 +421,14 @@ static void lower_stmt(LowerCtx *c, const AstNode *stmt) {
             Value v = lower_expr(c, stmt->expr);
             if (c->fail) return;
             int t = materialize(c, v);
-            IrInstr *in = block_add_instr(c->block);
+            IrInstr *in = block_add_instr(cur_block(c));
             in->op = IR_SHOW;
             in->a_temp = t;
             in->a_type = v.type;
             break;
         }
         case AST_INVOKE: {
-            IrInstr *in = block_add_instr(c->block);
+            IrInstr *in = block_add_instr(cur_block(c));
             in->op = IR_CALL;
             in->target = xstrdup(stmt->name);
             break;
