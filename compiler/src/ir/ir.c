@@ -120,13 +120,6 @@ static void make_label(LowerCtx *c, char *buf, size_t cap, const char *prefix) {
     snprintf(buf, cap, "%s%d", prefix, c->next_block++);
 }
 
-static IrBlock *find_or_new_block(IrFunction *fn, const char *label) {
-    for (int i = 0; i < fn->n_blocks; i++) {
-        if (strcmp(fn->blocks[i].label, label) == 0) return &fn->blocks[i];
-    }
-    return fn_add_block(fn, label);
-}
-
 static void enter_scope(LowerCtx *c) {
     VarEntry *marker = (VarEntry *)calloc(1, sizeof(VarEntry));
     marker->name = NULL;      /* boundary marker */

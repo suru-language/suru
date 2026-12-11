@@ -224,7 +224,7 @@ static void test_verifier_rejections(void) {
     fn = add_fn(m, "main");
     IrBlock *b = add_block(fn, "entry");
     add_instr(b, IR_BR);
-    b->instrs[0].target = "nowhere";
+    b->instrs[0].target = suru_strdup("nowhere");
     CHECK(ir_verify(m, &err) == 0, "branch to unknown label rejected");
     free(err); err = NULL;
     ir_free(m);
@@ -243,7 +243,7 @@ static void test_verifier_rejections(void) {
     fn = add_fn(m, "main");
     b = add_block(fn, "entry");
     add_instr(b, IR_CALL);
-    b->instrs[0].target = "ghost";
+    b->instrs[0].target = suru_strdup("ghost");
     add_instr(b, IR_RET);
     CHECK(ir_verify(m, &err) == 0, "call to unknown function rejected");
     free(err); err = NULL;
@@ -268,8 +268,8 @@ static void test_verifier_rejections(void) {
     b = add_block(fn, "entry");
     add_instr(b, IR_BR_COND);
     b->instrs[0].a_type = TYPE_INT;
-    b->instrs[0].target = "entry";
-    b->instrs[0].target2 = "entry";
+    b->instrs[0].target = suru_strdup("entry");
+    b->instrs[0].target2 = suru_strdup("entry");
     add_instr(b, IR_RET);
     CHECK(ir_verify(m, &err) == 0, "cond branch on int rejected");
     free(err); err = NULL;

@@ -16,6 +16,7 @@ if(SURU_BUILD_TESTS)
 endif()
 
 add_subdirectory(compiler)
+add_subdirectory(runtime)
 if(SURU_BUILD_TESTS)
     add_subdirectory(tests)
 endif()

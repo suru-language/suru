@@ -30,7 +30,8 @@ cd build && ctest --output-on-failure
 - M2 Lexer: done. 24-assertion suite + 5 fixture smoke tests, all passing (`ctest`).
 - M3 Parser & AST: done. 49-assertion parser suite + all valid/invalid fixtures.
 - M4 Semantic Analysis: done. 21-assertion semantic suite (immutability, undefined, redeclaration, types, entry point), all passing.
-- M5 Intermediate Representation: in progress.
+- M5 Intermediate Representation: done. Text IR (`docs/compiler/ir.md`), lowering, verifier, `suru ir` dump; 21-assertion IR suite passing.
+- M6 LLVM backend: in progress.
 
 ## Conventions
 

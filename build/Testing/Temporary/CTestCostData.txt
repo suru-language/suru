@@ -1,11 +1,10 @@
-lexer_cases 7 0.000323623
-lexer_hello 7 0.00060261
-lexer_arithmetic 7 0.000202871
-lexer_conditional 7 0.000139413
-lexer_function 7 0.000136587
-lexer_expression 7 0.000175372
-parser_cases 5 0.000469387
-semantic_cases 2 0.00127687
-ir_cases 0 0
+lexer_cases 9 0.00016534
+lexer_hello 9 0.000100356
+lexer_arithmetic 9 0.000115523
+lexer_conditional 9 0.000124786
+lexer_function 9 0.000113378
+lexer_expression 9 0.000109268
+parser_cases 7 0.000202192
+semantic_cases 4 0.000334269
+ir_cases 2 0.00058958
 ---
-ir_cases
