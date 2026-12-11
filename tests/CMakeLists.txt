@@ -43,6 +43,28 @@ add_executable(test_ir
 target_compile_options(test_ir PRIVATE -Wall -Wextra)
 add_test(NAME ir_cases COMMAND test_ir)
 
+# ---- 0.2 function tests ---------------------------------------------
+add_executable(test_functions
+    functions/test_functions.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/lexer/lexer.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/ast.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/parser/parser.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/semantic/semantic.c
+)
+target_compile_options(test_functions PRIVATE -Wall -Wextra)
+add_test(NAME functions_cases COMMAND test_functions)
+
+# ---- 0.2 loop tests --------------------------------------------------
+add_executable(test_loops
+    loops/test_loops.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/lexer/lexer.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/ast.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/parser/parser.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/semantic/semantic.c
+)
+target_compile_options(test_loops PRIVATE -Wall -Wextra)
+add_test(NAME loops_cases COMMAND test_loops)
+
 # ---- End-to-end native compilation tests ----------------------------
 add_executable(test_e2e compiler/test_e2e.c)
 target_compile_options(test_e2e PRIVATE -Wall -Wextra)
