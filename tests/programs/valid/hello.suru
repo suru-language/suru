@@ -1,3 +1,1 @@
-craft main
-    show text{Hello, SURU!}
-finish craft
+show text{Hello, SURU!}

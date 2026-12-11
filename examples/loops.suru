@@ -1,0 +1,5 @@
+vary count as 1
+repeat while count at most 5
+    show count
+    set count to count plus 1
+finish repeat

@@ -1,12 +1,10 @@
 note{ Demonstrate arithmetic with word operators }
-craft main
-    hold a as 10
-    vary b as 20
-    set b to b plus a
-    hold product as a times b
-    hold quotient as product divided by 4
-    hold rest as product remainder of 7
-    show product
-    show quotient
-    show rest
-finish craft
+hold a as 10
+vary b as 20
+set b to b plus a
+hold product as a times b
+hold quotient as product divided by 4
+hold rest as product remainder of 7
+show product
+show quotient
+show rest

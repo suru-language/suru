@@ -1,8 +1,8 @@
 /*
- * test_semantic.c - Semantic analysis tests for Milestone 4.
- * Covers: valid programs pass; immutability, undefined identifiers,
- * redeclaration, type errors, unknown function, duplicate functions,
- * and entry-point rules are rejected with good diagnostics.
+ * test_semantic.c - Semantic analysis tests for SURU 0.2.
+ * Covers: valid programs; immutability (hold + params); undefined /
+ * undeclared; redeclaration; types; entry rules (no `main` required);
+ * function arity/types; return-path analysis; loop control legality.
  */
 #include "suru/parser.h"
 #include "suru/semantic.h"
@@ -40,15 +40,13 @@ static const char *write_fixture(const char *name, const char *content) {
     return path;
 }
 
-/* Returns 1 if the program is valid, 0 if rejected.
- * first_err (if non-NULL, size = first_err_cap) receives the first error msg. */
 static int analyze(const char *name, const char *content, char *first_err,
                    size_t first_err_cap) {
     const char *path = write_fixture(name, content);
-    if (first_err && first_err_cap > 0) first_err[0] = '\0';
+    if (first_err && first_err_cap) first_err[0] = '\0';
     Parser *p = parser_open(path);
     if (!p) {
-        if (first_err && first_err_cap) snprintf(first_err, first_err_cap, "%s", "open failed");
+        if (first_err && first_err_cap) snprintf(first_err, first_err_cap, "open failed");
         return 0;
     }
     AstNode *prog = parser_parse_program(p);
@@ -61,19 +59,14 @@ static int analyze(const char *name, const char *content, char *first_err,
 
     SemAnalyzer *sa = sem_new(path);
     int valid = sem_analyze(sa, prog);
-    if (!valid && first_err && first_err_cap) {
-        if (sem_error_count(sa) > 0 &&
-            sem_error(sa, 0)[0] != '\0') {
-            snprintf(first_err, first_err_cap, "%s", sem_error(sa, 0));
-        }
+    if (!valid && first_err && first_err_cap && sem_error_count(sa) > 0) {
+        snprintf(first_err, first_err_cap, "%s", sem_error(sa, 0));
     }
     sem_free(sa);
     ast_free(prog);
     return valid;
 }
 
-
-/* Validate that code is REJECTED and first error contains `needle`. */
 static int rejected_with(const char *name, const char *content, const char *needle) {
     char buf[256];
     int valid = analyze(name, content, buf, sizeof(buf));
@@ -81,123 +74,160 @@ static int rejected_with(const char *name, const char *content, const char *need
     return needle && strstr(buf, needle) != NULL;
 }
 
-#define WRAP_MAIN(body) "craft main\n" body "finish craft\n"
-
+/* ------------------------------------------------------------------ */
 static void test_valid_programs(void) {
-    CHECK(analyze("v1.suru", WRAP_MAIN(
-        "    hold x as 10\n"
-        "    vary y as 20\n"
-        "    set y to x plus y\n"
-        "    show y\n"), NULL, 0), "basic decl/assign/show valid");
+    CHECK(analyze("v1.suru",
+        "hold x as 10\n"
+        "vary y as 20\n"
+        "set y to x plus y\n"
+        "show y\n", NULL, 0), "basic decl/assign/show valid");
 
-    CHECK(analyze("v2.suru", WRAP_MAIN(
-        "    hold a as text{hi}\n"
-        "    hold b as a is text{hi}\n"
-        "    show b\n"), NULL, 0), "text equality valid");
+    CHECK(analyze("v2.suru",
+        "hold a as text{hi}\n"
+        "hold b as a is text{hi}\n"
+        "show b\n", NULL, 0), "text equality valid");
 
-    CHECK(analyze("v3.suru", WRAP_MAIN(
-        "    choose\n"
-        "        when true\n"
-        "            show 1\n"
-        "        otherwise\n"
-        "            show 2\n"
-        "    finish choose\n"), NULL, 0), "choose with bool cond valid");
+    CHECK(analyze("v3.suru",
+        "choose\n"
+        "    when true\n"
+        "        show 1\n"
+        "    otherwise\n"
+        "        show 2\n"
+        "finish choose\n", NULL, 0), "choose with bool cond valid");
 
     CHECK(analyze("v4.suru",
-        "craft helper\n"
+        "weave helper\n"
         "    show 99\n"
-        "finish craft\n"
-        WRAP_MAIN(
-        "    invoke helper using\n"), NULL, 0), "forward+backward call valid");
+        "finish weave\n"
+        "invoke helper using\n", NULL, 0), "forward+backward call valid");
 
-    CHECK(analyze("v5.suru", WRAP_MAIN(
-        "    hold a as 1\n"
-        "    choose\n"
-        "        when true\n"
-        "            hold b as 2\n"
-        "            show b\n"
-        "        otherwise\n"
-        "            show 0\n"
-        "    finish choose\n"
-        "    show a\n"), NULL, 0), "block-scoped decl valid");
+    CHECK(analyze("v5.suru",
+        "hold a as 1\n"
+        "choose\n"
+        "    when true\n"
+        "        hold b as 2\n"
+        "        show b\n"
+        "    otherwise\n"
+        "        show 0\n"
+        "finish choose\n"
+        "show a\n", NULL, 0), "block-scoped decl valid");
 
-    /* shadowing in inner scope is allowed */
-    CHECK(analyze("v6.suru", WRAP_MAIN(
-        "    hold a as 1\n"
-        "    choose\n"
-        "        when true\n"
-        "            hold a as 2\n"
-        "            show a\n"
-        "        otherwise\n"
-        "            show 0\n"
-        "    finish choose\n"), NULL, 0), "shadowing valid");
+    CHECK(analyze("v6.suru",
+        "hold a as 1\n"
+        "choose\n"
+        "    when true\n"
+        "        hold a as 2\n"
+        "        show a\n"
+        "    otherwise\n"
+        "        show 0\n"
+        "finish choose\n", NULL, 0), "shadowing valid");
 
-    CHECK(analyze("v7.suru", WRAP_MAIN(
-        "    hold neg as minus 5\n"
-        "    show neg\n"), NULL, 0), "unary minus on int valid");
+    CHECK(analyze("v7.suru",
+        "hold neg as minus 5\n"
+        "show neg\n", NULL, 0), "unary minus on int valid");
 
-    CHECK(analyze("v8.suru", WRAP_MAIN(
-        "    show not true\n"), NULL, 0), "not on bool valid");
+    CHECK(analyze("v8.suru",
+        "show not true\n", NULL, 0), "not on bool valid");
+
+    /* no main function required in 0.2 */
+    CHECK(analyze("v_nomain.suru",
+        "weave helper\n    show 1\nfinish weave\n"
+        "invoke helper using\n", NULL, 0), "no main function required");
+
+    /* a function literally named main is just a normal function */
+    CHECK(analyze("v_namedmain.suru",
+        "weave main\n    show 1\nfinish weave\n"
+        "invoke main using\n", NULL, 0), "weave main is ordinary");
 }
 
 static void test_immutability(void) {
-    CHECK(rejected_with("e_imm.suru", WRAP_MAIN(
-        "    hold x as 1\n"
-        "    set x to 2\n"), "immutable"), "set on hold rejected with message");
+    CHECK(rejected_with("e_imm.suru",
+        "hold x as 1\n"
+        "set x to 2\n", "immutable"), "set on hold rejected");
 }
 
 static void test_undefined(void) {
-    CHECK(rejected_with("e_undef.suru", WRAP_MAIN(
-        "    show y\n"), "undefined"), "undefined ident rejected");
-    CHECK(rejected_with("e_undef_assign.suru", WRAP_MAIN(
-        "    set q to 3\n"), "undeclared"), "assign to undefined rejected");
+    CHECK(rejected_with("e_undef.suru",
+        "show y\n", "undefined"), "undefined ident rejected");
+
+    CHECK(rejected_with("e_undef_assign.suru",
+        "set q to 3\n", "undeclared"), "assign to undefined rejected");
 }
 
 static void test_redeclaration(void) {
-    CHECK(rejected_with("e_redecl.suru", WRAP_MAIN(
-        "    hold x as 1\n"
-        "    hold x as 2\n"), "already declared"), "redeclare rejected");
+    CHECK(rejected_with("e_redecl.suru",
+        "hold x as 1\n"
+        "hold x as 2\n", "already declared"), "redeclare in same scope rejected");
 }
 
 static void test_type_errors(void) {
-    CHECK(rejected_with("e_ty1.suru", WRAP_MAIN(
-        "    hold x as text{a} plus 3\n"), "Int"), "text plus int rejected");
-    CHECK(rejected_with("e_ty2.suru", WRAP_MAIN(
-        "    hold x as 1 is text{a}\n"), "same type"), "int is text rejected");
-    CHECK(rejected_with("e_ty3.suru", WRAP_MAIN(
-        "    hold x as 1 and true\n"), "Bool"), "and on non-bool rejected");
-    CHECK(rejected_with("e_ty4.suru", WRAP_MAIN(
-        "    hold x as not 5\n"), "Bool"), "not on int rejected");
-    CHECK(rejected_with("e_ty5.suru", WRAP_MAIN(
-        "    vary x as 1\n"
-        "    set x to text{a}\n"), "mismatch"), "assign mismatch rejected");
+    CHECK(rejected_with("e_ty1.suru",
+        "hold x as text{a} plus 3\n", "Int"), "text plus int rejected");
+
+    CHECK(rejected_with("e_ty2.suru",
+        "hold x as 1 is text{a}\n", "same type"), "int is text rejected");
+
+    CHECK(rejected_with("e_ty3.suru",
+        "hold x as 1 and true\n", "Bool"), "and on non-bool rejected");
+
+    CHECK(rejected_with("e_ty4.suru",
+        "hold x as not 5\n", "Bool"), "not on int rejected");
+
+    CHECK(rejected_with("e_ty5.suru",
+        "vary x as 1\n"
+        "set x to text{a}\n", "mismatch"), "assign type mismatch rejected");
 }
 
-static void test_condition_must_be_bool(void) {
-    CHECK(rejected_with("e_cond.suru", WRAP_MAIN(
-        "    choose\n"
-        "        when 5\n"
-        "            show 1\n"
-        "    finish choose\n"), "Bool"), "int condition rejected");
+static void test_conditions_must_be_bool(void) {
+    CHECK(rejected_with("e_cond.suru",
+        "choose\n"
+        "    when 5\n"
+        "        show 1\n"
+        "finish choose\n", "Bool"), "int when-condition rejected");
+
+    CHECK(rejected_with("e_loopcond.suru",
+        "repeat while 5\n"
+        "    show 1\n"
+        "finish repeat\n", "Bool"), "int loop condition rejected");
 }
 
-static void test_unknown_function(void) {
-    CHECK(rejected_with("e_fn.suru", WRAP_MAIN(
-        "    invoke nosuch using\n"), "undefined function"),
-        "unknown function rejected");
-}
+static void test_function_errors(void) {
+    CHECK(rejected_with("e_fn.suru",
+        "invoke nosuch using\n", "undefined function"), "unknown function rejected");
 
-static void test_duplicate_function(void) {
     CHECK(rejected_with("e_dup.suru",
-        "craft main\n    show 1\nfinish craft\n"
-        "craft main\n    show 2\nfinish craft\n", "duplicate"),
-        "duplicate main rejected");
-}
+        "weave f\n    show 1\nfinish weave\n"
+        "weave f\n    show 2\nfinish weave\n", "duplicate function"),
+          "duplicate function rejected");
 
-static void test_entry_point(void) {
-    CHECK(rejected_with("e_main.suru",
-        "craft helper\n    show 1\nfinish craft\n", "entry point"),
-        "missing main rejected");
+    CHECK(rejected_with("e_arity.suru",
+        "weave f taking a as Int gives Int\n"
+        "    give a\n"
+        "finish weave\n"
+        "show invoke f using 1, 2\n", "expects 1 argument"), "arity mismatch rejected");
+
+    CHECK(rejected_with("e_retype.suru",
+        "weave f gives Int\n"
+        "    give text{nope}\n"
+        "finish weave\n"
+        "show invoke f using\n", "return type mismatch"), "wrong return type rejected");
+
+    CHECK(rejected_with("e_noreturn.suru",
+        "weave f gives Int\n"
+        "    hold a as 1\n"
+        "finish weave\n"
+        "show invoke f using\n", "may finish without returning"),
+          "missing return path rejected");
+
+    CHECK(rejected_with("e_noreturn2.suru",
+        "weave f taking a as Int gives Int\n"
+        "    choose\n"
+        "        when a above 0\n"
+        "            give a\n"
+        "    finish choose\n"
+        "finish weave\n"
+        "show invoke f using 1\n", "may finish without returning"),
+          "choose without otherwise rejected for return path");
 }
 
 int main(void) {
@@ -207,10 +237,8 @@ int main(void) {
     test_undefined();
     test_redeclaration();
     test_type_errors();
-    test_condition_must_be_bool();
-    test_unknown_function();
-    test_duplicate_function();
-    test_entry_point();
+    test_conditions_must_be_bool();
+    test_function_errors();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

@@ -1,7 +1,5 @@
-craft main
-    hold a as 10
-    vary b as 20
-    set b to b plus a
-    hold total as a times b
-    show total
-finish craft
+hold a as 10
+vary b as 20
+set b to b plus a
+hold total as a times b
+show total

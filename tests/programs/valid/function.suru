@@ -1,7 +1,4 @@
-craft greet
+weave greet
     show text{Hello from SURU!}
-finish craft
-
-craft main
-    invoke greet using
-finish craft
+finish weave
+invoke greet using

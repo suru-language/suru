@@ -1,9 +1,7 @@
-craft main
-    hold age as 25
-    choose
-        when age above 18
-            show text{Adult}
-        otherwise
-            show text{Minor}
-    finish choose
-finish craft
+hold age as 25
+choose
+    when age above 18
+        show text{Adult}
+    otherwise
+        show text{Minor}
+finish choose
