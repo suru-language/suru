@@ -1,5 +1,9 @@
 # SURU
 
+<p align="center">
+  <img src="docs/assets/logo.png" alt="SURU Programming Language" width="600"/>
+</p>
+
 SURU is a new general-purpose programming language with an English-inspired syntax.
 
 The first release, **SURU 0.1.0**, established the compiler pipeline (lexer,
