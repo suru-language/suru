@@ -9,7 +9,8 @@
 /* ------------------------------------------------------------------ */
 typedef struct Symbol {
     char *name;
-    int mutable_;       /* 1 for 'vary', 0 for 'hold' */
+    int mutable_;       /* 1 for 'vary', 0 for 'hold' (+ params) */
+    int is_global;      /* 1 for module-level variables */
     SuruType type;
     struct Symbol *next;
 } Symbol;
@@ -19,20 +20,33 @@ typedef struct Scope {
     struct Scope *parent;
 } Scope;
 
-typedef struct FnInfo {
+typedef struct FnSig {
     char *name;
-    struct FnInfo *next;
-} FnInfo;
+    SuruType ret_type;
+    SuruType *param_types;
+    int n_params;
+    struct FnSig *next;
+} FnSig;
 
 struct SemAnalyzer {
     const char *file;
-    Scope *scope;        /* current scope chain head */
-    FnInfo *functions;   /* all declared functions   */
+    Scope *scope;        /* current scope (chain head) */
+    Scope *global_scope; /* module scope */
+    FnSig *signatures;   /* hoisted function signatures */
     char **errors;
     int n_errors;
     int cap_errors;
+
+    /* validation state */
+    SuruType cur_ret;    /* return type of the function being checked */
+    int in_function;     /* 1 inside a function, 0 at top level */
+    int loop_depth;      /* nested loop depth (for leave/skip legality) */
+    int in_top_level;    /* 1 while checking top-level statements */
 };
 
+/* ------------------------------------------------------------------ */
+/*  Errors                                                              */
+/* ------------------------------------------------------------------ */
 static void set_error(SemAnalyzer *sa, int line, int col, const char *fmt, ...) {
     char detail[256];
     va_list args;
@@ -51,6 +65,9 @@ static void set_error(SemAnalyzer *sa, int line, int col, const char *fmt, ...) 
     sa->errors[sa->n_errors++] = msg;
 }
 
+/* ------------------------------------------------------------------ */
+/*  Scopes                                                              */
+/* ------------------------------------------------------------------ */
 static Scope *scope_new(Scope *parent) {
     Scope *s = (Scope *)calloc(1, sizeof(Scope));
     s->parent = parent;
@@ -88,35 +105,34 @@ static int scope_declares_here(Scope *s, const char *name) {
     return 0;
 }
 
-static void scope_add(Scope *s, const char *name, int mutable_, SuruType type) {
+static void scope_add(Scope *s, const char *name, int mutable_, int is_global,
+                      SuruType type) {
     Symbol *sym = (Symbol *)calloc(1, sizeof(Symbol));
     sym->name = suru_strdup(name);
     sym->mutable_ = mutable_;
+    sym->is_global = is_global;
     sym->type = type;
     sym->next = s->vars;
     s->vars = sym;
 }
 
-static int fn_exists(const FnInfo *fns, const char *name) {
-    for (const FnInfo *f = fns; f; f = f->next) {
-        if (strcmp(f->name, name) == 0) return 1;
+/* ------------------------------------------------------------------ */
+/*  Signatures                                                          */
+/* ------------------------------------------------------------------ */
+static FnSig *find_sig(FnSig *sigs, const char *name) {
+    for (FnSig *s = sigs; s; s = s->next) {
+        if (strcmp(s->name, name) == 0) return s;
     }
-    return 0;
+    return NULL;
 }
 
-static void fn_add(FnInfo **fns, const char *name) {
-    FnInfo *f = (FnInfo *)calloc(1, sizeof(FnInfo));
-    f->name = suru_strdup(name);
-    f->next = *fns;
-    *fns = f;
-}
-
-static void fns_free(FnInfo *fns) {
-    while (fns) {
-        FnInfo *next = fns->next;
-        free(fns->name);
-        free(fns);
-        fns = next;
+static void sig_free_table(FnSig *sigs) {
+    while (sigs) {
+        FnSig *next = sigs->next;
+        free(sigs->name);
+        free(sigs->param_types);
+        free(sigs);
+        sigs = next;
     }
 }
 
@@ -126,13 +142,15 @@ static void fns_free(FnInfo *fns) {
 SemAnalyzer *sem_new(const char *file_name) {
     SemAnalyzer *sa = (SemAnalyzer *)calloc(1, sizeof(SemAnalyzer));
     sa->file = file_name ? file_name : "<input>";
+    sa->global_scope = scope_new(NULL);
+    sa->scope = sa->global_scope;
     return sa;
 }
 
 void sem_free(SemAnalyzer *sa) {
     if (!sa) return;
-    scope_free(sa->scope);
-    fns_free(sa->functions);
+    scope_free(sa->global_scope);
+    sig_free_table(sa->signatures);
     for (int i = 0; i < sa->n_errors; i++) free(sa->errors[i]);
     free(sa->errors);
     free(sa);
@@ -147,23 +165,20 @@ const char *sem_error(const SemAnalyzer *sa, int index) {
 
 int sem_ok(const SemAnalyzer *sa) { return sa->n_errors == 0; }
 
-const char *suru_type_to_string(SuruType type) {
-    switch (type) {
-        case TYPE_INT:  return "Int";
-        case TYPE_TEXT: return "Text";
-        case TYPE_BOOL: return "Bool";
-        default:        return "<error>";
-    }
-}
-
 /* ------------------------------------------------------------------ */
-/*  Analysis                                                            */
+/*  Expression typing                                                   */
 /* ------------------------------------------------------------------ */
 static SuruType type_of_expr(SemAnalyzer *sa, const AstNode *expr);
 
 static SuruType type_of_binary(SemAnalyzer *sa, const AstNode *node,
                                SuruType lt, SuruType rt) {
     if (lt == TYPE_ERROR || rt == TYPE_ERROR) return TYPE_ERROR;
+    if (lt == TYPE_NOTHING || rt == TYPE_NOTHING) {
+        set_error(sa, node->line, node->column,
+                  "operator '%s' cannot be applied to a Nothing value",
+                  suru_op_to_string(node->op));
+        return TYPE_ERROR;
+    }
 
     switch (node->op) {
         case OP_PLUS: case OP_MINUS: case OP_TIMES:
@@ -210,6 +225,53 @@ static SuruType type_of_binary(SemAnalyzer *sa, const AstNode *node,
         default:
             return TYPE_ERROR;
     }
+}
+
+/* Type a call (statement or expression). If want_value is 1, returns the
+ * callee return type (TYPE_NOTHING if the callee returns nothing);
+ * otherwise returns TYPE_NOTHING (statement position). */
+static SuruType type_of_call(SemAnalyzer *sa, const AstNode *call, int want_value) {
+    FnSig *sig = find_sig(sa->signatures, call->name);
+    if (!sig) {
+        set_error(sa, call->line, call->column,
+                  "invoke of undefined function '%s'", call->name);
+        for (int i = 0; i < call->n_args; i++) (void)type_of_expr(sa, call->args[i]);
+        return TYPE_ERROR;
+    }
+    if (call->n_args != sig->n_params) {
+        set_error(sa, call->line, call->column,
+                  "function '%s' expects %d argument(s), got %d",
+                  call->name, sig->n_params, call->n_args);
+        for (int i = 0; i < call->n_args; i++) (void)type_of_expr(sa, call->args[i]);
+        return TYPE_ERROR;
+    }
+    for (int i = 0; i < call->n_args; i++) {
+        SuruType at = type_of_expr(sa, call->args[i]);
+        if (at == TYPE_ERROR) continue;
+        if (at == TYPE_NOTHING) {
+            set_error(sa, call->args[i]->line, call->args[i]->column,
+                      "argument %d of '%s' has type Nothing",
+                      i + 1, call->name);
+            continue;
+        }
+        if (at != sig->param_types[i]) {
+            set_error(sa, call->args[i]->line, call->args[i]->column,
+                      "argument %d of '%s' has type %s, expected %s",
+                      i + 1, call->name,
+                      suru_type_to_string(at),
+                      suru_type_to_string(sig->param_types[i]));
+        }
+    }
+    if (want_value) {
+        if (sig->ret_type == TYPE_NOTHING) {
+            set_error(sa, call->line, call->column,
+                      "function '%s' returns Nothing and cannot be used as a value",
+                      call->name);
+            return TYPE_ERROR;
+        }
+        return sig->ret_type;
+    }
+    return TYPE_NOTHING;
 }
 
 static SuruType type_of_expr(SemAnalyzer *sa, const AstNode *expr) {
@@ -260,6 +322,9 @@ static SuruType type_of_expr(SemAnalyzer *sa, const AstNode *expr) {
             return type_of_binary(sa, expr, lt, rt);
         }
 
+        case AST_CALL_EXPR:
+            return type_of_call(sa, expr, 1);
+
         default:
             set_error(sa, expr->line, expr->column,
                       "unsupported expression");
@@ -267,10 +332,51 @@ static SuruType type_of_expr(SemAnalyzer *sa, const AstNode *expr) {
     }
 }
 
+/* ------------------------------------------------------------------ */
+/*  Statement checking                                                  */
+/* ------------------------------------------------------------------ */
 static void check_stmts(SemAnalyzer *sa, AstNode **stmts, int n);
+static int stmt_guarantees_return(SemAnalyzer *sa, const AstNode *stmt);
+static int is_guaranteed_return_list(SemAnalyzer *sa, AstNode **stmts, int n);
+
+/* Does this statement list end with an unconditional return path?
+ * Only the LAST statement matters when it is a guarantee form;
+ * earlier guaranteed returns make the whole list guaranteed too
+ * (e.g. give is unconditional). */
+static int is_guaranteed_return_list(SemAnalyzer *sa, AstNode **stmts, int n) {
+    for (int i = 0; i < n; i++) {
+        if (stmt_guarantees_return(sa, stmts[i])) return 1;
+    }
+    return 0;
+}
+
+/* A statement guarantees a return if:
+ *  - it is `give ...` (any form; validators handle type agreement), or
+ *  - it is a `choose` where every arm (including otherwise) guarantees, or
+ *  - it is a block whose statements guarantee (handled by list helper).
+ * Loops never guarantee (may exit without returning). */
+static int stmt_guarantees_return(SemAnalyzer *sa, const AstNode *stmt) {
+    (void)sa;
+    switch (stmt->kind) {
+        case AST_GIVE:
+            return 1;
+        case AST_CHOOSE: {
+            int has_otherwise = 0;
+            for (int i = 0; i < stmt->n_arms; i++) {
+                AstNode *arm = stmt->arms[i];
+                if (arm->kind == AST_OTHERWISE_ARM) has_otherwise = 1;
+                if (!is_guaranteed_return_list(sa, arm->body, arm->n_body)) {
+                    return 0;
+                }
+            }
+            return has_otherwise;
+        }
+        default:
+            return 0;
+    }
+}
 
 static void check_arm(SemAnalyzer *sa, const AstNode *arm) {
-    /* Each arm gets its own scope. */
     Scope *saved = sa->scope;
     sa->scope = scope_new(saved);
 
@@ -293,7 +399,6 @@ static void check_arm(SemAnalyzer *sa, const AstNode *arm) {
 static void check_stmt(SemAnalyzer *sa, const AstNode *stmt) {
     switch (stmt->kind) {
         case AST_VAR_DECL: {
-            /* initializer cannot see the variable being declared */
             SuruType t = type_of_expr(sa, stmt->init);
             if (scope_declares_here(sa->scope, stmt->name)) {
                 set_error(sa, stmt->line, stmt->column,
@@ -301,7 +406,8 @@ static void check_stmt(SemAnalyzer *sa, const AstNode *stmt) {
                           stmt->name);
                 return;
             }
-            scope_add(sa->scope, stmt->name, stmt->mutable, t);
+            int is_glob = (sa->scope == sa->global_scope) ? 1 : 0;
+            scope_add(sa->scope, stmt->name, stmt->mutable_, is_glob, t);
             break;
         }
         case AST_ASSIGN: {
@@ -331,13 +437,43 @@ static void check_stmt(SemAnalyzer *sa, const AstNode *stmt) {
             break;
         }
         case AST_SHOW: {
-            (void)type_of_expr(sa, stmt->expr);
+            SuruType t = type_of_expr(sa, stmt->expr);
+            if (t == TYPE_NOTHING) {
+                set_error(sa, stmt->line, stmt->column,
+                          "'show' cannot display a Nothing value");
+            }
             break;
         }
         case AST_INVOKE: {
-            if (!fn_exists(sa->functions, stmt->name)) {
+            (void)type_of_call(sa, stmt, 0);
+            break;
+        }
+        case AST_GIVE: {
+            if (!sa->in_function) {
                 set_error(sa, stmt->line, stmt->column,
-                          "invoke of undefined function '%s'", stmt->name);
+                          "'give' outside a function is invalid");
+                break;
+            }
+            if (sa->cur_ret == TYPE_NOTHING) {
+                if (stmt->expr) {
+                    (void)type_of_expr(sa, stmt->expr);
+                    set_error(sa, stmt->line, stmt->column,
+                              "cannot return a value from a Nothing function");
+                }
+            } else {
+                if (!stmt->expr) {
+                    set_error(sa, stmt->line, stmt->column,
+                              "bare 'give' is invalid in a function that "
+                              "returns %s", suru_type_to_string(sa->cur_ret));
+                } else {
+                    SuruType t = type_of_expr(sa, stmt->expr);
+                    if (t != TYPE_ERROR && t != sa->cur_ret) {
+                        set_error(sa, stmt->line, stmt->column,
+                                  "return type mismatch (expected %s, got %s)",
+                                  suru_type_to_string(sa->cur_ret),
+                                  suru_type_to_string(t));
+                    }
+                }
             }
             break;
         }
@@ -347,8 +483,41 @@ static void check_stmt(SemAnalyzer *sa, const AstNode *stmt) {
             }
             break;
         }
+        case AST_REPEAT: {
+            SuruType ct = type_of_expr(sa, stmt->cond);
+            if (ct != TYPE_BOOL && ct != TYPE_ERROR) {
+                set_error(sa, stmt->cond->line, stmt->cond->column,
+                          "'repeat while' condition must be Bool (got %s)",
+                          suru_type_to_string(ct));
+            }
+            Scope *saved = sa->scope;
+            sa->scope = scope_new(saved);
+            sa->loop_depth++;
+            check_stmts(sa, stmt->body, stmt->n_body);
+            sa->loop_depth--;
+            Scope *top = sa->scope;
+            sa->scope = top->parent;
+            top->parent = NULL;
+            scope_free(top);
+            break;
+        }
+        case AST_LEAVE: {
+            if (sa->loop_depth == 0) {
+                set_error(sa, stmt->line, stmt->column,
+                          "'leave repeat' outside a loop is invalid");
+            }
+            break;
+        }
+        case AST_SKIP: {
+            if (sa->loop_depth == 0) {
+                set_error(sa, stmt->line, stmt->column,
+                          "'skip repeat' outside a loop is invalid");
+            }
+            break;
+        }
         default:
-            /* Programs are not statements; ignore defensively. */
+            set_error(sa, stmt->line, stmt->column,
+                      "unsupported statement");
             break;
     }
 }
@@ -359,43 +528,97 @@ static void check_stmts(SemAnalyzer *sa, AstNode **stmts, int n) {
     }
 }
 
+/* ------------------------------------------------------------------ */
+/*  Top-level driver                                                    */
+/* ------------------------------------------------------------------ */
 int sem_analyze(SemAnalyzer *sa, const AstNode *program) {
     if (!program || program->kind != AST_PROGRAM) {
         set_error(sa, 0, 0, "internal error: not a program");
         return 0;
     }
 
-    /* Register all functions first (forward references allowed). */
-    int n_main = 0;
+    /* Hoist function signatures first (forward calls + recursion). */
     for (int i = 0; i < program->n_functions; i++) {
         AstNode *fn = program->functions[i];
-        if (fn_exists(sa->functions, fn->name)) {
+        if (find_sig(sa->signatures, fn->name)) {
             set_error(sa, fn->line, fn->column,
                       "duplicate function '%s'", fn->name);
-        } else {
-            fn_add(&sa->functions, fn->name);
+            continue;
         }
-        if (strcmp(fn->name, "main") == 0) n_main++;
+
+        /* Validate parameter names are unique. */
+        int dup = 0;
+        for (int a = 0; a < fn->n_params && !dup; a++) {
+            for (int b = a + 1; b < fn->n_params; b++) {
+                if (strcmp(fn->params[a]->name, fn->params[b]->name) == 0) {
+                    set_error(sa, fn->params[b]->line, fn->params[b]->column,
+                              "duplicate parameter name '%s' in function '%s'",
+                              fn->params[b]->name, fn->name);
+                    dup = 1;
+                    break;
+                }
+            }
+        }
+
+        FnSig *sig = (FnSig *)calloc(1, sizeof(FnSig));
+        sig->name = suru_strdup(fn->name);
+        sig->ret_type = fn->ret_type;
+        sig->n_params = fn->n_params;
+        if (fn->n_params > 0) {
+            sig->param_types = (SuruType *)malloc(
+                (size_t)fn->n_params * sizeof(SuruType));
+            for (int p = 0; p < fn->n_params; p++) {
+                sig->param_types[p] = fn->params[p]->param_type;
+            }
+        }
+        sig->next = sa->signatures;
+        sa->signatures = sig;
     }
 
-    /* Entry-point rule: exactly one 'main'. */
-    if (n_main == 0) {
-        set_error(sa, 1, 1,
-                  "program has no entry point: exactly one function "
-                  "'main' is required");
-    } else if (n_main > 1) {
-        /* duplicate 'main' already reported above; keep this quiet */
-    }
-
-    /* Body checking with fresh global scope per function. */
+    /* Check each function body (global scope is the parent scope). */
     for (int i = 0; i < program->n_functions; i++) {
         AstNode *fn = program->functions[i];
-        sa->scope = scope_new(NULL);
+        sa->in_function = 1;
+        sa->in_top_level = 0;
+        sa->loop_depth = 0;
+        sa->cur_ret = fn->ret_type;
+
+        Scope *saved = sa->scope;
+        sa->scope = scope_new(sa->global_scope);
+
+        /* Parameters are immutable bindings. */
+        for (int p = 0; p < fn->n_params; p++) {
+            scope_add(sa->scope, fn->params[p]->name, 0, 0,
+                      fn->params[p]->param_type);
+        }
+
         check_stmts(sa, fn->body, fn->n_body);
-        scope_free(sa->scope);
-        sa->scope = NULL;
+
+        if (fn->ret_type != TYPE_NOTHING &&
+            fn->ret_type != TYPE_ERROR &&
+            !is_guaranteed_return_list(sa, fn->body, fn->n_body)) {
+            set_error(sa, fn->line, fn->column,
+                      "function '%s' may finish without returning a %s",
+                      fn->name, suru_type_to_string(fn->ret_type));
+        }
+
+        Scope *top = sa->scope;
+        sa->scope = top->parent;
+        top->parent = NULL;
+        scope_free(top);
+        sa->scope = saved;
+        sa->in_function = 0;
+        sa->cur_ret = TYPE_NOTHING;
     }
 
-    (void)n_main;
+    /* Check top-level statements against the global scope, in order. */
+    sa->in_top_level = 1;
+    sa->in_function = 0;
+    sa->cur_ret = TYPE_NOTHING;
+    sa->loop_depth = 0;
+    sa->scope = sa->global_scope;
+    check_stmts(sa, program->body, program->n_body);
+    sa->in_top_level = 0;
+
     return sa->n_errors == 0;
 }
