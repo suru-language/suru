@@ -118,7 +118,133 @@ static int cmd_check(const char *path) {
     return valid ? 0 : 1;
 }
 
-static void usage(FILE *out) {
+/* Compile: front end -> IR -> object -> native executable.
+ * Output executable path: derived from source (dir/<base>) unless -o given. */
+static int cmd_build(const char *path, const char *out_override) {
+    /* 1. front end through verified IR */
+    Parser *p = parser_open(path);
+    if (!p) {
+        fprintf(stderr, "suru: cannot open '%s'\n", path);
+        return 1;
+    }
+    AstNode *program = parser_parse_program(p);
+    if (!program) {
+        fprintf(stderr, "%s:%d:%d: error: %s\n",
+                path, parser_error_line(p), parser_error_column(p),
+                parser_error(p));
+        parser_close(p);
+        return 1;
+    }
+    parser_close(p);
+
+    SemAnalyzer *sa = sem_new(path);
+    if (!sem_analyze(sa, program)) {
+        for (int i = 0; i < sem_error_count(sa); i++) {
+            fprintf(stderr, "%s\n", sem_error(sa, i));
+        }
+        sem_free(sa);
+        ast_free(program);
+        return 1;
+    }
+    sem_free(sa);
+
+    IrModule *ir = ir_lower(program);
+    if (!ir) {
+        fprintf(stderr, "%s: error: IR lowering failed\n", path);
+        ast_free(program);
+        return 1;
+    }
+    char *verr = NULL;
+    if (!ir_verify(ir, &verr)) {
+        fprintf(stderr, "%s: IR verification failed: %s\n",
+                path, verr ? verr : "unknown");
+        free(verr);
+        ir_free(ir);
+        ast_free(program);
+        return 1;
+    }
+
+    /* 2. derive the executable output path */
+    char out_exe[1024];
+    if (out_override) {
+        snprintf(out_exe, sizeof(out_exe), "%s", out_override);
+    } else {
+        const char *slash = strrchr(path, '/');
+        char basebuf[512];
+        const char *base = slash ? slash + 1 : path;
+        snprintf(basebuf, sizeof(basebuf), "%s", base);
+        char *dot = strrchr(basebuf, '.');
+        if (dot) *dot = '\0';
+        if (slash) {
+            snprintf(out_exe, sizeof(out_exe), "%.*s%s",
+                     (int)(slash - path + 1), path, basebuf);
+        } else {
+            snprintf(out_exe, sizeof(out_exe), "%s", basebuf);
+        }
+    }
+
+    char obj_path[1100];
+    snprintf(obj_path, sizeof(obj_path), "%s.suru.o", out_exe);
+
+    char berr[512];
+    if (backend_emit_object(ir, obj_path, berr, sizeof(berr)) != 0) {
+        fprintf(stderr, "%s: backend error: %s\n", path, berr);
+        ir_free(ir);
+        ast_free(program);
+        return 1;
+    }
+    ir_free(ir);
+    ast_free(program);
+
+    /* 3. find the runtime archive and link */
+    const char *rt = SURU_RUNTIME_ARCHIVE;
+    FILE *rt_check = fopen(rt, "r");
+    if (!rt_check) {
+        fprintf(stderr, "suru: runtime archive not found at '%s'\n", rt);
+        return 1;
+    }
+    fclose(rt_check);
+
+    char cmd[4096];
+    snprintf(cmd, sizeof(cmd), "cc \"%s\" \"%s\" -o \"%s\"",
+             obj_path, rt, out_exe);
+    fflush(stdout);
+    int rc = system(cmd);
+    if (rc != 0) {
+        fprintf(stderr, "suru: linking failed (exit %d)\n", rc);
+        return 1;
+    }
+    remove(obj_path); /* clean intermediate */
+
+    printf("%s\n", out_exe);
+    return 0;
+}
+
+/* Build then execute the produced binary. */
+static int cmd_run(const char *path) {
+    /* Reuse the build logic by capturing its output path. */
+    /* For simplicity, re-derive the path the same way cmd_build does. */
+    char out_exe[1024];
+    const char *slash = strrchr(path, '/');
+    char basebuf[512];
+    const char *base = slash ? slash + 1 : path;
+    snprintf(basebuf, sizeof(basebuf), "%s", base);
+    char *dot = strrchr(basebuf, '.');
+    if (dot) *dot = '\0';
+    if (slash) {
+        snprintf(out_exe, sizeof(out_exe), "%.*s%s",
+                 (int)(slash - path + 1), path, basebuf);
+    } else {
+        snprintf(out_exe, sizeof(out_exe), "%s", basebuf);
+    }
+    (void)remove(out_exe); /* force rebuild */
+
+    int rc = cmd_build(path, NULL);
+    if (rc != 0) return rc;
+    fflush(stdout);
+    int r = system(out_exe);
+    return (r == 0) ? 0 : 1;
+}
     fprintf(out,
         "suru %s - the SURU language compiler\n"
         "\n"
