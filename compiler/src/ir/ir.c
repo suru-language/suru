@@ -985,7 +985,13 @@ int ir_verify(const IrModule *m, char **err_out) {
 
                 if (in->op == IR_BR && !block_exists(fn, in->target)) {
                     free(temp_types);
-                    return fail_v(err_out, "branch to unknown label");
+                    if (err_out) {
+                        size_t n = strlen(in->target ? in->target : "?") + 64;
+                        *err_out = malloc(n);
+                        snprintf(*err_out, n, "branch to unknown label '%s' in fn '%s'",
+                                 in->target ? in->target : "?", fn->name);
+                    }
+                    return 0;
                 }
                 if (in->op == IR_BR_COND) {
                     if (!block_exists(fn, in->target) ||
