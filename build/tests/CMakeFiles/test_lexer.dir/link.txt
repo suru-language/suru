@@ -1,0 +1,1 @@
+/usr/bin/cc -g -Wl,--dependency-file=CMakeFiles/test_lexer.dir/link.d CMakeFiles/test_lexer.dir/lexer/test_lexer.c.o CMakeFiles/test_lexer.dir/__/compiler/src/lexer/lexer.c.o -o test_lexer
