@@ -293,10 +293,22 @@ static int pass_const_branch(IrFunction *fn) {
         for (int k = 0; k < blk->n_instrs; k++) {
             IrInstr *in = &blk->instrs[k];
             if (in->op != IR_BR_COND) continue;
-            /* condition temp must be a const bool */
-            IrInstr *def = in->a_temp >= 0 ? find_def(fn, in->a_temp) : NULL;
-            if (!def || def->op != IR_CONST_BOOL) continue;
-            const char *taken = def->a_bool ? in->target : in->target2;
+            /* The condition is either a defining temp or an inlined
+             * constant placed by pass_propagate (a_temp == -1, a_bool set). */
+            int known = 0;
+            int value = 0;
+            if (in->a_temp >= 0) {
+                IrInstr *def = find_def(fn, in->a_temp);
+                if (def && def->op == IR_CONST_BOOL) {
+                    known = 1;
+                    value = def->a_bool;
+                }
+            } else {
+                known = 1;           /* propagated inline constant */
+                value = in->a_bool;
+            }
+            if (!known) continue;
+            const char *taken = value ? in->target : in->target2;
             free((char *)in->target);
             free((char *)in->target2);
             in->target = xdup(taken);
