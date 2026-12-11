@@ -6,6 +6,7 @@
 #include "suru/ast.h"
 #include "suru/semantic.h"
 #include "suru/ir.h"
+#include "suru/backend.h"
 
 #define SURU_VERSION "0.1.0"
 
