@@ -12,7 +12,7 @@ parser, semantic analysis, SURU IR, LLVM backend, runtime, CLI, tests).
 with `leave`/`skip`, top-level program statements as the entry model, and a
 conservative IR optimizer.
 
-## Status (0.2.0-dev)
+## Status (0.2.0)
 
 | Area | Status |
 |------|--------|
