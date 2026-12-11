@@ -62,10 +62,11 @@ static IrInstr *block_add_instr(IrBlock *b) {
 /*  Lowering state                                                      */
 /* ------------------------------------------------------------------ */
 typedef struct VarEntry {
-    char *name;          /* source name        */
-    char *unique;        /* unique slot name   */
+    char *name;          /* source name (NULL = scope marker) */
+    char *unique;        /* unique slot name                  */
     SuruType type;
-    struct VarEntry *next;
+    struct VarEntry *next;     /* scope stack link */
+    struct VarEntry *all_next; /* all-entries link (for freeing) */
 } VarEntry;
 
 typedef struct LowerCtx {
@@ -304,31 +305,38 @@ static void emit_store(LowerCtx *c, const char *slot, Value v, SuruType ty) {
     in->target = slot;
 }
 
+/*
+ * lower_choose: structured lowering.
+ *
+ *   evaluate cond0 -> br cond, ARM_0, NEXT_1
+ *   ARM_0: body; br MERGE
+ *   NEXT_1: evaluate cond1 -> br cond, ARM_1, ...
+ *   LAST_ARM (otherwise or final when body): br MERGE
+ *   MERGE: (continuation)
+ *
+ * Each arm body gets its own scope.
+ */
 static void lower_choose(LowerCtx *c, const AstNode *choose) {
     char merge[64];
-    snprintf(merge, sizeof(merge), "choose_end%d", c->next_block++);
+    make_label(c, merge, sizeof(merge), "choose_end");
     IrBlock *merge_block = find_or_new_block(c->fn, merge);
-
-    /* c->block is the current block; we will branch out of it. */
-    IrBlock *cur = c->block;
-    (void)cur;
 
     for (int i = 0; i < choose->n_arms; i++) {
         AstNode *arm = choose->arms[i];
         int is_last = (i == choose->n_arms - 1);
 
         if (arm->kind == AST_WHEN_ARM) {
-            /* evaluate condition in cur block */
+            /* evaluate condition in the current block */
             Value cond = lower_expr(c, arm->cond);
             if (c->fail) return;
             int ct = materialize(c, cond);
 
             char arm_label[64], next_label[64];
-            snprintf(arm_label, sizeof(arm_label), "when%d_%d", c->next_block, i);
-            if (is_last) {
-                snprintf(next_label, sizeof(next_label), "%s", merge);
+            make_label(c, arm_label, sizeof(arm_label), "when");
+            if (!is_last) {
+                make_label(c, next_label, sizeof(next_label), "test");
             } else {
-                snprintf(next_label, sizeof(next_label), "test%d_%d", c->next_block, i + 1);
+                snprintf(next_label, sizeof(next_label), "%s", merge);
             }
 
             IrBlock *arm_block = find_or_new_block(c->fn, arm_label);
@@ -338,39 +346,35 @@ static void lower_choose(LowerCtx *c, const AstNode *choose) {
             br->op = IR_BR_COND;
             br->a_temp = ct;
             br->a_type = TYPE_BOOL;
-            br->target = arm_label;
-            br->target2 = next_label;
+            br->target = xstrdup(arm_label);
+            br->target2 = xstrdup(next_label);
 
-            /* arm body in its own block + scope */
+            /* arm body in its own block and scope */
             c->block = arm_block;
             enter_scope(c);
             lower_stmts(c, arm->body, arm->n_body);
             leave_scope(c);
+            if (c->fail) return;
 
-            /* arm ends by branching to merge */
             IrInstr *to_merge = block_add_instr(c->block);
             to_merge->op = IR_BR;
-            to_merge->target = merge;
+            to_merge->target = xstrdup(merge);
 
-            /* continue testing in next block */
             c->block = next_block;
         } else if (arm->kind == AST_OTHERWISE_ARM) {
-            /* current block already is the fallthrough;
-               body runs here then branches to merge */
+            /* fallthrough block: body runs here, then br merge */
             enter_scope(c);
             lower_stmts(c, arm->body, arm->n_body);
             leave_scope(c);
+            if (c->fail) return;
+
             IrInstr *to_merge = block_add_instr(c->block);
             to_merge->op = IR_BR;
-            to_merge->target = merge;
+            to_merge->target = xstrdup(merge);
             c->block = merge_block;
         }
     }
     c->block = merge_block;
-}
-
-static void lower_arm(LowerCtx *c, const AstNode *arm, const char *merge_label) {
-    (void)c; (void)arm; (void)merge_label;
 }
 
 static void lower_stmt(LowerCtx *c, const AstNode *stmt) {
