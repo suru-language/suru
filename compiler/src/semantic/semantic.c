@@ -633,13 +633,25 @@ int sem_analyze(SemAnalyzer *sa, const AstNode *program) {
         sa->cur_ret = TYPE_NOTHING;
     }
 
-    /* Check top-level statements against the global scope, in order. */
+    /* Check top-level statements against the global scope, in order.
+     * VAR_DECLs were already hoisted above; their statement pass re-types
+     * the initializer for diagnostics but must not redeclare. */
     sa->in_top_level = 1;
     sa->in_function = 0;
     sa->cur_ret = TYPE_NOTHING;
     sa->loop_depth = 0;
     sa->scope = sa->global_scope;
-    check_stmts(sa, program->body, program->n_body);
+    for (int i = 0; i < program->n_body; i++) {
+        AstNode *stmt = program->body[i];
+        if (stmt->kind == AST_VAR_DECL) {
+            /* initializers were typed during hoisting; re-check for
+             * diagnostics but skip the redeclaration error by checking
+             * only the expression (which is also the hoisted behavior). */
+            (void)type_of_expr(sa, stmt->init);
+            continue;
+        }
+        check_stmt(sa, stmt);
+    }
     sa->in_top_level = 0;
 
     return sa->n_errors == 0;
