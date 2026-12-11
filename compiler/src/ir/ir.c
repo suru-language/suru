@@ -72,7 +72,7 @@ typedef struct VarEntry {
 typedef struct LowerCtx {
     IrModule *module;
     IrFunction *fn;
-    IrBlock *block;
+    int block_idx;       /* current block index (realloc-safe) */
     int next_temp;
     int next_block;
     int next_var;        /* uniquifier counter */
@@ -83,6 +83,25 @@ typedef struct LowerCtx {
     int fail;
     char err[256];
 } LowerCtx;
+
+/* Current block pointer (must be re-fetched after any fn_add_block). */
+static IrBlock *cur_block(LowerCtx *c) {
+    return &c->fn->blocks[c->block_idx];
+}
+
+static int block_index_by_label(const IrFunction *fn, const char *label) {
+    for (int i = 0; i < fn->n_blocks; i++) {
+        if (strcmp(fn->blocks[i].label, label) == 0) return i;
+    }
+    return -1;
+}
+
+static int find_or_new_block_idx(IrFunction *fn, const char *label) {
+    int idx = block_index_by_label(fn, label);
+    if (idx >= 0) return idx;
+    fn_add_block(fn, label);
+    return fn->n_blocks - 1;
+}
 
 static void lerr(LowerCtx *c, int line, int col, const char *fmt, ...) {
     if (c->fail) return;
