@@ -50,6 +50,19 @@ static void advance(Parser *p) {
     token_free(&old);
 }
 
+/* If the current token is a lexer error, surface the lexer's message. */
+static void check_lexer_error(Parser *p) {
+    if (p->failed) return;
+    if (p->cur.type == TOK_ERROR) {
+        const char *msg = lexer_error(p->lexer);
+        if (msg) {
+            perr(p, "%s", msg);
+        } else {
+            perr(p, "lexical error");
+        }
+    }
+}
+
 Parser *parser_open(const char *file_name) {
     Lexer *l = lexer_open(file_name);
     if (!l) return NULL;
@@ -627,6 +640,11 @@ fail:
 AstNode *parser_parse_program(Parser *p) {
     AstNode *program = ast_program_new();
     while (!at(p, TOK_EOF)) {
+        check_lexer_error(p);
+        if (p->failed) {
+            ast_free(program);
+            return NULL;
+        }
         if (at(p, TOK_NEWLINE)) {
             advance(p);
             continue;
