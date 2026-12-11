@@ -10,6 +10,10 @@
 
 #define SURU_VERSION "0.1.0"
 
+#ifndef SURU_RUNTIME_ARCHIVE
+#define SURU_RUNTIME_ARCHIVE "runtime/libsuru-runtime.a"
+#endif
+
 static int cmd_tokens(const char *path) {
     Lexer *l = lexer_open(path);
     if (!l) {
@@ -245,6 +249,8 @@ static int cmd_run(const char *path) {
     int r = system(out_exe);
     return (r == 0) ? 0 : 1;
 }
+
+static void usage(FILE *out) {
     fprintf(out,
         "suru %s - the SURU language compiler\n"
         "\n"
@@ -279,11 +285,15 @@ int main(int argc, char **argv) {
         if (argc != 3) { usage(stderr); return 2; }
         return build_pipeline(argv[2], 1);
     }
-    if (strcmp(argv[1], "build") == 0 ||
-        strcmp(argv[1], "run") == 0) {
-        fprintf(stderr, "suru: '%s' is not implemented yet in version %s\n",
-                argv[1], SURU_VERSION);
-        return 1;
+    if (strcmp(argv[1], "build") == 0) {
+        if (argc != 3 && argc != 5) { usage(stderr); return 2; }
+        const char *out = NULL;
+        if (argc == 5 && strcmp(argv[3], "-o") == 0) out = argv[4];
+        return cmd_build(argv[2], out);
+    }
+    if (strcmp(argv[1], "run") == 0) {
+        if (argc != 3) { usage(stderr); return 2; }
+        return cmd_run(argv[2]);
     }
     fprintf(stderr, "suru: unknown command '%s'\n", argv[1]);
     usage(stderr);
