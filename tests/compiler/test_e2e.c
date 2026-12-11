@@ -92,7 +92,7 @@ static int expect_build_failure(const char *name, const char *content) {
     return run_cmd(cmd, NULL, 0) != 0;
 }
 
-#define WRAP_MAIN(body) "craft main\n" body "finish craft\n"
+#define WRAP_MAIN(body) body
 
 static void test_valid_programs(void) {
     char out[2048];
@@ -138,9 +138,9 @@ static void test_valid_programs(void) {
     CHECK(strcmp(out, "Adult\nMinor2\n") == 0, "cond both branches taken");
 
     rc = build_and_run("fns",
-        "craft helper\n"
+        "weave helper\n"
         "    show text{helper ran}\n"
-        "finish craft\n"
+        "finish weave\n"
         WRAP_MAIN("    invoke helper using\n"), out, sizeof(out));
     CHECK(rc == 0, "functions build+run");
     CHECK(strcmp(out, "helper ran\n") == 0, "function output");
@@ -170,9 +170,16 @@ static void test_invalid_programs(void) {
     CHECK(expect_build_failure("inv_syntax.suru", WRAP_MAIN(
         "    show 1 show 2\n")), "syntax error rejected at build");
 
-    CHECK(expect_build_failure("inv_nom.suru",
-        "craft helper\n    show 1\nfinish craft\n"),
-        "missing main rejected at build");
+    CHECK(expect_build_failure("inv_fnret.suru",
+        "weave f taking a as Int gives Int\n"
+        "    show a\n"
+        "finish weave\n"
+        "show invoke f using 1\n"),
+        "missing return path rejected at build");
+
+    CHECK(expect_build_failure("inv_loopctl.suru", WRAP_MAIN(
+        "leave repeat\n")),
+        "leave outside loop rejected at build");
 
     CHECK(expect_build_failure("inv_call.suru", WRAP_MAIN(
         "    invoke ghost using\n")), "unknown function rejected at build");
