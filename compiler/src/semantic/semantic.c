@@ -531,6 +531,8 @@ static void check_stmts(SemAnalyzer *sa, AstNode **stmts, int n) {
 /* ------------------------------------------------------------------ */
 /*  Top-level driver                                                    */
 /* ------------------------------------------------------------------ */
+static SuruType type_of_probe; /* suppress unused warning below */
+
 int sem_analyze(SemAnalyzer *sa, const AstNode *program) {
     if (!program || program->kind != AST_PROGRAM) {
         set_error(sa, 0, 0, "internal error: not a program");
