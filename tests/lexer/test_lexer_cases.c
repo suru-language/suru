@@ -78,24 +78,23 @@ static void t1_cb(Token *t, void *ctx) {
     (void)ctx;
     if (t->type == TOK_SHOW) {
         t1_seen_show = 1;
-        CHECK_EQ_INT(t->line, 2, "show is on line 2");
-        CHECK_EQ_INT(t->column, 5, "show is at column 5 (4-space indent)");
+        CHECK_EQ_INT(t->line, 1, "show is on line 1");
+        CHECK_EQ_INT(t->column, 1, "show is at column 1");
     }
     if (t->type == TOK_INT) {
         CHECK_EQ_INT(t->value.int_val, 42, "integer value 42");
-        CHECK_EQ_INT(t->line, 2, "int is on line 2");
+        CHECK_EQ_INT(t->line, 1, "int is on line 1");
     }
     if (t->type == TOK_FINISH) {
-        CHECK_EQ_INT(t->line, 3, "finish is on line 3");
-        CHECK_EQ_INT(t->column, 5, "finish is at column 5 (4-space indent)");
+        CHECK_EQ_INT(t->line, 2, "finish is on line 2");
+        CHECK_EQ_INT(t->column, 1, "finish is at column 1");
     }
 }
 static void test_valid_input(void) {
     t1_seen_show = 0;
     int rc = lex_content("t1.suru",
-        "craft main\n"
-        "    show 42\n"
-        "    finish craft\n",
+        "show 42\n"
+        "finish weave\n",
         t1_cb, NULL);
     CHECK_EQ_INT(rc, 0, "valid input lexes cleanly");
     CHECK(t1_seen_show, "show token was seen");
@@ -116,12 +115,12 @@ static void t2_cb(Token *t, void *ctx) {
 static void test_escaping(void) {
     t2_text[0] = '\0'; t2_line = t2_col = -1;
     lex_content("t2.suru",
-        "craft main\n    show text{a\\{b\\}c\\\\d\nmore}\nfinish craft\n",
+        "show text{a\\{b\\}c\\\\d\nmore}\n",
         t2_cb, NULL);
     CHECK(strcmp(t2_text, "a{b}c\\d\nmore") == 0,
           "escapes and newline processed correctly");
-    CHECK_EQ_INT(t2_line, 2, "text literal starts on line 2");
-    CHECK_EQ_INT(t2_col, 10, "text literal starts at column 10");
+    CHECK_EQ_INT(t2_line, 1, "text literal starts on line 1");
+    CHECK_EQ_INT(t2_col, 6, "text literal starts at column 6");
 }
 
 /* --- Test 3: comments are skipped, including nested braces --- */
@@ -160,34 +159,34 @@ static void test_multiword_operators(void) {
 /* --- Test 5: unterminated text literal is an error --- */
 static void test_unterminated_text(void) {
     int rc = lex_content("t5.suru",
-        "craft main\n    show text{oops\nfinish craft\n", NULL, NULL);
+        "show text{oops\n", NULL, NULL);
     CHECK_EQ_INT(rc, 1, "unterminated text literal is an error");
 }
 
 /* --- Test 6: unterminated comment is an error --- */
 static void test_unterminated_comment(void) {
     int rc = lex_content("t6.suru",
-        "craft main\n    note{ never closed\nfinish craft\n", NULL, NULL);
+        "note{ never closed\n", NULL, NULL);
     CHECK_EQ_INT(rc, 1, "unterminated comment is an error");
 }
 
 /* --- Test 7: invalid escape is an error --- */
 static void test_invalid_escape(void) {
     int rc = lex_content("t7.suru",
-        "craft main\n    show text{bad \\x escape}\nfinish craft\n", NULL, NULL);
+        "show text{bad \\x escape}\n", NULL, NULL);
     CHECK_EQ_INT(rc, 1, "invalid escape is an error");
 }
 
 /* --- Test 8: unexpected character is an error --- */
 static void test_unexpected_char(void) {
     int rc = lex_content("t8.suru",
-        "craft main\n    show 3 @ 4\nfinish craft\n", NULL, NULL);
+        "show 3 @ 4\n", NULL, NULL);
     CHECK_EQ_INT(rc, 1, "unexpected character is an error");
 }
 
 /* --- Test 9: error messages carry correct positions --- */
 static void test_error_positions(void) {
-    const char *path = fixture("t9.suru", "craft main\n    show 3 @ 4\n");
+    const char *path = fixture("t9.suru", "show 3 @ 4\n");
     Lexer *l = lexer_open(path);
     if (!l) { CHECK(0, "could not open fixture"); return; }
     Token t;
@@ -197,8 +196,8 @@ static void test_error_positions(void) {
         token_free(&t);
     } while (t.type != TOK_EOF);
     CHECK_EQ_INT(t.type, TOK_ERROR, "error token produced");
-    CHECK_EQ_INT(t.line, 2, "error reported on line 2");
-    CHECK_EQ_INT(t.column, 12, "error reported at column 12");
+    CHECK_EQ_INT(t.line, 1, "error reported on line 1");
+    CHECK_EQ_INT(t.column, 8, "error reported at column 8");
     const char *msg = lexer_error(l);
     CHECK(msg != NULL && strstr(msg, "@") != NULL, "error message mentions the character");
     token_free(&t);
