@@ -188,6 +188,8 @@ static char *read_brace_content(Lexer *l, int is_text, int *err) {
     char *buf = is_text ? (char *)malloc(cap) : NULL;
     int depth = 1;
 
+    *err = 0; /* success unless overwritten below */
+
     while (depth > 0) {
         int c = peek(l);
         if (c == EOF) {

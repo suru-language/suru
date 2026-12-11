@@ -10,3 +10,9 @@
 57	71	1796957444945341821	tests/test_lexer	fa49888a1f8d3c3d
 56	73	1796957444944341820	tests/test_lexer_cases	50a405e64a95fda1
 71	89	1796957444959341834	compiler/suru	76b65ac53b8a669c
+2	44	1796957729356619992	tests/CMakeFiles/test_lexer_cases.dir/__/compiler/src/lexer/lexer.c.o	4ec04dc10e87971
+2	44	1796957729357500073	tests/CMakeFiles/test_lexer.dir/__/compiler/src/lexer/lexer.c.o	684b209bf8fc1319
+1	47	1796957729355619990	compiler/CMakeFiles/suru.dir/src/lexer/lexer.c.o	df8187d9842b55bf
+44	62	1796957729398620035	tests/test_lexer_cases	50a405e64a95fda1
+44	62	1796957729399847251	tests/test_lexer	fa49888a1f8d3c3d
+47	62	1796957729402055190	compiler/suru	76b65ac53b8a669c
