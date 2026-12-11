@@ -4,19 +4,41 @@ project(suru-compiler LANGUAGES C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
-# LLVM backend (isolated; LLVM 21 is the pinned development version)
-find_package(LLVM REQUIRED CONFIG)
+# ---------------------------------------------------------------------
+# LLVM dependency (version 21 pinned for development).
+#
+# We use `llvm-config` directly instead of find_package(LLVM CONFIG):
+# on systems without the zstd development headers, LLVM 21's exported
+# CMake targets reference zstd::libzstd_shared and fail to resolve.
+# llvm-config + the monolithic shared library (libLLVM-21) carries that
+# dependency already. See docs/decisions/.
+# ---------------------------------------------------------------------
+find_program(LLVM_CONFIG_EXE
+    NAMES llvm-config-21 llvm-config
+    DOC "Path to llvm-config for the pinned LLVM version")
 
-message(STATUS "Found LLVM ${LLVM_PACKAGE_VERSION} (config: ${LLVM_DIR})")
-if(NOT LLVM_PACKAGE_VERSION VERSION_EQUAL 21)
-    message(WARNING "SURU 0.1 targets LLVM 21; found ${LLVM_PACKAGE_VERSION}")
+if(NOT LLVM_CONFIG_EXE)
+    message(FATAL_ERROR "llvm-config-21 not found; install LLVM 21 dev tools")
 endif()
 
-# The LLVM backend is only wired into codegen in Milestone 6. For now we only
-# consume the include paths/definitions so the dependency is validated at
-# configure time without linking LLVM into the front end yet.
-include_directories(${LLVM_INCLUDE_DIRS})
-add_definitions(${LLVM_DEFINITIONS})
+execute_process(COMMAND ${LLVM_CONFIG_EXE} --version
+    OUTPUT_VARIABLE LLVM_VERSION OUTPUT_STRIP_TRAILING_WHITESPACE)
+message(STATUS "LLVM version: ${LLVM_VERSION} (via ${LLVM_CONFIG_EXE})")
+if(NOT LLVM_VERSION MATCHES "^21")
+    message(WARNING "SURU 0.1 targets LLVM 21; found ${LLVM_VERSION}")
+endif()
+
+execute_process(COMMAND ${LLVM_CONFIG_EXE} --includedir
+    OUTPUT_VARIABLE LLVM_INCLUDE_DIR OUTPUT_STRIP_TRAILING_WHITESPACE)
+execute_process(COMMAND ${LLVM_CONFIG_EXE} --libdir
+    OUTPUT_VARIABLE LLVM_LIB_DIR OUTPUT_STRIP_TRAILING_WHITESPACE)
+execute_process(COMMAND ${LLVM_CONFIG_EXE} --libs
+    OUTPUT_VARIABLE LLVM_LIBS_FLAGS OUTPUT_STRIP_TRAILING_WHITESPACE)
+execute_process(COMMAND ${LLVM_CONFIG_EXE} --system-libs
+    OUTPUT_VARIABLE LLVM_SYS_LIBS OUTPUT_STRIP_TRAILING_WHITESPACE)
+
+include_directories(${LLVM_INCLUDE_DIR})
+link_directories(${LLVM_LIB_DIR})
 
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/include)
 
@@ -33,16 +55,12 @@ set(SURU_SOURCES
 add_executable(suru ${SURU_SOURCES})
 target_compile_options(suru PRIVATE -Wall -Wextra -Wpedantic)
 
-# LLVM C API libraries (isolated to the backend).
-llvm_map_components_to_libnames(LLVM_LIBS Core Support Analysis CodeGen
-    Target TargetMC X86CodeGen X86Info X86AsmParser X86Desc AsmPrinter MC
-    MCParser Object)
-target_link_libraries(suru PRIVATE ${LLVM_LIBS})
+# Link the monolithic LLVM shared library; also allow component flags
+# from llvm-config as a fallback (space separated).
+separate_arguments(LLVM_LIBS_FLAGS)
+target_link_libraries(suru PRIVATE LLVM ${LLVM_LIBS_FLAGS} ${LLVM_SYS_LIBS})
 
 # Runtime archive location baked into the compiler so `suru build` can link
 # compiled programs from any working directory.
 target_compile_definitions(suru PRIVATE
     SURU_RUNTIME_ARCHIVE="${CMAKE_BINARY_DIR}/runtime/libsuru-runtime.a")
-
-# The `suru build` driver links the compiled program against the runtime
-# using the system C compiler; nothing else is needed at build time.

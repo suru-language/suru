@@ -1,34 +1,61 @@
-# Compiler Architecture
+# SURU Compiler Architecture
 
-This document describes the internal design of the SURU bootstrap compiler (written in C). It is updated in milestone order.
+This document describes the internal design of the SURU bootstrap compiler
+(C11). It grows with each milestone.
 
 ## Pipeline
 
 ```
-source -> source loader -> lexer -> parser -> AST
-       -> semantic analysis -> IR -> IR verify -> LLVM backend -> object
-       -> native linker -> executable
+.suru source
+   |
+   v
+[source]   compiler/src/source    (file reading)  -- handled inside lexer for 0.1
+   v
+lexer      compiler/src/lexer     tokens + locations + text/note literals
+   v
+parser     compiler/src/parser    recursive descent, precedence per spec
+   v
+AST        compiler/src/ast       single tagged-node struct, arena-free (malloc)
+   v
+semantic   compiler/src/semantic  scoped symbol tables, types, entry point
+   v
+IR         compiler/src/ir        SURU-owned text IR (see docs/compiler/ir.md)
+   |         + verifier (run before codegen)
+   v
+backend    compiler/src/backend   LLVM 21 C API -> native object (PIC)
+   |
+   v
+link       system C compiler (cc) with runtime/libsuru-runtime.a
+   |
+   v
+native executable (Linux x86-64)
 ```
 
-## Compiler components
+## Design rules
 
-1. Source file handling (`compiler/src/source/`)
-2. Lexer (`compiler/src/lexer/`)
-3. Parser (`compiler/src/parser/`)
-4. AST (`compiler/src/ast/`)
-5. Semantic analysis (`compiler/src/semantic/`)
-6. Intermediate Representation (`compiler/src/ir/`)
-7. IR verification (part of `ir/`)
-8. LLVM backend (`compiler/src/backend/`)
-9. Native linking (driven by CLI)
-10. Diagnostics (`compiler/src/diagnostics/`)
+1. **The IR is SURU-owned.** LLVM types/APIs never appear outside
+   `compiler/src/backend/`. Another backend can be added by implementing
+   `backend.h` against the same IR.
+2. **Tokens carry ownership.** `TOK_IDENT`/`TOK_TEXT` strings are heap-owned
+   by the token until detached into the AST; `token_free` releases them.
+   The parser detaches text strings into AST nodes before advancing.
+3. **Semantic analysis owns all type truth.** Types are Int/Text/Bool;
+   the lowering re-derives types from its own variable map, keeping the IR
+   typed independently.
+4. **The runtime is separate.** Generated code calls only
+   `suru_show_int/_text/_bool` (declared in `backend.h`, defined in
+   `runtime/suru_runtime.c`).
 
-## Key principles
+## Key implementation notes
 
-- The IR is SURU-owned and independent of LLVM types/APIs.
-- The LLVM backend is isolated behind a stable interface so another backend can be added later.
-- LLVM 21 is pinned for development.
+- Multi-word operators (`divided by`, `differs from`, ...) are matched from
+  separate word tokens with one-token lookahead in the parser.
+- IR lowering uniquifies variable names per scope (`x$0`, `x$1`, ...) so
+  shadowing works with flat slot names; blocks are referenced by index, not
+  pointer, because the block array is realloc'd during lowering.
+- The LLVM target machine uses PIC + default triple so emitted objects link
+  into the system default (PIE) executables.
 
-## Current status
+## Milestone status
 
-Only the lexer is implemented (Milestone 2). The rest are placeholders.
+See `AGENTS.md` in the repository root for the live milestone table.

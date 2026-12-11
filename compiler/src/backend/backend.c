@@ -13,6 +13,7 @@
  */
 #include "suru/backend.h"
 #include <llvm-c/Core.h>
+#include <llvm-c/Analysis.h>
 #include <llvm-c/Target.h>
 #include <llvm-c/TargetMachine.h>
 #include <string.h>
@@ -133,7 +134,7 @@ static LLVMValueRef temp_get(FnGen *g, int id) {
     return g->temps[id];
 }
 
-/* Create an alloca for a variable slot in the entry block. */
+/* Create an alloca for a variable slot at the start of the entry block. */
 static LLVMValueRef var_alloca(FnGen *g, const char *name, SuruType ty) {
     LLVMValueRef existing = vmap_get(&g->vars, name);
     if (existing) return existing;
@@ -141,14 +142,19 @@ static LLVMValueRef var_alloca(FnGen *g, const char *name, SuruType ty) {
     Backend *be = g->be;
     LLVMBuilderRef entry_b = LLVMCreateBuilderInContext(be->ctx);
     LLVMBasicBlockRef entry = g->blocks[0];
-    LLVMPositionBuilderAtStart(entry_b, entry);
+    LLVMValueRef first = LLVMGetFirstInstruction(entry);
+    if (first) {
+        LLVMPositionBuilder(entry_b, entry, first);
+    } else {
+        LLVMPositionBuilderAtEnd(entry_b, entry);
+    }
     LLVMValueRef slot = LLVMBuildAlloca(entry_b, llvm_type_of(be, ty), name);
     LLVMDisposeBuilder(entry_b);
     vmap_put(&g->vars, name, slot);
     return slot;
 }
 
-static LLVMValueRef gen_block_label(FnGen *g, const char *label) {
+static LLVMBasicBlockRef gen_block_label(FnGen *g, const char *label) {
     for (int i = 0; i < g->fn->n_blocks; i++) {
         if (strcmp(g->fn->blocks[i].label, label) == 0) return g->blocks[i];
     }
@@ -195,10 +201,12 @@ static int gen_binop(FnGen *g, const IrInstr *in) {
         case OP_IS:
         case OP_DIFFERS_FROM: {
             LLVMIntPredicate pred_ne =
-                (in->binop == OP_IS) ? LLVMIntNE : LLVMIntEQ;
+                (in->binop == OP_IS) ? LLVMIntEQ : LLVMIntNE;
             if (in->a_type == TYPE_TEXT) {
                 LLVMValueRef args[2] = { lhs, rhs };
-                LLVMValueRef cmp = LLVMBuildCall(be->builder, be->fn_strcmp, args, 2, "strcmp");
+                LLVMTypeRef strcmp_ty = LLVMGlobalGetValueType(be->fn_strcmp);
+                LLVMValueRef cmp = LLVMBuildCall2(be->builder, strcmp_ty,
+                                                  be->fn_strcmp, args, 2, "strcmp");
                 LLVMValueRef zero = LLVMConstInt(be->ty_i32, 0, 0);
                 result = LLVMBuildICmp(be->builder, pred_ne, cmp, zero, "texteq");
             } else {
@@ -237,7 +245,9 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
         }
         case IR_LOAD: {
             LLVMValueRef slot = var_alloca(g, in->target, in->a_type);
-            LLVMValueRef v = LLVMBuildLoad(be->builder, slot, "load");
+            LLVMValueRef v = LLVMBuildLoad2(be->builder,
+                                            llvm_type_of(be, in->a_type),
+                                            slot, "load");
             temp_set(g, in->dest, v);
             return 0;
         }
@@ -267,7 +277,8 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
         case IR_CALL: {
             LLVMValueRef callee = LLVMGetNamedFunction(be->module, in->target);
             if (!callee) return 1;
-            LLVMBuildCall(be->builder, callee, NULL, 0, "");
+            LLVMTypeRef callee_ty = LLVMGlobalGetValueType(callee);
+            LLVMBuildCall2(be->builder, callee_ty, callee, NULL, 0, "");
             return 0;
         }
         case IR_SHOW: {
@@ -278,7 +289,8 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             else if (in->a_type == TYPE_TEXT) callee = be->fn_show_text;
             else callee = be->fn_show_bool;
             LLVMValueRef args[1] = { v };
-            LLVMBuildCall(be->builder, callee, args, 1, "");
+            LLVMTypeRef callee_ty = LLVMGlobalGetValueType(callee);
+            LLVMBuildCall2(be->builder, callee_ty, callee, args, 1, "");
             return 0;
         }
         case IR_BR: {
@@ -355,7 +367,7 @@ static int gen_function(Backend *be, IrFunction *fn,
         }
         /* Blocks the IR verifier accepted always end with a terminator;
            blocks without one (empty) get a ret to satisfy LLVM. */
-        LLVMBasicBlockRef term = LLVMGetBasicBlockTerminator(g.blocks[bi]);
+        LLVMValueRef term = LLVMGetBasicBlockTerminator(g.blocks[bi]);
         if (!term) {
             if (is_main) {
                 LLVMValueRef zero = LLVMConstInt(be->ty_i32, 0, 0);
@@ -470,7 +482,7 @@ int backend_emit_object(const IrModule *m, const char *object_path,
     LLVMTargetMachineRef tm = LLVMCreateTargetMachine(
         target, LLVMGetDefaultTargetTriple(), LLVMGetHostCPUName(),
         LLVMGetHostCPUFeatures(), LLVMCodeGenLevelDefault,
-        LLVMRelocStatic, LLVMCodeModelDefault);
+        LLVMRelocPIC, LLVMCodeModelDefault);
     if (!tm) {
         fail(&be, "failed to create target machine");
         LLVMDisposeBuilder(be.builder);

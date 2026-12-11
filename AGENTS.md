@@ -31,7 +31,10 @@ cd build && ctest --output-on-failure
 - M3 Parser & AST: done. 49-assertion parser suite + all valid/invalid fixtures.
 - M4 Semantic Analysis: done. 21-assertion semantic suite (immutability, undefined, redeclaration, types, entry point), all passing.
 - M5 Intermediate Representation: done. Text IR (`docs/compiler/ir.md`), lowering, verifier, `suru ir` dump; 21-assertion IR suite passing.
-- M6 LLVM backend: in progress.
+- M6 LLVM backend: done. Native executables verified end-to-end (18-check e2e suite).
+- M7 Runtime: done (`runtime/suru_runtime.c`).
+- M8 CLI: done (`suru check/build/run/version/tokens/ir`).
+- M9 Release prep: in progress.
 
 ## Conventions
 

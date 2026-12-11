@@ -12,17 +12,18 @@ SURU 0.1 is in active development. Current milestone progress:
 |------|--------|
 | Repository foundation | Implemented |
 | Lexer | Implemented |
-| Parser / AST | Pending |
-| Semantic analysis | Pending |
-| Intermediate representation | Pending |
-| LLVM backend | Pending |
-| Minimal runtime | Pending |
-| CLI | Partial |
-| 0.1 release | Pending |
+| Parser / AST | Implemented |
+| Semantic analysis | Implemented |
+| Intermediate representation | Implemented |
+| LLVM backend | Implemented |
+| Minimal runtime | Implemented |
+| CLI | Implemented |
+| 0.1 release | Pending final checks |
 
 ## Building
 
-Requirements: CMake 3.10+, a C11 compiler, and LLVM 21.
+Requirements: CMake 3.10+, a C11 compiler, Ninja, and LLVM 21
+(`llvm-config-21` on PATH).
 
 ```bash
 mkdir build && cd build
@@ -35,6 +36,16 @@ ninja
 ```bash
 ./build/compiler/suru version
 ./build/compiler/suru tokens tests/programs/valid/hello.suru
+./build/compiler/suru check tests/programs/valid/hello.suru
+./build/compiler/suru build tests/programs/valid/hello.suru
+./tests/programs/valid/hello
+./build/compiler/suru run examples/hello.suru
+```
+
+Run the test suite:
+
+```bash
+cd build && ctest --output-on-failure
 ```
 
 ## Language overview

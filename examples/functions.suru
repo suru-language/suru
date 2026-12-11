@@ -1,0 +1,8 @@
+craft greet
+    show text{Hello from a crafted function!}
+finish craft
+
+craft main
+    invoke greet using
+    show text{done}
+finish craft

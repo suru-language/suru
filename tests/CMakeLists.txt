@@ -43,6 +43,14 @@ add_executable(test_ir
 target_compile_options(test_ir PRIVATE -Wall -Wextra)
 add_test(NAME ir_cases COMMAND test_ir)
 
+# ---- End-to-end native compilation tests ----------------------------
+add_executable(test_e2e compiler/test_e2e.c)
+target_compile_options(test_e2e PRIVATE -Wall -Wextra)
+target_compile_definitions(test_e2e PRIVATE
+    SURU_COMPILER_BIN="${CMAKE_BINARY_DIR}/compiler/suru")
+add_dependencies(test_e2e suru)
+add_test(NAME e2e_cases COMMAND test_e2e)
+
 # ---- Token-dump smoke tests over valid program fixtures --------------
 add_executable(test_lexer lexer/test_lexer.c ${LEXER_SRC})
 target_compile_options(test_lexer PRIVATE -Wall -Wextra)
@@ -51,3 +59,15 @@ foreach(prog hello arithmetic conditional function expression)
     add_test(NAME lexer_${prog}
              COMMAND test_lexer ${CMAKE_CURRENT_SOURCE_DIR}/programs/valid/${prog}.suru)
 endforeach()
+
+# ---- Invalid program fixtures must be rejected ----------------------
+# `suru check` exits non-zero for invalid programs; WILL_FAIL inverts.
+add_test(NAME invalid_unterminated_text
+         COMMAND ${CMAKE_BINARY_DIR}/compiler/suru check
+                 ${CMAKE_CURRENT_SOURCE_DIR}/programs/invalid/unterminated_text.suru)
+set_tests_properties(invalid_unterminated_text PROPERTIES WILL_FAIL TRUE)
+
+add_test(NAME invalid_unexpected_char
+         COMMAND ${CMAKE_BINARY_DIR}/compiler/suru check
+                 ${CMAKE_CURRENT_SOURCE_DIR}/programs/invalid/unexpected_char.suru)
+set_tests_properties(invalid_unexpected_char PROPERTIES WILL_FAIL TRUE)

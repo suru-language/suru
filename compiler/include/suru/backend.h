@@ -2,6 +2,7 @@
 #define SURU_BACKEND_H
 
 #include "suru/ir.h"
+#include <stddef.h>
 
 /*
  * LLVM backend interface (Milestone 6).
