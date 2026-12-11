@@ -98,6 +98,7 @@ typedef struct LowerCtx {
 
     LoopCtx *loop;
     SuruType cur_ret;
+    int in_top_level;    /* 1 while lowering top-level statements */
 
     int fail;
     char err[256];
@@ -185,20 +186,6 @@ static VarEntry *declare_var(LowerCtx *c, const char *name, SuruType type,
     e->all_next = c->all_vars;
     c->all_vars = e;
     return e;
-}
-
-static void free_vars(LowerCtx *c) {
-    VarEntry *e = c->all_vars;
-    while (e) {
-        VarEntry *next = e->all_next;
-        free(e->name);
-        free(e->unique);
-        free(e);
-        e = next;
-    }
-    c->all_vars = NULL;
-    c->scope_top = NULL;
-    c->global_vars = NULL;
 }
 
 /* ------------------------------------------------------------------ */
@@ -561,19 +548,19 @@ static void lower_stmt(LowerCtx *c, const AstNode *stmt) {
             break;
         }
         case AST_GIVE: {
-            IrInstr *ret = block_add_instr(cur_block(c));
-            ret->op = IR_RET;
+            /* Lower the value FIRST (its instructions must precede ret). */
+            int temp = -1;
+            SuruType ty = TYPE_NOTHING;
             if (stmt->expr) {
                 Value v = lower_expr(c, stmt->expr);
                 if (c->fail) return;
-                int t = materialize(c, v);
-                ret->a_temp = t;
-                ret->a_type = v.type;
-                ret->dest_type = v.type;
-            } else {
-                ret->dest = -1;
-                ret->a_type = TYPE_NOTHING;
+                temp = materialize(c, v);
+                ty = v.type;
             }
+            IrInstr *ret = block_add_instr(cur_block(c));
+            ret->op = IR_RET;
+            ret->a_temp = temp;
+            ret->a_type = ty;
             break;
         }
         case AST_INVOKE: {
@@ -654,37 +641,9 @@ IrModule *ir_lower(const AstNode *program) {
         }
     }
 
-    /* Global variable table (name -> entry), built once so every function
-     * sees the same slots. Entries hold the uniquified unique name. */
-    LowerCtx gctx;
-    memset(&gctx, 0, sizeof(gctx));
-    gctx.module = m;
-    gctx.in_top_level = 1;
-
-    /* Each function gets its own LowerCtx sharing the global table. */
-    /* Pass 1: declare top-level variables (in source order) so function
-     * lowering can resolve them as globals. */
-    for (int i = 0; i < program->n_body; i++) {
-        AstNode *stmt = program->body[i];
-        if (stmt->kind == AST_VAR_DECL) {
-            /* type from semantic analysis: recomputed cheaply below in
-             * pass 2; here we only need the name/slot. We store the
-             * entry with placeholder type, fixed in pass 2. */
-            (void)declare_var(&gctx, stmt->name, TYPE_ERROR, 1);
-        }
-    }
-    VarEntry *global_table = gctx.global_vars;
-
-    /* We need each global's type: derive by lowering top-level initializers
-     * in order (they may reference earlier globals). Do that in the entry
-     * function lowering and patch the shared table entries' types there.
-     * Simpler: compute types in pass 1 by a mini evaluator over the
-     * initializer expression's head kind when it's a literal/ident... but
-     * initializers can be arbitrary expressions. Lowering the entry
-     * function first fixes types; other functions then see correct types
-     * for their load/store typing. So: lower entry FIRST (index -1),
-     * then the declared functions. Module order: entry first is fine for
-     * dumps and backend (backend maps by name). */
+    /* The entry function (top-level statements) is lowered FIRST so it can
+     * create the shared module-level variable table with real types, which
+     * the declared functions then resolve against. */
 
     LowerCtx entry_ctx;
     memset(&entry_ctx, 0, sizeof(entry_ctx));
@@ -692,7 +651,8 @@ IrModule *ir_lower(const AstNode *program) {
     entry_ctx.next_temp = 0;
     entry_ctx.next_block = 1;
     entry_ctx.next_var = 0;
-    entry_ctx.global_vars = global_table;
+    /* global_vars starts NULL; entry lowering creates real entries. */
+    entry_ctx.global_vars = NULL;
     entry_ctx.in_top_level = 1;
     entry_ctx.cur_ret = TYPE_NOTHING;
 
@@ -703,26 +663,8 @@ IrModule *ir_lower(const AstNode *program) {
     fn_add_block(entry, "entry");
     enter_scope(&entry_ctx);
 
-    /* Lower top-level statements; this declares globals with real types
-     * (via declare_var with global=1 in lower_stmt when in_top_level). */
-    /* Note: pass-1 placeholders already exist in global_table with
-     * TYPE_ERROR; lower_stmt's declare_var will add shadow duplicates.
-     * To avoid duplicates, lookup_var finds locals first, then globals:
-     * statements must resolve to the live global entries. We therefore
-     * do NOT pre-declare; instead clear the placeholder table and let
-     * entry lowering create real entries, then copy them to functions. */
-    entry_ctx.global_vars = NULL; /* discard placeholders (leak-safe: fixed below) */
-    /* free placeholder chain properly */
-    {
-        VarEntry *e = global_table;
-        while (e) { VarEntry *nx = e->next; free(e->name); free(e->unique); free(e); e = nx; }
-    }
-    /* placeholder entries were also in gctx.all_vars — drop that list
-     * (their nodes are freed above; clear pointers). */
-    gctx.all_vars = NULL;
-    gctx.global_vars = NULL;
-    global_table = NULL;
-
+    /* Lower top-level statements; this creates the shared global table
+     * (declare_var with global=1 while in_top_level). */
     lower_stmts(&entry_ctx, program->body, program->n_body);
 
     if (!entry_ctx.fail) {

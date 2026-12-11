@@ -1,24 +1,26 @@
 /*
- * LLVM backend (Milestone 6). ALL LLVM usage lives in this file.
+ * LLVM backend (Milestones 6 / 0.2). ALL LLVM usage lives in this file.
  *
- * Translates the verified SURU IR into an LLVM module and emits a native
- * object file for the host triple. The rest of the compiler never sees LLVM.
+ * Translates verified SURU IR to an LLVM module and emits a native object.
  *
- * Type mapping:
- *   Int  -> i64
- *   Text -> i8*  (pointing at a NUL-terminated global string)
- *   Bool -> i1
- * SURU functions are void(); SURU `main` becomes LLVM `main` (i32()).
- * Variables become allocas in the entry block.
+ * Type mapping: Int -> i64, Text -> i8*, Bool -> i1, Nothing -> void.
+ * The IR function named "_suru_entry" (top-level statements) becomes LLVM
+ * `main` (i32, returns 0). Other IR functions map by name.
+ * Variables become allocas in the entry block; function parameters are
+ * allocas initialized from the incoming argument values.
  */
 #include "suru/backend.h"
 #include <llvm-c/Core.h>
 #include <llvm-c/Analysis.h>
 #include <llvm-c/Target.h>
 #include <llvm-c/TargetMachine.h>
+#include <alloca.h>
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+
+/* IR entry function name (corresponds to top-level statements). */
+#define SURU_IR_ENTRY "_suru_entry"
 
 /* ------------------------------------------------------------------ */
 /*  Small growable maps (name -> value)                                 */
@@ -70,11 +72,10 @@ typedef struct {
     size_t err_cap;
 
     LLVMTypeRef ty_i64;
-    LLVMTypeRef ty_i8;
+    LLVMTypeRef ty_i32;
     LLVMTypeRef ty_i1;
     LLVMTypeRef ty_void;
     LLVMTypeRef ty_ptr;
-    LLVMTypeRef ty_i32;
 
     LLVMValueRef fn_show_int;
     LLVMValueRef fn_show_text;
@@ -94,14 +95,9 @@ static LLVMTypeRef llvm_type_of(Backend *b, SuruType t) {
         case TYPE_INT:  return b->ty_i64;
         case TYPE_TEXT: return b->ty_ptr;
         case TYPE_BOOL: return b->ty_i1;
+        case TYPE_NOTHING: return b->ty_void;
         default:        return b->ty_i64;
     }
-}
-
-static LLVMValueRef declare_fn(Backend *b, const char *name,
-                               LLVMTypeRef ret, LLVMTypeRef *params, unsigned n) {
-    LLVMTypeRef fn_ty = LLVMFunctionType(ret, params, n, 0);
-    return LLVMAddFunction(b->module, name, fn_ty);
 }
 
 /* ------------------------------------------------------------------ */
@@ -111,10 +107,10 @@ typedef struct {
     Backend *be;
     IrFunction *fn;
     LLVMBasicBlockRef *blocks; /* parallel to fn->blocks */
-    LLVMValueRef *temps;        /* temp_id -> value (grown) */
+    LLVMValueRef *temps;        /* temp_id -> value */
     int temps_cap;
     ValMap vars;                /* slot name -> alloca */
-    int is_main;
+    int is_main_entry;
 } FnGen;
 
 static void temp_set(FnGen *g, int id, LLVMValueRef v) {
@@ -134,11 +130,9 @@ static LLVMValueRef temp_get(FnGen *g, int id) {
     return g->temps[id];
 }
 
-/* Create an alloca for a variable slot at the start of the entry block. */
-static LLVMValueRef var_alloca(FnGen *g, const char *name, SuruType ty) {
+static LLVMValueRef var_alloca(FnGen *g, LLVMTypeRef ty, const char *name) {
     LLVMValueRef existing = vmap_get(&g->vars, name);
     if (existing) return existing;
-
     Backend *be = g->be;
     LLVMBuilderRef entry_b = LLVMCreateBuilderInContext(be->ctx);
     LLVMBasicBlockRef entry = g->blocks[0];
@@ -148,17 +142,10 @@ static LLVMValueRef var_alloca(FnGen *g, const char *name, SuruType ty) {
     } else {
         LLVMPositionBuilderAtEnd(entry_b, entry);
     }
-    LLVMValueRef slot = LLVMBuildAlloca(entry_b, llvm_type_of(be, ty), name);
+    LLVMValueRef slot = LLVMBuildAlloca(entry_b, ty, name);
     LLVMDisposeBuilder(entry_b);
     vmap_put(&g->vars, name, slot);
     return slot;
-}
-
-static LLVMBasicBlockRef gen_block_label(FnGen *g, const char *label) {
-    for (int i = 0; i < g->fn->n_blocks; i++) {
-        if (strcmp(g->fn->blocks[i].label, label) == 0) return g->blocks[i];
-    }
-    return NULL;
 }
 
 static int gen_instr(FnGen *g, const IrInstr *in);
@@ -244,7 +231,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             return 0;
         }
         case IR_LOAD: {
-            LLVMValueRef slot = var_alloca(g, in->target, in->a_type);
+            LLVMValueRef slot = var_alloca(g, llvm_type_of(be, in->a_type), in->target);
             LLVMValueRef v = LLVMBuildLoad2(be->builder,
                                             llvm_type_of(be, in->a_type),
                                             slot, "load");
@@ -252,7 +239,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             return 0;
         }
         case IR_STORE: {
-            LLVMValueRef slot = var_alloca(g, in->target, in->a_type);
+            LLVMValueRef slot = var_alloca(g, llvm_type_of(be, in->a_type), in->target);
             LLVMValueRef v = temp_get(g, in->a_temp);
             if (!v) return 1;
             LLVMBuildStore(be->builder, v, slot);
@@ -275,10 +262,25 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             return 0;
         }
         case IR_CALL: {
-            LLVMValueRef callee = LLVMGetNamedFunction(be->module, in->target);
+            /* Map IR entry fn to LLVM main for calls too (not used in
+             * practice, but keep consistent). */
+            const char *target = in->target;
+            LLVMValueRef callee = LLVMGetNamedFunction(be->module, target);
             if (!callee) return 1;
             LLVMTypeRef callee_ty = LLVMGlobalGetValueType(callee);
-            LLVMBuildCall2(be->builder, callee_ty, callee, NULL, 0, "");
+            /* build args from temps */
+            int n = in->n_args;
+            LLVMValueRef *args = NULL;
+            if (n > 0) {
+                args = (LLVMValueRef *)alloca((size_t)n * sizeof(LLVMValueRef));
+                for (int i = 0; i < n; i++) {
+                    LLVMValueRef a = temp_get(g, in->arg_temps[i]);
+                    if (!a) { return 1; }
+                    args[i] = a;
+                }
+            }
+            LLVMValueRef r = LLVMBuildCall2(be->builder, callee_ty, callee, args, n, "call");
+            if (in->dest >= 0) temp_set(g, in->dest, r);
             return 0;
         }
         case IR_SHOW: {
@@ -294,23 +296,33 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             return 0;
         }
         case IR_BR: {
-            LLVMBasicBlockRef dst = gen_block_label(g, in->target);
-            if (!dst) return 1;
-            LLVMBuildBr(be->builder, dst);
+            LLVMBasicBlockRef found = NULL;
+            for (int i = 0; i < g->fn->n_blocks; i++) {
+                if (strcmp(g->fn->blocks[i].label, in->target) == 0) { found = g->blocks[i]; break; }
+            }
+            if (!found) return 1;
+            LLVMBuildBr(be->builder, found);
             return 0;
         }
         case IR_BR_COND: {
             LLVMValueRef cond = temp_get(g, in->a_temp);
-            LLVMBasicBlockRef t = gen_block_label(g, in->target);
-            LLVMBasicBlockRef f = gen_block_label(g, in->target2);
+            LLVMBasicBlockRef t = NULL, f = NULL;
+            for (int i = 0; i < g->fn->n_blocks; i++) {
+                if (strcmp(g->fn->blocks[i].label, in->target) == 0) t = g->blocks[i];
+                if (strcmp(g->fn->blocks[i].label, in->target2) == 0) f = g->blocks[i];
+            }
             if (!cond || !t || !f) return 1;
             LLVMBuildCondBr(be->builder, cond, t, f);
             return 0;
         }
         case IR_RET: {
-            if (g->is_main) {
+            if (g->is_main_entry) {
                 LLVMValueRef zero = LLVMConstInt(be->ty_i32, 0, 0);
                 LLVMBuildRet(be->builder, zero);
+            } else if (in->a_temp >= 0) {
+                LLVMValueRef v = temp_get(g, in->a_temp);
+                if (!v) return 1;
+                LLVMBuildRet(be->builder, v);
             } else {
                 LLVMBuildRetVoid(be->builder);
             }
@@ -322,7 +334,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
 }
 
 static int gen_function(Backend *be, IrFunction *fn,
-                        LLVMValueRef llvm_fn, int is_main) {
+                        LLVMValueRef llvm_fn, int is_main_entry) {
     int n_blocks = fn->n_blocks;
     if (n_blocks == 0) return fail(be, "function has no blocks");
 
@@ -330,7 +342,7 @@ static int gen_function(Backend *be, IrFunction *fn,
     memset(&g, 0, sizeof(g));
     g.be = be;
     g.fn = fn;
-    g.is_main = is_main;
+    g.is_main_entry = is_main_entry;
     g.blocks = (LLVMBasicBlockRef *)calloc((size_t)n_blocks, sizeof(LLVMBasicBlockRef));
 
     if (strcmp(fn->blocks[0].label, "entry") != 0) {
@@ -342,13 +354,27 @@ static int gen_function(Backend *be, IrFunction *fn,
         g.blocks[i] = LLVMAppendBasicBlock(llvm_fn, fn->blocks[i].label);
     }
 
-    /* Pre-create allocas for every variable slot (entry block). */
+    /* Params: each becomes an alloca in entry initialized from the arg. */
+    for (int p = 0; p < fn->n_params; p++) {
+        LLVMTypeRef ty = llvm_type_of(be, fn->params[p].type);
+        LLVMValueRef slot = var_alloca(&g, ty, fn->params[p].name);
+        LLVMValueRef arg = LLVMGetParam(llvm_fn, (unsigned)p);
+        LLVMBuilderRef eb = LLVMCreateBuilderInContext(be->ctx);
+        /* store after the allocas at entry start — position at end of entry
+           but before non-alloca instructions is complex; simplest: store the
+           arg into the slot via the main builder when we reach entry. */
+        /* We store during entry block codegen instead (below). */
+        LLVMDisposeBuilder(eb);
+        (void)slot; (void)arg;
+    }
+
+    /* Pre-create allocas for every variable slot. */
     for (int bi = 0; bi < n_blocks; bi++) {
         IrBlock *blk = &fn->blocks[bi];
         for (int k = 0; k < blk->n_instrs; k++) {
             IrInstr *in = &blk->instrs[k];
             if ((in->op == IR_LOAD || in->op == IR_STORE) && in->target) {
-                var_alloca(&g, in->target, in->a_type);
+                var_alloca(&g, llvm_type_of(be, in->a_type), in->target);
             }
         }
     }
@@ -357,7 +383,16 @@ static int gen_function(Backend *be, IrFunction *fn,
     for (int bi = 0; bi < n_blocks && rc == 0; bi++) {
         IrBlock *blk = &fn->blocks[bi];
         LLVMPositionBuilderAtEnd(be->builder, g.blocks[bi]);
-        /* If block is empty except terminator, instrs still processed. */
+
+        /* On entry, initialize parameter allocas from the args. */
+        if (bi == 0) {
+            for (int p = 0; p < fn->n_params; p++) {
+                LLVMValueRef slot = vmap_get(&g.vars, fn->params[p].name);
+                LLVMValueRef arg = LLVMGetParam(llvm_fn, (unsigned)p);
+                LLVMBuildStore(be->builder, arg, slot);
+            }
+        }
+
         for (int k = 0; k < blk->n_instrs; k++) {
             if (gen_instr(&g, &blk->instrs[k]) != 0) {
                 fail(be, "code generation failed for an instruction");
@@ -365,11 +400,10 @@ static int gen_function(Backend *be, IrFunction *fn,
                 break;
             }
         }
-        /* Blocks the IR verifier accepted always end with a terminator;
-           blocks without one (empty) get a ret to satisfy LLVM. */
+
         LLVMValueRef term = LLVMGetBasicBlockTerminator(g.blocks[bi]);
         if (!term) {
-            if (is_main) {
+            if (is_main_entry) {
                 LLVMValueRef zero = LLVMConstInt(be->ty_i32, 0, 0);
                 LLVMBuildRet(be->builder, zero);
             } else {
@@ -394,7 +428,6 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         return 1;
     }
 
-    /* Initialize the native target (asm printer needed for object output). */
     LLVMInitializeNativeTarget();
     LLVMInitializeNativeAsmPrinter();
 
@@ -408,7 +441,6 @@ int backend_emit_object(const IrModule *m, const char *object_path,
 
     be.ty_i64 = LLVMInt64TypeInContext(be.ctx);
     be.ty_i32 = LLVMInt32TypeInContext(be.ctx);
-    be.ty_i8 = LLVMInt8TypeInContext(be.ctx);
     be.ty_i1 = LLVMInt1TypeInContext(be.ctx);
     be.ty_void = LLVMVoidTypeInContext(be.ctx);
     be.ty_ptr = LLVMPointerTypeInContext(be.ctx, 0);
@@ -416,40 +448,52 @@ int backend_emit_object(const IrModule *m, const char *object_path,
     /* Runtime declarations. */
     {
         LLVMTypeRef p1_i64[1] = { be.ty_i64 };
-        be.fn_show_int = declare_fn(&be, SURU_RT_SHOW_INT, be.ty_void, p1_i64, 1);
+        be.fn_show_int = LLVMAddFunction(be.module, SURU_RT_SHOW_INT,
+            LLVMFunctionType(be.ty_void, p1_i64, 1, 0));
         LLVMTypeRef p1_ptr[1] = { be.ty_ptr };
-        be.fn_show_text = declare_fn(&be, SURU_RT_SHOW_TEXT, be.ty_void, p1_ptr, 1);
+        be.fn_show_text = LLVMAddFunction(be.module, SURU_RT_SHOW_TEXT,
+            LLVMFunctionType(be.ty_void, p1_ptr, 1, 0));
         LLVMTypeRef p1_i1[1] = { be.ty_i1 };
-        be.fn_show_bool = declare_fn(&be, SURU_RT_SHOW_BOOL, be.ty_void, p1_i1, 1);
+        be.fn_show_bool = LLVMAddFunction(be.module, SURU_RT_SHOW_BOOL,
+            LLVMFunctionType(be.ty_void, p1_i1, 1, 0));
         LLVMTypeRef p2_ptr[2] = { be.ty_ptr, be.ty_ptr };
-        be.fn_strcmp = declare_fn(&be, "strcmp", be.ty_i32, p2_ptr, 2);
+        be.fn_strcmp = LLVMAddFunction(be.module, "strcmp",
+            LLVMFunctionType(be.ty_i32, p2_ptr, 2, 0));
     }
 
-    /* Declare all SURU functions first so calls resolve. */
+    /* Declare all SURU functions. The IR entry function becomes LLVM main. */
     int n_fns = m->n_functions;
     LLVMValueRef *llvm_fns = (LLVMValueRef *)calloc((size_t)n_fns, sizeof(LLVMValueRef));
-    int *is_main_arr = (int *)calloc((size_t)n_fns, sizeof(int));
+    int *is_main = (int *)calloc((size_t)n_fns, sizeof(int));
     for (int i = 0; i < n_fns; i++) {
         IrFunction *fn = &m->functions[i];
-        int is_main = (strcmp(fn->name, "main") == 0);
-        is_main_arr[i] = is_main;
-        if (is_main) {
+        if (strcmp(fn->name, SURU_IR_ENTRY) == 0) {
+            is_main[i] = 1;
             LLVMTypeRef ty = LLVMFunctionType(be.ty_i32, NULL, 0, 0);
             llvm_fns[i] = LLVMAddFunction(be.module, "main", ty);
-            LLVMSetLinkage(llvm_fns[i], LLVMExternalLinkage);
         } else {
-            LLVMTypeRef ty = LLVMFunctionType(be.ty_void, NULL, 0, 0);
+            /* build param types + ret type */
+            LLVMTypeRef *params = NULL;
+            if (fn->n_params > 0) {
+                params = (LLVMTypeRef *)malloc((size_t)fn->n_params * sizeof(LLVMTypeRef));
+                for (int p = 0; p < fn->n_params; p++) {
+                    params[p] = llvm_type_of(&be, fn->params[p].type);
+                }
+            }
+            LLVMTypeRef ret = llvm_type_of(&be, fn->ret_type);
+            if (fn->ret_type == TYPE_NOTHING) ret = be.ty_void;
+            LLVMTypeRef ty = LLVMFunctionType(ret, params, (unsigned)fn->n_params, 0);
+            free(params);
             llvm_fns[i] = LLVMAddFunction(be.module, fn->name, ty);
-            LLVMSetLinkage(llvm_fns[i], LLVMExternalLinkage);
         }
     }
 
     int rc = 0;
     for (int i = 0; i < n_fns && rc == 0; i++) {
-        rc = gen_function(&be, &m->functions[i], llvm_fns[i], is_main_arr[i]);
+        rc = gen_function(&be, &m->functions[i], llvm_fns[i], is_main[i]);
     }
     free(llvm_fns);
-    free(is_main_arr);
+    free(is_main);
 
     if (rc != 0) {
         LLVMDisposeBuilder(be.builder);
@@ -458,7 +502,6 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         return rc;
     }
 
-    /* Verify the LLVM module. */
     char *verr = NULL;
     if (LLVMVerifyModule(be.module, LLVMAbortProcessAction, &verr) != 0) {
         fail(&be, verr ? verr : "LLVM verification failed");
@@ -469,7 +512,6 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         return 1;
     }
 
-    /* Emit native object. */
     LLVMTargetRef target = LLVMGetFirstTarget();
     if (!target) {
         fail(&be, "no LLVM target available");

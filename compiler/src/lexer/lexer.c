@@ -20,6 +20,7 @@ static const Keyword KEYWORDS[] = {
     {"nothing",    TOK_NOTHING},
     {"leave",      TOK_LEAVE},
     {"skip",       TOK_SKIP},
+    {"while",      TOK_WHILE},
     {"Int",        TOK_INT_TYPE},
     {"Text",       TOK_TEXT_TYPE},
     {"Bool",       TOK_BOOL_TYPE},
@@ -339,6 +340,7 @@ const char *token_type_to_string(TokenType type) {
         X(TOK_GIVES)
         X(TOK_LEAVE)
         X(TOK_SKIP)
+        X(TOK_WHILE)
         X(TOK_INT_TYPE)
         X(TOK_TEXT_TYPE)
         X(TOK_BOOL_TYPE)

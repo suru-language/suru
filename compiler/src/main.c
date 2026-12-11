@@ -245,8 +245,16 @@ static int cmd_run(const char *path) {
 
     int rc = cmd_build(path, NULL);
     if (rc != 0) return rc;
+    /* Relative paths without a directory component need a ./ prefix for
+     * the shell to execute them. */
+    char run_cmd[1150];
+    if (strchr(out_exe, '/')) {
+        snprintf(run_cmd, sizeof(run_cmd), "%s", out_exe);
+    } else {
+        snprintf(run_cmd, sizeof(run_cmd), "./%s", out_exe);
+    }
     fflush(stdout);
-    int r = system(out_exe);
+    int r = system(run_cmd);
     return (r == 0) ? 0 : 1;
 }
 

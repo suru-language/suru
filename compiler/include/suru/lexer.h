@@ -23,6 +23,7 @@ typedef enum {
     TOK_GIVES,
     TOK_LEAVE,
     TOK_SKIP,
+    TOK_WHILE,
 
     /* Type names */
     TOK_INT_TYPE,     /* Int */

@@ -359,33 +359,6 @@ fail:
     return NULL;
 }
 
-/* Parse a comma-terminated argument list for a statement-level invoke. */
-static AstNode **parse_invoke_args(Parser *p, int *out_n) {
-    AstNode **args = NULL;
-    int n = 0, cap = 0;
-    for (;;) {
-        while (at(p, TOK_NEWLINE)) advance(p);
-        AstNode *arg = parse_or(p);
-        if (!arg) goto fail;
-        if (n + 1 > cap) {
-            cap = cap ? cap * 2 : 4;
-            args = (AstNode **)realloc(args, (size_t)cap * sizeof(AstNode *));
-        }
-        args[n++] = arg;
-        if (at(p, TOK_COMMA)) {
-            advance(p);
-            continue;
-        }
-        break;
-    }
-    *out_n = n;
-    return args;
-fail:
-    for (int i = 0; i < n; i++) ast_free(args[i]);
-    free(args);
-    return NULL;
-}
-
 static AstNode *parse_conditional(Parser *p) {
     int line = p->cur.line, col = p->cur.column;
     expect(p, TOK_CHOOSE, "'choose'");
@@ -447,7 +420,7 @@ fail:
 static AstNode *parse_loop(Parser *p) {
     int line = p->cur.line, col = p->cur.column;
     expect(p, TOK_REPEAT, "'repeat'");
-    if (!expect(p, TOK_WHEN, "'while' after 'repeat'")) return NULL;
+    if (!expect(p, TOK_WHILE, "'while' after 'repeat'")) return NULL;
 
     AstNode *cond = parse_or(p);
     if (!cond) return NULL;
