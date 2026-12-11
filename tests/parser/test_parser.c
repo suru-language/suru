@@ -103,12 +103,12 @@ static void test_arithmetic(void) {
     CHECK_EQ(fn->n_body, 5, "five statements");
     /* hold immutable */
     AstNode *d = fn->body[0];
-    CHECK(d->kind == AST_VAR_DECL && !d->mutable, "hold is immutable");
+    CHECK(d->kind == AST_VAR_DECL && !d->mutable_, "hold is immutable");
     CHECK(strcmp(d->name, "a") == 0, "hold name");
     CHECK(d->init->kind == AST_INT_LIT && d->init->int_value == 10, "hold init 10");
     /* vary mutable */
     d = fn->body[1];
-    CHECK(d->kind == AST_VAR_DECL && d->mutable, "vary is mutable");
+    CHECK(d->kind == AST_VAR_DECL && d->mutable_, "vary is mutable");
     /* set assignment */
     AstNode *a = fn->body[2];
     CHECK(a->kind == AST_ASSIGN && strcmp(a->target, "b") == 0, "assign target b");
