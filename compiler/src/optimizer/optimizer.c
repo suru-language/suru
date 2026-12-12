@@ -77,6 +77,9 @@ static int instr_has_side_effects(const IrInstr *in) {
     switch (in->op) {
         case IR_SHOW: case IR_CALL: case IR_STORE:
         case IR_BR: case IR_BR_COND: case IR_RET: case IR_UNREACHABLE:
+        /* Lists are kept conservatively: construction allocates and
+         * indexing may raise a defined runtime error. */
+        case IR_LIST_MAKE: case IR_LIST_AT: case IR_LIST_LEN:
             return 1;
         default:
             return 0;

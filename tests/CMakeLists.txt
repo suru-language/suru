@@ -77,6 +77,18 @@ add_executable(test_optimizer
 )
 target_compile_options(test_optimizer PRIVATE -Wall -Wextra)
 add_test(NAME optimizer_cases COMMAND test_optimizer)
+# ---- 0.3 list / collection tests -------------------------------------
+add_executable(test_lists
+    lists/test_lists.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/lexer/lexer.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/ast.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/parser/parser.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/semantic/semantic.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ir/ir.c
+)
+target_compile_options(test_lists PRIVATE -Wall -Wextra)
+add_test(NAME lists_cases COMMAND test_lists)
+
 
 # ---- -O0/-O1 equivalence over all valid fixtures ---------------------
 add_test(NAME opt_equivalence
