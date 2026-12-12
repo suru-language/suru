@@ -25,11 +25,15 @@ typedef enum {
     IR_BR_COND,
     IR_BR,
     IR_RET,
-    IR_UNREACHABLE
+    IR_UNREACHABLE,
+    IR_LIST_MAKE,   /* dest = list; arg_temps[] = elements; a_type = element */
+    IR_LIST_AT,     /* dest = element; a_temp = list, b_temp = index */
+    IR_LIST_LEN     /* dest = Int; a_temp = list */
 } IrOp;
 
 typedef struct {
     IrOp op;
+    int line;            /* source line where available (0 = unknown) */
     /* Destination temp index, or -1 for instructions without a result. */
     int dest;
     SuruType dest_type;
@@ -82,7 +86,11 @@ typedef struct IrModule {
     IrFunction *functions;
     int n_functions;
     int cap_functions;
+    char *source_file;   /* optional; used for runtime diagnostics */
 } IrModule;
+
+/* Attach the source file name used in runtime error messages. */
+void ir_set_source_file(IrModule *m, const char *file);
 
 /* Lower a validated AST program into IR. Returns module or NULL. */
 IrModule *ir_lower(const AstNode *program);
