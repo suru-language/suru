@@ -155,27 +155,43 @@ static AstNode *parse_or(Parser *p);
 static AstNode *parse_invocation(Parser *p, int line, int col) {
     /* cur is TOK_INVOKE */
     advance(p);
-    char *name = take_ident(p, "function name");
+    char *name = take_call_name(p);
     if (!name) return NULL;
 
     AstNode **args = NULL;
     int n_args = 0, cap = 0;
+    int outer_list_depth = p->list_element_depth;
 
     if (at(p, TOK_USING)) {
         advance(p);
-        /* Greedy argument list (decision D5): full expressions,
-         * comma-separated. The list ends at the first newline that is not
-         * preceded by a comma (blank lines after a comma are skipped). */
+        p->call_depth++;
+        /* Argument list: full expressions separated by commas. The list
+         * ends at the first newline not preceded by a comma. A comma is
+         * rejected when it belongs to an unparenthesized nested call or
+         * to a call inside a bare list element (0.3 rules). */
         if (!at(p, TOK_NEWLINE) && !at(p, TOK_EOF)) {
             for (;;) {
                 AstNode *arg = parse_or(p);
-                if (!arg) { free(name); return NULL; }
+                if (!arg) { free(name); p->call_depth--; return NULL; }
                 if (n_args + 1 > cap) {
                     cap = cap ? cap * 2 : 4;
                     args = (AstNode **)realloc(args, (size_t)cap * sizeof(AstNode *));
                 }
                 args[n_args++] = arg;
                 if (at(p, TOK_COMMA)) {
+                    if (p->call_depth > 1) {
+                        perr(p, "nested invocation arguments must be parenthesized");
+                        free(name);
+                        p->call_depth--;
+                        return NULL;
+                    }
+                    if (outer_list_depth > 0) {
+                        perr(p, "parenthesize an invocation with arguments "
+                                "when used as a list element");
+                        free(name);
+                        p->call_depth--;
+                        return NULL;
+                    }
                     advance(p);
                     /* After a comma, blank lines are allowed before the
                      * next argument. */
@@ -185,6 +201,7 @@ static AstNode *parse_invocation(Parser *p, int line, int col) {
                 break;
             }
         }
+        p->call_depth--;
     }
     return ast_call_new(name, args, n_args, line, col);
 }
