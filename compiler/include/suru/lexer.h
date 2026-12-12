@@ -16,14 +16,21 @@ typedef enum {
     TOK_LPAREN,   /* ( */
     TOK_RPAREN,   /* ) */
     TOK_COMMA,    /* , */
+    TOK_LBRACE,   /* { (list literal) */
+    TOK_RBRACE,   /* } (list literal) */
 
-    /* 0.2 keywords */
+    /* 0.2/0.3 keywords */
     TOK_WEAVE,
     TOK_TAKING,
     TOK_GIVES,
     TOK_LEAVE,
     TOK_SKIP,
     TOK_WHILE,
+    TOK_EACH,     /* repeat each */
+    TOK_IN,       /* ... in collection */
+    TOK_LIST,     /* list{...} literal */
+    TOK_LIST_TYPE,/* List of T */
+    TOK_LENGTH,   /* built-in length */
 
     /* Type names */
     TOK_INT_TYPE,     /* Int */

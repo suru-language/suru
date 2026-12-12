@@ -28,6 +28,32 @@ char *suru_strdup(const char *s) {
 }
 
 /* ------------------------------------------------------------------ */
+/*  List type helpers                                                   */
+/* ------------------------------------------------------------------ */
+int suru_type_is_list(SuruType type) {
+    return type == TYPE_LIST_INT || type == TYPE_LIST_TEXT ||
+           type == TYPE_LIST_BOOL;
+}
+
+SuruType suru_list_element_type(SuruType list_type) {
+    switch (list_type) {
+        case TYPE_LIST_INT:  return TYPE_INT;
+        case TYPE_LIST_TEXT: return TYPE_TEXT;
+        case TYPE_LIST_BOOL: return TYPE_BOOL;
+        default:             return TYPE_ERROR;
+    }
+}
+
+SuruType suru_list_type_of(SuruType element_type) {
+    switch (element_type) {
+        case TYPE_INT:  return TYPE_LIST_INT;
+        case TYPE_TEXT: return TYPE_LIST_TEXT;
+        case TYPE_BOOL: return TYPE_LIST_BOOL;
+        default:        return TYPE_ERROR;
+    }
+}
+
+/* ------------------------------------------------------------------ */
 /*  Constructors                                                        */
 /* ------------------------------------------------------------------ */
 AstNode *ast_program_new(void) {
@@ -109,6 +135,16 @@ AstNode *ast_repeat_new(AstNode *cond, AstNode **body, int n_body,
     return n;
 }
 
+AstNode *ast_each_new(const char *var_name, AstNode *collection,
+                      AstNode **body, int n_body, int line, int column) {
+    AstNode *n = node_new(AST_EACH, line, column);
+    n->name = dup_str(var_name);
+    n->expr = collection;
+    n->body = body;
+    n->n_body = n_body;
+    return n;
+}
+
 AstNode *ast_leave_new(int line, int column) {
     return node_new(AST_LEAVE, line, column);
 }
@@ -132,6 +168,22 @@ AstNode *ast_call_new(const char *callee, AstNode **args, int n_args,
     n->name = dup_str(callee);
     n->args = args;
     n->n_args = n_args;
+    return n;
+}
+
+AstNode *ast_list_new(AstNode **elements, int n_elements,
+                      int line, int column) {
+    AstNode *n = node_new(AST_LIST_LIT, line, column);
+    n->args = elements;
+    n->n_args = n_elements;
+    return n;
+}
+
+AstNode *ast_list_index_new(AstNode *collection, AstNode *index,
+                            int line, int column) {
+    AstNode *n = node_new(AST_LIST_INDEX, line, column);
+    n->lhs = collection;
+    n->rhs = index;
     return n;
 }
 
@@ -265,10 +317,13 @@ const char *ast_kind_to_string(AstKind kind) {
         case AST_WHEN_ARM:      return "WHEN";
         case AST_OTHERWISE_ARM: return "OTHERWISE";
         case AST_REPEAT:        return "REPEAT";
+        case AST_EACH:          return "EACH";
         case AST_LEAVE:         return "LEAVE";
         case AST_SKIP:          return "SKIP";
         case AST_INVOKE:        return "INVOKE";
         case AST_CALL_EXPR:     return "CALL";
+        case AST_LIST_LIT:      return "LIST_LIT";
+        case AST_LIST_INDEX:    return "LIST_INDEX";
         case AST_BINARY:        return "BINARY";
         case AST_UNARY:         return "UNARY";
         case AST_IDENT:         return "IDENT";
@@ -301,11 +356,14 @@ const char *suru_op_to_string(SuruOp op) {
 
 const char *suru_type_to_string(SuruType type) {
     switch (type) {
-        case TYPE_INT:     return "Int";
-        case TYPE_TEXT:    return "Text";
-        case TYPE_BOOL:    return "Bool";
-        case TYPE_NOTHING: return "Nothing";
-        default:           return "<error>";
+        case TYPE_INT:        return "Int";
+        case TYPE_TEXT:       return "Text";
+        case TYPE_BOOL:       return "Bool";
+        case TYPE_LIST_INT:   return "List of Int";
+        case TYPE_LIST_TEXT:  return "List of Text";
+        case TYPE_LIST_BOOL:  return "List of Bool";
+        case TYPE_NOTHING:    return "Nothing";
+        default:              return "<error>";
     }
 }
 
@@ -336,6 +394,12 @@ void ast_dump(const AstNode *n, int indent) {
         case AST_INVOKE:
         case AST_CALL_EXPR:
             printf(" '%s'(%d args)", n->name, n->n_args);
+            break;
+        case AST_LIST_LIT:
+            printf(" (%d elements)", n->n_args);
+            break;
+        case AST_EACH:
+            printf(" each '%s'", n->name);
             break;
         case AST_IDENT:
             printf(" '%s'", n->ident_name);
