@@ -287,6 +287,26 @@ static SuruType call_return_type(LowerCtx *c, const char *name) {
 static Value lower_call(LowerCtx *c, const AstNode *call) {
     Value bad; memset(&bad, 0, sizeof(bad)); bad.temp = -1; bad.type = TYPE_ERROR;
 
+    /* Reserved built-in: length(list) -> Int */
+    if (strcmp(call->name, "length") == 0) {
+        if (call->n_args != 1) {
+            lerr(c, call->line, call->column,
+                 "length expects exactly 1 argument");
+            return bad;
+        }
+        Value a = lower_expr(c, call->args[0]);
+        if (c->fail) return bad;
+        int at = materialize(c, a);
+        int t = new_temp(c);
+        IrInstr *in = block_add_instr(cur_block(c));
+        in->op = IR_LIST_LEN;
+        in->dest = t;
+        in->dest_type = TYPE_INT;
+        in->a_temp = at;
+        in->a_type = a.type;
+        return val_temp(t, TYPE_INT);
+    }
+
     int n = call->n_args;
     int *arg_temps = NULL;
     if (n > 0) arg_temps = (int *)calloc((size_t)n, sizeof(int));
