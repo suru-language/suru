@@ -1336,9 +1336,14 @@ int ir_verify(const IrModule *m, char **err_out) {
                     /* actual type vs declared operand type (when known) */
                     if (temp_types[temp] != TYPE_NONE &&
                         temp_types[temp] != operand_types[o]) {
+                        char msg[160];
+                        snprintf(msg, sizeof(msg),
+                                 "operand %%t%d has type %s but is used as %s",
+                                 temp, suru_type_to_string(temp_types[temp]),
+                                 suru_type_to_string(operand_types[o]));
                         free(temp_types); free(def_block); free(def_idx);
                         free(reachable); free(pred); free(dom);
-                        return fail_v(err_out, "operand type does not match temporary type");
+                        return fail_v(err_out, msg);
                     }
                 }
 
