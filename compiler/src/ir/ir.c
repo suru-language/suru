@@ -386,6 +386,47 @@ static Value lower_expr(LowerCtx *c, const AstNode *expr) {
         case AST_CALL_EXPR:
             return lower_call(c, expr);
 
+        case AST_LIST_LIT: {
+            int n = expr->n_args;
+            int *elem_temps = NULL;
+            SuruType elem = TYPE_ERROR;
+            if (n > 0) elem_temps = (int *)calloc((size_t)n, sizeof(int));
+            for (int i = 0; i < n; i++) {
+                Value v = lower_expr(c, expr->args[i]);
+                if (c->fail) { free(elem_temps); return bad; }
+                if (i == 0) elem = v.type;
+                elem_temps[i] = materialize(c, v);
+            }
+            int t = new_temp(c);
+            IrInstr *in = block_add_instr(cur_block(c));
+            in->op = IR_LIST_MAKE;
+            in->dest = t;
+            in->dest_type = suru_list_type_of(elem);
+            in->arg_temps = elem_temps;
+            in->n_args = n;
+            in->a_type = elem;
+            in->line = expr->line;
+            return val_temp(t, in->dest_type);
+        }
+
+        case AST_LIST_INDEX: {
+            Value coll = lower_expr(c, expr->lhs);
+            if (c->fail) return bad;
+            Value idx = lower_expr(c, expr->rhs);
+            if (c->fail) return bad;
+            int ct = materialize(c, coll);
+            int it = materialize(c, idx);
+            int t = new_temp(c);
+            IrInstr *in = block_add_instr(cur_block(c));
+            in->op = IR_LIST_AT;
+            in->dest = t;
+            in->dest_type = suru_list_element_type(coll.type);
+            in->a_temp = ct; in->a_type = coll.type;
+            in->b_temp = it; in->b_type = idx.type;
+            in->line = expr->line;
+            return val_temp(t, in->dest_type);
+        }
+
         default:
             lerr(c, expr->line, expr->column, "lowering: unsupported expression");
             return bad;
