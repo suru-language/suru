@@ -74,6 +74,7 @@ static int build_pipeline(const char *path, int dump_ir, int opt_level) {
     sem_free(sa);
 
     IrModule *ir = ir_lower(program);
+    if (ir) ir_set_source_file(ir, path);
     if (!ir) {
         fprintf(stderr, "%s: error: IR lowering failed\n", path);
         ast_free(program);
@@ -176,6 +177,7 @@ static int cmd_build(const char *path, const char *out_override, int opt_level) 
     sem_free(sa);
 
     IrModule *ir = ir_lower(program);
+    if (ir) ir_set_source_file(ir, path);
     if (!ir) {
         fprintf(stderr, "%s: error: IR lowering failed\n", path);
         ast_free(program);

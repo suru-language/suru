@@ -86,6 +86,26 @@ typedef struct {
     LLVMTypeRef ty_show_bool_fn;
     LLVMTypeRef ty_strcmp_fn;
 
+    /* list runtime */
+    LLVMValueRef fn_show_list;
+    LLVMValueRef fn_list_int;
+    LLVMValueRef fn_list_text;
+    LLVMValueRef fn_list_bool;
+    LLVMValueRef fn_list_length;
+    LLVMValueRef fn_list_at_int;
+    LLVMValueRef fn_list_at_text;
+    LLVMValueRef fn_list_at_bool;
+    LLVMTypeRef ty_show_list_fn;
+    LLVMTypeRef ty_list_int_fn;
+    LLVMTypeRef ty_list_text_fn;
+    LLVMTypeRef ty_list_bool_fn;
+    LLVMTypeRef ty_list_length_fn;
+    LLVMTypeRef ty_list_at_int_fn;
+    LLVMTypeRef ty_list_at_text_fn;
+    LLVMTypeRef ty_list_at_bool_fn;
+
+    const char *source_file;
+
     /* name -> declared LLVM function type (for LLVMBuildCall2). */
     struct { char *name; LLVMTypeRef ty; } *fn_types;
     int n_fn_types;
@@ -121,6 +141,9 @@ static LLVMTypeRef llvm_type_of(Backend *b, SuruType t) {
         case TYPE_INT:  return b->ty_i64;
         case TYPE_TEXT: return b->ty_ptr;
         case TYPE_BOOL: return b->ty_i1;
+        case TYPE_LIST_INT:
+        case TYPE_LIST_TEXT:
+        case TYPE_LIST_BOOL: return b->ty_ptr;
         case TYPE_NOTHING: return b->ty_void;
         default:        return b->ty_i64;
     }
@@ -137,6 +160,7 @@ typedef struct {
     int temps_cap;
     ValMap vars;                /* slot name -> alloca */
     int is_main_entry;
+    int list_counter;           /* unique names for list value arrays */
 } FnGen;
 
 static void temp_set(FnGen *g, int id, LLVMValueRef v) {
@@ -172,6 +196,22 @@ static LLVMValueRef var_alloca(FnGen *g, LLVMTypeRef ty, const char *name) {
     LLVMDisposeBuilder(entry_b);
     vmap_put(&g->vars, name, slot);
     return slot;
+}
+
+/* Allocate an array of `count` elements at the start of the entry block,
+ * so repeated execution (e.g. in loops) reuses one stack slot. */
+static LLVMValueRef entry_array_alloca(FnGen *g, LLVMTypeRef elem,
+                                       unsigned count, const char *name) {
+    Backend *be = g->be;
+    LLVMBuilderRef entry_b = LLVMCreateBuilderInContext(be->ctx);
+    LLVMBasicBlockRef entry = g->blocks[0];
+    LLVMValueRef first = LLVMGetFirstInstruction(entry);
+    if (first) LLVMPositionBuilder(entry_b, entry, first);
+    else LLVMPositionBuilderAtEnd(entry_b, entry);
+    LLVMValueRef arr = LLVMBuildArrayAlloca(
+        entry_b, elem, LLVMConstInt(be->ty_i64, count, 0), name);
+    LLVMDisposeBuilder(entry_b);
+    return arr;
 }
 
 static int gen_instr(FnGen *g, const IrInstr *in);
@@ -313,6 +353,12 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
         case IR_SHOW: {
             LLVMValueRef v = temp_get(g, in->a_temp);
             if (!v) return 1;
+            if (suru_type_is_list(in->a_type)) {
+                LLVMValueRef args[1] = { v };
+                LLVMBuildCall2(be->builder, be->ty_show_list_fn,
+                               be->fn_show_list, args, 1, NULL);
+                return 0;
+            }
             LLVMValueRef callee = NULL;
             LLVMTypeRef callee_ty = NULL;
             if (in->a_type == TYPE_INT) {
@@ -324,6 +370,79 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             }
             LLVMValueRef args[1] = { v };
             LLVMBuildCall2(be->builder, callee_ty, callee, args, 1, "");
+            return 0;
+        }
+        case IR_LIST_MAKE: {
+            SuruType elem = suru_list_element_type(in->dest_type);
+            LLVMTypeRef elem_ty = (elem == TYPE_TEXT) ? be->ty_ptr : be->ty_i64;
+            char nm[64];
+            snprintf(nm, sizeof(nm), "listvals.%d", g->list_counter++);
+            LLVMValueRef arr = entry_array_alloca(
+                g, elem_ty, (unsigned)in->n_args, nm);
+            for (int a = 0; a < in->n_args; a++) {
+                LLVMValueRef v = temp_get(g, in->arg_temps[a]);
+                if (!v) return 1;
+                if (elem == TYPE_BOOL) {
+                    v = LLVMBuildZExt(be->builder, v, be->ty_i64, "b");
+                }
+                LLVMValueRef idx = LLVMConstInt(be->ty_i64, (unsigned long long)a, 0);
+                LLVMValueRef slot = LLVMBuildGEP2(
+                    be->builder, elem_ty, arr, &idx, 1, "elem");
+                LLVMBuildStore(be->builder, v, slot);
+            }
+            LLVMValueRef count = LLVMConstInt(be->ty_i64, (unsigned long long)in->n_args, 0);
+            LLVMValueRef args[2] = { count, arr };
+            LLVMValueRef callee;
+            LLVMTypeRef callee_ty;
+            if (in->dest_type == TYPE_LIST_INT) {
+                callee = be->fn_list_int; callee_ty = be->ty_list_int_fn;
+            } else if (in->dest_type == TYPE_LIST_TEXT) {
+                callee = be->fn_list_text; callee_ty = be->ty_list_text_fn;
+            } else if (in->dest_type == TYPE_LIST_BOOL) {
+                callee = be->fn_list_bool; callee_ty = be->ty_list_bool_fn;
+            } else {
+                return 1;
+            }
+            LLVMValueRef r = LLVMBuildCall2(
+                be->builder, callee_ty, callee, args, 2, "list");
+            temp_set(g, in->dest, r);
+            return 0;
+        }
+        case IR_LIST_AT: {
+            LLVMValueRef listv = temp_get(g, in->a_temp);
+            LLVMValueRef idx = temp_get(g, in->b_temp);
+            if (!listv || !idx) return 1;
+            LLVMValueRef file = LLVMBuildGlobalStringPtr(
+                be->builder, be->source_file ? be->source_file : "", "srcfile");
+            LLVMValueRef line = LLVMConstInt(be->ty_i64, (unsigned long long)in->line, 0);
+            LLVMValueRef args[4] = { listv, idx, file, line };
+            LLVMValueRef callee;
+            LLVMTypeRef callee_ty;
+            if (in->dest_type == TYPE_INT) {
+                callee = be->fn_list_at_int; callee_ty = be->ty_list_at_int_fn;
+            } else if (in->dest_type == TYPE_TEXT) {
+                callee = be->fn_list_at_text; callee_ty = be->ty_list_at_text_fn;
+            } else if (in->dest_type == TYPE_BOOL) {
+                callee = be->fn_list_at_bool; callee_ty = be->ty_list_at_bool_fn;
+            } else {
+                return 1;
+            }
+            LLVMValueRef r = LLVMBuildCall2(
+                be->builder, callee_ty, callee, args, 4, "at");
+            if (in->dest_type == TYPE_BOOL) {
+                r = LLVMBuildTrunc(be->builder, r, be->ty_i1, "elembool");
+            }
+            temp_set(g, in->dest, r);
+            return 0;
+        }
+        case IR_LIST_LEN: {
+            LLVMValueRef listv = temp_get(g, in->a_temp);
+            if (!listv) return 1;
+            LLVMValueRef args[1] = { listv };
+            LLVMValueRef r = LLVMBuildCall2(
+                be->builder, be->ty_list_length_fn, be->fn_list_length,
+                args, 1, "len");
+            temp_set(g, in->dest, r);
             return 0;
         }
         case IR_BR: {
@@ -494,7 +613,34 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         LLVMTypeRef p2_ptr[2] = { be.ty_ptr, be.ty_ptr };
         be.ty_strcmp_fn = LLVMFunctionType(be.ty_i32, p2_ptr, 2, 0);
         be.fn_strcmp = LLVMAddFunction(be.module, "strcmp", be.ty_strcmp_fn);
+
+        /* list runtime */
+        LLVMTypeRef p1_ptr_l[1] = { be.ty_ptr };
+        be.ty_show_list_fn = LLVMFunctionType(be.ty_void, p1_ptr_l, 1, 0);
+        be.fn_show_list = LLVMAddFunction(be.module, "suru_show_list", be.ty_show_list_fn);
+
+        LLVMTypeRef p_int_ctor[2] = { be.ty_i64, be.ty_ptr };
+        be.ty_list_int_fn = LLVMFunctionType(be.ty_ptr, p_int_ctor, 2, 0);
+        be.fn_list_int = LLVMAddFunction(be.module, "suru_list_int", be.ty_list_int_fn);
+        be.ty_list_text_fn = LLVMFunctionType(be.ty_ptr, p_int_ctor, 2, 0);
+        be.fn_list_text = LLVMAddFunction(be.module, "suru_list_text", be.ty_list_text_fn);
+        be.ty_list_bool_fn = LLVMFunctionType(be.ty_ptr, p_int_ctor, 2, 0);
+        be.fn_list_bool = LLVMAddFunction(be.module, "suru_list_bool", be.ty_list_bool_fn);
+
+        LLVMTypeRef p_len[1] = { be.ty_ptr };
+        be.ty_list_length_fn = LLVMFunctionType(be.ty_i64, p_len, 1, 0);
+        be.fn_list_length = LLVMAddFunction(be.module, "suru_list_length", be.ty_list_length_fn);
+
+        LLVMTypeRef p_at_int[4] = { be.ty_ptr, be.ty_i64, be.ty_ptr, be.ty_i64 };
+        be.ty_list_at_int_fn = LLVMFunctionType(be.ty_i64, p_at_int, 4, 0);
+        be.fn_list_at_int = LLVMAddFunction(be.module, "suru_list_at_int", be.ty_list_at_int_fn);
+        be.ty_list_at_text_fn = LLVMFunctionType(be.ty_ptr, p_at_int, 4, 0);
+        be.fn_list_at_text = LLVMAddFunction(be.module, "suru_list_at_text", be.ty_list_at_text_fn);
+        be.ty_list_at_bool_fn = LLVMFunctionType(be.ty_i64, p_at_int, 4, 0);
+        be.fn_list_at_bool = LLVMAddFunction(be.module, "suru_list_at_bool", be.ty_list_at_bool_fn);
     }
+
+    be.source_file = m->source_file;
 
     /* Declare all SURU functions. The IR entry function becomes LLVM main. */
     int n_fns = m->n_functions;

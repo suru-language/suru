@@ -20,6 +20,12 @@ static IrModule *module_new(void) {
     return m;
 }
 
+void ir_set_source_file(IrModule *m, const char *file) {
+    if (!m) return;
+    free(m->source_file);
+    m->source_file = xstrdup(file);
+}
+
 static IrFunction *module_add_function(IrModule *m, const char *name) {
     if (m->n_functions >= m->cap_functions) {
         m->cap_functions = m->cap_functions ? m->cap_functions * 2 : 4;
@@ -594,6 +600,195 @@ static void lower_repeat(LowerCtx *c, const AstNode *rep) {
     c->block_idx = exit_idx;
 }
 
+/*
+ * repeat each name in xs
+ *   preheader: list = eval(xs); len = list.len(list); index = 0; br cond
+ *   cond:      i = load index; c = i lt len; brc c, body, exit
+ *   body:      elem = list.at(list, i); name = elem; stmts; br step
+ *   step:      i = load index; n = i plus 1; store index, n; br cond
+ *   exit:
+ * The collection and length are evaluated once. `skip` targets step, so the
+ * index advances before the condition is re-tested.
+ */
+static void lower_each(LowerCtx *c, const AstNode *each) {
+    char cond_label[64], body_label[64], step_label[64], exit_label[64];
+    make_label(c, cond_label, sizeof(cond_label), "each_cond");
+    make_label(c, body_label, sizeof(body_label), "each_body");
+    make_label(c, step_label, sizeof(step_label), "each_step");
+    make_label(c, exit_label, sizeof(exit_label), "each_exit");
+
+    int cond_idx = find_or_new_block_idx(c->fn, cond_label);
+    int body_idx = find_or_new_block_idx(c->fn, body_label);
+    int step_idx = find_or_new_block_idx(c->fn, step_label);
+    int exit_idx = find_or_new_block_idx(c->fn, exit_label);
+
+    /* collection value and length in the preheader */
+    Value coll = lower_expr(c, each->expr);
+    if (c->fail) return;
+    int list_t = materialize(c, coll);
+
+    int len_t = new_temp(c);
+    IrInstr *len_in = block_add_instr(cur_block(c));
+    len_in->op = IR_LIST_LEN;
+    len_in->dest = len_t;
+    len_in->dest_type = TYPE_INT;
+    len_in->a_temp = list_t;
+    len_in->a_type = coll.type;
+
+    /* hidden index slot */
+    VarEntry *idx_var = declare_var(c, "$each_index", TYPE_INT,
+                                    c->in_top_level ? 1 : 0);
+    {
+        int zero_t = new_temp(c);
+        IrInstr *z = block_add_instr(cur_block(c));
+        z->op = IR_CONST_I64;
+        z->dest = zero_t;
+        z->dest_type = TYPE_INT;
+        z->a_int = 0;
+        IrInstr *st = block_add_instr(cur_block(c));
+        st->op = IR_STORE;
+        st->target = xstrdup(idx_var->unique);
+        st->a_temp = zero_t;
+        st->a_type = TYPE_INT;
+    }
+
+    /* preheader -> condition */
+    {
+        IrInstr *br = block_add_instr(cur_block(c));
+        br->op = IR_BR;
+        br->target = xstrdup(cond_label);
+    }
+
+    /* condition */
+    c->block_idx = cond_idx;
+    int i_t = new_temp(c);
+    IrInstr *li = block_add_instr(cur_block(c));
+    li->op = IR_LOAD;
+    li->dest = i_t;
+    li->dest_type = TYPE_INT;
+    li->target = xstrdup(idx_var->unique);
+    li->a_var = idx_var->unique;
+    li->a_type = TYPE_INT;
+
+    int cmp_t = new_temp(c);
+    IrInstr *cmp = block_add_instr(cur_block(c));
+    cmp->op = IR_BINOP;
+    cmp->dest = cmp_t;
+    cmp->dest_type = TYPE_BOOL;
+    cmp->binop = OP_BELOW;
+    cmp->a_temp = i_t; cmp->a_type = TYPE_INT;
+    cmp->b_temp = len_t; cmp->b_type = TYPE_INT;
+
+    {
+        IrInstr *brc = block_add_instr(cur_block(c));
+        brc->op = IR_BR_COND;
+        brc->a_temp = cmp_t;
+        brc->a_type = TYPE_BOOL;
+        brc->target = xstrdup(body_label);
+        brc->target2 = xstrdup(exit_label);
+    }
+
+    /* body */
+    c->block_idx = body_idx;
+    enter_scope(c);
+    {
+        int i2_t = new_temp(c);
+        IrInstr *li2 = block_add_instr(cur_block(c));
+        li2->op = IR_LOAD;
+        li2->dest = i2_t;
+        li2->dest_type = TYPE_INT;
+        li2->target = xstrdup(idx_var->unique);
+        li2->a_var = idx_var->unique;
+        li2->a_type = TYPE_INT;
+
+        int elem_t = new_temp(c);
+        IrInstr *at = block_add_instr(cur_block(c));
+        at->op = IR_LIST_AT;
+        at->dest = elem_t;
+        at->dest_type = suru_list_element_type(coll.type);
+        at->a_temp = list_t; at->a_type = coll.type;
+        at->b_temp = i2_t; at->b_type = TYPE_INT;
+        at->line = each->line;
+
+        VarEntry *iter = declare_var(c, each->name,
+                                     suru_list_element_type(coll.type), 0);
+        IrInstr *st = block_add_instr(cur_block(c));
+        st->op = IR_STORE;
+        st->target = xstrdup(iter->unique);
+        st->a_temp = elem_t;
+        st->a_type = suru_list_element_type(coll.type);
+
+        LoopCtx lc;
+        lc.cond_idx = cond_idx;
+        lc.continue_idx = step_idx;
+        lc.exit_idx = exit_idx;
+        lc.parent = c->loop;
+        c->loop = &lc;
+
+        lower_stmts(c, each->body, each->n_body);
+
+        c->loop = lc.parent;
+    }
+    leave_scope(c);
+    if (c->fail) return;
+
+    /* body -> step unless terminated */
+    {
+        IrBlock *ab = &c->fn->blocks[c->block_idx];
+        int terminated = 0;
+        if (ab->n_instrs > 0) {
+            IrOp last = ab->instrs[ab->n_instrs - 1].op;
+            terminated = (last == IR_RET || last == IR_BR || last == IR_BR_COND);
+        }
+        if (!terminated) {
+            IrInstr *br = block_add_instr(cur_block(c));
+            br->op = IR_BR;
+            br->target = xstrdup(step_label);
+        }
+    }
+
+    /* step: index = index plus 1; br cond */
+    c->block_idx = step_idx;
+    {
+        int cur_t = new_temp(c);
+        IrInstr *ld = block_add_instr(cur_block(c));
+        ld->op = IR_LOAD;
+        ld->dest = cur_t;
+        ld->dest_type = TYPE_INT;
+        ld->target = xstrdup(idx_var->unique);
+        ld->a_var = idx_var->unique;
+        ld->a_type = TYPE_INT;
+
+        int one_t = new_temp(c);
+        IrInstr *one = block_add_instr(cur_block(c));
+        one->op = IR_CONST_I64;
+        one->dest = one_t;
+        one->dest_type = TYPE_INT;
+        one->a_int = 1;
+
+        int sum_t = new_temp(c);
+        IrInstr *add = block_add_instr(cur_block(c));
+        add->op = IR_BINOP;
+        add->dest = sum_t;
+        add->dest_type = TYPE_INT;
+        add->binop = OP_PLUS;
+        add->a_temp = cur_t; add->a_type = TYPE_INT;
+        add->b_temp = one_t; add->b_type = TYPE_INT;
+
+        IrInstr *st = block_add_instr(cur_block(c));
+        st->op = IR_STORE;
+        st->target = xstrdup(idx_var->unique);
+        st->a_temp = sum_t;
+        st->a_type = TYPE_INT;
+
+        IrInstr *br = block_add_instr(cur_block(c));
+        br->op = IR_BR;
+        br->target = xstrdup(cond_label);
+    }
+
+    c->block_idx = exit_idx;
+}
+
 static void lower_stmt(LowerCtx *c, const AstNode *stmt) {
     if (c->fail) return;
     switch (stmt->kind) {
@@ -660,6 +855,10 @@ static void lower_stmt(LowerCtx *c, const AstNode *stmt) {
         }
         case AST_REPEAT: {
             lower_repeat(c, stmt);
+            break;
+        }
+        case AST_EACH: {
+            lower_each(c, stmt);
             break;
         }
         case AST_LEAVE: {
@@ -935,6 +1134,7 @@ void ir_free(IrModule *m) {
         free(fn->blocks);
     }
     free(m->functions);
+    free(m->source_file);
     free(m);
 }
 
@@ -965,93 +1165,276 @@ int ir_verify(const IrModule *m, char **err_out) {
     if (err_out) *err_out = NULL;
     if (!m) return fail_v(err_out, "null IR module");
 
-    const int max_temps_cap = 65536;
-    SuruType *temp_types = (SuruType *)calloc((size_t)max_temps_cap, sizeof(SuruType));
-
     for (int fi = 0; fi < m->n_functions; fi++) {
         const IrFunction *fn = &m->functions[fi];
-        int n_temps = 0;
         int has_entry = 0;
-        memset(temp_types, 0, (size_t)max_temps_cap * sizeof(SuruType));
+        int entry_idx = -1;
+        int max_temp = -1;
 
+        /* ---- structural pass: terminators, entry, max temp ---- */
         for (int bi = 0; bi < fn->n_blocks; bi++) {
             const IrBlock *blk = &fn->blocks[bi];
-            if (strcmp(blk->label, "entry") == 0) has_entry = 1;
+            if (strcmp(blk->label, "entry") == 0) { has_entry = 1; entry_idx = bi; }
 
             int n_term = 0;
             for (int k = 0; k < blk->n_instrs; k++) {
                 IrOp op = blk->instrs[k].op;
-                if (op == IR_BR || op == IR_BR_COND || op == IR_RET ||
-                    op == IR_UNREACHABLE) n_term++;
-                if ((op == IR_BR || op == IR_BR_COND || op == IR_RET ||
-                     op == IR_UNREACHABLE) && k != blk->n_instrs - 1) {
-                    free(temp_types);
+                int is_term = (op == IR_BR || op == IR_BR_COND ||
+                               op == IR_RET || op == IR_UNREACHABLE);
+                if (is_term) n_term++;
+                if (is_term && k != blk->n_instrs - 1)
                     return fail_v(err_out, "terminator not last in block");
-                }
-                if (blk->instrs[k].dest >= n_temps) n_temps = blk->instrs[k].dest + 1;
+                if (blk->instrs[k].dest > max_temp)
+                    max_temp = blk->instrs[k].dest;
             }
-            if (n_term != 1) {
-                free(temp_types);
+            if (n_term != 1)
                 return fail_v(err_out, "block must end with exactly one terminator");
-            }
+        }
+        if (!has_entry) return fail_v(err_out, "function has no entry block");
 
+        int ntemps = max_temp + 1;
+        if (ntemps < 1) ntemps = 1;
+        SuruType *temp_types = (SuruType *)calloc((size_t)ntemps, sizeof(SuruType));
+        int *def_block = (int *)malloc((size_t)ntemps * sizeof(int));
+        int *def_idx   = (int *)malloc((size_t)ntemps * sizeof(int));
+        for (int i = 0; i < ntemps; i++) { def_block[i] = -1; def_idx[i] = -1; }
+
+        /* ---- record definitions (SSA uniqueness) ---- */
+        for (int bi = 0; bi < fn->n_blocks; bi++) {
+            const IrBlock *blk = &fn->blocks[bi];
+            for (int k = 0; k < blk->n_instrs; k++) {
+                const IrInstr *in = &blk->instrs[k];
+                if (in->dest < 0) continue;
+                if (in->dest >= ntemps) {
+                    free(temp_types); free(def_block); free(def_idx);
+                    return fail_v(err_out, "temporary index out of range");
+                }
+                if (def_block[in->dest] != -1) {
+                    free(temp_types); free(def_block); free(def_idx);
+                    return fail_v(err_out, "temporary is defined more than once");
+                }
+                def_block[in->dest] = bi;
+                def_idx[in->dest] = k;
+                temp_types[in->dest] = in->dest_type;
+            }
+        }
+
+        /* ---- CFG + dominators (for cross-block use checking) ---- */
+        int n = fn->n_blocks;
+        char *reachable = (char *)calloc((size_t)n, 1);
+        char *pred = (char *)calloc((size_t)n * (size_t)n, 1);
+        char *dom  = (char *)calloc((size_t)n * (size_t)n, 1);
+
+        for (int bi = 0; bi < n; bi++) {
+            const IrBlock *blk = &fn->blocks[bi];
+            if (blk->n_instrs == 0) continue;
+            const IrInstr *last = &blk->instrs[blk->n_instrs - 1];
+            const char *targets[2] = { NULL, NULL };
+            int nt = 0;
+            if (last->op == IR_BR) { targets[nt++] = last->target; }
+            else if (last->op == IR_BR_COND) {
+                targets[nt++] = last->target; targets[nt++] = last->target2;
+            }
+            for (int t = 0; t < nt; t++) {
+                if (!targets[t]) continue;
+                int ti = -1;
+                for (int j = 0; j < n; j++) {
+                    if (strcmp(fn->blocks[j].label, targets[t]) == 0) { ti = j; break; }
+                }
+                if (ti >= 0) pred[(size_t)ti * (size_t)n + (size_t)bi] = 1;
+            }
+        }
+        /* reachability BFS from entry over predecessor-derived successors */
+        reachable[entry_idx] = 1;
+        int changed = 1;
+        while (changed) {
+            changed = 0;
+            for (int b = 0; b < n; b++) {
+                for (int from = 0; from < n; from++) {
+                    if (pred[(size_t)b * (size_t)n + (size_t)from] && reachable[from] &&
+                        !reachable[b]) {
+                        reachable[b] = 1;
+                        changed = 1;
+                    }
+                }
+            }
+        }
+        /* dominator initialization */
+        for (int b = 0; b < n; b++) {
+            if (!reachable[b]) continue;
+            if (b == entry_idx) {
+                dom[(size_t)b * (size_t)n + (size_t)b] = 1;
+            } else {
+                for (int j = 0; j < n; j++) dom[(size_t)b * (size_t)n + (size_t)j] = reachable[j];
+            }
+        }
+        changed = 1;
+        while (changed) {
+            changed = 0;
+            for (int b = 0; b < n; b++) {
+                if (!reachable[b] || b == entry_idx) continue;
+                for (int j = 0; j < n; j++) {
+                    if (!dom[(size_t)b * (size_t)n + (size_t)j]) continue;
+                    if (j == b) continue;
+                    int keep = 1;
+                    int any_pred = 0;
+                    for (int pr = 0; pr < n; pr++) {
+                        if (!pred[(size_t)b * (size_t)n + (size_t)pr]) continue;
+                        any_pred = 1;
+                        if (reachable[pr] && !dom[(size_t)pr * (size_t)n + (size_t)j]) {
+                            keep = 0;
+                            break;
+                        }
+                    }
+                    if (!any_pred || !keep) {
+                        dom[(size_t)b * (size_t)n + (size_t)j] = 0;
+                        changed = 1;
+                    }
+                }
+            }
+        }
+
+        /* ---- per-instruction checks ---- */
+        for (int bi = 0; bi < n; bi++) {
+            const IrBlock *blk = &fn->blocks[bi];
             for (int k = 0; k < blk->n_instrs; k++) {
                 const IrInstr *in = &blk->instrs[k];
 
-                if (in->a_temp >= 0 && in->a_temp >= n_temps) {
-                    free(temp_types);
-                    return fail_v(err_out, "use of undefined temporary");
-                }
-                if (in->b_temp >= 0 && in->b_temp >= n_temps) {
-                    free(temp_types);
-                    return fail_v(err_out, "use of undefined temporary");
-                }
+                /* helper macro-like: validate one temp operand */
+                int operands[3];
+                SuruType operand_types[3];
+                int nops = 0;
+                if (in->a_temp >= 0) { operands[nops]=in->a_temp; operand_types[nops]=in->a_type; nops++; }
+                if (in->b_temp >= 0) { operands[nops]=in->b_temp; operand_types[nops]=in->b_type; nops++; }
                 for (int a = 0; a < in->n_args; a++) {
-                    if (in->arg_temps[a] >= n_temps) {
-                        free(temp_types);
-                        return fail_v(err_out, "call argument use of undefined temporary");
-                    }
+                    operands[nops]=in->arg_temps[a]; operand_types[nops]=in->a_type; nops++;
                 }
-                if (in->dest >= 0 && in->dest < max_temps_cap) {
-                    temp_types[in->dest] = in->dest_type;
+
+                for (int o = 0; o < nops; o++) {
+                    int temp = operands[o];
+                    if (temp < 0 || temp >= ntemps || def_block[temp] == -1) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "use of undefined temporary");
+                    }
+                    int db = def_block[temp], di = def_idx[temp];
+                    if (db == bi) {
+                        if (di >= k) {
+                            free(temp_types); free(def_block); free(def_idx);
+                            free(reachable); free(pred); free(dom);
+                            return fail_v(err_out, "temporary used before its definition");
+                        }
+                    } else if (!reachable[bi]) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "cross-block temporary use in unreachable block");
+                    } else if (!dom[(size_t)db * (size_t)n + (size_t)bi]) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "temporary use is not dominated by its definition");
+                    }
+                    /* actual type vs declared operand type (when known) */
+                    if (temp_types[temp] != TYPE_NONE &&
+                        temp_types[temp] != operand_types[o]) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "operand type does not match temporary type");
+                    }
                 }
 
                 if (in->op == IR_BINOP) {
                     SuruOp o = in->binop;
                     if (o == OP_AND || o == OP_OR) {
                         if (in->a_type != TYPE_BOOL || in->b_type != TYPE_BOOL) {
-                            free(temp_types);
+                            free(temp_types); free(def_block); free(def_idx);
+                            free(reachable); free(pred); free(dom);
                             return fail_v(err_out, "logical op requires Bool operands");
                         }
                     } else if (o == OP_IS || o == OP_DIFFERS_FROM) {
                         if (in->a_type != in->b_type) {
-                            free(temp_types);
+                            free(temp_types); free(def_block); free(def_idx);
+                            free(reachable); free(pred); free(dom);
                             return fail_v(err_out, "equality requires same operand types");
+                        }
+                        if (suru_type_is_list(in->a_type)) {
+                            free(temp_types); free(def_block); free(def_idx);
+                            free(reachable); free(pred); free(dom);
+                            return fail_v(err_out, "equality on lists is not supported");
                         }
                     } else {
                         if (in->a_type != TYPE_INT || in->b_type != TYPE_INT) {
-                            free(temp_types);
+                            free(temp_types); free(def_block); free(def_idx);
+                            free(reachable); free(pred); free(dom);
                             return fail_v(err_out, "arithmetic/comparison requires Int operands");
                         }
                     }
                 }
                 if (in->op == IR_UNOP) {
                     if (in->unop == OP_NOT && in->a_type != TYPE_BOOL) {
-                        free(temp_types);
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
                         return fail_v(err_out, "'not' requires Bool operand");
                     }
                     if (in->unop == OP_MINUS && in->a_type != TYPE_INT) {
-                        free(temp_types);
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
                         return fail_v(err_out, "unary minus requires Int operand");
                     }
                 }
 
+                if (in->op == IR_LIST_MAKE) {
+                    if (!suru_type_is_list(in->dest_type)) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "list construction needs a list result type");
+                    }
+                    SuruType elem = suru_list_element_type(in->dest_type);
+                    if (in->a_type != elem) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "list element type inconsistent");
+                    }
+                    for (int a = 0; a < in->n_args; a++) {
+                        int t = in->arg_temps[a];
+                        if (temp_types[t] != TYPE_NONE && temp_types[t] != elem) {
+                            free(temp_types); free(def_block); free(def_idx);
+                            free(reachable); free(pred); free(dom);
+                            return fail_v(err_out, "list element has wrong type");
+                        }
+                    }
+                }
+                if (in->op == IR_LIST_AT) {
+                    if (!suru_type_is_list(in->a_type)) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "indexing requires a list operand");
+                    }
+                    if (in->b_type != TYPE_INT) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "list index must be Int");
+                    }
+                    if (in->dest_type != suru_list_element_type(in->a_type)) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "list index result type mismatch");
+                    }
+                }
+                if (in->op == IR_LIST_LEN) {
+                    if (!suru_type_is_list(in->a_type) || in->dest_type != TYPE_INT) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "list length requires a list and yields Int");
+                    }
+                }
+
                 if (in->op == IR_BR && !block_exists(fn, in->target)) {
-                    free(temp_types);
+                    free(temp_types); free(def_block); free(def_idx);
+                    free(reachable); free(pred); free(dom);
                     if (err_out) {
-                        size_t n = strlen(in->target ? in->target : "?") + 64;
-                        *err_out = malloc(n);
-                        snprintf(*err_out, n, "branch to unknown label '%s' in fn '%s'",
+                        size_t sz = strlen(in->target ? in->target : "?") + 64;
+                        *err_out = (char *)malloc(sz);
+                        snprintf(*err_out, sz, "branch to unknown label '%s' in fn '%s'",
                                  in->target ? in->target : "?", fn->name);
                     }
                     return 0;
@@ -1059,42 +1442,59 @@ int ir_verify(const IrModule *m, char **err_out) {
                 if (in->op == IR_BR_COND) {
                     if (!block_exists(fn, in->target) ||
                         !block_exists(fn, in->target2)) {
-                        free(temp_types);
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
                         return fail_v(err_out, "branch to unknown label");
                     }
                     if (in->a_type != TYPE_BOOL) {
-                        free(temp_types);
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
                         return fail_v(err_out, "conditional branch requires Bool");
                     }
                 }
                 if (in->op == IR_CALL) {
                     const IrFunction *callee = find_fn_ir(m, in->target);
                     if (!callee) {
-                        free(temp_types);
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
                         return fail_v(err_out, "call to unknown function");
                     }
                     if (in->n_args != callee->n_params) {
-                        free(temp_types);
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
                         return fail_v(err_out, "call arity does not match callee signature");
                     }
+                    for (int a = 0; a < in->n_args; a++) {
+                        int t = in->arg_temps[a];
+                        SuruType actual = (t >= 0 && t < ntemps) ? temp_types[t] : TYPE_NONE;
+                        if (actual != TYPE_NONE && actual != callee->params[a].type) {
+                            free(temp_types); free(def_block); free(def_idx);
+                            free(reachable); free(pred); free(dom);
+                            return fail_v(err_out, "call argument type does not match callee parameter");
+                        }
+                    }
                     if (in->dest >= 0 && in->dest_type != callee->ret_type) {
-                        free(temp_types);
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
                         return fail_v(err_out, "call result type does not match callee return type");
                     }
                 }
                 if (in->op == IR_RET) {
                     if (fn->ret_type == TYPE_NOTHING) {
                         if (in->a_temp >= 0) {
-                            free(temp_types);
+                            free(temp_types); free(def_block); free(def_idx);
+                            free(reachable); free(pred); free(dom);
                             return fail_v(err_out, "Nothing function returns a value");
                         }
                     } else {
                         if (in->a_temp < 0) {
-                            free(temp_types);
+                            free(temp_types); free(def_block); free(def_idx);
+                            free(reachable); free(pred); free(dom);
                             return fail_v(err_out, "typed function requires a returned value");
                         }
                         if (in->a_type != fn->ret_type) {
-                            free(temp_types);
+                            free(temp_types); free(def_block); free(def_idx);
+                            free(reachable); free(pred); free(dom);
                             return fail_v(err_out, "return type does not match function signature");
                         }
                     }
@@ -1102,12 +1502,13 @@ int ir_verify(const IrModule *m, char **err_out) {
             }
         }
 
-        if (!has_entry) {
-            free(temp_types);
-            return fail_v(err_out, "function has no entry block");
-        }
+        free(temp_types);
+        free(def_block);
+        free(def_idx);
+        free(reachable);
+        free(pred);
+        free(dom);
     }
-    free(temp_types);
     return 1;
 }
 
@@ -1207,6 +1608,22 @@ void ir_dump(const IrModule *m) {
                         break;
                     case IR_UNREACHABLE:
                         printf("unreachable");
+                        break;
+                    case IR_LIST_MAKE:
+                        printf("%%t%d = list.make %s(", in->dest,
+                               suru_type_to_string(in->dest_type));
+                        for (int a = 0; a < in->n_args; a++) {
+                            if (a) printf(", ");
+                            printf("%%t%d", in->arg_temps[a]);
+                        }
+                        printf(")");
+                        break;
+                    case IR_LIST_AT:
+                        printf("%%t%d = list.at %%t%d, %%t%d",
+                               in->dest, in->a_temp, in->b_temp);
+                        break;
+                    case IR_LIST_LEN:
+                        printf("%%t%d = list.len %%t%d", in->dest, in->a_temp);
                         break;
                 }
                 printf("\n");
