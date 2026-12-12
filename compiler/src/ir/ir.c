@@ -1186,7 +1186,7 @@ static char *verify_temp_use(int temp, SuruType expected,
         char *msg = (char *)malloc(96);
         snprintf(msg, 96, "cross-block use of %%t%d in unreachable block", temp);
         return msg;
-    } else if (!dom[(size_t)db * (size_t)n_blocks + (size_t)use_block]) {
+    } else if (!dom[(size_t)use_block * (size_t)n_blocks + (size_t)db]) {
         char *msg = (char *)malloc(96);
         snprintf(msg, 96, "use of %%t%d is not dominated by its definition", temp);
         return msg;
