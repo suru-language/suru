@@ -17,9 +17,17 @@ typedef enum {
     TYPE_INT,
     TYPE_TEXT,
     TYPE_BOOL,
+    TYPE_LIST_INT,
+    TYPE_LIST_TEXT,
+    TYPE_LIST_BOOL,
     TYPE_NOTHING,
     TYPE_ERROR
 } SuruType;
+
+/* List type helpers (0.3 supports only flat Int/Text/Bool lists). */
+int suru_type_is_list(SuruType type);
+SuruType suru_list_element_type(SuruType list_type);
+SuruType suru_list_type_of(SuruType element_type);
 
 typedef enum {
     AST_PROGRAM,
@@ -33,10 +41,13 @@ typedef enum {
     AST_WHEN_ARM,
     AST_OTHERWISE_ARM,
     AST_REPEAT,       /* repeat while cond ... finish repeat */
+    AST_EACH,         /* repeat each name in collection ... finish repeat */
     AST_LEAVE,        /* leave repeat */
     AST_SKIP,         /* skip repeat */
     AST_INVOKE,       /* statement call: invoke name using args */
     AST_CALL_EXPR,    /* invocation in expression position */
+    AST_LIST_LIT,     /* list{e1, e2, ...} */
+    AST_LIST_INDEX,   /* collection at index */
     AST_BINARY,
     AST_UNARY,
     AST_IDENT,
@@ -143,12 +154,18 @@ AstNode *ast_when_new(AstNode *cond, AstNode **body, int n_body,
 AstNode *ast_otherwise_new(AstNode **body, int n_body, int line, int column);
 AstNode *ast_repeat_new(AstNode *cond, AstNode **body, int n_body,
                         int line, int column);
+AstNode *ast_each_new(const char *var_name, AstNode *collection,
+                      AstNode **body, int n_body, int line, int column);
 AstNode *ast_leave_new(int line, int column);
 AstNode *ast_skip_new(int line, int column);
 AstNode *ast_invoke_new(const char *callee, AstNode **args, int n_args,
                         int line, int column);
 AstNode *ast_call_new(const char *callee, AstNode **args, int n_args,
                       int line, int column);
+AstNode *ast_list_new(AstNode **elements, int n_elements,
+                      int line, int column);
+AstNode *ast_list_index_new(AstNode *collection, AstNode *index,
+                            int line, int column);
 AstNode *ast_binary_new(SuruOp op, AstNode *lhs, AstNode *rhs,
                         int line, int column);
 AstNode *ast_unary_new(SuruOp op, AstNode *operand, int line, int column);
