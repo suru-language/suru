@@ -137,6 +137,24 @@ All 0.2 rules remain normative: add/sub/mul wrap modulo 2^64; division truncates
 
 `-O0` remains the default and performs no optional passes. `-O1` performs only the conservative documented passes. Every valid program must have equivalent stdout, stderr/defined runtime errors, and exit status at both levels.
 
-## 6. Deferred
+## 6. Invalid examples (must be rejected)
+
+```suru
+hold xs as list{1, text{a}}      note{ mixed element types }
+hold xs as list{}               note{ cannot infer element type }
+hold xs as list{list{1}}         note{ nested lists deferred }
+show 5 at 0                     note{ indexing requires a list }
+hold xs as list{1}
+show xs at text{a}              note{ index must be Int }
+hold xs as list{1}
+hold ys as list{1}
+show xs is ys                   note{ equality on lists deferred }
+repeat each x in 5              note{ iteration requires a list }
+    show x
+finish repeat
+invoke f using invoke g using 1, 2   note{ parenthesize the nested call }
+```
+
+## 7. Deferred
 
 Mutable elements, `append`/`remove`, maps/sets, nested collections, comprehensions, modules/imports, structures/enums/generics, concurrency/async, advanced errors, ownership/borrowing, package infrastructure, debugger, language server, and self-hosting remain deferred.
