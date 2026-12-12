@@ -210,6 +210,11 @@ static SuruType type_of_binary(SemAnalyzer *sa, const AstNode *node,
                           suru_type_to_string(lt), suru_type_to_string(rt));
                 return TYPE_ERROR;
             }
+            if (suru_type_is_list(lt)) {
+                set_error(sa, node->line, node->column,
+                          "equality on List values is not supported in SURU 0.3");
+                return TYPE_ERROR;
+            }
             return TYPE_BOOL;
 
         case OP_AND: case OP_OR:
@@ -231,6 +236,26 @@ static SuruType type_of_binary(SemAnalyzer *sa, const AstNode *node,
  * callee return type (TYPE_NOTHING if the callee returns nothing);
  * otherwise returns TYPE_NOTHING (statement position). */
 static SuruType type_of_call(SemAnalyzer *sa, const AstNode *call, int want_value) {
+    /* Reserved built-in: length(list) -> Int */
+    if (strcmp(call->name, "length") == 0) {
+        if (call->n_args != 1) {
+            set_error(sa, call->line, call->column,
+                      "length expects exactly 1 argument (a list), got %d",
+                      call->n_args);
+            for (int i = 0; i < call->n_args; i++) (void)type_of_expr(sa, call->args[i]);
+            return TYPE_ERROR;
+        }
+        SuruType at = type_of_expr(sa, call->args[0]);
+        if (at == TYPE_ERROR) return TYPE_ERROR;
+        if (!suru_type_is_list(at)) {
+            set_error(sa, call->args[0]->line, call->args[0]->column,
+                      "length requires a List argument (got %s)",
+                      suru_type_to_string(at));
+            return TYPE_ERROR;
+        }
+        return want_value ? TYPE_INT : TYPE_NOTHING;
+    }
+
     FnSig *sig = find_sig(sa->signatures, call->name);
     if (!sig) {
         set_error(sa, call->line, call->column,
