@@ -1191,7 +1191,8 @@ static char *verify_temp_use(int temp, SuruType expected,
         snprintf(msg, 96, "use of %%t%d is not dominated by its definition", temp);
         return msg;
     }
-    if (temp_types[temp] != TYPE_NONE && temp_types[temp] != expected) {
+    if (expected != TYPE_NONE && temp_types[temp] != TYPE_NONE &&
+        temp_types[temp] != expected) {
         char *msg = (char *)malloc(160);
         snprintf(msg, 160, "operand %%t%d has type %s but is used as %s",
                  temp, suru_type_to_string(temp_types[temp]),
@@ -1349,9 +1350,13 @@ int ir_verify(const IrModule *m, char **err_out) {
                     if (!uerr) uerr = verify_temp_use(
                         in->b_temp, in->b_type, temp_types, def_block,
                         def_idx, dom, reachable, n, ntemps, bi, k);
+                    /* list.make args share the element type; call args are
+                     * typed by the callee signature check below. */
+                    SuruType arg_expected =
+                        (in->op == IR_LIST_MAKE) ? in->a_type : TYPE_NONE;
                     for (int a = 0; !uerr && a < in->n_args; a++) {
                         uerr = verify_temp_use(
-                            in->arg_temps[a], in->a_type, temp_types,
+                            in->arg_temps[a], arg_expected, temp_types,
                             def_block, def_idx, dom, reachable, n, ntemps, bi, k);
                     }
                     if (uerr) {

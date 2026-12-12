@@ -139,8 +139,8 @@ static void test_valid_lists(void) {
         "vary xs as list{1}\nset xs to list{2, 3}\nshow xs\n"), "vary list rebinding valid");
     CHECK(accepted("v_filter_len.suru",
         "weave inc taking n as Int gives Int\n    give n plus 1\nfinish weave\n"
-        "hold xs as list{1, 2}\nshow invoke length using xs at 1\n"),
-          "length of indexed list valid");
+        "hold xs as list{1, 2}\nshow invoke length using xs plus 1\n"),
+          "length result used in arithmetic valid");
 }
 
 static void test_valid_iteration(void) {
