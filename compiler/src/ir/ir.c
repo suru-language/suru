@@ -77,6 +77,7 @@ typedef struct VarEntry {
  */
 typedef struct LoopCtx {
     int cond_idx;
+    int continue_idx; /* skip target: condition (while) or step (each) */
     int exit_idx;
     struct LoopCtx *parent;
 } LoopCtx;
@@ -562,6 +563,7 @@ static void lower_repeat(LowerCtx *c, const AstNode *rep) {
     enter_scope(c);
     LoopCtx lc;
     lc.cond_idx = cond_idx;
+    lc.continue_idx = cond_idx; /* repeat while: skip re-tests condition */
     lc.exit_idx = exit_idx;
     lc.parent = c->loop;
     c->loop = &lc;
@@ -684,7 +686,7 @@ static void lower_stmt(LowerCtx *c, const AstNode *stmt) {
             br->op = IR_BR;
             char tmp[32];
             snprintf(tmp, sizeof(tmp), "%s",
-                     c->fn->blocks[c->loop->cond_idx].label);
+                     c->fn->blocks[c->loop->continue_idx].label);
             br->target = xstrdup(tmp);
             break;
         }
