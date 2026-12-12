@@ -56,6 +56,11 @@ static const Keyword KEYWORDS[] = {
     {"not",        TOK_NOT},
     {"true",       TOK_TRUE},
     {"false",      TOK_FALSE},
+    {"each",       TOK_EACH},
+    {"in",         TOK_IN},
+    {"list",       TOK_LIST},
+    {"List",       TOK_LIST_TYPE},
+    {"length",     TOK_LENGTH},
     {NULL,         0}
 };
 
