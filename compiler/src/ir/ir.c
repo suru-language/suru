@@ -1161,6 +1161,46 @@ static int fail_v(char **err_out, const char *msg) {
     return 0;
 }
 
+/* Return an allocated error message, or NULL when the temp use is valid.
+ * Checks: defined, same-block order, cross-block dominance, and type. */
+static char *verify_temp_use(int temp, SuruType expected,
+                             const SuruType *temp_types,
+                             const int *def_block, const int *def_idx,
+                             const char *dom, const char *reachable,
+                             int n_blocks, int ntemps,
+                             int use_block, int use_k) {
+    if (temp < 0) return NULL;
+    if (temp >= ntemps || def_block[temp] == -1) {
+        char *msg = (char *)malloc(64);
+        snprintf(msg, 64, "use of undefined temporary %%t%d", temp);
+        return msg;
+    }
+    int db = def_block[temp], di = def_idx[temp];
+    if (db == use_block) {
+        if (di >= use_k) {
+            char *msg = (char *)malloc(64);
+            snprintf(msg, 64, "temporary %%t%d used before its definition", temp);
+            return msg;
+        }
+    } else if (!reachable[use_block]) {
+        char *msg = (char *)malloc(96);
+        snprintf(msg, 96, "cross-block use of %%t%d in unreachable block", temp);
+        return msg;
+    } else if (!dom[(size_t)db * (size_t)n_blocks + (size_t)use_block]) {
+        char *msg = (char *)malloc(96);
+        snprintf(msg, 96, "use of %%t%d is not dominated by its definition", temp);
+        return msg;
+    }
+    if (temp_types[temp] != TYPE_NONE && temp_types[temp] != expected) {
+        char *msg = (char *)malloc(160);
+        snprintf(msg, 160, "operand %%t%d has type %s but is used as %s",
+                 temp, suru_type_to_string(temp_types[temp]),
+                 suru_type_to_string(expected));
+        return msg;
+    }
+    return NULL;
+}
+
 int ir_verify(const IrModule *m, char **err_out) {
     if (err_out) *err_out = NULL;
     if (!m) return fail_v(err_out, "null IR module");
@@ -1300,50 +1340,25 @@ int ir_verify(const IrModule *m, char **err_out) {
             for (int k = 0; k < blk->n_instrs; k++) {
                 const IrInstr *in = &blk->instrs[k];
 
-                /* helper macro-like: validate one temp operand */
-                int operands[3];
-                SuruType operand_types[3];
-                int nops = 0;
-                if (in->a_temp >= 0) { operands[nops]=in->a_temp; operand_types[nops]=in->a_type; nops++; }
-                if (in->b_temp >= 0) { operands[nops]=in->b_temp; operand_types[nops]=in->b_type; nops++; }
-                for (int a = 0; a < in->n_args; a++) {
-                    operands[nops]=in->arg_temps[a]; operand_types[nops]=in->a_type; nops++;
-                }
-
-                for (int o = 0; o < nops; o++) {
-                    int temp = operands[o];
-                    if (temp < 0 || temp >= ntemps || def_block[temp] == -1) {
-                        free(temp_types); free(def_block); free(def_idx);
-                        free(reachable); free(pred); free(dom);
-                        return fail_v(err_out, "use of undefined temporary");
+                /* Validate every temp operand: defined, ordered,
+                 * dominated, and type-consistent. */
+                {
+                    char *uerr = verify_temp_use(
+                        in->a_temp, in->a_type, temp_types, def_block,
+                        def_idx, dom, reachable, n, ntemps, bi, k);
+                    if (!uerr) uerr = verify_temp_use(
+                        in->b_temp, in->b_type, temp_types, def_block,
+                        def_idx, dom, reachable, n, ntemps, bi, k);
+                    for (int a = 0; !uerr && a < in->n_args; a++) {
+                        uerr = verify_temp_use(
+                            in->arg_temps[a], in->a_type, temp_types,
+                            def_block, def_idx, dom, reachable, n, ntemps, bi, k);
                     }
-                    int db = def_block[temp], di = def_idx[temp];
-                    if (db == bi) {
-                        if (di >= k) {
-                            free(temp_types); free(def_block); free(def_idx);
-                            free(reachable); free(pred); free(dom);
-                            return fail_v(err_out, "temporary used before its definition");
-                        }
-                    } else if (!reachable[bi]) {
+                    if (uerr) {
                         free(temp_types); free(def_block); free(def_idx);
                         free(reachable); free(pred); free(dom);
-                        return fail_v(err_out, "cross-block temporary use in unreachable block");
-                    } else if (!dom[(size_t)db * (size_t)n + (size_t)bi]) {
-                        free(temp_types); free(def_block); free(def_idx);
-                        free(reachable); free(pred); free(dom);
-                        return fail_v(err_out, "temporary use is not dominated by its definition");
-                    }
-                    /* actual type vs declared operand type (when known) */
-                    if (temp_types[temp] != TYPE_NONE &&
-                        temp_types[temp] != operand_types[o]) {
-                        char msg[160];
-                        snprintf(msg, sizeof(msg),
-                                 "operand %%t%d has type %s but is used as %s",
-                                 temp, suru_type_to_string(temp_types[temp]),
-                                 suru_type_to_string(operand_types[o]));
-                        free(temp_types); free(def_block); free(def_idx);
-                        free(reachable); free(pred); free(dom);
-                        return fail_v(err_out, msg);
+                        if (err_out) *err_out = uerr; else free(uerr);
+                        return 0;
                     }
                 }
 
