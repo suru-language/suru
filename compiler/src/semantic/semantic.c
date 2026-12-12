@@ -350,6 +350,62 @@ static SuruType type_of_expr(SemAnalyzer *sa, const AstNode *expr) {
         case AST_CALL_EXPR:
             return type_of_call(sa, expr, 1);
 
+        case AST_LIST_LIT: {
+            if (expr->n_args == 0) {
+                set_error(sa, expr->line, expr->column,
+                          "cannot infer element type of empty list literal");
+                return TYPE_ERROR;
+            }
+            SuruType elem = TYPE_ERROR;
+            for (int i = 0; i < expr->n_args; i++) {
+                SuruType t = type_of_expr(sa, expr->args[i]);
+                if (t == TYPE_ERROR) { elem = TYPE_ERROR; continue; }
+                if (suru_type_is_list(t)) {
+                    set_error(sa, expr->args[i]->line, expr->args[i]->column,
+                              "nested lists are not supported in SURU 0.3");
+                    elem = TYPE_ERROR;
+                    continue;
+                }
+                if (t == TYPE_NOTHING) {
+                    set_error(sa, expr->args[i]->line, expr->args[i]->column,
+                              "list elements cannot have type Nothing");
+                    elem = TYPE_ERROR;
+                    continue;
+                }
+                if (i == 0) {
+                    elem = t;
+                } else if (elem != TYPE_ERROR && t != elem) {
+                    set_error(sa, expr->line, expr->column,
+                              "list elements must all have the same type "
+                              "(found %s and %s)",
+                              suru_type_to_string(elem),
+                              suru_type_to_string(t));
+                    elem = TYPE_ERROR;
+                }
+            }
+            if (elem == TYPE_ERROR) return TYPE_ERROR;
+            return suru_list_type_of(elem);
+        }
+
+        case AST_LIST_INDEX: {
+            SuruType lt = type_of_expr(sa, expr->lhs);
+            SuruType it = type_of_expr(sa, expr->rhs);
+            if (lt == TYPE_ERROR || it == TYPE_ERROR) return TYPE_ERROR;
+            if (!suru_type_is_list(lt)) {
+                set_error(sa, expr->lhs->line, expr->lhs->column,
+                          "indexing with 'at' requires a List (got %s)",
+                          suru_type_to_string(lt));
+                return TYPE_ERROR;
+            }
+            if (it != TYPE_INT) {
+                set_error(sa, expr->rhs->line, expr->rhs->column,
+                          "list index must be Int (got %s)",
+                          suru_type_to_string(it));
+                return TYPE_ERROR;
+            }
+            return suru_list_element_type(lt);
+        }
+
         default:
             set_error(sa, expr->line, expr->column,
                       "unsupported expression");
@@ -506,6 +562,30 @@ static void check_stmt(SemAnalyzer *sa, const AstNode *stmt) {
             for (int i = 0; i < stmt->n_arms; i++) {
                 check_arm(sa, stmt->arms[i]);
             }
+            break;
+        }
+        case AST_EACH: {
+            SuruType ct = type_of_expr(sa, stmt->expr);
+            if (ct != TYPE_ERROR && !suru_type_is_list(ct)) {
+                set_error(sa, stmt->expr->line, stmt->expr->column,
+                          "'repeat each' requires a List (got %s)",
+                          suru_type_to_string(ct));
+            }
+            Scope *saved = sa->scope;
+            sa->scope = scope_new(saved);
+            if (ct != TYPE_ERROR && suru_type_is_list(ct)) {
+                scope_add(sa->scope, stmt->name, 0, 0,
+                          suru_list_element_type(ct));
+            } else {
+                scope_add(sa->scope, stmt->name, 0, 0, TYPE_ERROR);
+            }
+            sa->loop_depth++;
+            check_stmts(sa, stmt->body, stmt->n_body);
+            sa->loop_depth--;
+            Scope *top = sa->scope;
+            sa->scope = top->parent;
+            top->parent = NULL;
+            scope_free(top);
             break;
         }
         case AST_REPEAT: {
