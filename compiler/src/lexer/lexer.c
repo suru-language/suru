@@ -316,10 +316,12 @@ Token lexer_next(Lexer *l) {
             return make_int(v, line, col);
         }
 
-        /* Punctuation (0.2) */
+        /* Punctuation (0.2/0.3) */
         if (c == '(') { advance(l); return make(TOK_LPAREN, line, col); }
         if (c == ')') { advance(l); return make(TOK_RPAREN, line, col); }
         if (c == ',') { advance(l); return make(TOK_COMMA, line, col); }
+        if (c == '{') { advance(l); return make(TOK_LBRACE, line, col); }
+        if (c == '}') { advance(l); return make(TOK_RBRACE, line, col); }
 
         /* Unknown character */
         advance(l);
