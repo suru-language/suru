@@ -53,6 +53,60 @@ SuruType suru_list_type_of(SuruType element_type) {
     }
 }
 
+int suru_type_is_map(SuruType type) {
+    switch (type) {
+        case TYPE_MAP_INT_INT: case TYPE_MAP_INT_TEXT: case TYPE_MAP_INT_BOOL:
+        case TYPE_MAP_TEXT_INT: case TYPE_MAP_TEXT_TEXT: case TYPE_MAP_TEXT_BOOL:
+        case TYPE_MAP_BOOL_INT: case TYPE_MAP_BOOL_TEXT: case TYPE_MAP_BOOL_BOOL:
+            return 1;
+        default:
+            return 0;
+    }
+}
+
+SuruType suru_map_key_type(SuruType map_type) {
+    switch (map_type) {
+        case TYPE_MAP_INT_INT: case TYPE_MAP_INT_TEXT: case TYPE_MAP_INT_BOOL:
+            return TYPE_INT;
+        case TYPE_MAP_TEXT_INT: case TYPE_MAP_TEXT_TEXT: case TYPE_MAP_TEXT_BOOL:
+            return TYPE_TEXT;
+        case TYPE_MAP_BOOL_INT: case TYPE_MAP_BOOL_TEXT: case TYPE_MAP_BOOL_BOOL:
+            return TYPE_BOOL;
+        default:
+            return TYPE_ERROR;
+    }
+}
+
+SuruType suru_map_value_type(SuruType map_type) {
+    switch (map_type) {
+        case TYPE_MAP_INT_INT: case TYPE_MAP_TEXT_INT: case TYPE_MAP_BOOL_INT:
+            return TYPE_INT;
+        case TYPE_MAP_INT_TEXT: case TYPE_MAP_TEXT_TEXT: case TYPE_MAP_BOOL_TEXT:
+            return TYPE_TEXT;
+        case TYPE_MAP_INT_BOOL: case TYPE_MAP_TEXT_BOOL: case TYPE_MAP_BOOL_BOOL:
+            return TYPE_BOOL;
+        default:
+            return TYPE_ERROR;
+    }
+}
+
+SuruType suru_map_type_of(SuruType key_type, SuruType value_type) {
+    if (key_type == TYPE_INT && value_type == TYPE_INT) return TYPE_MAP_INT_INT;
+    if (key_type == TYPE_INT && value_type == TYPE_TEXT) return TYPE_MAP_INT_TEXT;
+    if (key_type == TYPE_INT && value_type == TYPE_BOOL) return TYPE_MAP_INT_BOOL;
+    if (key_type == TYPE_TEXT && value_type == TYPE_INT) return TYPE_MAP_TEXT_INT;
+    if (key_type == TYPE_TEXT && value_type == TYPE_TEXT) return TYPE_MAP_TEXT_TEXT;
+    if (key_type == TYPE_TEXT && value_type == TYPE_BOOL) return TYPE_MAP_TEXT_BOOL;
+    if (key_type == TYPE_BOOL && value_type == TYPE_INT) return TYPE_MAP_BOOL_INT;
+    if (key_type == TYPE_BOOL && value_type == TYPE_TEXT) return TYPE_MAP_BOOL_TEXT;
+    if (key_type == TYPE_BOOL && value_type == TYPE_BOOL) return TYPE_MAP_BOOL_BOOL;
+    return TYPE_ERROR;
+}
+
+int suru_type_is_collection(SuruType type) {
+    return suru_type_is_list(type) || suru_type_is_map(type);
+}
+
 /* ------------------------------------------------------------------ */
 /*  Constructors                                                        */
 /* ------------------------------------------------------------------ */
@@ -184,6 +238,27 @@ AstNode *ast_list_index_new(AstNode *collection, AstNode *index,
     AstNode *n = node_new(AST_LIST_INDEX, line, column);
     n->lhs = collection;
     n->rhs = index;
+    return n;
+}
+
+AstNode *ast_map_new(AstNode **entries, int n_entries, int line, int column) {
+    AstNode *n = node_new(AST_MAP_LIT, line, column);
+    n->args = entries;
+    n->n_args = n_entries;
+    return n;
+}
+
+AstNode *ast_map_entry_new(AstNode *key, AstNode *value, int line, int column) {
+    AstNode *n = node_new(AST_MAP_ENTRY, line, column);
+    n->lhs = key;
+    n->rhs = value;
+    return n;
+}
+
+AstNode *ast_empty_collection_new(SuruType collection_type,
+                                  int line, int column) {
+    AstNode *n = node_new(AST_EMPTY_COLLECTION, line, column);
+    n->collection_type = collection_type;
     return n;
 }
 
@@ -324,6 +399,9 @@ const char *ast_kind_to_string(AstKind kind) {
         case AST_CALL_EXPR:     return "CALL";
         case AST_LIST_LIT:      return "LIST_LIT";
         case AST_LIST_INDEX:    return "LIST_INDEX";
+        case AST_MAP_LIT:       return "MAP_LIT";
+        case AST_MAP_ENTRY:     return "MAP_ENTRY";
+        case AST_EMPTY_COLLECTION: return "EMPTY_COLLECTION";
         case AST_BINARY:        return "BINARY";
         case AST_UNARY:         return "UNARY";
         case AST_IDENT:         return "IDENT";
@@ -362,6 +440,15 @@ const char *suru_type_to_string(SuruType type) {
         case TYPE_LIST_INT:   return "List of Int";
         case TYPE_LIST_TEXT:  return "List of Text";
         case TYPE_LIST_BOOL:  return "List of Bool";
+        case TYPE_MAP_INT_INT:   return "Map of Int to Int";
+        case TYPE_MAP_INT_TEXT:  return "Map of Int to Text";
+        case TYPE_MAP_INT_BOOL:  return "Map of Int to Bool";
+        case TYPE_MAP_TEXT_INT:  return "Map of Text to Int";
+        case TYPE_MAP_TEXT_TEXT: return "Map of Text to Text";
+        case TYPE_MAP_TEXT_BOOL: return "Map of Text to Bool";
+        case TYPE_MAP_BOOL_INT:  return "Map of Bool to Int";
+        case TYPE_MAP_BOOL_TEXT: return "Map of Bool to Text";
+        case TYPE_MAP_BOOL_BOOL: return "Map of Bool to Bool";
         case TYPE_NOTHING:    return "Nothing";
         default:              return "<error>";
     }
@@ -397,6 +484,12 @@ void ast_dump(const AstNode *n, int indent) {
             break;
         case AST_LIST_LIT:
             printf(" (%d elements)", n->n_args);
+            break;
+        case AST_MAP_LIT:
+            printf(" (%d entries)", n->n_args);
+            break;
+        case AST_EMPTY_COLLECTION:
+            printf(" %s", suru_type_to_string(n->collection_type));
             break;
         case AST_EACH:
             printf(" each '%s'", n->name);

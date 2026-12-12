@@ -20,14 +20,31 @@ typedef enum {
     TYPE_LIST_INT,
     TYPE_LIST_TEXT,
     TYPE_LIST_BOOL,
+    /* Map of K to V (scalar K/V only in 0.4; nested types deferred). */
+    TYPE_MAP_INT_INT,
+    TYPE_MAP_INT_TEXT,
+    TYPE_MAP_INT_BOOL,
+    TYPE_MAP_TEXT_INT,
+    TYPE_MAP_TEXT_TEXT,
+    TYPE_MAP_TEXT_BOOL,
+    TYPE_MAP_BOOL_INT,
+    TYPE_MAP_BOOL_TEXT,
+    TYPE_MAP_BOOL_BOOL,
     TYPE_NOTHING,
     TYPE_ERROR
 } SuruType;
 
-/* List type helpers (0.3 supports only flat Int/Text/Bool lists). */
+/* Collection type helpers (flat scalar element/key/value types only). */
 int suru_type_is_list(SuruType type);
 SuruType suru_list_element_type(SuruType list_type);
 SuruType suru_list_type_of(SuruType element_type);
+
+int suru_type_is_map(SuruType type);
+SuruType suru_map_key_type(SuruType map_type);
+SuruType suru_map_value_type(SuruType map_type);
+SuruType suru_map_type_of(SuruType key_type, SuruType value_type);
+
+int suru_type_is_collection(SuruType type);
 
 typedef enum {
     AST_PROGRAM,
@@ -48,6 +65,9 @@ typedef enum {
     AST_CALL_EXPR,    /* invocation in expression position */
     AST_LIST_LIT,     /* list{e1, e2, ...} */
     AST_LIST_INDEX,   /* collection at index */
+    AST_MAP_LIT,      /* map{k1 to v1, ...} */
+    AST_MAP_ENTRY,    /* key to value pair inside a map literal */
+    AST_EMPTY_COLLECTION, /* empty List of T / Map of K to V */
     AST_BINARY,
     AST_UNARY,
     AST_IDENT,
@@ -97,8 +117,9 @@ struct AstNode {
     int n_params;
     SuruType ret_type;          /* TYPE_NOTHING when no `gives` clause    */
 
-    /* AST_PARAM declared type */
+    /* AST_PARAM declared type; AST_EMPTY_COLLECTION collection type */
     SuruType param_type;
+    SuruType collection_type;
 
     /* AST_VAR_DECL */
     int mutable_;               /* 0 = hold, 1 = vary */
@@ -166,6 +187,10 @@ AstNode *ast_list_new(AstNode **elements, int n_elements,
                       int line, int column);
 AstNode *ast_list_index_new(AstNode *collection, AstNode *index,
                             int line, int column);
+AstNode *ast_map_new(AstNode **entries, int n_entries, int line, int column);
+AstNode *ast_map_entry_new(AstNode *key, AstNode *value, int line, int column);
+AstNode *ast_empty_collection_new(SuruType collection_type,
+                                  int line, int column);
 AstNode *ast_binary_new(SuruOp op, AstNode *lhs, AstNode *rhs,
                         int line, int column);
 AstNode *ast_unary_new(SuruOp op, AstNode *operand, int line, int column);
