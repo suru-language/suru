@@ -15,7 +15,7 @@ conservative IR optimizer.
 `at` indexing, `invoke length using`), `repeat each` iteration, and
 unambiguous nested invocation rules.
 
-## Status (0.3.0-dev)
+## Status (0.3.0)
 
 | Area | Status |
 |------|--------|
@@ -30,7 +30,7 @@ unambiguous nested invocation rules.
 | Minimal runtime | Implemented (`show` primitives) |
 | CLI | Implemented (`version/tokens/check/ir/build/run`, `-O0/-O1`) |
 | 0.2.0 release | Released (`v0.2.0`) |
-| 0.3.0 release | Verified; tag pending approval |
+| 0.3.0 release | Released (`v0.3.0`) |
 
 ## Building
 

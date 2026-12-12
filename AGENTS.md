@@ -50,7 +50,8 @@ Extra harnesses (also run by CTest):
   malformed-IR tests).
 - M6 Optimizer/runtime: done (`-O0`/`-O1` equivalence incl. stderr/exit).
 - M7 CLI/docs/regression: done (docs, examples, v0.1/v0.2 baselines).
-- M8 Release: pending final report; `v0.3.0` tag needs user approval.
+- M8 Release: done. Tagged `v0.3.0`; final report at
+  `reports/SURU-0.3.0-final-development-report.md`.
 
 ## Conventions
 
