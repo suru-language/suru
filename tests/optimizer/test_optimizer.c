@@ -230,8 +230,24 @@ static void test_o0_is_noop(void) {
     }
 }
 
+static void test_lists_survive_optimization(void) {
+    IrModule *m = opt_pipeline("listopt.suru",
+        "hold xs as list{1 plus 2, 3}\n"
+        "show xs at 0\n"
+        "show invoke length using xs\n", 1);
+    CHECK(m != NULL, "list program optimizes and re-verifies");
+    if (m) {
+        IrFunction *e = find_fn(m, "_suru_entry");
+        CHECK(e && count_op(e, IR_LIST_MAKE) == 1, "list.make retained");
+        CHECK(e && count_op(e, IR_LIST_AT) == 1, "list.at retained");
+        CHECK(e && count_op(e, IR_LIST_LEN) == 1, "list.len retained");
+        ir_free(m);
+    }
+}
+
 int main(void) {
     make_tmpdir();
+    test_lists_survive_optimization();
     test_folding();
     test_dead_code();
     test_const_branch_and_unreachable();
