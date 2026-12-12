@@ -61,10 +61,10 @@ static int temp_used(IrFunction *fn, int temp) {
         for (int k = 0; k < blk->n_instrs; k++) {
             IrInstr *in = &blk->instrs[k];
             if (in->a_temp == temp || in->b_temp == temp) return 1;
-            if (in->op == IR_CALL) {
-                for (int a = 0; a < in->n_args; a++) {
-                    if (in->arg_temps[a] == temp) return 1;
-                }
+            /* Any instruction carrying temp arguments (calls,
+             * list construction) keeps them alive. */
+            for (int a = 0; a < in->n_args; a++) {
+                if (in->arg_temps[a] == temp) return 1;
             }
             /* ret with value */
             if (in->op == IR_RET && in->a_temp == temp) return 1;
