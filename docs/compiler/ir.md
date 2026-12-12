@@ -1,4 +1,4 @@
-# SURU IR (Intermediate Representation) — Version 0.3
+# SURU IR (Intermediate Representation) — Version 0.4
 
 SURU lowers its AST into a SURU-owned, text-dumpable IR before LLVM code
 generation. The IR is independent of LLVM types and APIs.
@@ -21,8 +21,9 @@ it to the native `main` symbol).
 - `i64` — Int
 - `text` — Text (pointer to runtime-managed UTF-8 string)
 - `bool` — Bool
-- `list<i64>` / `list<text>` / `list<bool>` — List of Int/Text/Bool
-  (all map to one opaque runtime pointer in the backend)
+- `list<i64>` / `list<text>` / `list<bool>` and
+  `map<i64,i64>`, `map<text,i64>`, ... — List/Map of scalar types
+  (all collections map to one opaque runtime pointer in the backend)
 - `nothing` — void return (functions without `gives`)
 
 ## Instructions
@@ -45,6 +46,17 @@ ret          tN                  ; return with value (typed functions)
 list.make    tN, tA, tB, ...     ; construct homogeneous list; dest type list<T>
 list.at      tN, tList, tIndex   ; checked element access; tN: element type
 list.len     tN, tList          ; length; tN: i64
+map.make     tN, tK0, tV0, ...  ; construct map; dest type map<K,V>
+map.get      tN, tMap, tKey     ; checked lookup; tN: value type
+map.contains tN, tMap, tKey     ; tN: bool
+map.insert   slot, tKey, tVal   ; key must be absent
+map.replace  slot, tKey, tVal   ; key must be present
+map.remove   slot, tKey         ; key must be present
+list.append  slot, tValue
+list.replace slot, tIndex, tValue
+list.remove  slot, tIndex
+collection.detach slot          ; COW: make slot storage unique
+collection.release slot         ; release a slot's reference
 ```
 
 List instructions carry their declared types in the IR operand metadata
@@ -55,7 +67,13 @@ Loop lowering: condition block → `brc` to body/exit; body ends with `br` back
 to the condition block (back-edge); `leave repeat` compiles to `br` exit;
 `skip repeat` compiles to the loop's continue target.
 
-`repeat each` lowering: preheader evaluates the list and its length once;
+Mutation ops name the target variable slot and carry the collection type in
+operand metadata. `collection.detach` runs before each mutation;
+`collection.release` runs at scope/iteration/return cleanup (see the memory
+ADR for the ownership contract).
+
+`repeat each` lowering: preheader stores a retained snapshot of the list and
+captures its length once;
 condition tests `index < length`; body loads `list.at list, index`, binds the
 immutable iteration variable, runs statements; step increments the index and
 branches to the condition; exit continues after the loop.

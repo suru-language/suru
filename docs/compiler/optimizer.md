@@ -4,14 +4,18 @@ The optimizer operates on SURU IR (never on source text), after verification.
 Passes preserve observable program behavior (stdout, stderr/defined runtime
 errors, and exit status).
 
-## 0.3 notes
+## 0.4 notes (collection memory)
 
-- List instructions are treated as side-effecting by dead-code elimination
-  (no list-specific folding is added in 0.3).
+- All collection operations (construction, access, mutation, detach,
+  release) are treated as side-effecting by dead-code elimination. No
+  collection folding or reordering is added in 0.4.
 - No loop optimization is added; `repeat each` is optimized only by the
   existing block-local passes.
 - Equivalence tests compare stdout, stderr and exit status for every valid
-  fixture, including programs that trigger defined runtime bounds errors.
+  fixture, including defined runtime errors (bounds, missing keys). The
+  same harness is used for `-O0` and `-O1`.
+- Reference-count operations are never duplicated or removed by the
+  optimizer: correctness of reclamation depends on their exact execution.
 
 ## Levels
 
