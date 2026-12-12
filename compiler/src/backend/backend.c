@@ -356,7 +356,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             if (suru_type_is_list(in->a_type)) {
                 LLVMValueRef args[1] = { v };
                 LLVMBuildCall2(be->builder, be->ty_show_list_fn,
-                               be->fn_show_list, args, 1, NULL);
+                               be->fn_show_list, args, 1, "");
                 return 0;
             }
             LLVMValueRef callee = NULL;
