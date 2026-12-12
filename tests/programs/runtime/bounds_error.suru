@@ -1,0 +1,2 @@
+hold xs as list{1, 2, 3}
+show xs at 5
