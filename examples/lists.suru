@@ -1,0 +1,13 @@
+hold scores as list{80, 90, 75, 95}
+show scores
+show scores at 0
+show scores at 3
+show invoke length using scores
+
+hold names as list{text{Amina}, text{Brian}, text{Chris}}
+show names
+show names at 1
+
+hold flags as list{true, false, true}
+show flags
+show flags at 2

@@ -1,0 +1,24 @@
+hold numbers as list{10, 20, 30}
+
+repeat each number in numbers
+    show number
+finish repeat
+
+note{ skip and leave affect the innermost loop }
+repeat each number in numbers
+    choose
+        when number is 20
+            skip repeat
+    finish choose
+    show number
+finish repeat
+
+repeat each outer in numbers
+    repeat each inner in list{1, 2}
+        show outer times inner
+        choose
+            when inner is 2
+                leave repeat
+        finish choose
+    finish repeat
+finish repeat
