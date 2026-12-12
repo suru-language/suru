@@ -234,10 +234,17 @@ static AstNode *parse_primary(Parser *p) {
         return ast_ident_new(name, line, col);
     }
     if (at(p, TOK_LPAREN)) {
+        int saved_call = p->call_depth;
+        int saved_list = p->list_element_depth;
         advance(p);
+        /* Parentheses delimit nested argument commas. */
+        p->call_depth = 0;
+        p->list_element_depth = 0;
         AstNode *inner = parse_or(p);
-        if (!inner) return NULL;
-        if (!expect(p, TOK_RPAREN, "')'")) {
+        int closed = inner && expect(p, TOK_RPAREN, "')'");
+        p->call_depth = saved_call;
+        p->list_element_depth = saved_list;
+        if (!closed) {
             ast_free(inner);
             return NULL;
         }
@@ -246,9 +253,61 @@ static AstNode *parse_primary(Parser *p) {
     if (at(p, TOK_INVOKE)) {
         return parse_invocation(p, line, col);
     }
+    if (at(p, TOK_LIST)) {
+        advance(p);
+        if (!expect(p, TOK_LBRACE, "'{' after 'list'")) return NULL;
+        if (at(p, TOK_RBRACE)) {
+            perr(p, "cannot infer element type of empty list literal");
+            return NULL;
+        }
+        AstNode **elements = NULL;
+        int n_elements = 0, cap = 0;
+        for (;;) {
+            int saved_list = p->list_element_depth;
+            p->list_element_depth = 1;
+            AstNode *elem = parse_or(p);
+            p->list_element_depth = saved_list;
+            if (!elem) goto list_fail;
+            if (n_elements + 1 > cap) {
+                cap = cap ? cap * 2 : 4;
+                elements = (AstNode **)realloc(
+                    elements, (size_t)cap * sizeof(AstNode *));
+            }
+            elements[n_elements++] = elem;
+            if (at(p, TOK_COMMA)) {
+                advance(p);
+                continue;
+            }
+            break;
+        }
+        if (!expect(p, TOK_RBRACE, "'}' after list elements")) goto list_fail;
+        return ast_list_new(elements, n_elements, line, col);
+
+    list_fail:
+        for (int i = 0; i < n_elements; i++) ast_free(elements[i]);
+        free(elements);
+        return NULL;
+    }
     perr(p, "expected expression, found '%s'",
          token_type_to_string(p->cur.type));
     return NULL;
+}
+
+/* ---- postfix indexing: xs at i (binds tighter than unary/binary) ---- */
+static AstNode *parse_postfix(Parser *p) {
+    AstNode *lhs = parse_primary(p);
+    if (!lhs) return NULL;
+
+    /* `at least` / `at most` are comparisons, not indexing. */
+    while (at(p, TOK_AT) && p->peek.type != TOK_LEAST &&
+           p->peek.type != TOK_MOST) {
+        int line = p->cur.line, col = p->cur.column;
+        advance(p); /* 'at' */
+        AstNode *index = parse_primary(p);
+        if (!index) { ast_free(lhs); return NULL; }
+        lhs = ast_list_index_new(lhs, index, line, col);
+    }
+    return lhs;
 }
 
 /* ---- unary ---- */
@@ -266,7 +325,7 @@ static AstNode *parse_unary(Parser *p) {
         if (!operand) return NULL;
         return ast_unary_new(OP_MINUS, operand, line, col);
     }
-    return parse_primary(p);
+    return parse_postfix(p);
 }
 
 /* ---- multiplicative: times, divided by, remainder of ---- */
