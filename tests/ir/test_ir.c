@@ -352,6 +352,124 @@ static void test_verifier_rejections(void) {
     free(err); err = NULL;
     ir_free(m);
 
+    /* list.make with inconsistent element type */
+    m = empty_module();
+    fn = add_fn(m, "main");
+    b = add_block(fn, "entry");
+    {
+        IrInstr *c0 = add_instr(b, IR_CONST_I64); c0->dest = 0; c0->dest_type = TYPE_INT;
+        IrInstr *mk = add_instr(b, IR_LIST_MAKE);
+        mk->dest = 1; mk->dest_type = TYPE_LIST_INT; mk->a_type = TYPE_TEXT;
+        mk->arg_temps = (int *)calloc(1, sizeof(int)); mk->arg_temps[0] = 0; mk->n_args = 1;
+    }
+    add_instr(b, IR_RET);
+    CHECK(ir_verify(m, &err) == 0, "list.make element type mismatch rejected");
+    free(err); err = NULL;
+    ir_free(m);
+
+    /* list.at on a non-list */
+    m = empty_module();
+    fn = add_fn(m, "main");
+    b = add_block(fn, "entry");
+    {
+        IrInstr *i0 = add_instr(b, IR_CONST_I64); i0->dest = 0; i0->dest_type = TYPE_INT;
+        IrInstr *i1 = add_instr(b, IR_CONST_I64); i1->dest = 1; i1->dest_type = TYPE_INT;
+        IrInstr *at = add_instr(b, IR_LIST_AT);
+        at->dest = 2; at->dest_type = TYPE_INT;
+        at->a_temp = 0; at->a_type = TYPE_INT;
+        at->b_temp = 1; at->b_type = TYPE_INT;
+    }
+    add_instr(b, IR_RET);
+    CHECK(ir_verify(m, &err) == 0, "list.at on non-list rejected");
+    free(err); err = NULL;
+    ir_free(m);
+
+    /* list.at with a non-Int index */
+    m = empty_module();
+    fn = add_fn(m, "main");
+    b = add_block(fn, "entry");
+    {
+        IrInstr *i0 = add_instr(b, IR_CONST_I64); i0->dest = 0; i0->dest_type = TYPE_INT;
+        IrInstr *i1 = add_instr(b, IR_CONST_TEXT); i1->dest = 1; i1->dest_type = TYPE_TEXT; i1->a_text = suru_strdup("x");
+        IrInstr *at = add_instr(b, IR_LIST_AT);
+        at->dest = 2; at->dest_type = TYPE_INT;
+        at->a_temp = 0; at->a_type = TYPE_LIST_INT;
+        at->b_temp = 1; at->b_type = TYPE_TEXT;
+    }
+    add_instr(b, IR_RET);
+    CHECK(ir_verify(m, &err) == 0, "list.at with Text index rejected");
+    free(err); err = NULL;
+    ir_free(m);
+
+    /* list.len with wrong result type */
+    m = empty_module();
+    fn = add_fn(m, "main");
+    b = add_block(fn, "entry");
+    {
+        IrInstr *i0 = add_instr(b, IR_CONST_I64); i0->dest = 0; i0->dest_type = TYPE_INT;
+        IrInstr *len = add_instr(b, IR_LIST_LEN);
+        len->dest = 1; len->dest_type = TYPE_BOOL;
+        len->a_temp = 0; len->a_type = TYPE_LIST_INT;
+    }
+    add_instr(b, IR_RET);
+    CHECK(ir_verify(m, &err) == 0, "list.len wrong result type rejected");
+    free(err); err = NULL;
+    ir_free(m);
+
+    /* duplicate temporary definition */
+    m = empty_module();
+    fn = add_fn(m, "main");
+    b = add_block(fn, "entry");
+    {
+        IrInstr *i0 = add_instr(b, IR_CONST_I64); i0->dest = 0; i0->dest_type = TYPE_INT;
+        IrInstr *i1 = add_instr(b, IR_CONST_I64); i1->dest = 0; i1->dest_type = TYPE_INT;
+    }
+    add_instr(b, IR_RET);
+    CHECK(ir_verify(m, &err) == 0, "duplicate temp definition rejected");
+    free(err); err = NULL;
+    ir_free(m);
+
+    /* use before definition in the same block */
+    m = empty_module();
+    fn = add_fn(m, "main");
+    b = add_block(fn, "entry");
+    {
+        IrInstr *sh = add_instr(b, IR_SHOW);
+        sh->a_temp = 0; sh->a_type = TYPE_INT;
+        IrInstr *i0 = add_instr(b, IR_CONST_I64); i0->dest = 0; i0->dest_type = TYPE_INT;
+    }
+    add_instr(b, IR_RET);
+    CHECK(ir_verify(m, &err) == 0, "use before definition rejected");
+    free(err); err = NULL;
+    ir_free(m);
+
+    /* call argument type mismatch (Int passed to Text param) */
+    m = empty_module();
+    {
+        IrFunction *callee = add_fn(m, "callee");
+        callee->ret_type = TYPE_NOTHING;
+        callee->n_params = 1;
+        callee->params = (IrParam *)calloc(1, sizeof(IrParam));
+        callee->params[0].name = suru_strdup("p");
+        callee->params[0].type = TYPE_TEXT;
+        IrBlock *cb = add_block(callee, "entry");
+        add_instr(cb, IR_RET);
+    }
+    fn = add_fn(m, "main");
+    b = add_block(fn, "entry");
+    {
+        IrInstr *i0 = add_instr(b, IR_CONST_I64); i0->dest = 0; i0->dest_type = TYPE_INT;
+        IrInstr *call = add_instr(b, IR_CALL);
+        call->target = suru_strdup("callee");
+        call->n_args = 1;
+        call->arg_temps = (int *)calloc(1, sizeof(int));
+        call->arg_temps[0] = 0;
+    }
+    add_instr(b, IR_RET);
+    CHECK(ir_verify(m, &err) == 0, "call argument type mismatch rejected");
+    free(err); err = NULL;
+    ir_free(m);
+
     /* valid minimal module accepted */
     m = empty_module();
     fn = add_fn(m, "main");
