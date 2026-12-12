@@ -210,9 +210,10 @@ static SuruType type_of_binary(SemAnalyzer *sa, const AstNode *node,
                           suru_type_to_string(lt), suru_type_to_string(rt));
                 return TYPE_ERROR;
             }
-            if (suru_type_is_list(lt)) {
+            if (suru_type_is_collection(lt)) {
                 set_error(sa, node->line, node->column,
-                          "equality on List values is not supported in SURU 0.3");
+                          "equality on collection values is not supported "
+                          "in SURU 0.4");
                 return TYPE_ERROR;
             }
             return TYPE_BOOL;
@@ -235,26 +236,242 @@ static SuruType type_of_binary(SemAnalyzer *sa, const AstNode *node,
 /* Type a call (statement or expression). If want_value is 1, returns the
  * callee return type (TYPE_NOTHING if the callee returns nothing);
  * otherwise returns TYPE_NOTHING (statement position). */
-static SuruType type_of_call(SemAnalyzer *sa, const AstNode *call, int want_value) {
-    /* Reserved built-in: length(list) -> Int */
-    if (strcmp(call->name, "length") == 0) {
-        if (call->n_args != 1) {
+/* Is this expression a mutable variable reference (vary binding)? */
+static int is_mutable_target(SemAnalyzer *sa, const AstNode *expr,
+                             const char *builtin) {
+    if (!expr || expr->kind != AST_IDENT) {
+        set_error(sa, expr ? expr->line : 0, expr ? expr->column : 0,
+                  "'%s' requires a mutable 'vary' collection variable as its "
+                  "first argument", builtin);
+        return 0;
+    }
+    Symbol *sym = scope_lookup(sa->scope, expr->ident_name);
+    if (!sym) {
+        set_error(sa, expr->line, expr->column,
+                  "undefined identifier '%s'", expr->ident_name);
+        return 0;
+    }
+    if (!sym->mutable_) {
+        set_error(sa, expr->line, expr->column,
+                  "cannot mutate '%s': it is immutable (declared with 'hold', "
+                  "a parameter, or an iteration variable)", expr->ident_name);
+        return 0;
+    }
+    return 1;
+}
+
+static SuruType type_arg(SemAnalyzer *sa, const AstNode *call, int i) {
+    return type_of_expr(sa, call->args[i]);
+}
+
+static SuruType type_of_builtin(SemAnalyzer *sa, const AstNode *call,
+                                int want_value) {
+    const char *name = call->name;
+    int n = call->n_args;
+
+    /* length: List|Map -> Int */
+    if (strcmp(name, "length") == 0) {
+        if (n != 1) {
             set_error(sa, call->line, call->column,
-                      "length expects exactly 1 argument (a list), got %d",
-                      call->n_args);
-            for (int i = 0; i < call->n_args; i++) (void)type_of_expr(sa, call->args[i]);
+                      "length expects exactly 1 argument (a List or Map), got %d", n);
+            for (int i = 0; i < n; i++) (void)type_arg(sa, call, i);
             return TYPE_ERROR;
         }
-        SuruType at = type_of_expr(sa, call->args[0]);
-        if (at == TYPE_ERROR) return TYPE_ERROR;
-        if (!suru_type_is_list(at)) {
+        SuruType t = type_arg(sa, call, 0);
+        if (t == TYPE_ERROR) return TYPE_ERROR;
+        if (!suru_type_is_collection(t)) {
             set_error(sa, call->args[0]->line, call->args[0]->column,
-                      "length requires a List argument (got %s)",
-                      suru_type_to_string(at));
+                      "length requires a List or Map argument (got %s)",
+                      suru_type_to_string(t));
             return TYPE_ERROR;
         }
         return want_value ? TYPE_INT : TYPE_NOTHING;
     }
+
+    /* contains: Map, key -> Bool */
+    if (strcmp(name, "contains") == 0) {
+        if (n != 2) {
+            set_error(sa, call->line, call->column,
+                      "contains expects 2 arguments (a Map and a key), got %d", n);
+            for (int i = 0; i < n; i++) (void)type_arg(sa, call, i);
+            return TYPE_ERROR;
+        }
+        SuruType mt = type_arg(sa, call, 0);
+        SuruType kt = type_arg(sa, call, 1);
+        if (mt == TYPE_ERROR || kt == TYPE_ERROR) return TYPE_ERROR;
+        if (!suru_type_is_map(mt)) {
+            set_error(sa, call->args[0]->line, call->args[0]->column,
+                      "contains requires a Map (got %s)", suru_type_to_string(mt));
+            return TYPE_ERROR;
+        }
+        SuruType want = suru_map_key_type(mt);
+        if (kt != want) {
+            set_error(sa, call->args[1]->line, call->args[1]->column,
+                      "map key has type %s, expected %s",
+                      suru_type_to_string(kt), suru_type_to_string(want));
+        }
+        return want_value ? TYPE_BOOL : TYPE_NOTHING;
+    }
+
+    /* get: Map, key -> value */
+    if (strcmp(name, "get") == 0) {
+        if (n != 2) {
+            set_error(sa, call->line, call->column,
+                      "get expects 2 arguments (a Map and a key), got %d", n);
+            for (int i = 0; i < n; i++) (void)type_arg(sa, call, i);
+            return TYPE_ERROR;
+        }
+        SuruType mt = type_arg(sa, call, 0);
+        SuruType kt = type_arg(sa, call, 1);
+        if (mt == TYPE_ERROR || kt == TYPE_ERROR) return TYPE_ERROR;
+        if (!suru_type_is_map(mt)) {
+            set_error(sa, call->args[0]->line, call->args[0]->column,
+                      "get requires a Map (got %s)", suru_type_to_string(mt));
+            return TYPE_ERROR;
+        }
+        SuruType want = suru_map_key_type(mt);
+        if (kt != want) {
+            set_error(sa, call->args[1]->line, call->args[1]->column,
+                      "map key has type %s, expected %s",
+                      suru_type_to_string(kt), suru_type_to_string(want));
+            return TYPE_ERROR;
+        }
+        return want_value ? suru_map_value_type(mt) : TYPE_NOTHING;
+    }
+
+    /* append: vary List, value */
+    if (strcmp(name, "append") == 0) {
+        if (n != 2) {
+            set_error(sa, call->line, call->column,
+                      "append expects 2 arguments (a List and a value), got %d", n);
+            for (int i = 0; i < n; i++) (void)type_arg(sa, call, i);
+            return TYPE_ERROR;
+        }
+        SuruType lt = type_arg(sa, call, 0);
+        SuruType vt = type_arg(sa, call, 1);
+        if (lt == TYPE_ERROR || vt == TYPE_ERROR) return TYPE_ERROR;
+        if (!suru_type_is_list(lt)) {
+            set_error(sa, call->args[0]->line, call->args[0]->column,
+                      "append requires a List (got %s)", suru_type_to_string(lt));
+            return TYPE_ERROR;
+        }
+        if (!is_mutable_target(sa, call->args[0], "append")) return TYPE_ERROR;
+        SuruType elem = suru_list_element_type(lt);
+        if (vt != elem) {
+            set_error(sa, call->args[1]->line, call->args[1]->column,
+                      "list element has type %s, expected %s",
+                      suru_type_to_string(vt), suru_type_to_string(elem));
+        }
+        if (want_value) {
+            set_error(sa, call->line, call->column,
+                      "append does not return a value");
+            return TYPE_ERROR;
+        }
+        return TYPE_NOTHING;
+    }
+
+    /* insert: vary Map, key, value */
+    if (strcmp(name, "insert") == 0) {
+        if (n != 3) {
+            set_error(sa, call->line, call->column,
+                      "insert expects 3 arguments (a Map, key, value), got %d", n);
+            for (int i = 0; i < n; i++) (void)type_arg(sa, call, i);
+            return TYPE_ERROR;
+        }
+        SuruType mt = type_arg(sa, call, 0);
+        SuruType kt = type_arg(sa, call, 1);
+        SuruType vt = type_arg(sa, call, 2);
+        if (mt == TYPE_ERROR || kt == TYPE_ERROR || vt == TYPE_ERROR)
+            return TYPE_ERROR;
+        if (!suru_type_is_map(mt)) {
+            set_error(sa, call->args[0]->line, call->args[0]->column,
+                      "insert requires a Map (got %s)", suru_type_to_string(mt));
+            return TYPE_ERROR;
+        }
+        if (!is_mutable_target(sa, call->args[0], "insert")) return TYPE_ERROR;
+        if (kt != suru_map_key_type(mt)) {
+            set_error(sa, call->args[1]->line, call->args[1]->column,
+                      "map key has type %s, expected %s",
+                      suru_type_to_string(kt),
+                      suru_type_to_string(suru_map_key_type(mt)));
+        }
+        if (vt != suru_map_value_type(mt)) {
+            set_error(sa, call->args[2]->line, call->args[2]->column,
+                      "map value has type %s, expected %s",
+                      suru_type_to_string(vt),
+                      suru_type_to_string(suru_map_value_type(mt)));
+        }
+        if (want_value) {
+            set_error(sa, call->line, call->column,
+                      "insert does not return a value");
+            return TYPE_ERROR;
+        }
+        return TYPE_NOTHING;
+    }
+
+    /* replace / remove: list or map, disambiguated by first arg */
+    if (strcmp(name, "replace") == 0 || strcmp(name, "remove") == 0) {
+        int is_replace = (strcmp(name, "replace") == 0);
+        int want_n = is_replace ? 3 : 2;
+        if (n != want_n) {
+            set_error(sa, call->line, call->column,
+                      "%s expects %d arguments, got %d", name, want_n, n);
+            for (int i = 0; i < n; i++) (void)type_arg(sa, call, i);
+            return TYPE_ERROR;
+        }
+        SuruType ct = type_arg(sa, call, 0);
+        SuruType it = type_arg(sa, call, 1);
+        SuruType vt = (n == 3) ? type_arg(sa, call, 2) : TYPE_NONE;
+        if (ct == TYPE_ERROR || it == TYPE_ERROR ||
+            (n == 3 && vt == TYPE_ERROR)) return TYPE_ERROR;
+
+        if (suru_type_is_list(ct)) {
+            if (!is_mutable_target(sa, call->args[0], name)) return TYPE_ERROR;
+            if (it != TYPE_INT) {
+                set_error(sa, call->args[1]->line, call->args[1]->column,
+                          "list index must be Int (got %s)",
+                          suru_type_to_string(it));
+            }
+            if (is_replace && vt != suru_list_element_type(ct)) {
+                set_error(sa, call->args[2]->line, call->args[2]->column,
+                          "list element has type %s, expected %s",
+                          suru_type_to_string(vt),
+                          suru_type_to_string(suru_list_element_type(ct)));
+            }
+        } else if (suru_type_is_map(ct)) {
+            if (!is_mutable_target(sa, call->args[0], name)) return TYPE_ERROR;
+            if (it != suru_map_key_type(ct)) {
+                set_error(sa, call->args[1]->line, call->args[1]->column,
+                          "map key has type %s, expected %s",
+                          suru_type_to_string(it),
+                          suru_type_to_string(suru_map_key_type(ct)));
+            }
+            if (is_replace && vt != suru_map_value_type(ct)) {
+                set_error(sa, call->args[2]->line, call->args[2]->column,
+                          "map value has type %s, expected %s",
+                          suru_type_to_string(vt),
+                          suru_type_to_string(suru_map_value_type(ct)));
+            }
+        } else {
+            set_error(sa, call->args[0]->line, call->args[0]->column,
+                      "%s requires a List or Map as its first argument (got %s)",
+                      name, suru_type_to_string(ct));
+            return TYPE_ERROR;
+        }
+        if (want_value) {
+            set_error(sa, call->line, call->column,
+                      "%s does not return a value", name);
+            return TYPE_ERROR;
+        }
+        return TYPE_NOTHING;
+    }
+
+    return TYPE_NONE; /* not a builtin */
+}
+
+static SuruType type_of_call(SemAnalyzer *sa, const AstNode *call, int want_value) {
+    SuruType bt = type_of_builtin(sa, call, want_value);
+    if (bt != TYPE_NONE) return bt;
 
     FnSig *sig = find_sig(sa->signatures, call->name);
     if (!sig) {
@@ -386,6 +603,67 @@ static SuruType type_of_expr(SemAnalyzer *sa, const AstNode *expr) {
             if (elem == TYPE_ERROR) return TYPE_ERROR;
             return suru_list_type_of(elem);
         }
+
+        case AST_MAP_LIT: {
+            if (expr->n_args == 0) {
+                set_error(sa, expr->line, expr->column,
+                          "cannot infer key/value type of empty map literal");
+                return TYPE_ERROR;
+            }
+            SuruType kt = TYPE_ERROR, vt = TYPE_ERROR;
+            for (int i = 0; i < expr->n_args; i++) {
+                AstNode *entry = expr->args[i];
+                if (entry->kind != AST_MAP_ENTRY) {
+                    set_error(sa, entry->line, entry->column,
+                              "malformed map entry");
+                    return TYPE_ERROR;
+                }
+                SuruType k = type_of_expr(sa, entry->lhs);
+                SuruType v = type_of_expr(sa, entry->rhs);
+                if (k == TYPE_ERROR || v == TYPE_ERROR) {
+                    kt = vt = TYPE_ERROR;
+                    continue;
+                }
+                if (suru_type_is_collection(k) || suru_type_is_collection(v)) {
+                    set_error(sa, entry->line, entry->column,
+                              "nested collections are not supported in SURU 0.4");
+                    kt = vt = TYPE_ERROR;
+                    continue;
+                }
+                if (k == TYPE_NOTHING || v == TYPE_NOTHING) {
+                    set_error(sa, entry->line, entry->column,
+                              "map keys and values cannot be Nothing");
+                    kt = vt = TYPE_ERROR;
+                    continue;
+                }
+                if (i == 0) {
+                    kt = k;
+                    vt = v;
+                } else {
+                    if (kt != TYPE_ERROR && k != kt) {
+                        set_error(sa, entry->line, entry->column,
+                                  "map keys must all have the same type "
+                                  "(found %s and %s)",
+                                  suru_type_to_string(kt),
+                                  suru_type_to_string(k));
+                        kt = TYPE_ERROR;
+                    }
+                    if (vt != TYPE_ERROR && v != vt) {
+                        set_error(sa, entry->line, entry->column,
+                                  "map values must all have the same type "
+                                  "(found %s and %s)",
+                                  suru_type_to_string(vt),
+                                  suru_type_to_string(v));
+                        vt = TYPE_ERROR;
+                    }
+                }
+            }
+            if (kt == TYPE_ERROR || vt == TYPE_ERROR) return TYPE_ERROR;
+            return suru_map_type_of(kt, vt);
+        }
+
+        case AST_EMPTY_COLLECTION:
+            return expr->collection_type;
 
         case AST_LIST_INDEX: {
             SuruType lt = type_of_expr(sa, expr->lhs);
