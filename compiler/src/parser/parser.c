@@ -529,7 +529,41 @@ fail:
 static AstNode *parse_loop(Parser *p) {
     int line = p->cur.line, col = p->cur.column;
     expect(p, TOK_REPEAT, "'repeat'");
-    if (!expect(p, TOK_WHILE, "'while' after 'repeat'")) return NULL;
+
+    if (at(p, TOK_EACH)) {
+        advance(p); /* 'each' */
+        char *var = take_ident(p, "iteration variable name");
+        if (!var) return NULL;
+        if (!expect(p, TOK_IN, "'in' after iteration variable")) {
+            free(var);
+            return NULL;
+        }
+        AstNode *collection = parse_or(p);
+        if (!collection) { free(var); return NULL; }
+        if (!expect(p, TOK_NEWLINE, "newline after 'repeat each' header")) {
+            free(var);
+            ast_free(collection);
+            return NULL;
+        }
+
+        int n_body = 0;
+        AstNode **body = parse_block_body(p, "repeat each", &n_body, 0);
+        if (!body) { free(var); ast_free(collection); return NULL; }
+
+        if (!expect(p, TOK_FINISH, "'finish'")) {
+            free(var); ast_free(collection); return NULL;
+        }
+        if (!expect(p, TOK_REPEAT, "'repeat' after 'finish'")) {
+            free(var); ast_free(collection); return NULL;
+        }
+        if (at(p, TOK_NEWLINE)) advance(p);
+
+        AstNode *node = ast_each_new(var, collection, body, n_body, line, col);
+        free(var);
+        return node;
+    }
+
+    if (!expect(p, TOK_WHILE, "'while' or 'each' after 'repeat'")) return NULL;
 
     AstNode *cond = parse_or(p);
     if (!cond) return NULL;
@@ -556,7 +590,24 @@ static SuruType parse_type_name(Parser *p) {
     if (at(p, TOK_INT_TYPE))  { advance(p); return TYPE_INT; }
     if (at(p, TOK_TEXT_TYPE)) { advance(p); return TYPE_TEXT; }
     if (at(p, TOK_BOOL_TYPE)) { advance(p); return TYPE_BOOL; }
-    perr(p, "expected a type name (Int, Text, or Bool), found '%s'",
+    if (at(p, TOK_LIST_TYPE)) {
+        advance(p);
+        if (!expect(p, TOK_OF, "'of' after 'List'")) return TYPE_ERROR;
+        SuruType elem;
+        if (at(p, TOK_INT_TYPE)) { advance(p); elem = TYPE_INT; }
+        else if (at(p, TOK_TEXT_TYPE)) { advance(p); elem = TYPE_TEXT; }
+        else if (at(p, TOK_BOOL_TYPE)) { advance(p); elem = TYPE_BOOL; }
+        else if (at(p, TOK_LIST_TYPE)) {
+            perr(p, "nested list types are not supported in SURU 0.3");
+            return TYPE_ERROR;
+        } else {
+            perr(p, "expected list element type (Int, Text, or Bool), found '%s'",
+                 token_type_to_string(p->cur.type));
+            return TYPE_ERROR;
+        }
+        return suru_list_type_of(elem);
+    }
+    perr(p, "expected a type name (Int, Text, Bool, or List of T), found '%s'",
          token_type_to_string(p->cur.type));
     return TYPE_ERROR;
 }
