@@ -9,7 +9,7 @@
 #include "suru/optimizer.h"
 #include "suru/backend.h"
 
-#define SURU_VERSION "0.3.0-dev"
+#define SURU_VERSION "0.3.0"
 
 #ifndef SURU_RUNTIME_ARCHIVE
 #define SURU_RUNTIME_ARCHIVE "runtime/libsuru-runtime.a"
