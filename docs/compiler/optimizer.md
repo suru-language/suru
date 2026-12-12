@@ -1,7 +1,17 @@
 # SURU IR Optimizer
 
 The optimizer operates on SURU IR (never on source text), after verification.
-Passes preserve observable program behavior (stdout and exit status).
+Passes preserve observable program behavior (stdout, stderr/defined runtime
+errors, and exit status).
+
+## 0.3 notes
+
+- List instructions are treated as side-effecting by dead-code elimination
+  (no list-specific folding is added in 0.3).
+- No loop optimization is added; `repeat each` is optimized only by the
+  existing block-local passes.
+- Equivalence tests compare stdout, stderr and exit status for every valid
+  fixture, including programs that trigger defined runtime bounds errors.
 
 ## Levels
 

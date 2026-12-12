@@ -8,6 +8,12 @@ Testing/
 *.exe
 *.suru.o
 
+# Extensionless native executables produced by `suru run`
+/examples/*
+!/examples/*.suru
+/tests/programs/valid/*
+!/tests/programs/valid/*.suru
+
 # Editor
 .DS_Store
 .kilo/

@@ -1,4 +1,4 @@
-# SURU IR (Intermediate Representation) — Version 0.2
+# SURU IR (Intermediate Representation) — Version 0.3
 
 SURU lowers its AST into a SURU-owned, text-dumpable IR before LLVM code
 generation. The IR is independent of LLVM types and APIs.
@@ -21,6 +21,8 @@ it to the native `main` symbol).
 - `i64` — Int
 - `text` — Text (pointer to runtime-managed UTF-8 string)
 - `bool` — Bool
+- `list<i64>` / `list<text>` / `list<bool>` — List of Int/Text/Bool
+  (all map to one opaque runtime pointer in the backend)
 - `nothing` — void return (functions without `gives`)
 
 ## Instructions
@@ -40,11 +42,23 @@ br           label               ; unconditional
 brc          tC, label_t, label_f; conditional (tC: bool)
 ret                              ; bare return (Nothing functions)
 ret          tN                  ; return with value (typed functions)
+list.make    tN, tA, tB, ...     ; construct homogeneous list; dest type list<T>
+list.at      tN, tList, tIndex   ; checked element access; tN: element type
+list.len     tN, tList          ; length; tN: i64
 ```
+
+List instructions carry their declared types in the IR operand metadata
+(`a_type`, `b_type`, `dest_type`) so the verifier can reject inconsistent
+element types, non-list operands, and non-Int indices.
 
 Loop lowering: condition block → `brc` to body/exit; body ends with `br` back
 to the condition block (back-edge); `leave repeat` compiles to `br` exit;
-`skip repeat` compiles to `br` condition.
+`skip repeat` compiles to the loop's continue target.
+
+`repeat each` lowering: preheader evaluates the list and its length once;
+condition tests `index < length`; body loads `list.at list, index`, binds the
+immutable iteration variable, runs statements; step increments the index and
+branches to the condition; exit continues after the loop.
 
 ## Dump example
 
@@ -67,6 +81,11 @@ entry:
 7. `ret` type matches the function's declared return; `nothing` functions
    only bare `ret`, typed functions only valued `ret` (of matching type).
 8. Loop back-edges target condition blocks; no other malformed CFG shapes.
+9. `list.make` elements all share the declared element type and the dest is
+   the matching list type; `list.at` takes a list operand and an Int index and
+   yields that element type; `list.len` takes a list and yields Int.
+10. Every temp use is dominated by its definition (no cross-block use of an
+    undefined or later-defined temp).
 
 ## Optimizer
 
