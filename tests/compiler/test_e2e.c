@@ -286,10 +286,13 @@ static void test_nested_calls(void) {
         "weave mul taking a as Int, b as Int gives Int\n"
         "    give a times b\n"
         "finish weave\n"
+        "weave inc taking n as Int gives Int\n"
+        "    give n plus 1\n"
+        "finish weave\n"
         "show invoke add using (invoke mul using 2, 3), 4\n"
-        "show invoke add using invoke mul using 2, 3\n", out, sizeof(out));
+        "show invoke inc using invoke inc using 1\n", out, sizeof(out));
     CHECK(rc == 0, "nested calls build+run");
-    CHECK(strcmp(out, "10\n6\n") == 0, "nested calls output");
+    CHECK(strcmp(out, "10\n3\n") == 0, "nested calls output");
 
     CHECK(expect_build_failure("nestcalls_bad.suru",
         "weave add taking a as Int, b as Int gives Int\n"
