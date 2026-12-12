@@ -30,6 +30,14 @@ struct Parser {
     char err[256];
     int err_line;
     int err_col;
+
+    /* Argument-boundary state (0.3 nested-call rules):
+     *  - call_depth counts nested invocation argument lists;
+     *  - list_element_depth is nonzero while parsing a list literal element.
+     * A comma inside a nested call (depth > 1) or inside a list element
+     * (without parentheses) is rejected; entering (...) resets both. */
+    int call_depth;
+    int list_element_depth;
 };
 
 static void perr(Parser *p, const char *fmt, ...) {
@@ -127,6 +135,15 @@ static char *take_ident(Parser *p, const char *what) {
     char *name = suru_strdup(p->cur.value.str_val);
     advance(p);
     return name;
+}
+
+/* Call names may be an identifier or the reserved built-in `length`. */
+static char *take_call_name(Parser *p) {
+    if (at(p, TOK_LENGTH)) {
+        advance(p);
+        return suru_strdup("length");
+    }
+    return take_ident(p, "function name");
 }
 
 /* ------------------------------------------------------------------ */
