@@ -80,6 +80,22 @@ static int build_and_run(const char *name, const char *content,
     return rc != 0;
 }
 
+/* Build then run, capturing combined stdout+stderr; returns the raw
+ * process status (nonzero means the program failed at runtime). */
+static int build_and_run_status(const char *name, const char *content,
+                                char *out, size_t out_cap) {
+    const char *src = write_fixture(name, content);
+    char exe[1024];
+    snprintf(exe, sizeof(exe), "%s/%s.exe", tmpdir, name);
+    remove(exe);
+    char cmd[4096];
+    snprintf(cmd, sizeof(cmd), "%s build '%s' -o '%s' 2>/dev/null",
+             suru_bin, src, exe);
+    if (run_cmd(cmd, NULL, 0) != 0) return -1;
+    snprintf(cmd, sizeof(cmd), "'%s' 2>&1", exe);
+    return run_cmd(cmd, out, out_cap);
+}
+
 /* Expect a program to FAIL to build (invalid). */
 static int expect_build_failure(const char *name, const char *content) {
     const char *src = write_fixture(name, content);
@@ -185,10 +201,127 @@ static void test_invalid_programs(void) {
         "    invoke ghost using\n")), "unknown function rejected at build");
 }
 
+
+static void test_list_programs(void) {
+    char out[2048];
+    int rc;
+
+    rc = build_and_run("lists", 
+        "hold xs as list{80, 90, 75}\n"
+        "show xs\n"
+        "show xs at 0\n"
+        "show xs at 2\n"
+        "show invoke length using xs\n", out, sizeof(out));
+    CHECK(rc == 0, "lists build+run");
+    CHECK(strcmp(out, "list{80, 90, 75}\n80\n75\n3\n") == 0, "lists output");
+
+    rc = build_and_run("list_types",
+        "show list{text{a}, text{b}}\n"
+        "show list{true, false}\n"
+        "hold xs as list{1, 2}\n"
+        "vary ys as xs\n"
+        "set ys to list{3}\n"
+        "show ys\n", out, sizeof(out));
+    CHECK(rc == 0, "list types/rebinding build+run");
+    CHECK(strcmp(out, "list{text{a}, text{b}}\nlist{true, false}\nlist{3}\n") == 0,
+          "list types output");
+
+    rc = build_and_run("each",
+        "hold xs as list{10, 20, 30}\n"
+        "repeat each x in xs\n"
+        "    show x\n"
+        "finish repeat\n"
+        "repeat each x in xs\n"
+        "    choose\n"
+        "        when x is 20\n"
+        "            skip repeat\n"
+        "    finish choose\n"
+        "    show x\n"
+        "finish repeat\n"
+        "repeat each x in xs\n"
+        "    choose\n"
+        "        when x is 20\n"
+        "            leave repeat\n"
+        "    finish choose\n"
+        "    show x\n"
+        "finish repeat\n", out, sizeof(out));
+    CHECK(rc == 0, "repeat each build+run");
+    CHECK(strcmp(out, "10\n20\n30\n10\n30\n10\n") == 0,
+          "repeat each output (skip/leave correct)");
+
+    rc = build_and_run("each_nested",
+        "hold xs as list{1, 2}\n"
+        "repeat each a in xs\n"
+        "    repeat each b in xs\n"
+        "        show a times 10 plus b\n"
+        "    finish repeat\n"
+        "finish repeat\n", out, sizeof(out));
+    CHECK(rc == 0, "nested each build+run");
+    CHECK(strcmp(out, "11\n12\n21\n22\n") == 0, "nested each output");
+
+    /* defined runtime bounds error (positive out of range) */
+    rc = build_and_run_status("bounds",
+        "hold xs as list{1, 2, 3}\n"
+        "show xs at 5\n", out, sizeof(out));
+    CHECK(rc != 0, "out-of-range index exits nonzero");
+    CHECK(strstr(out, "out of range") != NULL, "out-of-range message");
+    CHECK(strstr(out, "5") != NULL, "out-of-range names the index");
+
+    /* defined runtime bounds error (negative) */
+    rc = build_and_run_status("negbounds",
+        "hold xs as list{1, 2, 3}\n"
+        "show xs at (0 minus 1)\n", out, sizeof(out));
+    CHECK(rc != 0, "negative index exits nonzero");
+    CHECK(strstr(out, "out of range") != NULL, "negative index message");
+}
+
+static void test_nested_calls(void) {
+    char out[2048];
+    int rc;
+
+    rc = build_and_run("nestcalls",
+        "weave add taking a as Int, b as Int gives Int\n"
+        "    give a plus b\n"
+        "finish weave\n"
+        "weave mul taking a as Int, b as Int gives Int\n"
+        "    give a times b\n"
+        "finish weave\n"
+        "show invoke add using (invoke mul using 2, 3), 4\n"
+        "show invoke add using invoke mul using 2, 3\n", out, sizeof(out));
+    CHECK(rc == 0, "nested calls build+run");
+    CHECK(strcmp(out, "10\n6\n") == 0, "nested calls output");
+
+    CHECK(expect_build_failure("nestcalls_bad.suru",
+        "weave add taking a as Int, b as Int gives Int\n"
+        "    give a plus b\n"
+        "finish weave\n"
+        "show invoke add using invoke add using 1, 2, 3\n"),
+        "unparenthesized nested call with comma rejected");
+
+    /* list element call needs parentheses for multi-argument calls */
+    rc = build_and_run("listcall",
+        "weave inc taking n as Int gives Int\n"
+        "    give n plus 1\n"
+        "finish weave\n"
+        "show list{(invoke inc using 1), (invoke inc using 2)}\n",
+        out, sizeof(out));
+    CHECK(rc == 0, "parenthesized calls in list build+run");
+    CHECK(strcmp(out, "list{2, 3}\n") == 0, "parenthesized calls in list output");
+
+    CHECK(expect_build_failure("listcall_bad.suru",
+        "weave inc taking n as Int gives Int\n"
+        "    give n plus 1\n"
+        "finish weave\n"
+        "show list{invoke inc using 1, 2}\n"),
+        "unparenthesized multi-arg call in list rejected");
+}
+
 int main(void) {
     make_env();
     test_valid_programs();
     test_invalid_programs();
+    test_list_programs();
+    test_nested_calls();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
