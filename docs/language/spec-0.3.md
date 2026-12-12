@@ -31,13 +31,13 @@ list_literal ::= "list" "{" expression ("," expression)* "}"
 - Nested lists are deferred and rejected.
 - `list{}` is rejected with `cannot infer element type of empty list literal`. There is no untyped empty-list literal in 0.3. An empty list may still be produced by a built-in or function returning `List of T`.
 
-An invocation with arguments used directly as a list element must be parenthesized to delimit list commas:
+Inside a list element, an unparenthesized invocation may not be followed by a comma; parenthesize it:
 
 ```suru
 list{(invoke next using 1, 2), 3}
 ```
 
-Unparenthesized multi-argument calls in this position are rejected. Parentheses are optional for zero- or one-argument calls.
+Unparenthesized multi-argument calls in this position are rejected. Parentheses are optional for zero- or one-argument calls (an invocation with no following comma is unambiguous).
 
 ### 2.2 List types
 
@@ -80,6 +80,8 @@ postfix_primary ::= primary ("at" primary)?
 - Negative or out-of-range indices cause a defined runtime error: a diagnostic on stderr with source file/line where available and nonzero process exit. It is never an unchecked memory access.
 
 `at least` and `at most` retain their existing comparison meaning.
+
+Equality (`is`, `differs from`) on `List` values is deferred in 0.3 and rejected at compile time; no structural or reference equality is defined.
 
 ### 2.6 Length
 

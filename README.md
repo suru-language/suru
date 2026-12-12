@@ -6,13 +6,16 @@
 
 SURU is a new general-purpose programming language with an English-inspired syntax.
 
-The first release, **SURU 0.1.0**, established the compiler pipeline (lexer,
-parser, semantic analysis, SURU IR, LLVM backend, runtime, CLI, tests).
-**SURU 0.2.0** adds typed functions with parameters and return values, loops
-with `leave`/`skip`, top-level program statements as the entry model, and a
+**SURU 0.1.0** established the compiler pipeline (lexer, parser, semantic
+analysis, SURU IR, LLVM backend, runtime, CLI, tests).
+**SURU 0.2.0** added typed functions with parameters and return values, loops
+with `leave`/`skip`, top-level statements as the entry model, and a
 conservative IR optimizer.
+**SURU 0.3.0** adds immutable list collections (`list{...}`, `List of T`,
+`at` indexing, `invoke length using`), `repeat each` iteration, and
+unambiguous nested invocation rules.
 
-## Status (0.2.0)
+## Status (0.3.0-dev)
 
 | Area | Status |
 |------|--------|
@@ -21,11 +24,13 @@ conservative IR optimizer.
 | Semantic analysis | Implemented (signatures, arity/types, return paths, globals) |
 | Intermediate representation | Implemented (typed functions, calls, returns, loops/back-edges) |
 | IR verifier | Implemented (signatures, arity, return types, CFG) |
+| Lists / iteration | Implemented (`list{...}`, `at`, `length`, `repeat each`) |
 | Optimizer | Implemented (`-O0` default, `-O1` conservative passes) |
 | LLVM backend | Implemented (params, calls, returns, PIC objects) |
 | Minimal runtime | Implemented (`show` primitives) |
 | CLI | Implemented (`version/tokens/check/ir/build/run`, `-O0/-O1`) |
 | 0.2.0 release | Released (`v0.2.0`) |
+| 0.3.0 release | Verified; tag pending approval |
 
 ## Building
 
@@ -46,6 +51,8 @@ ninja
 ./build/compiler/suru ir     examples/hello.suru --optimized
 ./build/compiler/suru build  examples/hello.suru -o /tmp/hello -O1
 ./build/compiler/suru run    examples/functions.suru
+./build/compiler/suru run    examples/lists.suru
+./build/compiler/suru run    examples/iteration.suru
 ```
 
 Run the test suite:
@@ -54,10 +61,11 @@ Run the test suite:
 cd build && ctest --output-on-failure
 ```
 
-Reproduce the preserved v0.1.0 baseline (from its git tag):
+Reproduce the preserved v0.1.0 and v0.2.0 baselines (from their git tags):
 
 ```bash
 ./scripts/test-v010-baseline.sh
+./scripts/test-v020-baseline.sh
 ```
 
 ## Language example (0.2)
@@ -72,12 +80,17 @@ repeat while count at most 3
     show invoke add using count, 10
     set count to count plus 1
 finish repeat
+
+hold scores as list{80, 90, 75}
+repeat each score in scores
+    show score
+finish repeat
 ```
 
 Top-level statements are the program body (no `main` function). Functions are
 declared with `weave` and ended with `finish weave`.
 
-See `docs/language/spec-0.2.md` for the full specification.
+See `docs/language/spec-0.3.md` for the full specification.
 
 ## Repository layout
 

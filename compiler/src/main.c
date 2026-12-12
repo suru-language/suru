@@ -81,7 +81,6 @@ static int build_pipeline(const char *path, int dump_ir, int opt_level) {
         return 1;
     }
     char *verr = NULL;
-    if (getenv("SURU_IR_DEBUG")) ir_dump(ir);
     if (!ir_verify(ir, &verr)) {
         fprintf(stderr, "%s: IR verification failed: %s\n",
                 path, verr ? verr : "unknown error");

@@ -3,7 +3,7 @@
 Labels: **Implemented** (code + tests), **Partial**, **Designed** (specified only),
 **Deferred**, **Blocked**, **Not tested**.
 
-## Implemented (0.3 target)
+## Implemented
 
 | Feature | Syntax | Notes |
 |---------|--------|-------|
@@ -38,6 +38,9 @@ Labels: **Implemented** (code + tests), **Partial**, **Designed** (specified onl
 
 ## Not tested
 
+- Iteration over an empty list: the zero-iteration semantics are specified, but
+  0.3 has no way to construct an empty list value (empty literals are rejected
+  and no built-in produces one), so it cannot be exercised end-to-end.
 - Nested lists (rejected by design); no support claimed.
 - Any deferred feature above; no support claimed.
 

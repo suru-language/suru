@@ -59,6 +59,18 @@ native executable (Linux x86-64)
 - The LLVM target machine uses PIC + default triple so emitted objects link
   into the system default (PIE) executables.
 
+## 0.3 additions
+
+- Lists are opaque pointers to runtime `SuruList` values. IR carries the list
+  element type in its type metadata; the backend builds element arrays on the
+  stack (allocated in the entry block to survive loops) and calls the runtime
+  constructors/accessors.
+- `repeat each` lowers to explicit blocks: preheader (collection + length
+  evaluated once), condition (`index < length`), body, step (index increment),
+  exit. The loop context distinguishes `leave` (exit) from `skip` (step).
+- The verifier now checks SSA uniqueness, dominator-based use validity, list
+  operand/element types, and call argument types.
+
 ## 0.2 additions
 
 - Function signatures (params/return types) are hoisted before body

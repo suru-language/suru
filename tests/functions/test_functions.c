@@ -174,6 +174,33 @@ static void test_valid_functions(void) {
     CHECK(analyze("v_parens.suru",
         "show (1 plus 2) times 3\n", NULL, 0), "parenthesized expression valid");
 
+    /* parenthesized nested call with multiple arguments */
+    CHECK(analyze("v_nested_paren.suru",
+        "weave add taking a as Int, b as Int gives Int\n"
+        "    give a plus b\n"
+        "finish weave\n"
+        "weave mul taking a as Int, b as Int gives Int\n"
+        "    give a times b\n"
+        "finish weave\n"
+        "show invoke add using (invoke mul using 2, 3), 4\n", NULL, 0),
+          "parenthesized nested call valid");
+
+    /* multiple nesting levels */
+    CHECK(analyze("v_nested_deep.suru",
+        "weave inc taking n as Int gives Int\n"
+        "    give n plus 1\n"
+        "finish weave\n"
+        "show invoke inc using (invoke inc using (invoke inc using 1))\n", NULL, 0),
+          "deeply nested parenthesized calls valid");
+
+    /* unparenthesized nested single-argument call is unambiguous */
+    CHECK(analyze("v_nested_single.suru",
+        "weave inc taking n as Int gives Int\n"
+        "    give n plus 1\n"
+        "finish weave\n"
+        "show invoke inc using invoke inc using 1\n", NULL, 0),
+          "single-argument nested call valid");
+
     /* call as expression argument source */
     CHECK(analyze("v_nested.suru",
         "weave inc taking n as Int gives Int\n"
@@ -279,6 +306,24 @@ static void test_invalid_functions(void) {
         "weave f taking a as Weird\n"
         "    show a\n"
         "finish weave\n", "type name"), "unknown type name rejected");
+
+    CHECK(rejected_with("e_nested_comma.suru",
+        "weave add taking a as Int, b as Int gives Int\n"
+        "    give a plus b\n"
+        "finish weave\n"
+        "show invoke add using invoke add using 1, 2, 3\n",
+        "parenthesized"), "ambiguous nested call rejected with hint");
+
+    CHECK(rejected_with("e_trailing_comma.suru",
+        "show invoke length using 1,\n", "expected expression"),
+          "trailing comma rejected");
+
+    CHECK(rejected_with("e_double_comma.suru",
+        "weave f taking a as Int, b as Int gives Int\n"
+        "    give a\n"
+        "finish weave\n"
+        "show invoke f using 1,, 2\n", "expected expression"),
+          "double comma rejected");
 
     CHECK(rejected_with("e_craft.suru",
         "craft main\n    show 1\nfinish craft\n", "weave"), "craft rejected with weave hint");

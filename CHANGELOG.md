@@ -2,7 +2,42 @@
 
 All notable changes to SURU will be documented in this file.
 
-## [0.2.0] - Unreleased
+## [0.3.0] - Unreleased
+
+### Added
+
+- Immutable lists: `list{...}` literals for Int/Text/Bool, `List of T` types,
+  `xs at i` zero-based checked indexing, `invoke length using xs`.
+- `repeat each name in xs ... finish repeat` iteration, nested loops,
+  `leave repeat` / `skip repeat` integration.
+- Runtime list storage, display in SURU literal form, and defined bounds-error
+  diagnostics with source location.
+- IR list construction/access/length instructions; verifier checks for list
+  types, SSA uniqueness, dominance, and call argument types.
+- `-O0`/`-O1` equivalence harness extended to stdout, stderr, and exit status
+  (including list and defined-runtime-error fixtures).
+- `scripts/test-v020-baseline.sh`; the v0.1.0 baseline remains reproducible.
+
+### Changed
+
+- Nested invocation arguments: parenthesized nested calls are supported;
+  an unparenthesized nested call followed by a comma is rejected with a hint
+  (replaces the 0.2 greedy rule).
+- `.gitignore` excludes generated extensionless example/test executables.
+
+### Fixed
+
+- Verifier operand-array overflow for list construction.
+- DCE kept only call arguments alive; list-construction arguments now count.
+- Dominance check orientation in the IR verifier.
+
+### Deferred
+
+- Mutable list elements, `append`/`remove`, maps/sets, nested collections,
+  empty-list literal, collection comprehensions, and the features listed in
+  the 0.3 specification section 13.
+
+## [0.2.0] - 2026-12-11
 
 ### Changed (language revision)
 
