@@ -164,6 +164,7 @@ static char *take_call_name(Parser *p) {
 /*  Expression parsing (precedence per spec 0.2 section 5)              */
 /* ------------------------------------------------------------------ */
 static AstNode *parse_or(Parser *p);
+static SuruType parse_type_name(Parser *p);
 
 /* ---- primary ---- */
 static AstNode *parse_invocation(Parser *p, int line, int col) {
