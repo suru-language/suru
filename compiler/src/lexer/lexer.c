@@ -61,6 +61,15 @@ static const Keyword KEYWORDS[] = {
     {"list",       TOK_LIST},
     {"List",       TOK_LIST_TYPE},
     {"length",     TOK_LENGTH},
+    {"map",        TOK_MAP},
+    {"Map",        TOK_MAP_TYPE},
+    {"empty",      TOK_EMPTY},
+    {"append",     TOK_APPEND},
+    {"insert",     TOK_INSERT},
+    {"remove",     TOK_REMOVE},
+    {"replace",    TOK_REPLACE},
+    {"contains",   TOK_CONTAINS},
+    {"get",        TOK_GET},
     {NULL,         0}
 };
 
@@ -355,6 +364,15 @@ const char *token_type_to_string(TokenType type) {
         X(TOK_LIST)
         X(TOK_LIST_TYPE)
         X(TOK_LENGTH)
+        X(TOK_MAP)
+        X(TOK_MAP_TYPE)
+        X(TOK_EMPTY)
+        X(TOK_APPEND)
+        X(TOK_INSERT)
+        X(TOK_REMOVE)
+        X(TOK_REPLACE)
+        X(TOK_CONTAINS)
+        X(TOK_GET)
         X(TOK_INT_TYPE)
         X(TOK_TEXT_TYPE)
         X(TOK_BOOL_TYPE)
