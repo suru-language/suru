@@ -270,6 +270,37 @@ static void map_op_name(char *buf, size_t cap, const char *prefix,
              scalar_suffix(key), scalar_suffix(value));
 }
 
+/* One-off stack slot in the entry block (loop-safe), unique per call. */
+static LLVMValueRef scratch_alloca(FnGen *g, LLVMTypeRef ty, const char *pfx) {
+    char nm[64];
+    snprintf(nm, sizeof(nm), "%s.%d", pfx, g->list_counter++);
+    return var_alloca(g, ty, nm);
+}
+
+/* Split a logical key into the runtime's (key_i, key_s) pair. */
+static void key_pair(Backend *be, LLVMValueRef key, SuruType kt,
+                     LLVMValueRef *key_i, LLVMValueRef *key_s) {
+    if (kt == TYPE_TEXT) {
+        *key_i = LLVMConstInt(be->ty_i64, 0, 0);
+        *key_s = key;
+    } else {
+        *key_i = as_rt_scalar(be, key, kt);
+        *key_s = LLVMConstPointerNull(be->ty_ptr);
+    }
+}
+
+/* Split a logical value into the runtime's (val_i, val_s) pair. */
+static void value_pair(Backend *be, LLVMValueRef val, SuruType vt,
+                       LLVMValueRef *val_i, LLVMValueRef *val_s) {
+    if (vt == TYPE_TEXT) {
+        *val_i = LLVMConstInt(be->ty_i64, 0, 0);
+        *val_s = val;
+    } else {
+        *val_i = as_rt_scalar(be, val, vt);
+        *val_s = LLVMConstPointerNull(be->ty_ptr);
+    }
+}
+
 static LLVMValueRef src_file_ptr(FnGen *g) {
     Backend *be = g->be;
     return LLVMBuildGlobalStringPtr(
@@ -542,13 +573,13 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
                 LLVMValueRef key = temp_get(g, in->arg_temps[i]);
                 LLVMValueRef val = temp_get(g, in->arg_temps[i + 1]);
                 if (!key || !val) return 1;
-                LLVMValueRef args[5] = {
-                    map, as_rt_scalar(be, key, kt), as_rt_scalar(be, val, vt),
-                    src_file_ptr(g), line_const(g, in->line)
+                LLVMValueRef ki, ks, vi, vs;
+                key_pair(be, key, kt, &ki, &ks);
+                value_pair(be, val, vt, &vi, &vs);
+                LLVMValueRef args[7] = {
+                    map, ki, ks, vi, vs, src_file_ptr(g), line_const(g, in->line)
                 };
-                char name[64];
-                map_op_name(name, sizeof(name), "suru_map_insert_", kt, vt);
-                (void)rt_call(be, name, args, 5, "");
+                if (!rt_call(be, "suru_map_insert", args, 7, "")) return 1;
             }
             temp_set(g, in->dest, map);
             return 0;
@@ -558,10 +589,10 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef key = temp_get(g, in->b_temp);
             if (!mapv || !key) return 1;
             SuruType kt = suru_map_key_type(in->a_type);
-            LLVMValueRef args[2] = { mapv, as_rt_scalar(be, key, kt) };
-            char name[64];
-            snprintf(name, sizeof(name), "suru_map_contains_%s", scalar_suffix(kt));
-            LLVMValueRef r = rt_call(be, name, args, 2, "has");
+            LLVMValueRef ki, ks;
+            key_pair(be, key, kt, &ki, &ks);
+            LLVMValueRef args[3] = { mapv, ki, ks };
+            LLVMValueRef r = rt_call(be, "suru_map_contains", args, 3, "has");
             if (!r) return 1;
             rt_release(be, mapv);
             temp_set(g, in->dest, LLVMBuildTrunc(be->builder, r, be->ty_i1, "hasb"));
@@ -573,20 +604,24 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             if (!mapv || !key) return 1;
             SuruType kt = suru_map_key_type(in->a_type);
             SuruType vt = in->dest_type;
-            LLVMValueRef args[4] = {
-                mapv, as_rt_scalar(be, key, kt), src_file_ptr(g),
+            LLVMValueRef ki, ks;
+            key_pair(be, key, kt, &ki, &ks);
+            LLVMValueRef out_i = scratch_alloca(g, be->ty_i64, "mgeti");
+            LLVMValueRef out_s = scratch_alloca(g, be->ty_ptr, "mgets");
+            LLVMValueRef args[7] = {
+                mapv, ki, ks, out_i, out_s, src_file_ptr(g),
                 line_const(g, in->line)
             };
+            if (!rt_call(be, "suru_map_get", args, 7, "")) return 1;
             LLVMValueRef r;
             if (vt == TYPE_TEXT) {
-                r = rt_call(be, "suru_map_get_t", args, 4, "mget");
+                r = LLVMBuildLoad2(be->builder, be->ty_ptr, out_s, "mget");
             } else {
-                r = rt_call(be, "suru_map_get_i", args, 4, "mget");
-                if (r && vt == TYPE_BOOL) {
+                r = LLVMBuildLoad2(be->builder, be->ty_i64, out_i, "mget");
+                if (vt == TYPE_BOOL) {
                     r = LLVMBuildTrunc(be->builder, r, be->ty_i1, "mb");
                 }
             }
-            if (!r) return 1;
             rt_release(be, mapv);
             temp_set(g, in->dest, r);
             return 0;
@@ -660,16 +695,15 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             if (!key || !val) return 1;
             SuruType kt = suru_map_key_type(in->a_type);
             SuruType vt = suru_map_value_type(in->a_type);
-            LLVMValueRef args[5] = {
-                mapv, as_rt_scalar(be, key, kt), as_rt_scalar(be, val, vt),
-                src_file_ptr(g), line_const(g, in->line)
+            LLVMValueRef ki, ks, vi, vs;
+            key_pair(be, key, kt, &ki, &ks);
+            value_pair(be, val, vt, &vi, &vs);
+            LLVMValueRef args[7] = {
+                mapv, ki, ks, vi, vs, src_file_ptr(g), line_const(g, in->line)
             };
-            char name[64];
-            map_op_name(name, sizeof(name),
-                        in->op == IR_MAP_INSERT ? "suru_map_insert_"
-                                                : "suru_map_replace_",
-                        kt, vt);
-            if (!rt_call(be, name, args, 5, "")) return 1;
+            const char *fn = (in->op == IR_MAP_INSERT) ? "suru_map_insert"
+                                                       : "suru_map_replace";
+            if (!rt_call(be, fn, args, 7, "")) return 1;
             return 0;
         }
         case IR_MAP_REMOVE: {
@@ -679,13 +713,12 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef key = temp_get(g, in->a_temp);
             if (!key) return 1;
             SuruType kt = suru_map_key_type(in->a_type);
-            LLVMValueRef args[4] = {
-                mapv, as_rt_scalar(be, key, kt), src_file_ptr(g),
-                line_const(g, in->line)
+            LLVMValueRef ki, ks;
+            key_pair(be, key, kt, &ki, &ks);
+            LLVMValueRef args[5] = {
+                mapv, ki, ks, src_file_ptr(g), line_const(g, in->line)
             };
-            char name[64];
-            snprintf(name, sizeof(name), "suru_map_remove_%s", scalar_suffix(kt));
-            if (!rt_call(be, name, args, 4, "")) return 1;
+            if (!rt_call(be, "suru_map_remove", args, 5, "")) return 1;
             return 0;
         }
         case IR_BR: {
