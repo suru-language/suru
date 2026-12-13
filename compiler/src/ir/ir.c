@@ -1154,22 +1154,18 @@ IrModule *ir_lower(const AstNode *program) {
      * (declare_var with global=1 while in_top_level). */
     lower_stmts(&entry_ctx, program->body, program->n_body);
 
-    if (!entry_ctx.fail) {
-        IrBlock *cb = cur_block(&entry_ctx);
-        IrInstr *last = cb->n_instrs > 0 ? &cb->instrs[cb->n_instrs - 1] : NULL;
-        if (!last || (last->op != IR_RET && last->op != IR_BR &&
-                      last->op != IR_BR_COND)) {
-            IrInstr *ret = block_add_instr(cb);
-            ret->op = IR_RET;
-        }
-    }
-
-    /* Terminate every entry block. */
+    /* Terminate every entry block: release live scopes and module globals
+     * on paths that fall through, then return. Paths already ended by
+     * `ret` released their slots in the give lowering. */
     for (int b = 0; b < entry->n_blocks; b++) {
         IrBlock *blk = &entry->blocks[b];
         IrInstr *last = blk->n_instrs ? &blk->instrs[blk->n_instrs - 1] : NULL;
         if (!last || (last->op != IR_RET && last->op != IR_BR &&
-                      last->op != IR_BR_COND)) {
+                      last->op != IR_BR_COND &&
+                      last->op != IR_UNREACHABLE)) {
+            entry_ctx.block_idx = b;
+            release_all_scopes(&entry_ctx);
+            release_globals(&entry_ctx);
             IrInstr *ret = block_add_instr(blk);
             ret->op = IR_RET;
         }
@@ -1853,7 +1849,62 @@ void ir_dump(const IrModule *m) {
                                in->dest, in->a_temp, in->b_temp);
                         break;
                     case IR_LIST_LEN:
-                        printf("%%t%d = list.len %%t%d", in->dest, in->a_temp);
+                        printf("%%t%d = collection.len %%t%d", in->dest, in->a_temp);
+                        break;
+                    case IR_MAP_MAKE:
+                        printf("%%t%d = map.make %s(", in->dest,
+                               suru_type_to_string(in->dest_type));
+                        for (int a = 0; a + 1 < in->n_args; a += 2) {
+                            if (a) printf(", ");
+                            printf("%%t%d to %%t%d", in->arg_temps[a],
+                                   in->arg_temps[a + 1]);
+                        }
+                        printf(")");
+                        break;
+                    case IR_MAP_GET:
+                        printf("%%t%d = map.get %%t%d, %%t%d",
+                               in->dest, in->a_temp, in->b_temp);
+                        break;
+                    case IR_MAP_CONTAINS:
+                        printf("%%t%d = map.contains %%t%d, %%t%d",
+                               in->dest, in->a_temp, in->b_temp);
+                        break;
+                    case IR_LIST_APPEND:
+                        printf("list.append %s, %%t%d",
+                               in->target ? in->target : "?", in->a_temp);
+                        break;
+                    case IR_LIST_REPLACE:
+                        printf("list.replace %s, %%t%d, %%t%d",
+                               in->target ? in->target : "?", in->a_temp,
+                               in->b_temp);
+                        break;
+                    case IR_LIST_REMOVE:
+                        printf("list.remove %s, %%t%d",
+                               in->target ? in->target : "?", in->a_temp);
+                        break;
+                    case IR_MAP_INSERT:
+                        printf("map.insert %s, %%t%d, %%t%d",
+                               in->target ? in->target : "?", in->a_temp,
+                               in->b_temp);
+                        break;
+                    case IR_MAP_REPLACE:
+                        printf("map.replace %s, %%t%d, %%t%d",
+                               in->target ? in->target : "?", in->a_temp,
+                               in->b_temp);
+                        break;
+                    case IR_MAP_REMOVE:
+                        printf("map.remove %s, %%t%d",
+                               in->target ? in->target : "?", in->a_temp);
+                        break;
+                    case IR_COLLECTION_DETACH:
+                        printf("collection.detach %s (%s)",
+                               in->target ? in->target : "?",
+                               suru_type_to_string(in->a_type));
+                        break;
+                    case IR_COLLECTION_RELEASE:
+                        printf("collection.release %s (%s)",
+                               in->target ? in->target : "?",
+                               suru_type_to_string(in->a_type));
                         break;
                 }
                 printf("\n");

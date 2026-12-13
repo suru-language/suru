@@ -105,6 +105,7 @@ typedef struct {
     LLVMTypeRef ty_list_at_bool_fn;
 
     const char *source_file;
+    const IrModule *ir_module;
 
     /* name -> declared LLVM function type (for LLVMBuildCall2). */
     struct { char *name; LLVMTypeRef ty; } *fn_types;
@@ -193,6 +194,11 @@ static LLVMValueRef var_alloca(FnGen *g, LLVMTypeRef ty, const char *name) {
         LLVMPositionBuilderAtEnd(entry_b, entry);
     }
     LLVMValueRef slot = LLVMBuildAlloca(entry_b, ty, name);
+    if (ty == be->ty_ptr) {
+        /* Collection/text slots start null so the first store's
+         * release-previous step is always safe. */
+        LLVMBuildStore(entry_b, LLVMConstPointerNull(ty), slot);
+    }
     LLVMDisposeBuilder(entry_b);
     vmap_put(&g->vars, name, slot);
     return slot;
@@ -247,6 +253,16 @@ static LLVMValueRef as_rt_scalar(Backend *be, LLVMValueRef v, SuruType ty) {
 static LLVMValueRef rt_kind_const(Backend *be, SuruType ty) {
     int k = (ty == TYPE_TEXT) ? 2 : (ty == TYPE_BOOL ? 3 : 1);
     return LLVMConstInt(be->ty_i32, (unsigned long long)k, 0);
+}
+
+static const char *scalar_suffix(SuruType t) {
+    return (t == TYPE_TEXT) ? "t" : "i"; /* Bool shares the integer ABI */
+}
+
+static void map_op_name(char *buf, size_t cap, const char *prefix,
+                        SuruType key, SuruType value) {
+    snprintf(buf, cap, "%s%s%s", prefix,
+             scalar_suffix(key), scalar_suffix(value));
 }
 
 static LLVMValueRef src_file_ptr(FnGen *g) {
@@ -345,6 +361,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef v = LLVMBuildLoad2(be->builder,
                                             llvm_type_of(be, in->a_type),
                                             slot, "load");
+            if (suru_type_is_collection(in->a_type)) rt_retain(be, v);
             temp_set(g, in->dest, v);
             return 0;
         }
@@ -352,7 +369,12 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef slot = var_alloca(g, llvm_type_of(be, in->a_type), in->target);
             LLVMValueRef v = temp_get(g, in->a_temp);
             if (!v) return 1;
-            LLVMBuildStore(be->builder, v, slot);
+            LLVMValueRef old = NULL;
+            if (suru_type_is_collection(in->a_type)) {
+                old = LLVMBuildLoad2(be->builder, be->ty_ptr, slot, "old");
+            }
+            LLVMBuildStore(be->builder, v, slot); /* consumes temp ownership */
+            if (old) rt_release(be, old);
             return 0;
         }
         case IR_BINOP:
@@ -390,18 +412,27 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
                     args[i] = a;
                 }
             }
+            /* Callee parameters own their references: retain each
+             * collection argument before the call, then release the
+             * caller's temporaries afterwards. */
+            for (int i = 0; i < n; i++) rt_retain(be, args[i]);
             LLVMValueRef r = LLVMBuildCall2(be->builder, callee_ty, callee, args, n,
                                             in->dest >= 0 ? "call" : "");
+            for (int i = 0; i < n; i++) rt_release(be, args[i]);
             if (in->dest >= 0) temp_set(g, in->dest, r);
             return 0;
         }
         case IR_SHOW: {
             LLVMValueRef v = temp_get(g, in->a_temp);
             if (!v) return 1;
-            if (suru_type_is_list(in->a_type)) {
+            if (suru_type_is_collection(in->a_type)) {
                 LLVMValueRef args[1] = { v };
-                LLVMBuildCall2(be->builder, be->ty_show_list_fn,
-                               be->fn_show_list, args, 1, "");
+                if (suru_type_is_map(in->a_type)) {
+                    (void)rt_call(be, "suru_show_map", args, 1, "");
+                } else {
+                    (void)rt_call(be, "suru_show_list", args, 1, "");
+                }
+                rt_release(be, v);
                 return 0;
             }
             LLVMValueRef callee = NULL;
@@ -477,6 +508,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             if (in->dest_type == TYPE_BOOL) {
                 r = LLVMBuildTrunc(be->builder, r, be->ty_i1, "elembool");
             }
+            rt_release(be, listv);
             temp_set(g, in->dest, r);
             return 0;
         }
@@ -484,10 +516,171 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef listv = temp_get(g, in->a_temp);
             if (!listv) return 1;
             LLVMValueRef args[1] = { listv };
-            LLVMValueRef r = LLVMBuildCall2(
-                be->builder, be->ty_list_length_fn, be->fn_list_length,
-                args, 1, "len");
+            LLVMValueRef r;
+            if (suru_type_is_map(in->a_type)) {
+                r = rt_call(be, "suru_map_length", args, 1, "len");
+            } else {
+                r = rt_call(be, "suru_list_length", args, 1, "len");
+            }
+            if (!r) return 1;
+            rt_release(be, listv);
             temp_set(g, in->dest, r);
+            return 0;
+        }
+        case IR_MAP_MAKE: {
+            SuruType kt = suru_map_key_type(in->dest_type);
+            SuruType vt = suru_map_value_type(in->dest_type);
+            LLVMValueRef empty_args[2] = { rt_kind_const(be, kt), rt_kind_const(be, vt) };
+            LLVMValueRef map = rt_call(be, "suru_map_empty", empty_args, 2, "map");
+            if (!map) return 1;
+            for (int i = 0; i + 1 < in->n_args; i += 2) {
+                LLVMValueRef key = temp_get(g, in->arg_temps[i]);
+                LLVMValueRef val = temp_get(g, in->arg_temps[i + 1]);
+                if (!key || !val) return 1;
+                LLVMValueRef args[5] = {
+                    map, as_rt_scalar(be, key, kt), as_rt_scalar(be, val, vt),
+                    src_file_ptr(g), line_const(g, in->line)
+                };
+                char name[64];
+                map_op_name(name, sizeof(name), "suru_map_insert_", kt, vt);
+                (void)rt_call(be, name, args, 5, "");
+            }
+            temp_set(g, in->dest, map);
+            return 0;
+        }
+        case IR_MAP_CONTAINS: {
+            LLVMValueRef mapv = temp_get(g, in->a_temp);
+            LLVMValueRef key = temp_get(g, in->b_temp);
+            if (!mapv || !key) return 1;
+            SuruType kt = suru_map_key_type(in->a_type);
+            LLVMValueRef args[2] = { mapv, as_rt_scalar(be, key, kt) };
+            char name[64];
+            snprintf(name, sizeof(name), "suru_map_contains_%s", scalar_suffix(kt));
+            LLVMValueRef r = rt_call(be, name, args, 2, "has");
+            if (!r) return 1;
+            rt_release(be, mapv);
+            temp_set(g, in->dest, LLVMBuildTrunc(be->builder, r, be->ty_i1, "hasb"));
+            return 0;
+        }
+        case IR_MAP_GET: {
+            LLVMValueRef mapv = temp_get(g, in->a_temp);
+            LLVMValueRef key = temp_get(g, in->b_temp);
+            if (!mapv || !key) return 1;
+            SuruType kt = suru_map_key_type(in->a_type);
+            SuruType vt = in->dest_type;
+            LLVMValueRef args[4] = {
+                mapv, as_rt_scalar(be, key, kt), src_file_ptr(g),
+                line_const(g, in->line)
+            };
+            LLVMValueRef r;
+            if (vt == TYPE_TEXT) {
+                r = rt_call(be, "suru_map_get_t", args, 4, "mget");
+            } else {
+                r = rt_call(be, "suru_map_get_i", args, 4, "mget");
+                if (r && vt == TYPE_BOOL) {
+                    r = LLVMBuildTrunc(be->builder, r, be->ty_i1, "mb");
+                }
+            }
+            if (!r) return 1;
+            rt_release(be, mapv);
+            temp_set(g, in->dest, r);
+            return 0;
+        }
+        case IR_COLLECTION_DETACH: {
+            LLVMValueRef slot = var_alloca(
+                g, llvm_type_of(be, in->a_type), in->target);
+            LLVMValueRef args[1] = { slot };
+            if (!rt_call(be, "suru_prepare_mutation", args, 1, "uniq")) return 1;
+            return 0;
+        }
+        case IR_COLLECTION_RELEASE: {
+            LLVMValueRef slot = var_alloca(
+                g, llvm_type_of(be, in->a_type), in->target);
+            LLVMValueRef old = LLVMBuildLoad2(be->builder, be->ty_ptr, slot, "rel");
+            rt_release(be, old);
+            LLVMBuildStore(be->builder, LLVMConstPointerNull(be->ty_ptr), slot);
+            return 0;
+        }
+        case IR_LIST_APPEND: {
+            LLVMValueRef slot = var_alloca(
+                g, llvm_type_of(be, in->a_type), in->target);
+            LLVMValueRef listv = LLVMBuildLoad2(be->builder, be->ty_ptr, slot, "list");
+            LLVMValueRef v = temp_get(g, in->a_temp);
+            if (!v) return 1;
+            SuruType elem = suru_list_element_type(in->a_type);
+            LLVMValueRef args[2] = { listv, as_rt_scalar(be, v, elem) };
+            const char *name = (elem == TYPE_TEXT) ? "suru_list_append_text"
+                               : (elem == TYPE_BOOL ? "suru_list_append_bool"
+                                                    : "suru_list_append_int");
+            if (!rt_call(be, name, args, 2, "")) return 1;
+            return 0;
+        }
+        case IR_LIST_REPLACE: {
+            LLVMValueRef slot = var_alloca(
+                g, llvm_type_of(be, in->a_type), in->target);
+            LLVMValueRef listv = LLVMBuildLoad2(be->builder, be->ty_ptr, slot, "list");
+            LLVMValueRef idx = temp_get(g, in->a_temp);
+            LLVMValueRef val = temp_get(g, in->b_temp);
+            if (!idx || !val) return 1;
+            SuruType elem = suru_list_element_type(in->a_type);
+            LLVMValueRef args[5] = {
+                listv, idx, as_rt_scalar(be, val, elem),
+                src_file_ptr(g), line_const(g, in->line)
+            };
+            const char *name = (elem == TYPE_TEXT) ? "suru_list_replace_text"
+                               : (elem == TYPE_BOOL ? "suru_list_replace_bool"
+                                                    : "suru_list_replace_int");
+            if (!rt_call(be, name, args, 5, "")) return 1;
+            return 0;
+        }
+        case IR_LIST_REMOVE: {
+            LLVMValueRef slot = var_alloca(
+                g, llvm_type_of(be, in->a_type), in->target);
+            LLVMValueRef listv = LLVMBuildLoad2(be->builder, be->ty_ptr, slot, "list");
+            LLVMValueRef idx = temp_get(g, in->a_temp);
+            if (!idx) return 1;
+            LLVMValueRef args[4] = {
+                listv, idx, src_file_ptr(g), line_const(g, in->line)
+            };
+            if (!rt_call(be, "suru_list_remove", args, 4, "")) return 1;
+            return 0;
+        }
+        case IR_MAP_INSERT:
+        case IR_MAP_REPLACE: {
+            LLVMValueRef slot = var_alloca(
+                g, llvm_type_of(be, in->a_type), in->target);
+            LLVMValueRef mapv = LLVMBuildLoad2(be->builder, be->ty_ptr, slot, "map");
+            LLVMValueRef key = temp_get(g, in->a_temp);
+            LLVMValueRef val = temp_get(g, in->b_temp);
+            if (!key || !val) return 1;
+            SuruType kt = suru_map_key_type(in->a_type);
+            SuruType vt = suru_map_value_type(in->a_type);
+            LLVMValueRef args[5] = {
+                mapv, as_rt_scalar(be, key, kt), as_rt_scalar(be, val, vt),
+                src_file_ptr(g), line_const(g, in->line)
+            };
+            char name[64];
+            map_op_name(name, sizeof(name),
+                        in->op == IR_MAP_INSERT ? "suru_map_insert_"
+                                                : "suru_map_replace_",
+                        kt, vt);
+            if (!rt_call(be, name, args, 5, "")) return 1;
+            return 0;
+        }
+        case IR_MAP_REMOVE: {
+            LLVMValueRef slot = var_alloca(
+                g, llvm_type_of(be, in->a_type), in->target);
+            LLVMValueRef mapv = LLVMBuildLoad2(be->builder, be->ty_ptr, slot, "map");
+            LLVMValueRef key = temp_get(g, in->a_temp);
+            if (!key) return 1;
+            SuruType kt = suru_map_key_type(in->a_type);
+            LLVMValueRef args[4] = {
+                mapv, as_rt_scalar(be, key, kt), src_file_ptr(g),
+                line_const(g, in->line)
+            };
+            char name[64];
+            snprintf(name, sizeof(name), "suru_map_remove_%s", scalar_suffix(kt));
+            if (!rt_call(be, name, args, 4, "")) return 1;
             return 0;
         }
         case IR_BR: {
@@ -516,6 +709,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
         }
         case IR_RET: {
             if (g->is_main_entry) {
+                (void)rt_call(be, "suru_runtime_shutdown", NULL, 0, "");
                 LLVMValueRef zero = LLVMConstInt(be->ty_i32, 0, 0);
                 LLVMBuildRet(be->builder, zero);
             } else if (in->a_temp >= 0) {
@@ -583,8 +777,11 @@ static int gen_function(Backend *be, IrFunction *fn,
         IrBlock *blk = &fn->blocks[bi];
         LLVMPositionBuilderAtEnd(be->builder, g.blocks[bi]);
 
-        /* On entry, initialize parameter allocas from the args. */
+        /* On entry, initialize the runtime and parameter allocas. */
         if (bi == 0) {
+            if (is_main_entry) {
+                (void)rt_call(be, "suru_runtime_init", NULL, 0, "");
+            }
             for (int p = 0; p < fn->n_params; p++) {
                 LLVMValueRef slot = vmap_get(&g.vars, fn->params[p].name);
                 LLVMValueRef arg = LLVMGetParam(llvm_fn, (unsigned)p);
@@ -594,7 +791,12 @@ static int gen_function(Backend *be, IrFunction *fn,
 
         for (int k = 0; k < blk->n_instrs; k++) {
             if (gen_instr(&g, &blk->instrs[k]) != 0) {
-                fail(be, "code generation failed for an instruction");
+                char msg[256];
+                snprintf(msg, sizeof(msg),
+                         "code generation failed for IR op %d (line %d, target %s)",
+                         (int)blk->instrs[k].op, blk->instrs[k].line,
+                         blk->instrs[k].target ? blk->instrs[k].target : "-");
+                fail(be, msg);
                 rc = 1;
                 break;
             }
@@ -663,6 +865,7 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         LLVMTypeRef p1_ptr_l[1] = { be.ty_ptr };
         be.ty_show_list_fn = LLVMFunctionType(be.ty_void, p1_ptr_l, 1, 0);
         be.fn_show_list = LLVMAddFunction(be.module, "suru_show_list", be.ty_show_list_fn);
+        fn_type_put(&be, "suru_show_list", be.ty_show_list_fn);
 
         LLVMTypeRef p_int_ctor[2] = { be.ty_i64, be.ty_ptr };
         be.ty_list_int_fn = LLVMFunctionType(be.ty_ptr, p_int_ctor, 2, 0);
@@ -675,6 +878,7 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         LLVMTypeRef p_len[1] = { be.ty_ptr };
         be.ty_list_length_fn = LLVMFunctionType(be.ty_i64, p_len, 1, 0);
         be.fn_list_length = LLVMAddFunction(be.module, "suru_list_length", be.ty_list_length_fn);
+        fn_type_put(&be, "suru_list_length", be.ty_list_length_fn);
 
         LLVMTypeRef p_at_int[4] = { be.ty_ptr, be.ty_i64, be.ty_ptr, be.ty_i64 };
         be.ty_list_at_int_fn = LLVMFunctionType(be.ty_i64, p_at_int, 4, 0);
@@ -686,6 +890,7 @@ int backend_emit_object(const IrModule *m, const char *object_path,
     }
 
     be.source_file = m->source_file;
+    be.ir_module = m;
 
     /* ---- 0.4 collection/ownership runtime ---- */
     {
@@ -847,6 +1052,8 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         LLVMContextDispose(be.ctx);
         return rc;
     }
+
+    if (getenv("SURU_LLVM_DEBUG")) LLVMDumpModule(be.module);
 
     char *verr = NULL;
     if (LLVMVerifyModule(be.module, LLVMAbortProcessAction, &verr) != 0) {
