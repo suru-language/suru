@@ -1667,10 +1667,13 @@ int ir_verify(const IrModule *m, char **err_out) {
                     }
                 }
                 if (in->op == IR_LIST_LEN) {
-                    if (!suru_type_is_list(in->a_type) || in->dest_type != TYPE_INT) {
+                    if (!suru_type_is_collection(in->a_type) ||
+                        in->dest_type != TYPE_INT) {
                         free(temp_types); free(def_block); free(def_idx);
                         free(reachable); free(pred); free(dom);
-                        return fail_v(err_out, "list length requires a list and yields Int");
+                        return fail_v(err_out,
+                                      "collection length requires a List or Map "
+                                      "and yields Int");
                     }
                 }
 
