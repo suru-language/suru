@@ -193,7 +193,7 @@ static void test_invalid_lists(void) {
           "text index rejected");
     CHECK(rejected_with("e_list_eq.suru",
         "hold xs as list{1}\nhold ys as list{1}\nshow xs is ys\n",
-        "equality on List"), "list equality rejected");
+        "equality on collection"), "list equality rejected");
     CHECK(rejected_with("e_len_zero.suru",
         "show invoke length using\n", "exactly 1 argument"), "length no arg rejected");
     CHECK(rejected_with("e_len_two.suru",
@@ -203,14 +203,14 @@ static void test_invalid_lists(void) {
         "show invoke length using 5\n"), "length non-list rejected");
     CHECK(rejected_with("e_listofnested.suru",
         "weave f taking xs as List of List of Int\n    show 1\nfinish weave\n",
-        "nested list"), "List of List rejected");
+        "nested collection"), "List of List rejected");
 }
 
 /* separate helper because the message differs (argument position) */
 static int rejected_by_type(const char *name, const char *content) {
     char err[256];
     int ok = pipeline(name, content, err, sizeof(err), NULL);
-    return !ok && strstr(err, "List argument") != NULL;
+    return !ok && strstr(err, "List or Map argument") != NULL;
 }
 
 static void test_invalid_iteration(void) {
