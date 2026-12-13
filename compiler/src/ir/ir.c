@@ -337,27 +337,159 @@ static SuruType call_return_type(LowerCtx *c, const char *name) {
     return TYPE_NOTHING;
 }
 
+static VarEntry *mutation_target(LowerCtx *c, const AstNode *arg,
+                                 const char *builtin) {
+    if (!arg || arg->kind != AST_IDENT) {
+        lerr(c, arg ? arg->line : 0, arg ? arg->column : 0,
+             "'%s' requires a mutable variable target", builtin);
+        return NULL;
+    }
+    VarEntry *e = scope_lookup(c, arg->ident_name);
+    if (!e) {
+        lerr(c, arg->line, arg->column,
+             "lowering: undefined variable '%s'", arg->ident_name);
+        return NULL;
+    }
+    return e;
+}
+
+static void emit_detach(LowerCtx *c, VarEntry *e) {
+    IrInstr *in = block_add_instr(cur_block(c));
+    in->op = IR_COLLECTION_DETACH;
+    in->target = xstrdup(e->unique);
+    in->a_type = e->type;
+}
+
 static Value lower_call(LowerCtx *c, const AstNode *call) {
     Value bad; memset(&bad, 0, sizeof(bad)); bad.temp = -1; bad.type = TYPE_ERROR;
+    Value nothing = bad; nothing.type = TYPE_NOTHING;
 
-    /* Reserved built-in: length(list) -> Int */
+    /* ---- value-returning builtins ---- */
     if (strcmp(call->name, "length") == 0) {
-        if (call->n_args != 1) {
-            lerr(c, call->line, call->column,
-                 "length expects exactly 1 argument");
-            return bad;
-        }
+        if (call->n_args != 1) { lerr(c, call->line, call->column,
+            "length expects exactly 1 argument"); return bad; }
         Value a = lower_expr(c, call->args[0]);
         if (c->fail) return bad;
         int at = materialize(c, a);
         int t = new_temp(c);
         IrInstr *in = block_add_instr(cur_block(c));
         in->op = IR_LIST_LEN;
-        in->dest = t;
-        in->dest_type = TYPE_INT;
-        in->a_temp = at;
-        in->a_type = a.type;
+        in->dest = t; in->dest_type = TYPE_INT;
+        in->a_temp = at; in->a_type = a.type;
         return val_temp(t, TYPE_INT);
+    }
+    if (strcmp(call->name, "contains") == 0) {
+        if (call->n_args != 2) { lerr(c, call->line, call->column,
+            "contains expects 2 arguments"); return bad; }
+        Value m = lower_expr(c, call->args[0]);
+        if (c->fail) return bad;
+        Value k = lower_expr(c, call->args[1]);
+        if (c->fail) return bad;
+        int mt = materialize(c, m);
+        int kt = materialize(c, k);
+        int t = new_temp(c);
+        IrInstr *in = block_add_instr(cur_block(c));
+        in->op = IR_MAP_CONTAINS;
+        in->dest = t; in->dest_type = TYPE_BOOL;
+        in->a_temp = mt; in->a_type = m.type;
+        in->b_temp = kt; in->b_type = k.type;
+        return val_temp(t, TYPE_BOOL);
+    }
+    if (strcmp(call->name, "get") == 0) {
+        if (call->n_args != 2) { lerr(c, call->line, call->column,
+            "get expects 2 arguments"); return bad; }
+        Value m = lower_expr(c, call->args[0]);
+        if (c->fail) return bad;
+        Value k = lower_expr(c, call->args[1]);
+        if (c->fail) return bad;
+        int mt = materialize(c, m);
+        int kt = materialize(c, k);
+        SuruType vt = suru_map_value_type(m.type);
+        int t = new_temp(c);
+        IrInstr *in = block_add_instr(cur_block(c));
+        in->op = IR_MAP_GET;
+        in->dest = t; in->dest_type = vt;
+        in->a_temp = mt; in->a_type = m.type;
+        in->b_temp = kt; in->b_type = k.type;
+        return val_temp(t, vt);
+    }
+
+    /* ---- mutating builtins ---- */
+    if (strcmp(call->name, "append") == 0 ||
+        strcmp(call->name, "insert") == 0 ||
+        strcmp(call->name, "replace") == 0 ||
+        strcmp(call->name, "remove") == 0) {
+        const char *name = call->name;
+        VarEntry *target = mutation_target(c, call->args[0], name);
+        if (!target || c->fail) return bad;
+
+        /* Detach BEFORE evaluating the remaining arguments so the
+         * mutation is applied to this binding's unique storage. */
+        emit_detach(c, target);
+
+        if (strcmp(name, "append") == 0) {
+            if (call->n_args != 2) { lerr(c, call->line, call->column,
+                "append expects 2 arguments"); return bad; }
+            Value v = lower_expr(c, call->args[1]);
+            if (c->fail) return bad;
+            int vt = materialize(c, v);
+            IrInstr *in = block_add_instr(cur_block(c));
+            in->op = IR_LIST_APPEND;
+            in->target = xstrdup(target->unique);
+            in->a_type = target->type;
+            in->a_temp = vt; in->b_type = v.type;
+            return nothing;
+        }
+        if (strcmp(name, "insert") == 0) {
+            if (call->n_args != 3) { lerr(c, call->line, call->column,
+                "insert expects 3 arguments"); return bad; }
+            Value k = lower_expr(c, call->args[1]);
+            if (c->fail) return bad;
+            Value v = lower_expr(c, call->args[2]);
+            if (c->fail) return bad;
+            int kt = materialize(c, k);
+            int vt = materialize(c, v);
+            IrInstr *in = block_add_instr(cur_block(c));
+            in->op = IR_MAP_INSERT;
+            in->target = xstrdup(target->unique);
+            in->a_type = target->type;
+            in->a_temp = kt; in->a_type = target->type;
+            in->b_temp = vt; in->b_type = v.type;
+            return nothing;
+        }
+        if (strcmp(name, "replace") == 0) {
+            if (call->n_args != 3) { lerr(c, call->line, call->column,
+                "replace expects 3 arguments"); return bad; }
+            Value x = lower_expr(c, call->args[1]);
+            if (c->fail) return bad;
+            Value v = lower_expr(c, call->args[2]);
+            if (c->fail) return bad;
+            int xt = materialize(c, x);
+            int vt = materialize(c, v);
+            IrInstr *in = block_add_instr(cur_block(c));
+            in->target = xstrdup(target->unique);
+            in->a_type = target->type;
+            in->a_temp = xt; in->a_type = target->type;
+            in->b_temp = vt; in->b_type = v.type;
+            if (suru_type_is_list(target->type)) {
+                in->op = IR_LIST_REPLACE;
+            } else {
+                in->op = IR_MAP_REPLACE;
+            }
+            return nothing;
+        }
+        /* remove */
+        if (call->n_args != 2) { lerr(c, call->line, call->column,
+            "remove expects 2 arguments"); return bad; }
+        Value x = lower_expr(c, call->args[1]);
+        if (c->fail) return bad;
+        int xt = materialize(c, x);
+        IrInstr *in = block_add_instr(cur_block(c));
+        in->target = xstrdup(target->unique);
+        in->a_type = target->type;
+        in->a_temp = xt; in->a_type = target->type;
+        in->op = suru_type_is_list(target->type) ? IR_LIST_REMOVE : IR_MAP_REMOVE;
+        return nothing;
     }
 
     int n = call->n_args;
