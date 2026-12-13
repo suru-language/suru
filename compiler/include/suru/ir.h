@@ -26,9 +26,20 @@ typedef enum {
     IR_BR,
     IR_RET,
     IR_UNREACHABLE,
-    IR_LIST_MAKE,   /* dest = list; arg_temps[] = elements; a_type = element */
-    IR_LIST_AT,     /* dest = element; a_temp = list, b_temp = index */
-    IR_LIST_LEN     /* dest = Int; a_temp = list */
+    IR_LIST_MAKE,      /* dest = list; arg_temps[] = elements; a_type = element */
+    IR_LIST_AT,        /* dest = element; a_temp = list, b_temp = index */
+    IR_LIST_LEN,       /* dest = Int; a_temp = list or map */
+    IR_MAP_MAKE,       /* dest = map; arg_temps[] = key0,value0,... */
+    IR_MAP_GET,        /* dest = value; a_temp = map, b_temp = key */
+    IR_MAP_CONTAINS,   /* dest = Bool; a_temp = map, b_temp = key */
+    IR_LIST_APPEND,    /* target = slot; a_temp = value */
+    IR_LIST_REPLACE,   /* target = slot; a_temp = index, b_temp = value */
+    IR_LIST_REMOVE,    /* target = slot; a_temp = index */
+    IR_MAP_INSERT,     /* target = slot; a_temp = key, b_temp = value */
+    IR_MAP_REPLACE,    /* target = slot; a_temp = key, b_temp = value */
+    IR_MAP_REMOVE,     /* target = slot; a_temp = key */
+    IR_COLLECTION_DETACH, /* target = slot (make storage unique) */
+    IR_COLLECTION_RELEASE /* target = slot (release one reference) */
 } IrOp;
 
 typedef struct {
