@@ -214,6 +214,51 @@ static LLVMValueRef entry_array_alloca(FnGen *g, LLVMTypeRef elem,
     return arr;
 }
 
+/* Call a declared runtime function by name. */
+static LLVMValueRef rt_call(Backend *be, const char *name,
+                            LLVMValueRef *args, unsigned n, const char *nm) {
+    LLVMValueRef callee = LLVMGetNamedFunction(be->module, name);
+    LLVMTypeRef ty = fn_type_get(be, name);
+    if (!callee || !ty) return NULL;
+    return LLVMBuildCall2(be->builder, ty, callee, args, n, nm);
+}
+
+static void rt_retain(Backend *be, LLVMValueRef v) {
+    if (!v) return;
+    LLVMValueRef args[1] = { v };
+    (void)rt_call(be, "suru_retain", args, 1, "");
+}
+
+static void rt_release(Backend *be, LLVMValueRef v) {
+    if (!v) return;
+    LLVMValueRef args[1] = { v };
+    (void)rt_call(be, "suru_release", args, 1, "");
+}
+
+/* Bool i1 -> i64 for runtime scalar slots. */
+static LLVMValueRef as_rt_scalar(Backend *be, LLVMValueRef v, SuruType ty) {
+    if (ty == TYPE_BOOL) {
+        return LLVMBuildZExt(be->builder, v, be->ty_i64, "b2i");
+    }
+    return v;
+}
+
+/* Runtime value-kind constant (matches SuruValueKind in the runtime). */
+static LLVMValueRef rt_kind_const(Backend *be, SuruType ty) {
+    int k = (ty == TYPE_TEXT) ? 2 : (ty == TYPE_BOOL ? 3 : 1);
+    return LLVMConstInt(be->ty_i32, (unsigned long long)k, 0);
+}
+
+static LLVMValueRef src_file_ptr(FnGen *g) {
+    Backend *be = g->be;
+    return LLVMBuildGlobalStringPtr(
+        be->builder, be->source_file ? be->source_file : "", "srcfile");
+}
+
+static LLVMValueRef line_const(FnGen *g, int line) {
+    return LLVMConstInt(g->be->ty_i64, (unsigned long long)line, 0);
+}
+
 static int gen_instr(FnGen *g, const IrInstr *in);
 
 static int gen_binop(FnGen *g, const IrInstr *in) {
