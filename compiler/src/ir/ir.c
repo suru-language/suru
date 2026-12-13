@@ -339,14 +339,11 @@ static SuruType call_return_type(LowerCtx *c, const char *name) {
 
 static Value lower_call(LowerCtx *c, const AstNode *call) {
     Value bad; memset(&bad, 0, sizeof(bad)); bad.temp = -1; bad.type = TYPE_ERROR;
+    const char *name = call->name;
 
-    /* Reserved built-in: length(list) -> Int */
-    if (strcmp(call->name, "length") == 0) {
-        if (call->n_args != 1) {
-            lerr(c, call->line, call->column,
-                 "length expects exactly 1 argument");
-            return bad;
-        }
+    /* ---- length: List|Map -> Int ---- */
+    if (strcmp(name, "length") == 0) {
+        if (call->n_args != 1) { lerr(c, call->line, call->column, "length arity"); return bad; }
         Value a = lower_expr(c, call->args[0]);
         if (c->fail) return bad;
         int at = materialize(c, a);
@@ -360,6 +357,89 @@ static Value lower_call(LowerCtx *c, const AstNode *call) {
         return val_temp(t, TYPE_INT);
     }
 
+    /* ---- map get / contains ---- */
+    if (strcmp(name, "get") == 0 || strcmp(name, "contains") == 0) {
+        if (call->n_args != 2) { lerr(c, call->line, call->column, "%s arity", name); return bad; }
+        Value m = lower_expr(c, call->args[0]);
+        if (c->fail) return bad;
+        Value k = lower_expr(c, call->args[1]);
+        if (c->fail) return bad;
+        int mt = materialize(c, m);
+        int kt = materialize(c, k);
+        int t = new_temp(c);
+        IrInstr *in = block_add_instr(cur_block(c));
+        in->op = (strcmp(name, "contains") == 0) ? IR_MAP_CONTAINS : IR_MAP_GET;
+        in->dest = t;
+        in->dest_type = (strcmp(name, "contains") == 0)
+                            ? TYPE_BOOL : suru_map_value_type(m.type);
+        in->a_temp = mt; in->a_type = m.type;
+        in->b_temp = kt; in->b_type = k.type;
+        in->line = call->line;
+        return val_temp(t, in->dest_type);
+    }
+
+    /* ---- mutation builtins (statement forms only) ---- */
+    if (strcmp(name, "append") == 0 || strcmp(name, "insert") == 0 ||
+        strcmp(name, "replace") == 0 || strcmp(name, "remove") == 0) {
+        AstNode *target_expr = call->n_args > 0 ? call->args[0] : NULL;
+        VarEntry *slot = NULL;
+        if (target_expr && target_expr->kind == AST_IDENT) {
+            slot = scope_lookup(c, target_expr->ident_name);
+        }
+        if (!slot) {
+            lerr(c, call->line, call->column,
+                 "lowering: mutation requires a known variable target");
+            return bad;
+        }
+
+        /* Evaluate the collection expression once (it is an identifier:
+         * load it) and detach before touching storage. */
+        {
+            IrInstr *det = block_add_instr(cur_block(c));
+            det->op = IR_COLLECTION_DETACH;
+            det->target = xstrdup(slot->unique);
+            det->a_type = slot->type;
+        }
+
+        int n_rest = call->n_args - 1;
+        int *rest = NULL;
+        if (n_rest > 0) rest = (int *)calloc((size_t)n_rest, sizeof(int));
+        for (int i = 0; i < n_rest; i++) {
+            Value v = lower_expr(c, call->args[i + 1]);
+            if (c->fail) { free(rest); return bad; }
+            rest[i] = materialize(c, v);
+        }
+
+        IrInstr *in = block_add_instr(cur_block(c));
+        in->target = xstrdup(slot->unique);
+        in->a_type = slot->type;
+        in->line = call->line;
+
+        if (strcmp(name, "append") == 0) {
+            in->op = IR_LIST_APPEND;
+            in->a_temp = rest[0];
+            in->b_type = TYPE_NONE;
+        } else if (suru_type_is_list(slot->type)) {
+            in->op = (strcmp(name, "remove") == 0) ? IR_LIST_REMOVE
+                                                  : IR_LIST_REPLACE;
+            in->a_temp = rest[0];        /* index */
+            in->b_temp = (n_rest > 1) ? rest[1] : -1; /* value */
+            in->b_type = (n_rest > 1) ? suru_list_element_type(slot->type)
+                                     : TYPE_NONE;
+        } else {
+            if (strcmp(name, "insert") == 0) in->op = IR_MAP_INSERT;
+            else if (strcmp(name, "replace") == 0) in->op = IR_MAP_REPLACE;
+            else in->op = IR_MAP_REMOVE;
+            in->a_temp = rest[0];        /* key */
+            in->b_temp = (n_rest > 1) ? rest[1] : -1; /* value */
+            in->b_type = (n_rest > 1) ? suru_map_value_type(slot->type)
+                                     : TYPE_NONE;
+        }
+        free(rest);
+        return val_temp(-1, TYPE_NOTHING);
+    }
+
+    /* ---- ordinary function call ---- */
     int n = call->n_args;
     int *arg_temps = NULL;
     if (n > 0) arg_temps = (int *)calloc((size_t)n, sizeof(int));
@@ -438,6 +518,52 @@ static Value lower_expr(LowerCtx *c, const AstNode *expr) {
 
         case AST_CALL_EXPR:
             return lower_call(c, expr);
+
+        case AST_MAP_LIT: {
+            int n = expr->n_args; /* entries */
+            int *vals = NULL;
+            SuruType kt = TYPE_ERROR, vt = TYPE_ERROR;
+            if (n > 0) vals = (int *)calloc((size_t)n * 2, sizeof(int));
+            for (int i = 0; i < n; i++) {
+                AstNode *entry = expr->args[i];
+                Value k = lower_expr(c, entry->lhs);
+                if (c->fail) { free(vals); return bad; }
+                if (i == 0) kt = k.type;
+                vals[i * 2] = materialize(c, k);
+                Value v = lower_expr(c, entry->rhs);
+                if (c->fail) { free(vals); return bad; }
+                if (i == 0) vt = v.type;
+                vals[i * 2 + 1] = materialize(c, v);
+            }
+            int t = new_temp(c);
+            IrInstr *in = block_add_instr(cur_block(c));
+            in->op = IR_MAP_MAKE;
+            in->dest = t;
+            in->dest_type = suru_map_type_of(kt, vt);
+            in->arg_temps = vals;
+            in->n_args = n * 2;
+            in->a_type = kt;
+            in->b_type = vt;
+            in->line = expr->line;
+            return val_temp(t, in->dest_type);
+        }
+
+        case AST_EMPTY_COLLECTION: {
+            int t = new_temp(c);
+            IrInstr *in = block_add_instr(cur_block(c));
+            in->dest = t;
+            in->dest_type = expr->collection_type;
+            if (suru_type_is_map(expr->collection_type)) {
+                in->op = IR_MAP_MAKE;
+                in->a_type = suru_map_key_type(expr->collection_type);
+                in->b_type = suru_map_value_type(expr->collection_type);
+            } else {
+                in->op = IR_LIST_MAKE;
+                in->a_type = suru_list_element_type(expr->collection_type);
+            }
+            in->line = expr->line;
+            return val_temp(t, in->dest_type);
+        }
 
         case AST_LIST_LIT: {
             int n = expr->n_args;
