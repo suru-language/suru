@@ -85,7 +85,7 @@ typedef struct LoopCtx {
     int cond_idx;
     int continue_idx; /* skip target: condition (while) or step (each) */
     int exit_idx;
-    VarEntry *scope_marker; /* loop scope marker for leave/skip cleanup */
+    VarEntry *body_marker; /* body scope marker for leave/skip cleanup */
     struct LoopCtx *parent;
 } LoopCtx;
 
@@ -745,7 +745,7 @@ static void lower_repeat(LowerCtx *c, const AstNode *rep) {
     lc.cond_idx = cond_idx;
     lc.continue_idx = cond_idx; /* repeat while: skip re-tests condition */
     lc.exit_idx = exit_idx;
-    lc.scope_marker = c->scope_top;
+    lc.body_marker = c->scope_top; /* body scope boundary */
     lc.parent = c->loop;
     c->loop = &lc;
 
@@ -788,7 +788,6 @@ static void lower_repeat(LowerCtx *c, const AstNode *rep) {
  */
 static void lower_each(LowerCtx *c, const AstNode *each) {
     enter_scope(c);
-    VarEntry *loop_marker = c->scope_top;
     char cond_label[64], body_label[64], step_label[64], exit_label[64];
     make_label(c, cond_label, sizeof(cond_label), "each_cond");
     make_label(c, body_label, sizeof(body_label), "each_body");
@@ -920,7 +919,7 @@ static void lower_each(LowerCtx *c, const AstNode *each) {
         lc.cond_idx = cond_idx;
         lc.continue_idx = step_idx;
         lc.exit_idx = exit_idx;
-        lc.scope_marker = loop_marker;
+        lc.body_marker = c->scope_top; /* body scope boundary */
         lc.parent = c->loop;
         c->loop = &lc;
 
@@ -1068,7 +1067,7 @@ static void lower_stmt(LowerCtx *c, const AstNode *stmt) {
                      "lowering: 'leave repeat' outside a loop");
                 return;
             }
-            release_until_marker(c, c->loop->scope_marker);
+            release_until_marker(c, c->loop->body_marker);
             IrInstr *br = block_add_instr(cur_block(c));
             br->op = IR_BR;
             char tmp[32];
@@ -1083,7 +1082,7 @@ static void lower_stmt(LowerCtx *c, const AstNode *stmt) {
                      "lowering: 'skip repeat' outside a loop");
                 return;
             }
-            release_until_marker(c, c->loop->scope_marker);
+            release_until_marker(c, c->loop->body_marker);
             IrInstr *br = block_add_instr(cur_block(c));
             br->op = IR_BR;
             char tmp[32];
