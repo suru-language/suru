@@ -11,11 +11,15 @@ analysis, SURU IR, LLVM backend, runtime, CLI, tests).
 **SURU 0.2.0** added typed functions with parameters and return values, loops
 with `leave`/`skip`, top-level statements as the entry model, and a
 conservative IR optimizer.
-**SURU 0.3.0** adds immutable list collections (`list{...}`, `List of T`,
+**SURU 0.3.0** added immutable list collections (`list{...}`, `List of T`,
 `at` indexing, `invoke length using`), `repeat each` iteration, and
 unambiguous nested invocation rules.
+**SURU 0.4.0** adds reference-counted, copy-on-write collections: typed empty
+collections (`empty List of T`, `empty Map of K to V`), mutable lists
+(`append`/`replace`/`remove`), maps (`map{...}`, `contains`/`get`,
+`insert`/`replace`/`remove`), and deterministic reclamation.
 
-## Status (0.3.0)
+## Status (0.4.0-dev)
 
 | Area | Status |
 |------|--------|
@@ -25,12 +29,17 @@ unambiguous nested invocation rules.
 | Intermediate representation | Implemented (typed functions, calls, returns, loops/back-edges) |
 | IR verifier | Implemented (signatures, arity, return types, CFG) |
 | Lists / iteration | Implemented (`list{...}`, `at`, `length`, `repeat each`) |
+| Empty collections | Implemented (`empty List of T`, `empty Map of K to V`) |
+| Mutable lists | Implemented (`append`, `replace`, `remove`, COW) |
+| Maps | Implemented (`map{...}`, `contains`, `get`, `insert`, `replace`, `remove`) |
+| Memory | Implemented (reference counting + copy-on-write) |
 | Optimizer | Implemented (`-O0` default, `-O1` conservative passes) |
 | LLVM backend | Implemented (params, calls, returns, PIC objects) |
 | Minimal runtime | Implemented (`show` primitives) |
 | CLI | Implemented (`version/tokens/check/ir/build/run`, `-O0/-O1`) |
 | 0.2.0 release | Released (`v0.2.0`) |
 | 0.3.0 release | Released (`v0.3.0`) |
+| 0.4.0 release | Pending final verification |
 
 ## Building
 
@@ -61,11 +70,13 @@ Run the test suite:
 cd build && ctest --output-on-failure
 ```
 
-Reproduce the preserved v0.1.0 and v0.2.0 baselines (from their git tags):
+Reproduce the preserved v0.1.0, v0.2.0, and v0.3.0 baselines (from their
+git tags):
 
 ```bash
 ./scripts/test-v010-baseline.sh
 ./scripts/test-v020-baseline.sh
+./scripts/test-v030-baseline.sh
 ```
 
 ## Language example (0.2)
@@ -85,12 +96,16 @@ hold scores as list{80, 90, 75}
 repeat each score in scores
     show score
 finish repeat
+
+vary ages as empty Map of Text to Int
+invoke insert using ages, text{Amina}, 24
+show invoke get using ages, text{Amina}
 ```
 
 Top-level statements are the program body (no `main` function). Functions are
 declared with `weave` and ended with `finish weave`.
 
-See `docs/language/spec-0.3.md` for the full specification.
+See `docs/language/spec-0.4.md` for the full specification.
 
 ## Repository layout
 

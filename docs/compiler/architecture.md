@@ -59,6 +59,19 @@ native executable (Linux x86-64)
 - The LLVM target machine uses PIC + default triple so emitted objects link
   into the system default (PIE) executables.
 
+## 0.4 additions
+
+- Collections are reference-counted with copy-on-write mutation. The compiler
+  emits retain on collection loads, consumes ownership on stores/returns,
+  releases collection slots at scope/loop/return boundaries, and calls
+  `suru_prepare_mutation` before every mutation.
+- `IR_COLLECTION_RELEASE` and `IR_COLLECTION_DETACH` make ownership explicit
+  in the IR; the verifier checks collection metadata and the optimizer treats
+  every collection/ownership op as side-effecting.
+- Maps add `map.make/get/contains/insert/replace/remove` plus scalar
+  key/value kinds; the runtime uses FNV-1a hashing with open addressing and
+  preserves insertion order for display.
+
 ## 0.3 additions
 
 - Lists are opaque pointers to runtime `SuruList` values. IR carries the list

@@ -1,0 +1,2 @@
+hold m as map{1 to 2}
+show invoke get using m, 9

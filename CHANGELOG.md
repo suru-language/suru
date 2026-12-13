@@ -2,7 +2,39 @@
 
 All notable changes to SURU will be documented in this file.
 
-## [0.3.0] - Unreleased
+## [0.4.0] - Unreleased
+
+### Added
+
+- Typed empty collections: `empty List of Int|Text|Bool` and
+  `empty Map of K to V`.
+- Mutable lists: `invoke append using xs, v`, `invoke replace using xs, i, v`,
+  `invoke remove using xs, i`; targets must be `vary` bindings.
+- Maps: `map{k to v, ...}`, `Map of K to V`, `contains`, checked `get`,
+  strict `insert`/`replace`/`remove`, insertion-order display, FNV-1a text
+  key hashing with content equality.
+- Reference counting with copy-on-write value semantics; deterministic
+  reclamation at scope/iteration/return boundaries.
+- Snapshot `repeat each` iteration: mutation during a loop detaches the live
+  binding without changing what the loop visits.
+- Runtime memory accounting, allocation-failure reporting, and
+  `suru_runtime_init/shutdown`.
+- ASan/UBSan memory test suite (`tests/runtime/`), 0.4 collection suite, and
+  a v0.3.0 baseline harness.
+
+### Changed
+
+- `List of T`/`Map of K to V` element/key/value types are scalar only;
+  nested collections are rejected (deferred to 0.5.0).
+
+### Fixed
+
+- Map objects zero-initialize their storage fields.
+- Call lowering retains only collection-typed arguments.
+- `repeat each` length now reads a fresh snapshot reference.
+- Entry-function termination releases module globals before `ret`.
+
+## [0.3.0] - 2026-12-12
 
 ### Added
 

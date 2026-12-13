@@ -36,22 +36,20 @@ Extra harnesses (also run by CTest):
 
 ## Milestone status
 
-- v0.1.0 / v0.2.0: released and preserved; reproducible via
-  `scripts/test-v010-baseline.sh` and `scripts/test-v020-baseline.sh`.
-- v0.3.0 M0 Baseline: done (17/17 0.2 suites, both historical baselines,
-  generated binaries untracked, `.gitignore` corrected).
-- M1 Spec: done (`docs/language/spec-0.3.md`, feature matrix, runtime/IR/
-  optimizer docs, decision records).
-- M2 Lists: done (`list{...}`, `List of T`, `at`, `length`, runtime).
-- M3 Iteration: done (`repeat each`, nested loops, `leave`/`skip`).
-- M4 Invocation grammar: done (parenthesized nesting; ambiguous unparenthesized
-  nested commas rejected).
-- M5 IR/verifier: done (list ops, SSA uniqueness, dominance, call arg types,
-  malformed-IR tests).
-- M6 Optimizer/runtime: done (`-O0`/`-O1` equivalence incl. stderr/exit).
-- M7 CLI/docs/regression: done (docs, examples, v0.1/v0.2 baselines).
-- M8 Release: done. Tagged `v0.3.0`; final report at
-  `reports/SURU-0.3.0-final-development-report.md`.
+- v0.1.0 / v0.2.0 / v0.3.0: released and preserved; reproducible via
+  `scripts/test-v010-baseline.sh`, `test-v020-baseline.sh`,
+  `test-v030-baseline.sh`.
+- v0.4.0 M0 Baseline: done (0.3 tree green, historical baselines pass).
+- M1 Memory design: done (`docs/decisions/2026-12-12_memory-management.md`,
+  `spec-0.4.md`, runtime/IR/optimizer docs).
+- M2 Typed empty collections: done (`empty List/Map`).
+- M3 Memory management: done (refcount + COW, scope cleanup, sanitizers).
+- M4 Mutable lists: done (`append`/`replace`/`remove`, vary-only, COW).
+- M5 Maps: done (literal/type/contains/get/insert/replace/remove/display).
+- M6 Sets/nested collections: deferred to 0.5.0 (approved).
+- M7 Optimization/reliability: done (`-O0`/`-O1` equivalence incl. errors).
+- M8 Docs/regression: done (docs, examples, v0.1-v0.3 baselines).
+- M9 Release: verification complete; `v0.4.0` tag awaits approval.
 
 ## Conventions
 

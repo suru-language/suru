@@ -1,0 +1,14 @@
+note{ Typed empties, mutation, and copy-on-write value semantics }
+vary scores as empty List of Int
+invoke append using scores, 80
+invoke append using scores, 90
+show scores
+
+invoke replace using scores, 0, 85
+invoke remove using scores, 1
+show scores
+
+vary alias as scores
+invoke append using scores, 100
+show alias
+show scores

@@ -544,34 +544,6 @@ static long long map_find(const SuruMap *map, long long key_i, const char *key_s
     return -1;
 }
 
-static void map_require_key_text(const SuruMap *map, const char *key_s) {
-    require_object(map, SURU_OBJECT_MAP, "map operation", NULL, 0);
-    if (map->u.map.key_kind == SURU_KIND_TEXT) {
-        if (!key_s) runtime_error(NULL, 0, "null text map key");
-    } else {
-        runtime_error(NULL, 0, "text key used with a non-text-key map");
-    }
-}
-
-static void map_require_key_i(const SuruMap *map) {
-    require_object(map, SURU_OBJECT_MAP, "map operation", NULL, 0);
-    if (map->u.map.key_kind == SURU_KIND_TEXT) {
-        runtime_error(NULL, 0, "integer key used with a text-key map");
-    }
-}
-
-static void map_require_value_i(const SuruMap *map) {
-    if (map->u.map.value_kind == SURU_KIND_TEXT) {
-        runtime_error(NULL, 0, "integer value used with a text-valued map");
-    }
-}
-
-static void map_require_value_t(const SuruMap *map) {
-    if (map->u.map.value_kind != SURU_KIND_TEXT) {
-        runtime_error(NULL, 0, "text value used with a non-text-valued map");
-    }
-}
-
 static void map_insert_common(SuruMap *map, long long key_i, const char *key_s,
                               long long val_i, const char *val_s,
                               const char *file, long long line) {
@@ -615,24 +587,6 @@ static void map_remove_common(SuruMap *map, long long key_i, const char *key_s,
     }
     map->u.map.length--;
     map_rebuild_buckets(map);
-}
-
-static long long map_get_i_common(SuruMap *map, long long key_i,
-                                  const char *key_s,
-                                  const char *file, long long line) {
-    require_object(map, SURU_OBJECT_MAP, "get", file, line);
-    long long slot = map_find(map, key_i, key_s);
-    if (slot < 0) runtime_error(file, line, "get of a missing map key");
-    return map->u.map.entries[slot].val_i;
-}
-
-static const char *map_get_t_common(SuruMap *map, long long key_i,
-                                    const char *key_s,
-                                    const char *file, long long line) {
-    require_object(map, SURU_OBJECT_MAP, "get", file, line);
-    long long slot = map_find(map, key_i, key_s);
-    if (slot < 0) runtime_error(file, line, "get of a missing map key");
-    return map->u.map.entries[slot].val_s;
 }
 
 /* --- unified lookup / mutation (key kind decides representation) --- */

@@ -1,0 +1,3 @@
+vary m as empty Map of Int to Int
+invoke insert using m, 1, 2
+invoke insert using m, 1, 3

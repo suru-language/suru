@@ -131,7 +131,7 @@ static void test_maps(void) {
     suru_retain(m);
     SuruMap *copy = suru_prepare_mutation(&slot);
     CHECK(copy != m, "shared map detaches");
-    suru_map_insert(copy, 0, "extra", 1, NULL, NULL, 0);
+    suru_map_insert(copy, 0, "extra", 0, "yes", NULL, 0);
     CHECK(suru_map_contains(m, 0, "extra") == 0, "original map unchanged");
     CHECK(suru_map_contains(copy, 0, "extra") != 0, "copy has new key");
 

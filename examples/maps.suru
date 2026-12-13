@@ -1,0 +1,18 @@
+note{ Maps: construction, checked lookup, and strict mutation }
+vary ages as empty Map of Text to Int
+invoke insert using ages, text{Amina}, 24
+invoke insert using ages, text{Brian}, 29
+show ages
+
+show invoke contains using ages, text{Amina}
+show invoke get using ages, text{Amina}
+
+invoke replace using ages, text{Amina}, 25
+show ages
+
+invoke remove using ages, text{Brian}
+show ages
+
+hold digits as map{1 to text{one}, 2 to text{two}}
+show digits
+show invoke get using digits, 2

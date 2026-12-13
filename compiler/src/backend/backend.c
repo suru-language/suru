@@ -260,9 +260,6 @@ static LLVMValueRef rt_kind_const(Backend *be, SuruType ty) {
     return LLVMConstInt(be->ty_i32, (unsigned long long)k, 0);
 }
 
-static const char *scalar_suffix(SuruType t) {
-    return (t == TYPE_TEXT) ? "t" : "i"; /* Bool shares the integer ABI */
-}
 
 /* One-off stack slot in the entry block (loop-safe), unique per call. */
 static LLVMValueRef scratch_alloca(FnGen *g, LLVMTypeRef ty, const char *pfx) {
