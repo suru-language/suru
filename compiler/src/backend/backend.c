@@ -144,7 +144,12 @@ static LLVMTypeRef llvm_type_of(Backend *b, SuruType t) {
         case TYPE_BOOL: return b->ty_i1;
         case TYPE_LIST_INT:
         case TYPE_LIST_TEXT:
-        case TYPE_LIST_BOOL: return b->ty_ptr;
+        case TYPE_LIST_BOOL:
+            return b->ty_ptr;
+        case TYPE_MAP_INT_INT: case TYPE_MAP_INT_TEXT: case TYPE_MAP_INT_BOOL:
+        case TYPE_MAP_TEXT_INT: case TYPE_MAP_TEXT_TEXT: case TYPE_MAP_TEXT_BOOL:
+        case TYPE_MAP_BOOL_INT: case TYPE_MAP_BOOL_TEXT: case TYPE_MAP_BOOL_BOOL:
+            return b->ty_ptr;
         case TYPE_NOTHING: return b->ty_void;
         default:        return b->ty_i64;
     }
