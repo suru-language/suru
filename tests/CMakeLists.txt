@@ -88,6 +88,18 @@ add_executable(test_lists
 )
 target_compile_options(test_lists PRIVATE -Wall -Wextra)
 add_test(NAME lists_cases COMMAND test_lists)
+# ---- 0.4 collection semantics tests ----------------------------------
+add_executable(test_collections
+    collections/test_collections.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/lexer/lexer.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/ast.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/parser/parser.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/semantic/semantic.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ir/ir.c
+)
+target_compile_options(test_collections PRIVATE -Wall -Wextra)
+add_test(NAME collections_cases COMMAND test_collections)
+
 
 
 # ---- -O0/-O1 equivalence over all valid fixtures ---------------------
