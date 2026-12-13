@@ -1543,10 +1543,30 @@ int ir_verify(const IrModule *m, char **err_out) {
                 const IrInstr *in = &blk->instrs[k];
 
                 /* Validate every temp operand: defined, ordered,
-                 * dominated, and type-consistent. */
+                 * dominated, and type-consistent. For mutation ops the
+                 * a_type field describes the *target collection*, while
+                 * a_temp carries an element/index/key, so the expected
+                 * operand type is derived per opcode. */
                 {
+                    SuruType a_expected = in->a_type;
+                    switch (in->op) {
+                        case IR_LIST_APPEND:
+                            a_expected = suru_list_element_type(in->a_type);
+                            break;
+                        case IR_LIST_REPLACE:
+                        case IR_LIST_REMOVE:
+                            a_expected = TYPE_INT;
+                            break;
+                        case IR_MAP_INSERT:
+                        case IR_MAP_REPLACE:
+                        case IR_MAP_REMOVE:
+                            a_expected = suru_map_key_type(in->a_type);
+                            break;
+                        default:
+                            break;
+                    }
                     char *uerr = verify_temp_use(
-                        in->a_temp, in->a_type, temp_types, def_block,
+                        in->a_temp, a_expected, temp_types, def_block,
                         def_idx, dom, reachable, n, ntemps, bi, k);
                     if (!uerr) uerr = verify_temp_use(
                         in->b_temp, in->b_type, temp_types, def_block,
