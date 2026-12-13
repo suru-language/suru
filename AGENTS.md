@@ -49,7 +49,8 @@ Extra harnesses (also run by CTest):
 - M6 Sets/nested collections: deferred to 0.5.0 (approved).
 - M7 Optimization/reliability: done (`-O0`/`-O1` equivalence incl. errors).
 - M8 Docs/regression: done (docs, examples, v0.1-v0.3 baselines).
-- M9 Release: verification complete; `v0.4.0` tag awaits approval.
+- M9 Release: done. Tagged `v0.4.0`; final report at
+  `reports/SURU-0.4.0-final-development-report.md`.
 
 ## Conventions
 

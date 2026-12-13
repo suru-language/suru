@@ -19,7 +19,7 @@ collections (`empty List of T`, `empty Map of K to V`), mutable lists
 (`append`/`replace`/`remove`), maps (`map{...}`, `contains`/`get`,
 `insert`/`replace`/`remove`), and deterministic reclamation.
 
-## Status (0.4.0-dev)
+## Status (0.4.0)
 
 | Area | Status |
 |------|--------|
@@ -39,7 +39,7 @@ collections (`empty List of T`, `empty Map of K to V`), mutable lists
 | CLI | Implemented (`version/tokens/check/ir/build/run`, `-O0/-O1`) |
 | 0.2.0 release | Released (`v0.2.0`) |
 | 0.3.0 release | Released (`v0.3.0`) |
-| 0.4.0 release | Pending final verification |
+| 0.4.0 release | Released (`v0.4.0`) |
 
 ## Building
 
