@@ -442,13 +442,32 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
                     args[i] = a;
                 }
             }
-            /* Callee parameters own their references: retain each
-             * collection argument before the call, then release the
-             * caller's temporaries afterwards. */
-            for (int i = 0; i < n; i++) rt_retain(be, args[i]);
+            /* Callee collection parameters own their references: retain
+             * those arguments before the call, release the caller's
+             * temporaries afterwards. Scalar arguments are untouched. */
+            const IrFunction *sig = NULL;
+            for (int fi = 0; be->ir_module && fi < be->ir_module->n_functions; fi++) {
+                if (strcmp(be->ir_module->functions[fi].name, target) == 0) {
+                    sig = &be->ir_module->functions[fi];
+                    break;
+                }
+            }
+            int *arg_is_collection = (int *)calloc((size_t)(n > 0 ? n : 1), sizeof(int));
+            if (sig) {
+                for (int i = 0; i < n && i < sig->n_params; i++) {
+                    arg_is_collection[i] =
+                        suru_type_is_collection(sig->params[i].type);
+                }
+            }
+            for (int i = 0; i < n; i++) {
+                if (arg_is_collection[i]) rt_retain(be, args[i]);
+            }
             LLVMValueRef r = LLVMBuildCall2(be->builder, callee_ty, callee, args, n,
                                             in->dest >= 0 ? "call" : "");
-            for (int i = 0; i < n; i++) rt_release(be, args[i]);
+            for (int i = 0; i < n; i++) {
+                if (arg_is_collection[i]) rt_release(be, args[i]);
+            }
+            free(arg_is_collection);
             if (in->dest >= 0) temp_set(g, in->dest, r);
             return 0;
         }
