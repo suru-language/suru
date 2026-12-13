@@ -79,35 +79,23 @@ void suru_list_remove(SuruList *list, long long index,
 /* ---- map construction and access ---- */
 SuruMap *suru_map_empty(SuruValueKind key_kind, SuruValueKind value_kind);
 
-long long suru_map_contains_i(SuruMap *map, long long key);
-long long suru_map_contains_t(SuruMap *map, const char *key);
+/* Map lookup and mutation use one key representation: integer keys pass
+ * key_i with key_s == NULL; text keys pass key_s with key_i == 0. The map's
+ * declared key kind decides which field is meaningful. Values likewise:
+ * text values are delivered/consumed through the pointer field. */
+long long suru_map_contains(SuruMap *map, long long key_i, const char *key_s);
 
-long long suru_map_get_i(SuruMap *map, long long key,
-                         const char *file, long long line);
-const char *suru_map_get_t(SuruMap *map, long long key,
-                           const char *file, long long line);
+void suru_map_get(SuruMap *map, long long key_i, const char *key_s,
+                  long long *out_i, const char **out_s,
+                  const char *file, long long line);
 
-void suru_map_insert_ii(SuruMap *map, long long key, long long value,
-                        const char *file, long long line);
-void suru_map_insert_it(SuruMap *map, long long key, const char *value,
-                        const char *file, long long line);
-void suru_map_insert_ti(SuruMap *map, const char *key, long long value,
-                        const char *file, long long line);
-void suru_map_insert_tt(SuruMap *map, const char *key, const char *value,
-                        const char *file, long long line);
-
-void suru_map_replace_ii(SuruMap *map, long long key, long long value,
-                         const char *file, long long line);
-void suru_map_replace_it(SuruMap *map, long long key, const char *value,
-                         const char *file, long long line);
-void suru_map_replace_ti(SuruMap *map, const char *key, long long value,
-                         const char *file, long long line);
-void suru_map_replace_tt(SuruMap *map, const char *key, const char *value,
-                         const char *file, long long line);
-
-void suru_map_remove_i(SuruMap *map, long long key,
-                       const char *file, long long line);
-void suru_map_remove_t(SuruMap *map, const char *key,
-                       const char *file, long long line);
+void suru_map_insert(SuruMap *map, long long key_i, const char *key_s,
+                     long long val_i, const char *val_s,
+                     const char *file, long long line);
+void suru_map_replace(SuruMap *map, long long key_i, const char *key_s,
+                      long long val_i, const char *val_s,
+                      const char *file, long long line);
+void suru_map_remove(SuruMap *map, long long key_i, const char *key_s,
+                     const char *file, long long line);
 
 #endif /* SURU_RUNTIME_H */

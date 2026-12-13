@@ -634,84 +634,65 @@ static const char *map_get_t_common(SuruMap *map, long long key_i,
     return map->u.map.entries[slot].val_s;
 }
 
-/* --- contains --- */
-long long suru_map_contains_i(SuruMap *map, long long key) {
-    map_require_key_i(map);
-    return map_find(map, key, NULL) >= 0;
-}
-long long suru_map_contains_t(SuruMap *map, const char *key) {
-    map_require_key_text(map, key);
-    return map_find(map, 0, key) >= 0;
-}
-
-/* --- get --- */
-long long suru_map_get_i(SuruMap *map, long long key,
-                         const char *file, long long line) {
-    map_require_key_i(map);
-    map_require_value_i(map);
-    return map_get_i_common(map, key, NULL, file, line);
-}
-const char *suru_map_get_t(SuruMap *map, long long key,
-                           const char *file, long long line) {
-    map_require_key_i(map);
-    map_require_value_t(map);
-    return map_get_t_common(map, key, NULL, file, line);
+/* --- unified lookup / mutation (key kind decides representation) --- */
+static void map_check_key(const SuruMap *map, long long key_i,
+                          const char *key_s) {
+    require_object(map, SURU_OBJECT_MAP, "map operation", NULL, 0);
+    if (map->u.map.key_kind == SURU_KIND_TEXT) {
+        if (!key_s) runtime_error(NULL, 0, "text key missing for text-key map");
+    } else {
+        (void)key_i;
+    }
 }
 
-/* --- insert --- */
-void suru_map_insert_ii(SuruMap *map, long long key, long long value,
-                        const char *file, long long line) {
-    map_require_key_i(map); map_require_value_i(map);
-    map_insert_common(map, key, NULL, value, NULL, file, line);
-}
-void suru_map_insert_it(SuruMap *map, long long key, const char *value,
-                        const char *file, long long line) {
-    map_require_key_i(map); map_require_value_t(map);
-    map_insert_common(map, key, NULL, 0, value, file, line);
-}
-void suru_map_insert_ti(SuruMap *map, const char *key, long long value,
-                        const char *file, long long line) {
-    map_require_key_text(map, key); map_require_value_i(map);
-    map_insert_common(map, 0, key, value, NULL, file, line);
-}
-void suru_map_insert_tt(SuruMap *map, const char *key, const char *value,
-                        const char *file, long long line) {
-    map_require_key_text(map, key); map_require_value_t(map);
-    map_insert_common(map, 0, key, 0, value, file, line);
+static void map_check_value(const SuruMap *map, long long val_i,
+                            const char *val_s) {
+    if (map->u.map.value_kind == SURU_KIND_TEXT) {
+        if (!val_s) runtime_error(NULL, 0, "text value missing for text-valued map");
+    } else {
+        (void)val_i;
+    }
 }
 
-/* --- replace --- */
-void suru_map_replace_ii(SuruMap *map, long long key, long long value,
-                         const char *file, long long line) {
-    map_require_key_i(map); map_require_value_i(map);
-    map_replace_common(map, key, NULL, value, NULL, file, line);
-}
-void suru_map_replace_it(SuruMap *map, long long key, const char *value,
-                         const char *file, long long line) {
-    map_require_key_i(map); map_require_value_t(map);
-    map_replace_common(map, key, NULL, 0, value, file, line);
-}
-void suru_map_replace_ti(SuruMap *map, const char *key, long long value,
-                         const char *file, long long line) {
-    map_require_key_text(map, key); map_require_value_i(map);
-    map_replace_common(map, 0, key, value, NULL, file, line);
-}
-void suru_map_replace_tt(SuruMap *map, const char *key, const char *value,
-                         const char *file, long long line) {
-    map_require_key_text(map, key); map_require_value_t(map);
-    map_replace_common(map, 0, key, 0, value, file, line);
+long long suru_map_contains(SuruMap *map, long long key_i, const char *key_s) {
+    map_check_key(map, key_i, key_s);
+    return map_find(map, key_i, key_s) >= 0;
 }
 
-/* --- remove --- */
-void suru_map_remove_i(SuruMap *map, long long key,
-                       const char *file, long long line) {
-    map_require_key_i(map);
-    map_remove_common(map, key, NULL, file, line);
+void suru_map_get(SuruMap *map, long long key_i, const char *key_s,
+                  long long *out_i, const char **out_s,
+                  const char *file, long long line) {
+    map_check_key(map, key_i, key_s);
+    long long slot = map_find(map, key_i, key_s);
+    if (slot < 0) runtime_error(file, line, "get of a missing map key");
+    const SuruMapEntry *e = &map->u.map.entries[slot];
+    if (map->u.map.value_kind == SURU_KIND_TEXT) {
+        if (out_s) *out_s = e->val_s;
+    } else {
+        if (out_i) *out_i = e->val_i;
+    }
 }
-void suru_map_remove_t(SuruMap *map, const char *key,
-                       const char *file, long long line) {
-    map_require_key_text(map, key);
-    map_remove_common(map, 0, key, file, line);
+
+void suru_map_insert(SuruMap *map, long long key_i, const char *key_s,
+                     long long val_i, const char *val_s,
+                     const char *file, long long line) {
+    map_check_key(map, key_i, key_s);
+    map_check_value(map, val_i, val_s);
+    map_insert_common(map, key_i, key_s, val_i, val_s, file, line);
+}
+
+void suru_map_replace(SuruMap *map, long long key_i, const char *key_s,
+                      long long val_i, const char *val_s,
+                      const char *file, long long line) {
+    map_check_key(map, key_i, key_s);
+    map_check_value(map, val_i, val_s);
+    map_replace_common(map, key_i, key_s, val_i, val_s, file, line);
+}
+
+void suru_map_remove(SuruMap *map, long long key_i, const char *key_s,
+                     const char *file, long long line) {
+    map_check_key(map, key_i, key_s);
+    map_remove_common(map, key_i, key_s, file, line);
 }
 
 /* ------------------------------------------------------------------ */
