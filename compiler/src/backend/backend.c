@@ -929,53 +929,34 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         fn_type_put(&be, "suru_map_empty", ty_empty);
         LLVMAddFunction(be.module, "suru_map_empty", ty_empty);
 
-        /* contains: (ptr, key) -> i64 for int/bool keys, text key uses ptr */
-        LLVMTypeRef p2_key_i[2] = { be.ty_ptr, be.ty_i64 };
-        LLVMTypeRef ty_contains_i = LLVMFunctionType(be.ty_i64, p2_key_i, 2, 0);
-        fn_type_put(&be, "suru_map_contains_i", ty_contains_i);
-        LLVMAddFunction(be.module, "suru_map_contains_i", ty_contains_i);
-        LLVMTypeRef p2_key_t[2] = { be.ty_ptr, be.ty_ptr };
-        LLVMTypeRef ty_contains_t = LLVMFunctionType(be.ty_i64, p2_key_t, 2, 0);
-        fn_type_put(&be, "suru_map_contains_t", ty_contains_t);
-        LLVMAddFunction(be.module, "suru_map_contains_t", ty_contains_t);
+        /* map contains: (ptr, i64 key_i, ptr key_s) -> i64 */
+        LLVMTypeRef p_contains[3] = { be.ty_ptr, be.ty_i64, be.ty_ptr };
+        LLVMTypeRef ty_contains = LLVMFunctionType(be.ty_i64, p_contains, 3, 0);
+        fn_type_put(&be, "suru_map_contains", ty_contains);
+        LLVMAddFunction(be.module, "suru_map_contains", ty_contains);
 
-        /* get int-key: (ptr,i64,ptr,i64)->i64 or ptr */
-        LLVMTypeRef p_get[4] = { be.ty_ptr, be.ty_i64, be.ty_ptr, be.ty_i64 };
-        LLVMTypeRef ty_get_i = LLVMFunctionType(be.ty_i64, p_get, 4, 0);
-        fn_type_put(&be, "suru_map_get_i", ty_get_i);
-        LLVMAddFunction(be.module, "suru_map_get_i", ty_get_i);
-        LLVMTypeRef ty_get_t = LLVMFunctionType(be.ty_ptr, p_get, 4, 0);
-        fn_type_put(&be, "suru_map_get_t", ty_get_t);
-        LLVMAddFunction(be.module, "suru_map_get_t", ty_get_t);
+        /* map get: (ptr, i64, ptr, ptr out_i, ptr out_s, ptr file, i64 line) */
+        LLVMTypeRef p_get[7] = { be.ty_ptr, be.ty_i64, be.ty_ptr, be.ty_ptr,
+                                 be.ty_ptr, be.ty_ptr, be.ty_i64 };
+        LLVMTypeRef ty_get = LLVMFunctionType(be.ty_void, p_get, 7, 0);
+        fn_type_put(&be, "suru_map_get", ty_get);
+        LLVMAddFunction(be.module, "suru_map_get", ty_get);
 
-        /* insert/replace: 4 collection payload shapes + file,line */
-        const char *ins_ii = "suru_map_insert_ii";
-        const char *ins_it = "suru_map_insert_it";
-        const char *ins_ti = "suru_map_insert_ti";
-        const char *ins_tt = "suru_map_insert_tt";
-        LLVMTypeRef p_ii[5] = { be.ty_ptr, be.ty_i64, be.ty_i64, be.ty_ptr, be.ty_i64 };
-        LLVMTypeRef p_it[5] = { be.ty_ptr, be.ty_i64, be.ty_ptr, be.ty_ptr, be.ty_i64 };
-        LLVMTypeRef p_ti[5] = { be.ty_ptr, be.ty_ptr, be.ty_i64, be.ty_ptr, be.ty_i64 };
-        LLVMTypeRef p_tt[5] = { be.ty_ptr, be.ty_ptr, be.ty_ptr, be.ty_ptr, be.ty_i64 };
-        struct { const char *base; LLVMTypeRef *params; } mapops[] = {
-            {"suru_map_insert_", NULL},
-        };
-        (void)mapops;
-        LLVMTypeRef tys[4] = {
-            LLVMFunctionType(be.ty_void, p_ii, 5, 0),
-            LLVMFunctionType(be.ty_void, p_it, 5, 0),
-            LLVMFunctionType(be.ty_void, p_ti, 5, 0),
-            LLVMFunctionType(be.ty_void, p_tt, 5, 0),
-        };
-        const char *ins_names[4] = { ins_ii, ins_it, ins_ti, ins_tt };
-        const char *rep_names[4] = { "suru_map_replace_ii", "suru_map_replace_it",
-                                     "suru_map_replace_ti", "suru_map_replace_tt" };
-        for (int k = 0; k < 4; k++) {
-            fn_type_put(&be, ins_names[k], tys[k]);
-            LLVMAddFunction(be.module, ins_names[k], tys[k]);
-            fn_type_put(&be, rep_names[k], tys[k]);
-            LLVMAddFunction(be.module, rep_names[k], tys[k]);
-        }
+        /* insert/replace: (ptr, i64, ptr, i64, ptr, ptr, i64) */
+        LLVMTypeRef p_put[7] = { be.ty_ptr, be.ty_i64, be.ty_ptr, be.ty_i64,
+                                 be.ty_ptr, be.ty_ptr, be.ty_i64 };
+        LLVMTypeRef ty_put = LLVMFunctionType(be.ty_void, p_put, 7, 0);
+        fn_type_put(&be, "suru_map_insert", ty_put);
+        LLVMAddFunction(be.module, "suru_map_insert", ty_put);
+        fn_type_put(&be, "suru_map_replace", ty_put);
+        LLVMAddFunction(be.module, "suru_map_replace", ty_put);
+
+        /* remove: (ptr, i64, ptr, ptr, i64) */
+        LLVMTypeRef p_remove[5] = { be.ty_ptr, be.ty_i64, be.ty_ptr,
+                                    be.ty_ptr, be.ty_i64 };
+        LLVMTypeRef ty_remove = LLVMFunctionType(be.ty_void, p_remove, 5, 0);
+        fn_type_put(&be, "suru_map_remove", ty_remove);
+        LLVMAddFunction(be.module, "suru_map_remove", ty_remove);
 
         /* list mutation */
         LLVMTypeRef p_app_i[2] = { be.ty_ptr, be.ty_i64 };
@@ -1005,14 +986,6 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         fn_type_put(&be, "suru_list_remove", ty_rm);
         LLVMAddFunction(be.module, "suru_list_remove", ty_rm);
 
-        LLVMTypeRef p_mrm_i[4] = { be.ty_ptr, be.ty_i64, be.ty_ptr, be.ty_i64 };
-        LLVMTypeRef ty_mrm_i = LLVMFunctionType(be.ty_void, p_mrm_i, 4, 0);
-        fn_type_put(&be, "suru_map_remove_i", ty_mrm_i);
-        LLVMAddFunction(be.module, "suru_map_remove_i", ty_mrm_i);
-        LLVMTypeRef p_mrm_t[4] = { be.ty_ptr, be.ty_ptr, be.ty_ptr, be.ty_i64 };
-        LLVMTypeRef ty_mrm_t = LLVMFunctionType(be.ty_void, p_mrm_t, 4, 0);
-        fn_type_put(&be, "suru_map_remove_t", ty_mrm_t);
-        LLVMAddFunction(be.module, "suru_map_remove_t", ty_mrm_t);
     }
 
     /* Declare all SURU functions. The IR entry function becomes LLVM main. */
