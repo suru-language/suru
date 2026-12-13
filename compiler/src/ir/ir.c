@@ -816,12 +816,23 @@ static void lower_each(LowerCtx *c, const AstNode *each) {
         st->a_type = coll.type;
     }
 
+    /* Length is taken from a fresh snapshot load: the store above consumed
+     * the original temp's ownership, and length releases its operand. */
+    int snap_len_t = new_temp(c);
+    IrInstr *sl0 = block_add_instr(cur_block(c));
+    sl0->op = IR_LOAD;
+    sl0->dest = snap_len_t;
+    sl0->dest_type = coll.type;
+    sl0->target = xstrdup(snap_var->unique);
+    sl0->a_var = snap_var->unique;
+    sl0->a_type = coll.type;
+
     int len_t = new_temp(c);
     IrInstr *len_in = block_add_instr(cur_block(c));
     len_in->op = IR_LIST_LEN;
     len_in->dest = len_t;
     len_in->dest_type = TYPE_INT;
-    len_in->a_temp = list_t;
+    len_in->a_temp = snap_len_t;
     len_in->a_type = coll.type;
 
     /* hidden index slot */
