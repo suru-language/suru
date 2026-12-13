@@ -1261,6 +1261,8 @@ IrModule *ir_lower(const AstNode *program) {
             if (!last || (last->op != IR_RET && last->op != IR_BR &&
                           last->op != IR_BR_COND &&
                           last->op != IR_UNREACHABLE)) {
+                ctx.block_idx = b;
+                release_all_scopes(&ctx);
                 IrInstr *term = block_add_instr(blk);
                 if (fn_node->ret_type == TYPE_NOTHING) {
                     term->op = IR_RET;
