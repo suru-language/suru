@@ -319,12 +319,119 @@ static void test_nested_calls(void) {
         "unparenthesized multi-arg call in list rejected");
 }
 
+
+static void test_collection_native(void) {
+    char out[4096];
+    int rc;
+
+    rc = build_and_run("c_empty",
+        "vary xs as empty List of Int\n"
+        "show xs\n"
+        "invoke append using xs, 1\n"
+        "show xs\n"
+        "show invoke length using xs\n", out, sizeof(out));
+    CHECK(rc == 0, "empty list build+run");
+    CHECK(strcmp(out, "list{}\nlist{1}\n1\n") == 0, "empty list output");
+
+    rc = build_and_run("c_empty_map",
+        "vary m as empty Map of Text to Int\n"
+        "show m\n"
+        "invoke insert using m, text{a}, 1\n"
+        "show m\n", out, sizeof(out));
+    CHECK(rc == 0, "empty map build+run");
+    CHECK(strcmp(out, "map{}\nmap{text{a} to 1}\n") == 0, "empty map output");
+
+    rc = build_and_run("c_mutate",
+        "vary xs as list{1, 2}\n"
+        "vary ys as xs\n"
+        "invoke append using xs, 3\n"
+        "show ys\n"
+        "show xs\n"
+        "invoke replace using xs, 0, 9\n"
+        "invoke remove using xs, 2\n"
+        "show xs\n", out, sizeof(out));
+    CHECK(rc == 0, "mutation build+run");
+    CHECK(strcmp(out, "list{1, 2}\nlist{1, 2, 3}\nlist{9, 2}\n") == 0,
+          "mutation + copy-on-write value semantics");
+
+    rc = build_and_run("c_map",
+        "vary m as empty Map of Text to Int\n"
+        "invoke insert using m, text{a}, 1\n"
+        "invoke insert using m, text{b}, 2\n"
+        "show m\n"
+        "show invoke get using m, text{a}\n"
+        "show invoke contains using m, text{b}\n"
+        "show invoke contains using m, text{c}\n"
+        "show invoke length using m\n", out, sizeof(out));
+    CHECK(rc == 0, "map build+run");
+    CHECK(strcmp(out,
+        "map{text{a} to 1, text{b} to 2}\n1\ntrue\nfalse\n2\n") == 0,
+        "map output");
+
+    rc = build_and_run("c_map_int",
+        "hold m as map{1 to text{one}, 2 to text{two}}\n"
+        "show m\n"
+        "show invoke get using m, 2\n", out, sizeof(out));
+    CHECK(rc == 0, "int-key map build+run");
+    CHECK(strcmp(out, "map{1 to text{one}, 2 to text{two}}\ntwo\n") == 0,
+          "int-key map output");
+
+    /* mutation during iteration must not disturb the snapshot */
+    rc = build_and_run("c_snapshot",
+        "vary xs as list{1, 2, 3}\n"
+        "repeat each x in xs\n"
+        "    show x\n"
+        "    invoke append using xs, x times 10\n"
+        "finish repeat\n"
+        "show xs\n", out, sizeof(out));
+    CHECK(rc == 0, "snapshot iteration build+run");
+    CHECK(strcmp(out, "1\n2\n3\nlist{1, 2, 3, 10, 20, 30}\n") == 0,
+          "snapshot iteration output");
+
+    /* defined runtime errors */
+    rc = build_and_run_status("c_missing_key",
+        "hold m as map{1 to 2}\n"
+        "show invoke get using m, 9\n", out, sizeof(out));
+    CHECK(rc != 0, "missing map key exits nonzero");
+    CHECK(strstr(out, "missing map key") != NULL, "missing key message");
+
+    rc = build_and_run_status("c_dup_key",
+        "vary m as empty Map of Int to Int\n"
+        "invoke insert using m, 1, 2\n"
+        "invoke insert using m, 1, 3\n", out, sizeof(out));
+    CHECK(rc != 0, "duplicate insert exits nonzero");
+    CHECK(strstr(out, "duplicate map key") != NULL, "duplicate key message");
+
+    rc = build_and_run_status("c_dup_literal",
+        "hold m as map{1 to 2, 1 to 3}\n", out, sizeof(out));
+    CHECK(rc != 0, "duplicate literal key exits nonzero");
+    CHECK(strstr(out, "duplicate map key") != NULL, "literal duplicate message");
+
+    rc = build_and_run_status("c_replace_missing",
+        "vary m as empty Map of Int to Int\n"
+        "invoke replace using m, 1, 2\n", out, sizeof(out));
+    CHECK(rc != 0, "replace missing key exits nonzero");
+    CHECK(strstr(out, "missing map key") != NULL, "replace missing message");
+
+    /* COW through a function parameter leaves the caller unchanged */
+    rc = build_and_run("c_fn_cow",
+        "weave grow taking xs as List of Int\n"
+        "    invoke append using xs, 99\n"
+        "finish weave\n"
+        "vary xs as list{1}\n"
+        "invoke grow using xs\n"
+        "show xs\n", out, sizeof(out));
+    CHECK(rc == 0, "parameter COW build+run");
+    CHECK(strcmp(out, "list{1}\n") == 0, "parameter mutation does not leak");
+}
+
 int main(void) {
     make_env();
     test_valid_programs();
     test_invalid_programs();
     test_list_programs();
     test_nested_calls();
+    test_collection_native();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
