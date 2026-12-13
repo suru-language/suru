@@ -99,6 +99,26 @@ add_executable(test_collections
 )
 target_compile_options(test_collections PRIVATE -Wall -Wextra)
 add_test(NAME collections_cases COMMAND test_collections)
+# ---- 0.4 runtime memory tests (sanitized where available) -----------
+include(CheckCSourceCompiles)
+check_c_source_compiles("int main(void){return 0;}" SURU_HAVE_SANITIZE)
+add_executable(test_runtime_memory
+    runtime/test_runtime_memory.c
+    ${PROJECT_SOURCE_DIR}/runtime/suru_runtime.c
+)
+target_include_directories(test_runtime_memory PRIVATE
+    ${PROJECT_SOURCE_DIR}/runtime)
+target_compile_options(test_runtime_memory PRIVATE -Wall -Wextra)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_runtime_memory PRIVATE
+        -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(test_runtime_memory PRIVATE
+        -fsanitize=address,undefined)
+endif()
+add_test(NAME runtime_memory COMMAND test_runtime_memory)
+set_tests_properties(runtime_memory PROPERTIES
+    ENVIRONMENT "ASAN_OPTIONS=detect_leaks=1:abort_on_error=1")
+
 
 
 

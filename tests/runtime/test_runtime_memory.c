@@ -1,0 +1,181 @@
+/*
+ * test_runtime_memory.c - SURU 0.4 runtime memory tests.
+ *
+ * Exercises reference counting, copy-on-write detachment, map storage,
+ * deterministic reclamation, allocation-failure reporting, and shutdown.
+ * Built with ASan/UBSan where available; every allocation must be
+ * accounted for and freed.
+ */
+#include "suru_runtime.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <signal.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+static int failures = 0;
+static int checks = 0;
+
+#define CHECK(cond, msg) do { \
+    checks++; \
+    if (!(cond)) { \
+        failures++; \
+        fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, (msg)); \
+    } \
+} while (0)
+
+static void expect_live(long long want, const char *msg) {
+    long long got = suru_runtime_live_allocations();
+    checks++;
+    if (got != want) {
+        failures++;
+        fprintf(stderr, "FAIL %s:%d: %s (live %lld, want %lld)\n",
+                __FILE__, __LINE__, msg, got, want);
+    }
+}
+
+static void test_list_lifecycle(void) {
+    long long vals[3] = { 1, 2, 3 };
+    for (int i = 0; i < 1000; i++) {
+        SuruList *l = suru_list_int(3, vals);
+        if (!l) { CHECK(0, "list allocation"); return; }
+        suru_release(l);
+    }
+    expect_live(0, "1000 list constructions reclaimed");
+
+    SuruList *l = suru_list_int(3, vals);
+    CHECK(suru_list_length(l) == 3, "list length");
+    CHECK(suru_list_at_int(l, 1, NULL, 0) == 2, "list access");
+    suru_release(l);
+    expect_live(0, "single list reclaimed");
+}
+
+static void test_copy_on_write(void) {
+    long long vals[2] = { 1, 2 };
+    SuruList *a = suru_list_int(2, vals);
+    suru_retain(a);            /* alias holds a second reference */
+    SuruList *slot = a;
+
+    SuruList *b = suru_prepare_mutation(&slot);
+    CHECK(b != a, "shared storage detaches");
+    CHECK(slot == b, "slot points at unique storage");
+    suru_list_append_int(b, 3);
+    CHECK(suru_list_length(a) == 2, "alias keeps original length");
+    CHECK(suru_list_at_int(a, 0, NULL, 0) == 1, "alias keeps original values");
+    CHECK(suru_list_length(b) == 3, "detached copy mutated");
+
+    suru_release(a);           /* drop alias */
+    suru_release(b);           /* drop slot ownership */
+    expect_live(0, "COW clone reclaimed");
+
+    /* Unique storage mutates in place with no clone. */
+    SuruList *c = suru_list_int(1, vals);
+    SuruList *cslot = c;
+    SuruList *d = suru_prepare_mutation(&cslot);
+    CHECK(d == c, "unique storage not cloned");
+    suru_release(c);
+    expect_live(0, "unique storage reclaimed");
+}
+
+static void test_shared_iteration_snapshot(void) {
+    long long vals[3] = { 10, 20, 30 };
+    SuruList *live = suru_list_int(3, vals);
+    SuruList *snapshot = live;
+    suru_retain(snapshot);          /* loop snapshot */
+
+    SuruList *slot = live;
+    SuruList *uniq = suru_prepare_mutation(&slot);
+    CHECK(uniq != live, "mutation during iteration detaches");
+    suru_list_append_int(uniq, 40);
+
+    CHECK(suru_list_length(snapshot) == 3, "snapshot length unchanged");
+    CHECK(suru_list_at_int(snapshot, 2, NULL, 0) == 30, "snapshot value unchanged");
+
+    /* `live` aliased the slot's reference, which prepare_mutation moved to
+     * the clone; it is borrowed here and must not be released separately. */
+    suru_release(uniq);
+    suru_release(snapshot);
+    expect_live(0, "snapshot and mutated copy reclaimed");
+}
+
+static void test_maps(void) {
+    for (int i = 0; i < 500; i++) {
+        SuruMap *m = suru_map_empty(SURU_KIND_TEXT, SURU_KIND_INT);
+        suru_map_insert(m, 0, "alpha", 1, NULL, NULL, 0);
+        suru_map_insert(m, 0, "beta", 2, NULL, NULL, 0);
+        long long out_i = 0;
+        suru_map_get(m, 0, "beta", &out_i, NULL, NULL, 0);
+        if (out_i != 2) { CHECK(0, "map get"); suru_release(m); return; }
+        suru_map_remove(m, 0, "alpha", NULL, 0);
+        suru_release(m);
+    }
+    expect_live(0, "500 map lifecycles reclaimed");
+
+    SuruMap *m = suru_map_empty(SURU_KIND_TEXT, SURU_KIND_TEXT);
+    suru_map_insert(m, 0, "k", 0, "v1", NULL, 0);
+    CHECK(suru_map_contains(m, 0, "k") != 0, "text key content lookup");
+    CHECK(suru_map_contains(m, 0, "nope") == 0, "absent text key");
+    const char *out_s = NULL;
+    suru_map_get(m, 0, "k", NULL, &out_s, NULL, 0);
+    CHECK(out_s && strcmp(out_s, "v1") == 0, "text value retrieval");
+
+    suru_map_replace(m, 0, "k", 0, "v2", NULL, 0);
+    suru_map_get(m, 0, "k", NULL, &out_s, NULL, 0);
+    CHECK(out_s && strcmp(out_s, "v2") == 0, "text value replacement");
+
+    /* COW clone of a map is independent. */
+    SuruMap *slot = m;
+    suru_retain(m);
+    SuruMap *copy = suru_prepare_mutation(&slot);
+    CHECK(copy != m, "shared map detaches");
+    suru_map_insert(copy, 0, "extra", 1, NULL, NULL, 0);
+    CHECK(suru_map_contains(m, 0, "extra") == 0, "original map unchanged");
+    CHECK(suru_map_contains(copy, 0, "extra") != 0, "copy has new key");
+
+    suru_release(m);
+    suru_release(copy);
+    expect_live(0, "map COW reclaimed");
+}
+
+static void test_bool_and_empty(void) {
+    SuruList *empty = suru_list_bool(0, NULL);
+    CHECK(suru_list_length(empty) == 0, "empty list length");
+    suru_release(empty);
+    SuruMap *em = suru_map_empty(SURU_KIND_INT, SURU_KIND_BOOL);
+    CHECK(suru_map_length(em) == 0, "empty map length");
+    suru_release(em);
+    expect_live(0, "empty collections reclaimed");
+}
+
+static void test_allocation_failure(void) {
+    fflush(stdout);
+    pid_t pid = fork();
+    if (pid == 0) {
+        /* Child: first allocation fails; runtime must exit nonzero. */
+        suru_test_alloc_fail_after(0);
+        (void)suru_list_int(3, (const long long[]){1, 2, 3});
+        _exit(0); /* not reached */
+    }
+    int status = 0;
+    waitpid(pid, &status, 0);
+    CHECK(WIFEXITED(status) && WEXITSTATUS(status) != 0,
+          "allocation failure exits nonzero");
+    suru_test_alloc_fail_after(-1); /* reset */
+}
+
+int main(void) {
+    suru_runtime_init();
+    test_list_lifecycle();
+    test_copy_on_write();
+    test_shared_iteration_snapshot();
+    test_maps();
+    test_bool_and_empty();
+    test_allocation_failure();
+    expect_live(0, "no live allocations before shutdown");
+    suru_runtime_shutdown();
+    printf("%d checks, %d failures\n", checks, failures);
+    return failures ? 1 : 0;
+}

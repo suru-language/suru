@@ -415,14 +415,17 @@ static void test_collection_native(void) {
 
     /* COW through a function parameter leaves the caller unchanged */
     rc = build_and_run("c_fn_cow",
-        "weave grow taking xs as List of Int\n"
-        "    invoke append using xs, 99\n"
+        "weave grew taking xs as List of Int gives Int\n"
+        "    vary local as xs\n"
+        "    invoke append using local, 99\n"
+        "    give invoke length using local\n"
         "finish weave\n"
-        "vary xs as list{1}\n"
-        "invoke grow using xs\n"
+        "hold xs as list{1}\n"
+        "show invoke grew using xs\n"
         "show xs\n", out, sizeof(out));
-    CHECK(rc == 0, "parameter COW build+run");
-    CHECK(strcmp(out, "list{1}\n") == 0, "parameter mutation does not leak");
+    CHECK(rc == 0, "function COW build+run");
+    CHECK(strcmp(out, "2\nlist{1}\n") == 0,
+          "function-local mutation does not change the caller");
 }
 
 int main(void) {

@@ -128,6 +128,7 @@ long long suru_runtime_live_allocations(void) {
 /* ------------------------------------------------------------------ */
 static SuruObject *object_new(SuruObjectKind kind) {
     SuruObject *o = (SuruObject *)checked_alloc(1, sizeof(SuruObject));
+    memset(o, 0, sizeof(SuruObject)); /* zero length/capacity/pointers */
     o->refs = 1;
     o->object_kind = kind;
     return o;
