@@ -77,9 +77,14 @@ static int instr_has_side_effects(const IrInstr *in) {
     switch (in->op) {
         case IR_SHOW: case IR_CALL: case IR_STORE:
         case IR_BR: case IR_BR_COND: case IR_RET: case IR_UNREACHABLE:
-        /* Lists are kept conservatively: construction allocates and
-         * indexing may raise a defined runtime error. */
+        /* Collections are kept conservatively: construction allocates,
+         * access/mutation may raise defined runtime errors, and the
+         * retain/release/detach pair must execute exactly once. */
         case IR_LIST_MAKE: case IR_LIST_AT: case IR_LIST_LEN:
+        case IR_MAP_MAKE: case IR_MAP_GET: case IR_MAP_CONTAINS:
+        case IR_LIST_APPEND: case IR_LIST_REPLACE: case IR_LIST_REMOVE:
+        case IR_MAP_INSERT: case IR_MAP_REPLACE: case IR_MAP_REMOVE:
+        case IR_COLLECTION_DETACH: case IR_COLLECTION_RELEASE:
             return 1;
         default:
             return 0;

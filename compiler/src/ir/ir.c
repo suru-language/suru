@@ -1677,6 +1677,76 @@ int ir_verify(const IrModule *m, char **err_out) {
                         return fail_v(err_out, "list index result type mismatch");
                     }
                 }
+                if (in->op == IR_MAP_MAKE) {
+                    if (!suru_type_is_map(in->dest_type) ||
+                        in->a_type != suru_map_key_type(in->dest_type) ||
+                        in->b_type != suru_map_value_type(in->dest_type)) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "map.make key/value type mismatch");
+                    }
+                    if (in->n_args % 2 != 0) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "map.make requires key/value pairs");
+                    }
+                }
+                if (in->op == IR_MAP_GET || in->op == IR_MAP_CONTAINS) {
+                    if (!suru_type_is_map(in->a_type) ||
+                        in->b_type != suru_map_key_type(in->a_type)) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "map lookup type mismatch");
+                    }
+                    if (in->op == IR_MAP_GET &&
+                        in->dest_type != suru_map_value_type(in->a_type)) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "map.get result type mismatch");
+                    }
+                    if (in->op == IR_MAP_CONTAINS &&
+                        in->dest_type != TYPE_BOOL) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "map.contains yields Bool");
+                    }
+                }
+                if (in->op == IR_LIST_APPEND || in->op == IR_LIST_REPLACE ||
+                    in->op == IR_LIST_REMOVE) {
+                    if (!suru_type_is_list(in->a_type)) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "list mutation requires a List target");
+                    }
+                    SuruType elem = suru_list_element_type(in->a_type);
+                    if (in->op == IR_LIST_APPEND && in->a_type == elem) {
+                        /* unreachable, keeps elem used */ ;
+                    }
+                    if (in->op == IR_LIST_APPEND &&
+                        temp_types[in->a_temp] != TYPE_NONE &&
+                        temp_types[in->a_temp] != elem) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "appended element type mismatch");
+                    }
+                }
+                if (in->op == IR_MAP_INSERT || in->op == IR_MAP_REPLACE ||
+                    in->op == IR_MAP_REMOVE) {
+                    if (!suru_type_is_map(in->a_type)) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "map mutation requires a Map target");
+                    }
+                }
+                if (in->op == IR_COLLECTION_DETACH ||
+                    in->op == IR_COLLECTION_RELEASE) {
+                    if (!suru_type_is_collection(in->a_type)) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "ownership op requires a collection");
+                    }
+                }
+
                 if (in->op == IR_LIST_LEN) {
                     if (!suru_type_is_collection(in->a_type) ||
                         in->dest_type != TYPE_INT) {
