@@ -85,6 +85,7 @@ typedef struct LoopCtx {
     int cond_idx;
     int continue_idx; /* skip target: condition (while) or step (each) */
     int exit_idx;
+    VarEntry *scope_marker; /* loop scope marker for leave/skip cleanup */
     struct LoopCtx *parent;
 } LoopCtx;
 
@@ -157,11 +158,56 @@ static void enter_scope(LowerCtx *c) {
     c->all_vars = marker;
 }
 
+static int block_terminated(LowerCtx *c) {
+    IrBlock *b = cur_block(c);
+    if (b->n_instrs == 0) return 0;
+    IrOp op = b->instrs[b->n_instrs - 1].op;
+    return op == IR_RET || op == IR_BR || op == IR_BR_COND ||
+           op == IR_UNREACHABLE;
+}
+
+/* Emit a release for one collection slot. */
+static void emit_release_slot(LowerCtx *c, VarEntry *e) {
+    if (!e || !e->name || !suru_type_is_collection(e->type)) return;
+    IrInstr *in = block_add_instr(cur_block(c));
+    in->op = IR_COLLECTION_RELEASE;
+    in->target = xstrdup(e->unique);
+    in->a_type = e->type;
+}
+
+/* Release all slots in the current scope, then pop its marker. Skipped when
+ * the block is already terminated (the terminator's path released them). */
 static void leave_scope(LowerCtx *c) {
+    int terminated = block_terminated(c);
     while (c->scope_top && c->scope_top->name != NULL) {
+        if (!terminated) emit_release_slot(c, c->scope_top);
         c->scope_top = c->scope_top->next;
     }
     if (c->scope_top) c->scope_top = c->scope_top->next; /* pop marker */
+}
+
+/* Release every slot in every open scope (used before `ret`). */
+static void release_all_scopes(LowerCtx *c) {
+    if (block_terminated(c)) return;
+    for (VarEntry *e = c->scope_top; e; e = e->next) {
+        emit_release_slot(c, e);
+    }
+}
+
+/* Release slots above a loop's scope marker (used by leave/skip). */
+static void release_until_marker(LowerCtx *c, VarEntry *marker) {
+    if (block_terminated(c)) return;
+    for (VarEntry *e = c->scope_top; e && e != marker; e = e->next) {
+        emit_release_slot(c, e);
+    }
+}
+
+/* Release module-level globals (entry function end). */
+static void release_globals(LowerCtx *c) {
+    if (block_terminated(c)) return;
+    for (VarEntry *e = c->global_vars; e; e = e->next) {
+        emit_release_slot(c, e);
+    }
 }
 
 static VarEntry *scope_lookup(LowerCtx *c, const char *name) {
@@ -533,7 +579,9 @@ static void lower_repeat(LowerCtx *c, const AstNode *rep) {
      *   cond block: evaluate cond; brc cond, body, exit
      *   body block: stmts; br cond   (leave -> br exit, skip -> br cond)
      *   exit block: (continuation)
+     * A loop scope wraps the whole construct for leave/skip cleanup.
      */
+    enter_scope(c);
     char cond_label[64], body_label[64], exit_label[64];
     make_label(c, cond_label, sizeof(cond_label), "loop_cond");
     make_label(c, body_label, sizeof(body_label), "loop_body");
@@ -571,6 +619,7 @@ static void lower_repeat(LowerCtx *c, const AstNode *rep) {
     lc.cond_idx = cond_idx;
     lc.continue_idx = cond_idx; /* repeat while: skip re-tests condition */
     lc.exit_idx = exit_idx;
+    lc.scope_marker = c->scope_top;
     lc.parent = c->loop;
     c->loop = &lc;
 
@@ -598,6 +647,7 @@ static void lower_repeat(LowerCtx *c, const AstNode *rep) {
     }
 
     c->block_idx = exit_idx;
+    leave_scope(c); /* release loop-scope slots */
 }
 
 /*
@@ -611,6 +661,8 @@ static void lower_repeat(LowerCtx *c, const AstNode *rep) {
  * index advances before the condition is re-tested.
  */
 static void lower_each(LowerCtx *c, const AstNode *each) {
+    enter_scope(c);
+    VarEntry *loop_marker = c->scope_top;
     char cond_label[64], body_label[64], step_label[64], exit_label[64];
     make_label(c, cond_label, sizeof(cond_label), "each_cond");
     make_label(c, body_label, sizeof(body_label), "each_body");
@@ -622,10 +674,22 @@ static void lower_each(LowerCtx *c, const AstNode *each) {
     int step_idx = find_or_new_block_idx(c->fn, step_label);
     int exit_idx = find_or_new_block_idx(c->fn, exit_label);
 
-    /* collection value and length in the preheader */
+    /* Snapshot: the collection expression is evaluated once, stored in a
+     * hidden slot, and retained for the whole loop. Mutation of the source
+     * binding during the loop detaches it (copy-on-write), so the snapshot
+     * is unaffected. */
     Value coll = lower_expr(c, each->expr);
     if (c->fail) return;
     int list_t = materialize(c, coll);
+
+    VarEntry *snap_var = declare_var(c, "$each_snapshot", coll.type, 0);
+    {
+        IrInstr *st = block_add_instr(cur_block(c));
+        st->op = IR_STORE;
+        st->target = xstrdup(snap_var->unique);
+        st->a_temp = list_t;
+        st->a_type = coll.type;
+    }
 
     int len_t = new_temp(c);
     IrInstr *len_in = block_add_instr(cur_block(c));
@@ -636,8 +700,7 @@ static void lower_each(LowerCtx *c, const AstNode *each) {
     len_in->a_type = coll.type;
 
     /* hidden index slot */
-    VarEntry *idx_var = declare_var(c, "$each_index", TYPE_INT,
-                                    c->in_top_level ? 1 : 0);
+    VarEntry *idx_var = declare_var(c, "$each_index", TYPE_INT, 0);
     {
         int zero_t = new_temp(c);
         IrInstr *z = block_add_instr(cur_block(c));
@@ -701,12 +764,21 @@ static void lower_each(LowerCtx *c, const AstNode *each) {
         li2->a_var = idx_var->unique;
         li2->a_type = TYPE_INT;
 
+        int snap_t = new_temp(c);
+        IrInstr *sl = block_add_instr(cur_block(c));
+        sl->op = IR_LOAD;
+        sl->dest = snap_t;
+        sl->dest_type = coll.type;
+        sl->target = xstrdup(snap_var->unique);
+        sl->a_var = snap_var->unique;
+        sl->a_type = coll.type;
+
         int elem_t = new_temp(c);
         IrInstr *at = block_add_instr(cur_block(c));
         at->op = IR_LIST_AT;
         at->dest = elem_t;
         at->dest_type = suru_list_element_type(coll.type);
-        at->a_temp = list_t; at->a_type = coll.type;
+        at->a_temp = snap_t; at->a_type = coll.type;
         at->b_temp = i2_t; at->b_type = TYPE_INT;
         at->line = each->line;
 
@@ -722,6 +794,7 @@ static void lower_each(LowerCtx *c, const AstNode *each) {
         lc.cond_idx = cond_idx;
         lc.continue_idx = step_idx;
         lc.exit_idx = exit_idx;
+        lc.scope_marker = loop_marker;
         lc.parent = c->loop;
         c->loop = &lc;
 
@@ -787,6 +860,7 @@ static void lower_each(LowerCtx *c, const AstNode *each) {
     }
 
     c->block_idx = exit_idx;
+    leave_scope(c); /* release snapshot/index slots */
 }
 
 static void lower_stmt(LowerCtx *c, const AstNode *stmt) {
@@ -837,6 +911,7 @@ static void lower_stmt(LowerCtx *c, const AstNode *stmt) {
                 temp = materialize(c, v);
                 ty = v.type;
             }
+            release_all_scopes(c);
             IrInstr *ret = block_add_instr(cur_block(c));
             ret->op = IR_RET;
             ret->a_temp = temp;
@@ -867,6 +942,7 @@ static void lower_stmt(LowerCtx *c, const AstNode *stmt) {
                      "lowering: 'leave repeat' outside a loop");
                 return;
             }
+            release_until_marker(c, c->loop->scope_marker);
             IrInstr *br = block_add_instr(cur_block(c));
             br->op = IR_BR;
             char tmp[32];
@@ -881,6 +957,7 @@ static void lower_stmt(LowerCtx *c, const AstNode *stmt) {
                      "lowering: 'skip repeat' outside a loop");
                 return;
             }
+            release_until_marker(c, c->loop->scope_marker);
             IrInstr *br = block_add_instr(cur_block(c));
             br->op = IR_BR;
             char tmp[32];
@@ -898,6 +975,7 @@ static void lower_stmt(LowerCtx *c, const AstNode *stmt) {
 
 static void lower_stmts(LowerCtx *c, AstNode **stmts, int n) {
     for (int i = 0; i < n && !c->fail; i++) {
+        if (block_terminated(c)) break; /* remaining statements unreachable */
         lower_stmt(c, stmts[i]);
     }
 }
