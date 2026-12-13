@@ -264,12 +264,6 @@ static const char *scalar_suffix(SuruType t) {
     return (t == TYPE_TEXT) ? "t" : "i"; /* Bool shares the integer ABI */
 }
 
-static void map_op_name(char *buf, size_t cap, const char *prefix,
-                        SuruType key, SuruType value) {
-    snprintf(buf, cap, "%s%s%s", prefix,
-             scalar_suffix(key), scalar_suffix(value));
-}
-
 /* One-off stack slot in the entry block (loop-safe), unique per call. */
 static LLVMValueRef scratch_alloca(FnGen *g, LLVMTypeRef ty, const char *pfx) {
     char nm[64];
