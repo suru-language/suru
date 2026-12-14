@@ -963,6 +963,65 @@ void suru_map_remove(SuruMap *m, long long ki, const char *ks,
     map_rebuild(m);
 }
 
+/* Total order for sorted views: Int numeric, Bool false<true, Text by UTF-8
+ * code point (= byte lexicographic for valid UTF-8). Other kinds are not
+ * orderable and are rejected by the compiler; defend here anyway. */
+static int v_order(V a, V b) {
+    if (a.kind != b.kind) runtime_error(NULL, 0, "sorted view of mixed kinds");
+    switch (a.kind) {
+        case SURU_KIND_INT:  return (a.u.i > b.u.i) - (a.u.i < b.u.i);
+        case SURU_KIND_BOOL: return (a.u.i > b.u.i) - (a.u.i < b.u.i);
+        case SURU_KIND_TEXT: {
+            const SuruText *x = (const SuruText *)a.u.o;
+            const SuruText *y = (const SuruText *)b.u.o;
+            size_t n = x->u.text.len < y->u.text.len ? x->u.text.len : y->u.text.len;
+            int c = n ? memcmp(x->u.text.bytes, y->u.text.bytes, n) : 0;
+            if (c) return c;
+            return (x->u.text.len > y->u.text.len) - (x->u.text.len < y->u.text.len);
+        }
+        default:
+            runtime_error(NULL, 0, "sorted view requires Int, Bool, or Text");
+    }
+    return 0;
+}
+
+static int v_order_qsort(const void *pa, const void *pb) {
+    return v_order(*(const V *)pa, *(const V *)pb);
+}
+
+static SuruList *sorted_list_of(const V *items, long long n, int elem_kind) {
+    SuruObject *l = object_new(OBJ_LIST);
+    l->u.seq.elem_kind = elem_kind;
+    seq_grow(l, n);
+    for (long long i = 0; i < n; i++) {
+        l->u.seq.items[i] = items[i];
+        v_retain(items[i]);
+    }
+    l->u.seq.length = n;
+    if (n > 1) qsort(l->u.seq.items, (size_t)n, sizeof(V), v_order_qsort);
+    return l;
+}
+
+SuruList *suru_set_sorted(const SuruSet *set) {
+    if (!set || set->obj_kind != OBJ_SET) runtime_error(NULL, 0, "sorted on a non-set");
+    return sorted_list_of(set->u.seq.items, set->u.seq.length, set->u.seq.elem_kind);
+}
+
+SuruList *suru_map_sorted_keys(const SuruMap *map) {
+    if (!map || map->obj_kind != OBJ_MAP) runtime_error(NULL, 0, "sorted_keys on a non-map");
+    SuruObject *l = object_new(OBJ_LIST);
+    l->u.seq.elem_kind = map->u.map.key_kind;
+    seq_grow(l, map->u.map.length);
+    for (long long i = 0; i < map->u.map.length; i++) {
+        l->u.seq.items[i] = map->u.map.entries[i].key;
+        v_retain(l->u.seq.items[i]);
+    }
+    l->u.seq.length = map->u.map.length;
+    if (l->u.seq.length > 1)
+        qsort(l->u.seq.items, (size_t)l->u.seq.length, sizeof(V), v_order_qsort);
+    return l;
+}
+
 void suru_map_key_at(SuruMap *m, long long index, long long *out_i, void **out_s,
                      const char *f, long long ln) {
     if (!m || m->obj_kind != OBJ_MAP) runtime_error(f, ln, "iteration on a non-map");
