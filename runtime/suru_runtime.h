@@ -96,6 +96,9 @@ void suru_list_remove(SuruList *list, long long index,
 
 /* ---- Set ---- */
 SuruSet *suru_set_empty(SuruValueKind element_kind);
+SuruSet *suru_set_union(const SuruSet *a, const SuruSet *b);
+SuruSet *suru_set_intersection(const SuruSet *a, const SuruSet *b);
+SuruSet *suru_set_difference(const SuruSet *a, const SuruSet *b);
 
 long long suru_set_at_int(const SuruSet *set, long long index,
                           const char *file, long long line);

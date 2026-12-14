@@ -43,6 +43,9 @@ typedef enum {
     IR_SET_DISCARD,     /* target = slot; a_temp = value */
     IR_SET_CONTAINS,    /* dest = Bool; a_temp = set, b_temp = value */
     IR_SET_AT,          /* dest = element; a_temp = set, b_temp = index */
+    IR_SET_UNION,       /* dest = new set; a_temp, b_temp = operand sets */
+    IR_SET_INTERSECTION,/* dest = new set; a_temp, b_temp = operand sets */
+    IR_SET_DIFFERENCE,  /* dest = new set; a_temp, b_temp = operand sets */
     IR_MAP_KEY_AT,      /* dest = key; a_temp = map, b_temp = index (insertion order) */
     IR_TEXT_JOIN,       /* dest = Text; a_temp, b_temp Texts */
     IR_TEXT_OF,         /* dest = Text; a_temp Int|Bool|Text */

@@ -48,6 +48,11 @@ typedef enum {
     TOK_ADD,
     TOK_DISCARD,
 
+    /* Set algebra builtins (0.6) */
+    TOK_UNION,
+    TOK_INTERSECTION,
+    TOK_DIFFERENCE,
+
     /* Type names */
     TOK_INT_TYPE,     /* Int */
     TOK_TEXT_TYPE,    /* Text */

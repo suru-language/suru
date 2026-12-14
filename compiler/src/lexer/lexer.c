@@ -69,6 +69,9 @@ static const Keyword KEYWORDS[] = {
     {"text_of",    TOK_TEXT_OF},
     {"add",        TOK_ADD},
     {"discard",    TOK_DISCARD},
+    {"union",      TOK_UNION},
+    {"intersection", TOK_INTERSECTION},
+    {"difference", TOK_DIFFERENCE},
     {"append",     TOK_APPEND},
     {"insert",     TOK_INSERT},
     {"remove",     TOK_REMOVE},
@@ -377,6 +380,9 @@ const char *token_type_to_string(TokenType type) {
         X(TOK_TEXT_OF)
         X(TOK_ADD)
         X(TOK_DISCARD)
+        X(TOK_UNION)
+        X(TOK_INTERSECTION)
+        X(TOK_DIFFERENCE)
         X(TOK_APPEND)
         X(TOK_INSERT)
         X(TOK_REMOVE)
