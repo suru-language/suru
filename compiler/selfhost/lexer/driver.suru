@@ -9,9 +9,9 @@ weave escape_text taking s as Text gives Text
         choose
             when c is text{
 }
-                invoke append using out, text{\n}
+                invoke append using out, invoke join using text{\\}, text{n}
             when c is text{	}
-                invoke append using out, text{\t}
+                invoke append using out, invoke join using text{\\}, text{t}
             when c is text{\\}
                 invoke append using out, text{\\}
             when c is text{\{}

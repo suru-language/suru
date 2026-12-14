@@ -191,7 +191,8 @@ weave lex_next
                     finish choose
                 when invoke is_digit_char using c
                     hold raw as invoke lex_read_digits
-                    invoke token_emit using text{TOK_INT}, invoke lex_normalize_int using raw, line, column
+                    hold norm as invoke lex_normalize_int using raw
+                    invoke token_emit using text{TOK_INT}, norm, line, column
                 when c is text{(}
                     invoke lex_consume
                     invoke token_emit using text{TOK_LPAREN}, text{}, line, column
