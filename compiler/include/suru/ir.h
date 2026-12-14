@@ -49,6 +49,8 @@ typedef enum {
     IR_TEXT_AT,         /* dest = Text; a_temp = Text, b_temp = Int code-point index */
     IR_TEXT_GATHER,     /* dest = Text; arg_temps[] = List of Text segments */
     IR_TEXT_READ,       /* dest = Text; a_temp = Text path */
+    IR_SET_SORTED,      /* dest = List of element; a_temp = Set */
+    IR_MAP_SORTED_KEYS, /* dest = List of key; a_temp = Map */
     IR_MAP_KEY_AT,      /* dest = key; a_temp = map, b_temp = index (insertion order) */
     IR_TEXT_JOIN,       /* dest = Text; a_temp, b_temp Texts */
     IR_TEXT_OF,         /* dest = Text; a_temp Int|Bool|Text */
