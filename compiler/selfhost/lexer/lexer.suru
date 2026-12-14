@@ -93,7 +93,8 @@ weave lex_normalize_int taking raw as Text gives Text
         otherwise
             vary out as empty List of Text
             repeat while i below n
-                invoke append using out, invoke at using raw, i
+                hold ch as invoke at using raw, i
+                invoke append using out, ch
                 set i to i plus 1
             finish repeat
             give invoke gather using out
@@ -131,24 +132,16 @@ weave lex_brace_content taking is_text as Bool, start_line as Int, start_column 
                             otherwise
                                 invoke lex_fail using text{invalid_escape}, start_line, start_column
                         finish choose
-                    otherwise
-                        note{ plain character }
                 finish choose
                 choose
-                    when literal
-                        note{ escaped character is content, not a delimiter }
-                    when c is text{\{}
+                    when not literal and c is text{\{}
                         set depth to depth plus 1
-                    when c is text{\}}
+                    when not literal and c is text{\}}
                         set depth to depth minus 1
-                    otherwise
-                        note{ ordinary }
                 finish choose
                 choose
                     when is_text and depth above 0
                         invoke append using parts, c
-                    otherwise
-                        note{ closing brace or comment }
                 finish choose
         finish choose
     finish repeat
@@ -157,14 +150,9 @@ finish weave
 
 weave lex_emit_word taking word as Text, line as Int, column as Int
     choose
-        when word is text{craft}
-            choose
-                when invoke lex_has_char and invoke lex_current is text{\{}
-                    note{ craft{ is a collection-style identifier; fall through }
-                otherwise
-                    invoke lex_fail using text{unknown_word}, line, column
-                    give
-            finish choose
+        when word is text{craft} and not (invoke lex_has_char and invoke lex_current is text{\{})
+            invoke lex_fail using text{unknown_word}, line, column
+            give
     finish choose
     hold kind as invoke keyword_kind using word
     invoke token_emit using kind, word, line, column
@@ -194,8 +182,6 @@ weave lex_next
                             choose
                                 when not lex_failed
                                     invoke token_emit using text{TOK_TEXT}, content, line, column
-                                otherwise
-                                    note{ error already recorded }
                             finish choose
                         when word is text{note} and (invoke lex_has_char) and (invoke lex_current is text{\{})
                             invoke lex_consume
@@ -204,7 +190,8 @@ weave lex_next
                             invoke lex_emit_word using word, line, column
                     finish choose
                 when invoke is_digit_char using c
-                    invoke token_emit using text{TOK_INT}, invoke lex_normalize_int using invoke lex_read_digits, line, column
+                    hold raw as invoke lex_read_digits
+                    invoke token_emit using text{TOK_INT}, invoke lex_normalize_int using raw, line, column
                 when c is text{(}
                     invoke lex_consume
                     invoke token_emit using text{TOK_LPAREN}, text{}, line, column

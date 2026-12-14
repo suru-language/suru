@@ -236,10 +236,12 @@ static char *read_brace_content(Lexer *l, int is_text, int *err) {
         }
         c = advance(l);
 
+        int literal = 0;
         if (is_text && c == '\\') {
             int n = peek(l);
             if (n == '{' || n == '}' || n == '\\') {
                 c = advance(l);
+                literal = 1;
             } else {
                 *err = 1;
                 set_error(l, "invalid escape");
@@ -248,9 +250,9 @@ static char *read_brace_content(Lexer *l, int is_text, int *err) {
             }
         }
 
-        if (c == '{') {
+        if (!literal && c == '{') {
             depth++;
-        } else if (c == '}') {
+        } else if (!literal && c == '}') {
             depth--;
             if (depth == 0) break; /* not part of content */
         }

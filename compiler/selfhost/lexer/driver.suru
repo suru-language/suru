@@ -49,8 +49,6 @@ weave print_tokens taking path as Text
         choose
             when invoke length using lex_tokens is before
                 leave repeat
-            otherwise
-                note{ token appended }
         finish choose
     finish repeat
     vary i as 0
