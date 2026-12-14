@@ -149,7 +149,7 @@ weave node_add_child taking parent as Int, child as Int
     hold key as invoke text_of using parent
     vary kids as invoke get using ast_children, key
     invoke append using kids, child
-    invoke insert using ast_children, key, kids
+    invoke replace using ast_children, key, kids
 finish weave
 
 weave node_kind taking id as Int gives Text
