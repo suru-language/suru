@@ -109,6 +109,16 @@ typedef struct {
     const char *source_file;
     const IrModule *ir_module;
 
+    /* global slots: storage + initialization flag, created lazily and
+     * shared by every function in the module. */
+    struct BackendGlobal {
+        const char *slot;
+        LLVMValueRef storage;
+        LLVMValueRef initialized;
+        int mutable_;
+    } *globals;
+    int n_globals;
+
     /* name -> declared LLVM function type (for LLVMBuildCall2). */
     struct { char *name; LLVMTypeRef ty; } *fn_types;
     int n_fn_types;
@@ -181,10 +191,59 @@ static LLVMValueRef temp_get(FnGen *g, int id) {
     return g->temps[id];
 }
 
+/* Resolve (creating on first use) the native storage for an IR global slot.
+ * Returns NULL when the name is not a module global, in which case callers
+ * fall back to a function-local alloca. */
+static LLVMValueRef backend_global_storage(Backend *be, const char *name,
+                                           LLVMValueRef *out_flag,
+                                           int *out_mutable) {
+    if (!be->ir_module) return NULL;
+    const IrGlobal *decl = NULL;
+    for (int i = 0; i < be->ir_module->n_globals; i++) {
+        if (strcmp(be->ir_module->globals[i].slot, name) == 0) {
+            decl = &be->ir_module->globals[i];
+            break;
+        }
+    }
+    if (!decl) return NULL;
+    for (int i = 0; i < be->n_globals; i++) {
+        if (strcmp(be->globals[i].slot, decl->slot) == 0) {
+            if (out_flag) *out_flag = be->globals[i].initialized;
+            if (out_mutable) *out_mutable = be->globals[i].mutable_;
+            return be->globals[i].storage;
+        }
+    }
+    be->globals = realloc(be->globals,
+        (size_t)(be->n_globals + 1) * sizeof(*be->globals));
+    struct BackendGlobal *bg = &be->globals[be->n_globals++];
+    bg->slot = decl->slot;
+    bg->mutable_ = decl->mutable_;
+
+    LLVMTypeRef ty = llvm_type_of(be, decl->type);
+    char storage_name[256], flag_name[256];
+    snprintf(storage_name, sizeof(storage_name), "g_%s", decl->name);
+    snprintf(flag_name, sizeof(flag_name), "g_init_%s", decl->name);
+    bg->storage = LLVMAddGlobal(be->module, ty, storage_name);
+    LLVMSetInitializer(bg->storage, LLVMConstNull(ty));
+    LLVMSetLinkage(bg->storage, LLVMInternalLinkage);
+    bg->initialized = LLVMAddGlobal(be->module, be->ty_i1, flag_name);
+    LLVMSetInitializer(bg->initialized, LLVMConstNull(be->ty_i1));
+    LLVMSetLinkage(bg->initialized, LLVMInternalLinkage);
+
+    if (out_flag) *out_flag = bg->initialized;
+    if (out_mutable) *out_mutable = bg->mutable_;
+    return bg->storage;
+}
+
 static LLVMValueRef var_alloca(FnGen *g, LLVMTypeRef ty, const char *name) {
     LLVMValueRef existing = vmap_get(&g->vars, name);
     if (existing) return existing;
     Backend *be = g->be;
+    LLVMValueRef global = backend_global_storage(be, name, NULL, NULL);
+    if (global) {
+        vmap_put(&g->vars, name, global);
+        return global;
+    }
     LLVMBuilderRef entry_b = LLVMCreateBuilderInContext(be->ctx);
     LLVMBasicBlockRef entry = g->blocks[0];
     LLVMValueRef first = LLVMGetFirstInstruction(entry);

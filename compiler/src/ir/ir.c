@@ -39,6 +39,29 @@ static IrFunction *module_add_function(IrModule *m, const char *name) {
     return fn;
 }
 
+static IrGlobal *module_add_global(IrModule *m, const char *slot,
+                                   const char *name, SuruType type,
+                                   int mutable_) {
+    if (m->n_globals >= m->cap_globals) {
+        m->cap_globals = m->cap_globals ? m->cap_globals * 2 : 8;
+        m->globals = (IrGlobal *)realloc(
+            m->globals, (size_t)m->cap_globals * sizeof(IrGlobal));
+    }
+    IrGlobal *g = &m->globals[m->n_globals++];
+    g->slot = xstrdup(slot);
+    g->name = xstrdup(name);
+    g->type = type;
+    g->mutable_ = mutable_;
+    return g;
+}
+
+static IrGlobal *module_find_global(IrModule *m, const char *slot) {
+    for (int i = 0; i < m->n_globals; i++) {
+        if (strcmp(m->globals[i].slot, slot) == 0) return &m->globals[i];
+    }
+    return NULL;
+}
+
 static IrBlock *fn_add_block(IrFunction *fn, const char *label) {
     if (fn->n_blocks >= fn->cap_blocks) {
         fn->cap_blocks = fn->cap_blocks ? fn->cap_blocks * 2 : 4;
@@ -73,6 +96,7 @@ typedef struct VarEntry {
     char *unique;        /* unique slot name                  */
     SuruType type;
     int global;          /* 1 => module-level variable */
+    int mutable_;        /* 1 => declared with vary (globals) */
     struct VarEntry *next;     /* scope stack link */
     struct VarEntry *all_next; /* all-entries link (for freeing) */
 } VarEntry;
@@ -649,6 +673,17 @@ static Value lower_expr(LowerCtx *c, const AstNode *expr) {
                      "lowering: undefined variable '%s'", expr->ident_name);
                 return bad;
             }
+            if (e->global) {
+                int t = new_temp(c);
+                IrInstr *in = block_add_instr(cur_block(c));
+                in->op = IR_GLOBAL_LOAD;
+                in->dest = t;
+                in->dest_type = e->type;
+                in->target = xstrdup(e->unique);
+                in->a_type = e->type;
+                in->line = expr->line;
+                return val_temp(t, e->type);
+            }
             return val_var(e->unique, e->type);
         }
 
@@ -815,6 +850,24 @@ static void emit_store(LowerCtx *c, const char *slot, Value v, SuruType ty) {
     int t = materialize(c, v);
     IrInstr *in = block_add_instr(cur_block(c));
     in->op = IR_STORE;
+    in->a_temp = t;
+    in->a_type = ty;
+    in->target = xstrdup(slot);
+}
+
+static void emit_global_init(LowerCtx *c, const char *slot, Value v, SuruType ty) {
+    int t = materialize(c, v);
+    IrInstr *in = block_add_instr(cur_block(c));
+    in->op = IR_GLOBAL_INIT;
+    in->a_temp = t;
+    in->a_type = ty;
+    in->target = xstrdup(slot);
+}
+
+static void emit_global_store(LowerCtx *c, const char *slot, Value v, SuruType ty) {
+    int t = materialize(c, v);
+    IrInstr *in = block_add_instr(cur_block(c));
+    in->op = IR_GLOBAL_STORE;
     in->a_temp = t;
     in->a_type = ty;
     in->target = xstrdup(slot);
@@ -1204,14 +1257,20 @@ static void lower_stmt(LowerCtx *c, const AstNode *stmt) {
         case AST_VAR_DECL: {
             Value v = lower_expr(c, stmt->init);
             if (c->fail) return;
-            /* global if declared at module top level (in_function == 0 is
-             * tracked via cur_ret? No — use scope depth: declare_var with
-             * global=1 only when called from the entry function scan (see
-             * ir_lower). Here stmt is inside a function or top-level
-             * statements; the flag is set by callers via c->in_top. */
+            /* Global if declared at module top level; callers set
+             * c->in_top_level for the entry function scan. */
             VarEntry *e = declare_var(c, stmt->name, v.type,
                                       c->in_top_level ? 1 : 0);
-            emit_store(c, e->unique, v, v.type);
+            if (e->global) {
+                e->mutable_ = stmt->mutable_;
+                if (!module_find_global(c->module, e->unique)) {
+                    module_add_global(c->module, e->unique, stmt->name, v.type,
+                                      stmt->mutable_);
+                }
+                emit_global_init(c, e->unique, v, v.type);
+            } else {
+                emit_store(c, e->unique, v, v.type);
+            }
             break;
         }
         case AST_ASSIGN: {
@@ -1221,9 +1280,15 @@ static void lower_stmt(LowerCtx *c, const AstNode *stmt) {
                      "lowering: assignment to unknown variable '%s'", stmt->target);
                 return;
             }
+            if (e->global && !e->mutable_) {
+                lerr(c, stmt->line, stmt->column,
+                     "cannot assign to immutable global '%s'", stmt->target);
+                return;
+            }
             Value v = lower_expr(c, stmt->expr);
             if (c->fail) return;
-            emit_store(c, e->unique, v, e->type);
+            if (e->global) emit_global_store(c, e->unique, v, e->type);
+            else emit_store(c, e->unique, v, e->type);
             break;
         }
         case AST_SHOW: {
