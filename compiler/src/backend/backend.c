@@ -1234,6 +1234,14 @@ int backend_emit_object(const IrModule *m, const char *object_path,
             LLVMAddFunction(be.module, "suru_set_contains_text", ty_has_p);
             fn_type_put(&be, "suru_set_contains_ref", ty_has_p);
             LLVMAddFunction(be.module, "suru_set_contains_ref", ty_has_p);
+            /* set algebra: (set, set) -> new set */
+            LLVMTypeRef ty_alg = LLVMFunctionType(be.ty_ptr, p_sp, 2, 0);
+            fn_type_put(&be, "suru_set_union", ty_alg);
+            LLVMAddFunction(be.module, "suru_set_union", ty_alg);
+            fn_type_put(&be, "suru_set_intersection", ty_alg);
+            LLVMAddFunction(be.module, "suru_set_intersection", ty_alg);
+            fn_type_put(&be, "suru_set_difference", ty_alg);
+            LLVMAddFunction(be.module, "suru_set_difference", ty_alg);
             LLVMTypeRef p_at[4] = { be.ty_ptr, be.ty_i64, be.ty_ptr, be.ty_i64 };
             LLVMTypeRef ty_at_i = LLVMFunctionType(be.ty_i64, p_at, 4, 0);
             fn_type_put(&be, "suru_set_at_int", ty_at_i);
