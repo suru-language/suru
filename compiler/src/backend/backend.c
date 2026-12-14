@@ -113,6 +113,7 @@ typedef struct {
      * shared by every function in the module. */
     struct BackendGlobal {
         const char *slot;
+        const char *name;
         LLVMValueRef storage;
         LLVMValueRef initialized;
         int mutable_;
@@ -196,7 +197,8 @@ static LLVMValueRef temp_get(FnGen *g, int id) {
  * fall back to a function-local alloca. */
 static LLVMValueRef backend_global_storage(Backend *be, const char *name,
                                            LLVMValueRef *out_flag,
-                                           int *out_mutable) {
+                                           int *out_mutable,
+                                           const char **out_name) {
     if (!be->ir_module) return NULL;
     const IrGlobal *decl = NULL;
     for (int i = 0; i < be->ir_module->n_globals; i++) {
@@ -210,6 +212,7 @@ static LLVMValueRef backend_global_storage(Backend *be, const char *name,
         if (strcmp(be->globals[i].slot, decl->slot) == 0) {
             if (out_flag) *out_flag = be->globals[i].initialized;
             if (out_mutable) *out_mutable = be->globals[i].mutable_;
+            if (out_name) *out_name = be->globals[i].name;
             return be->globals[i].storage;
         }
     }
@@ -217,6 +220,7 @@ static LLVMValueRef backend_global_storage(Backend *be, const char *name,
         (size_t)(be->n_globals + 1) * sizeof(*be->globals));
     struct BackendGlobal *bg = &be->globals[be->n_globals++];
     bg->slot = decl->slot;
+    bg->name = decl->name;
     bg->mutable_ = decl->mutable_;
 
     LLVMTypeRef ty = llvm_type_of(be, decl->type);
@@ -232,6 +236,7 @@ static LLVMValueRef backend_global_storage(Backend *be, const char *name,
 
     if (out_flag) *out_flag = bg->initialized;
     if (out_mutable) *out_mutable = bg->mutable_;
+    if (out_name) *out_name = bg->name;
     return bg->storage;
 }
 
@@ -239,7 +244,7 @@ static LLVMValueRef var_alloca(FnGen *g, LLVMTypeRef ty, const char *name) {
     LLVMValueRef existing = vmap_get(&g->vars, name);
     if (existing) return existing;
     Backend *be = g->be;
-    LLVMValueRef global = backend_global_storage(be, name, NULL, NULL);
+    LLVMValueRef global = backend_global_storage(be, name, NULL, NULL, NULL);
     if (global) {
         vmap_put(&g->vars, name, global);
         return global;
@@ -363,6 +368,31 @@ static LLVMValueRef src_file_ptr(FnGen *g) {
 
 static LLVMValueRef line_const(FnGen *g, int line) {
     return LLVMConstInt(g->be->ty_i64, (unsigned long long)line, 0);
+}
+
+/* Trap with a defined diagnostic if a global's initializer has not run. */
+static void emit_global_guard(FnGen *g, LLVMValueRef flag,
+                              const char *name, int line) {
+    Backend *be = g->be;
+    LLVMValueRef ready = LLVMBuildLoad2(be->builder, be->ty_i1, flag, "gready");
+    LLVMValueRef not_ready = LLVMBuildNot(be->builder, ready, "gnot");
+    LLVMValueRef fn = LLVMGetNamedFunction(be->module, "suru_global_uninitialized");
+    LLVMTypeRef ty = fn_type_get(be, "suru_global_uninitialized");
+    if (!fn || !ty) return;
+    LLVMBasicBlockRef fail_bb = LLVMAppendBasicBlockInContext(
+        be->ctx, LLVMGetBasicBlockParent(LLVMGetInsertBlock(be->builder)), "gufail");
+    LLVMBasicBlockRef ok_bb = LLVMAppendBasicBlockInContext(
+        be->ctx, LLVMGetBasicBlockParent(LLVMGetInsertBlock(be->builder)), "guok");
+    LLVMBuildCondBr(be->builder, not_ready, fail_bb, ok_bb);
+
+    LLVMPositionBuilderAtEnd(be->builder, fail_bb);
+    LLVMValueRef name_ptr = LLVMBuildGlobalStringPtr(be->builder,
+        name ? name : "?", "gname");
+    LLVMValueRef args[3] = { name_ptr, src_file_ptr(g), line_const(g, line) };
+    LLVMBuildCall2(be->builder, ty, fn, args, 3, "");
+    LLVMBuildUnreachable(be->builder);
+
+    LLVMPositionBuilderAtEnd(be->builder, ok_bb);
 }
 
 static int gen_instr(FnGen *g, const IrInstr *in);
@@ -850,6 +880,81 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             temp_set(g, in->dest, r);
             return 0;
         }
+        case IR_TEXT_BYTE_LEN: {
+            LLVMValueRef a = temp_get(g, in->a_temp);
+            if (!a) return 1;
+            LLVMValueRef args[1] = { a };
+            LLVMValueRef r = rt_call(be, "suru_text_byte_length", args, 1, "tbl");
+            if (!r) return 1;
+            rt_release(be, a);
+            temp_set(g, in->dest, r);
+            return 0;
+        }
+        case IR_TEXT_CHAR_AT_BYTE: {
+            LLVMValueRef a = temp_get(g, in->a_temp);
+            LLVMValueRef b = temp_get(g, in->b_temp);
+            if (!a || !b) return 1;
+            LLVMValueRef args[4] = { a, b, src_file_ptr(g), line_const(g, in->line) };
+            LLVMValueRef r = rt_call(be, "suru_text_char_at_byte", args, 4, "tcb");
+            if (!r) return 1;
+            rt_release(be, a);
+            temp_set(g, in->dest, r);
+            return 0;
+        }
+        case IR_TEXT_ADVANCE: {
+            LLVMValueRef a = temp_get(g, in->a_temp);
+            LLVMValueRef b = temp_get(g, in->b_temp);
+            if (!a || !b) return 1;
+            LLVMValueRef args[2] = { a, b };
+            LLVMValueRef r = rt_call(be, "suru_text_advance", args, 2, "tad");
+            if (!r) return 1;
+            rt_release(be, a);
+            temp_set(g, in->dest, r);
+            return 0;
+        }
+        case IR_GLOBAL_LOAD: {
+            LLVMValueRef flag = NULL;
+            const char *gname = NULL;
+            LLVMValueRef storage = backend_global_storage(be, in->target, &flag, NULL,
+                                                          &gname);
+            if (!storage) return 1;
+            emit_global_guard(g, flag, gname, in->line);
+            LLVMValueRef v = LLVMBuildLoad2(be->builder,
+                                            llvm_type_of(be, in->dest_type),
+                                            storage, "gload");
+            if (suru_type_is_reference(in->dest_type)) rt_retain(be, v);
+            temp_set(g, in->dest, v);
+            return 0;
+        }
+        case IR_GLOBAL_INIT: {
+            LLVMValueRef flag = NULL;
+            LLVMValueRef storage = backend_global_storage(be, in->target, &flag, NULL,
+                                                          NULL);
+            if (!storage) return 1;
+            LLVMValueRef v = temp_get(g, in->a_temp);
+            if (!v) return 1;
+            LLVMBuildStore(be->builder, v, storage);
+            LLVMBuildStore(be->builder, LLVMConstInt(be->ty_i1, 1, 0), flag);
+            return 0;
+        }
+        case IR_GLOBAL_STORE: {
+            LLVMValueRef flag = NULL;
+            int mutable_ = 0;
+            const char *gname = NULL;
+            LLVMValueRef storage = backend_global_storage(be, in->target, &flag,
+                                                          &mutable_, &gname);
+            if (!storage || !mutable_) return 1;
+            emit_global_guard(g, flag, gname, in->line);
+            LLVMValueRef v = temp_get(g, in->a_temp);
+            if (!v) return 1;
+            LLVMValueRef old = NULL;
+            if (suru_type_is_reference(in->a_type)) {
+                old = LLVMBuildLoad2(be->builder, be->ty_ptr, storage, "gold");
+            }
+            LLVMBuildStore(be->builder, v, storage);
+            if (old) rt_release(be, old);
+            return 0;
+        }
         case IR_SET_SORTED:
         case IR_MAP_SORTED_KEYS: {
             LLVMValueRef a = temp_get(g, in->a_temp);
@@ -1045,6 +1150,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
                 mapv, ki, ks, src_file_ptr(g), line_const(g, in->line)
             };
             if (!rt_call(be, "suru_map_remove", args, 5, "")) return 1;
+            if (suru_type_is_reference(kt)) rt_release(be, key);
             return 0;
         }
         case IR_BR: {
@@ -1391,6 +1497,21 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         LLVMTypeRef ty_trd = LLVMFunctionType(be.ty_ptr, p_trd, 3, 0);
         fn_type_put(&be, "suru_text_read_file", ty_trd);
         LLVMAddFunction(be.module, "suru_text_read_file", ty_trd);
+        LLVMTypeRef ty_tbl = LLVMFunctionType(be.ty_i64, p1p, 1, 0);
+        fn_type_put(&be, "suru_text_byte_length", ty_tbl);
+        LLVMAddFunction(be.module, "suru_text_byte_length", ty_tbl);
+        LLVMTypeRef p_tcb[4] = { be.ty_ptr, be.ty_i64, be.ty_ptr, be.ty_i64 };
+        LLVMTypeRef ty_tcb = LLVMFunctionType(be.ty_ptr, p_tcb, 4, 0);
+        fn_type_put(&be, "suru_text_char_at_byte", ty_tcb);
+        LLVMAddFunction(be.module, "suru_text_char_at_byte", ty_tcb);
+        LLVMTypeRef p_tadv[2] = { be.ty_ptr, be.ty_i64 };
+        LLVMTypeRef ty_tadv = LLVMFunctionType(be.ty_i64, p_tadv, 2, 0);
+        fn_type_put(&be, "suru_text_advance", ty_tadv);
+        LLVMAddFunction(be.module, "suru_text_advance", ty_tadv);
+        LLVMTypeRef p_gu[3] = { be.ty_ptr, be.ty_ptr, be.ty_i64 };
+        LLVMTypeRef ty_gu = LLVMFunctionType(be.ty_void, p_gu, 3, 0);
+        fn_type_put(&be, "suru_global_uninitialized", ty_gu);
+        LLVMAddFunction(be.module, "suru_global_uninitialized", ty_gu);
         LLVMTypeRef ty_srt = LLVMFunctionType(be.ty_ptr, p1p, 1, 0);
         fn_type_put(&be, "suru_set_sorted", ty_srt);
         LLVMAddFunction(be.module, "suru_set_sorted", ty_srt);

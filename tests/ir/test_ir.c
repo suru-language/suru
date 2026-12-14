@@ -102,8 +102,9 @@ static void test_constructs_lower_and_verify(void) {
             int saw_store = 0, saw_load = 0, saw_binop = 0;
             for (int k = 0; k < entry->blocks[0].n_instrs; k++) {
                 IrOp op = entry->blocks[0].instrs[k].op;
-                if (op == IR_STORE) saw_store = 1;
-                if (op == IR_LOAD) saw_load = 1;
+                if (op == IR_STORE || op == IR_GLOBAL_INIT ||
+                    op == IR_GLOBAL_STORE) saw_store = 1;
+                if (op == IR_LOAD || op == IR_GLOBAL_LOAD) saw_load = 1;
                 if (op == IR_BINOP) saw_binop = 1;
             }
             CHECK(saw_store, "has store");

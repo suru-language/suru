@@ -186,6 +186,14 @@ target_compile_definitions(test_e2e PRIVATE
 add_dependencies(test_e2e suru)
 add_test(NAME e2e_cases COMMAND test_e2e)
 
+# ---- Global storage regressions (0.7) --------------------------------
+add_executable(test_globals compiler/test_globals.c)
+target_compile_options(test_globals PRIVATE -Wall -Wextra)
+target_compile_definitions(test_globals PRIVATE
+    SURU_COMPILER_BIN="${CMAKE_BINARY_DIR}/compiler/suru")
+add_dependencies(test_globals suru)
+add_test(NAME globals_cases COMMAND test_globals)
+
 # ---- Token-dump smoke tests over valid program fixtures --------------
 add_executable(test_lexer lexer/test_lexer.c ${LEXER_SRC})
 target_compile_options(test_lexer PRIVATE -Wall -Wextra)

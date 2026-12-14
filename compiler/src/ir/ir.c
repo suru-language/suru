@@ -1064,7 +1064,10 @@ static void lower_each(LowerCtx *c, const AstNode *each) {
         st->a_type = coll.type;
     }
 
-    /* Length is taken from a fresh snapshot load: the store above consumed
+    int is_text = suru_type_kind(coll.type) == SURU_TYPE_TEXT;
+    SuruType limit_ty = TYPE_INT;
+
+    /* Limit is taken from a fresh snapshot load: the store above consumed
      * the original temp's ownership, and length releases its operand. */
     int snap_len_t = new_temp(c);
     IrInstr *sl0 = block_add_instr(cur_block(c));
@@ -1077,9 +1080,9 @@ static void lower_each(LowerCtx *c, const AstNode *each) {
 
     int len_t = new_temp(c);
     IrInstr *len_in = block_add_instr(cur_block(c));
-    len_in->op = IR_LIST_LEN;
+    len_in->op = is_text ? IR_TEXT_BYTE_LEN : IR_LIST_LEN;
     len_in->dest = len_t;
-    len_in->dest_type = TYPE_INT;
+    len_in->dest_type = limit_ty;
     len_in->a_temp = snap_len_t;
     len_in->a_type = coll.type;
 
@@ -1159,10 +1162,13 @@ static void lower_each(LowerCtx *c, const AstNode *each) {
 
         int elem_t = new_temp(c);
         IrInstr *at = block_add_instr(cur_block(c));
-        SuruType elem_ty = suru_type_is_map(coll.type)
-                               ? suru_type_key(coll.type)
-                               : suru_type_element(coll.type);
-        at->op = suru_type_is_map(coll.type) ? IR_MAP_KEY_AT
+        SuruType elem_ty = is_text
+                               ? TYPE_TEXT
+                               : (suru_type_is_map(coll.type)
+                                      ? suru_type_key(coll.type)
+                                      : suru_type_element(coll.type));
+        at->op = is_text ? IR_TEXT_CHAR_AT_BYTE
+               : suru_type_is_map(coll.type) ? IR_MAP_KEY_AT
                : suru_type_is_set(coll.type) ? IR_SET_AT
                                              : IR_LIST_AT;
         at->dest = elem_t;
@@ -1227,14 +1233,25 @@ static void lower_each(LowerCtx *c, const AstNode *each) {
         one->dest_type = TYPE_INT;
         one->a_int = 1;
 
+        int snap_step_t = new_temp(c);
+        IrInstr *sls = block_add_instr(cur_block(c));
+        sls->op = IR_LOAD;
+        sls->dest = snap_step_t;
+        sls->dest_type = coll.type;
+        sls->target = xstrdup(snap_var->unique);
+        sls->a_var = snap_var->unique;
+        sls->a_type = coll.type;
+
         int sum_t = new_temp(c);
         IrInstr *add = block_add_instr(cur_block(c));
-        add->op = IR_BINOP;
+        add->op = is_text ? IR_TEXT_ADVANCE : IR_BINOP;
         add->dest = sum_t;
         add->dest_type = TYPE_INT;
         add->binop = OP_PLUS;
-        add->a_temp = cur_t; add->a_type = TYPE_INT;
-        add->b_temp = one_t; add->b_type = TYPE_INT;
+        add->a_temp = is_text ? snap_step_t : cur_t;
+        add->a_type = is_text ? coll.type : TYPE_INT;
+        add->b_temp = is_text ? cur_t : one_t;
+        add->b_type = TYPE_INT;
 
         IrInstr *st = block_add_instr(cur_block(c));
         st->op = IR_STORE;
@@ -2017,6 +2034,50 @@ int ir_verify(const IrModule *m, char **err_out) {
                     }
                 }
 
+                if (in->op == IR_TEXT_BYTE_LEN) {
+                    if (in->a_type != TYPE_TEXT || in->dest_type != TYPE_INT) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "text.byte_len type mismatch");
+                    }
+                }
+                if (in->op == IR_TEXT_CHAR_AT_BYTE ||
+                    in->op == IR_TEXT_ADVANCE) {
+                    if (in->a_type != TYPE_TEXT || in->b_type != TYPE_INT ||
+                        (in->op == IR_TEXT_CHAR_AT_BYTE
+                             ? in->dest_type != TYPE_TEXT
+                             : in->dest_type != TYPE_INT)) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "text cursor op type mismatch");
+                    }
+                }
+                if (in->op == IR_GLOBAL_LOAD || in->op == IR_GLOBAL_INIT ||
+                    in->op == IR_GLOBAL_STORE) {
+                    const IrGlobal *gdecl = NULL;
+                    for (int gi = 0; gi < m->n_globals; gi++) {
+                        if (in->target && strcmp(m->globals[gi].slot, in->target) == 0) {
+                            gdecl = &m->globals[gi];
+                            break;
+                        }
+                    }
+                    if (!gdecl) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "global op targets an undeclared slot");
+                    }
+                    SuruType seen = in->op == IR_GLOBAL_LOAD ? in->dest_type : in->a_type;
+                    if (seen != gdecl->type) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "global op type disagrees with declaration");
+                    }
+                    if (in->op == IR_GLOBAL_STORE && !gdecl->mutable_) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "store to an immutable global");
+                    }
+                }
                 if (in->op == IR_TEXT_JOIN) {
                     if (in->a_type != TYPE_TEXT || in->b_type != TYPE_TEXT ||
                         in->dest_type != TYPE_TEXT) {
@@ -2458,6 +2519,30 @@ void ir_dump(const IrModule *m) {
                         printf("collection.release %s (%s)",
                                in->target ? in->target : "?",
                                suru_type_to_string(in->a_type));
+                        break;
+                    case IR_TEXT_BYTE_LEN:
+                        printf("%%t%d = text.byte_len %%t%d", in->dest, in->a_temp);
+                        break;
+                    case IR_TEXT_CHAR_AT_BYTE:
+                        printf("%%t%d = text.char_at_byte %%t%d, %%t%d",
+                               in->dest, in->a_temp, in->b_temp);
+                        break;
+                    case IR_TEXT_ADVANCE:
+                        printf("%%t%d = text.advance %%t%d, %%t%d",
+                               in->dest, in->a_temp, in->b_temp);
+                        break;
+                    case IR_GLOBAL_LOAD:
+                        printf("%%t%d = global.load %s (%s)", in->dest,
+                               in->target ? in->target : "?",
+                               suru_type_to_string(in->dest_type));
+                        break;
+                    case IR_GLOBAL_INIT:
+                        printf("global.init %s, %%t%d", in->target ? in->target : "?",
+                               in->a_temp);
+                        break;
+                    case IR_GLOBAL_STORE:
+                        printf("global.store %s, %%t%d",
+                               in->target ? in->target : "?", in->a_temp);
                         break;
                 }
                 printf("\n");

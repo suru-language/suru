@@ -1060,18 +1060,21 @@ static void check_stmt(SemAnalyzer *sa, const AstNode *stmt) {
         }
         case AST_EACH: {
             SuruType ct = type_of_expr(sa, stmt->expr);
+            int is_text = suru_type_kind(ct) == SURU_TYPE_TEXT;
             int iterable = suru_type_is_list(ct) || suru_type_is_set(ct) ||
-                           suru_type_is_map(ct);
+                           suru_type_is_map(ct) || is_text;
             if (ct != TYPE_ERROR && !iterable) {
                 set_error(sa, stmt->expr->line, stmt->expr->column,
-                          "'repeat each' requires a List, Map, or Set (got %s)",
+                          "'repeat each' requires a List, Map, Set, or Text (got %s)",
                           suru_type_to_string(ct));
             }
             Scope *saved = sa->scope;
             sa->scope = scope_new(saved);
             if (ct != TYPE_ERROR && iterable) {
-                SuruType elem = suru_type_is_map(ct) ? suru_type_key(ct)
-                                                     : suru_type_element(ct);
+                SuruType elem = is_text
+                                    ? TYPE_TEXT
+                                    : (suru_type_is_map(ct) ? suru_type_key(ct)
+                                                            : suru_type_element(ct));
                 scope_add(sa->scope, stmt->name, 0, 0, elem);
             } else {
                 scope_add(sa->scope, stmt->name, 0, 0, TYPE_ERROR);

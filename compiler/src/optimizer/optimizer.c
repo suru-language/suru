@@ -89,6 +89,8 @@ static int instr_has_side_effects(const IrInstr *in) {
         case IR_SET_UNION: case IR_SET_INTERSECTION: case IR_SET_DIFFERENCE:
         case IR_TEXT_JOIN: case IR_TEXT_OF:
         case IR_TEXT_AT: case IR_TEXT_GATHER: case IR_TEXT_READ:
+        case IR_TEXT_BYTE_LEN: case IR_TEXT_CHAR_AT_BYTE: case IR_TEXT_ADVANCE:
+        case IR_GLOBAL_LOAD: case IR_GLOBAL_INIT: case IR_GLOBAL_STORE:
         case IR_SET_SORTED: case IR_MAP_SORTED_KEYS:
         case IR_COLLECTION_DETACH: case IR_COLLECTION_RELEASE:
             return 1;
