@@ -126,17 +126,17 @@ static void test_precedence(void) {
 
 static void test_function_signature(void) {
     AstNode *p = parse_fixture("sig.suru",
-        "weave add taking left as Int, right as Int gives Int\n"
+        "weave sum taking left as Int, right as Int gives Int\n"
         "    give left plus right\n"
         "finish weave\n"
-        "hold total as invoke add using 1, 2\n"
+        "hold total as invoke sum using 1, 2\n"
         "show total\n", NULL, NULL, NULL);
     CHECK(p != NULL, "signature parses");
     if (!p) return;
     CHECK_EQ(p->n_functions, 1, "one function");
     AstNode *fn = p->functions[0];
     CHECK(fn->kind == AST_FUNC_DECL, "func kind");
-    CHECK(strcmp(fn->name, "add") == 0, "func name add");
+    CHECK(strcmp(fn->name, "sum") == 0, "func name sum");
     CHECK_EQ(fn->n_params, 2, "two params");
     CHECK(strcmp(fn->params[0]->name, "left") == 0 &&
           fn->params[0]->param_type == TYPE_INT, "param 0");
@@ -147,7 +147,7 @@ static void test_function_signature(void) {
     CHECK_EQ(p->n_body, 2, "two top-level statements");
     AstNode *expr = p->body[0]->init;
     CHECK(expr->kind == AST_CALL_EXPR, "init is a call expression");
-    CHECK(strcmp(expr->name, "add") == 0, "callee add");
+    CHECK(strcmp(expr->name, "sum") == 0, "callee sum");
     CHECK_EQ(expr->n_args, 2, "two arguments");
     ast_free(p);
 }

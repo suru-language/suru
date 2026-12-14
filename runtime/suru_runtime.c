@@ -1,11 +1,9 @@
 /*
- * suru_runtime.c - SURU runtime (0.4).
+ * suru_runtime.c - SURU runtime (0.5).
  *
- * Reference-counted collections with copy-on-write value semantics.
- * Linked into every compiled SURU program; kept separate from the compiler
- * and the LLVM backend.
- *
- * Memory contract: docs/decisions/2026-12-12_memory-management.md
+ * Reference-counted immutable collections (List, Set, Map) and Text, with
+ * copy-on-write mutation. Containers hold tagged values and own their
+ * reference-typed children. See docs/decisions/*memory*.
  */
 #include "suru_runtime.h"
 
@@ -15,42 +13,8 @@
 #include <string.h>
 #include <stdint.h>
 
-typedef enum {
-    SURU_OBJECT_LIST = 1,
-    SURU_OBJECT_MAP = 2
-} SuruObjectKind;
-
-typedef struct {
-    long long key_i;
-    const char *key_s;
-    long long val_i;
-    const char *val_s;
-} SuruMapEntry;
-
-struct SuruObject {
-    size_t refs;
-    SuruObjectKind object_kind;
-    union {
-        struct {
-            SuruValueKind kind;
-            long long length;
-            long long capacity;
-            void *elements;
-        } list;
-        struct {
-            SuruValueKind key_kind;
-            SuruValueKind value_kind;
-            long long length;
-            long long capacity;
-            SuruMapEntry *entries;
-            long long bucket_capacity;
-            long long *buckets;
-        } map;
-    } u;
-};
-
 /* ------------------------------------------------------------------ */
-/*  Allocation bookkeeping                                              */
+/*  Allocation bookkeeping                                             */
 /* ------------------------------------------------------------------ */
 static long long live_allocations = 0;
 static long long alloc_counter = 0;
@@ -66,11 +30,8 @@ static void runtime_error(const char *file, long long line,
                           const char *fmt, ...) {
     va_list args;
     fflush(stdout);
-    if (file && file[0]) {
-        fprintf(stderr, "%s:%lld: runtime error: ", file, line);
-    } else {
-        fputs("suru runtime error: ", stderr);
-    }
+    if (file && file[0]) fprintf(stderr, "%s:%lld: runtime error: ", file, line);
+    else fputs("suru runtime error: ", stderr);
     va_start(args, fmt);
     vfprintf(stderr, fmt, args);
     va_end(args);
@@ -78,16 +39,15 @@ static void runtime_error(const char *file, long long line,
     exit(1);
 }
 
-static void *checked_alloc(size_t count, size_t elem_size) {
+static void *checked_alloc(size_t count, size_t size) {
     if (alloc_fail_after >= 0 && alloc_counter >= alloc_fail_after) {
         runtime_error(NULL, 0, "simulated allocation failure");
     }
     alloc_counter++;
-
-    if (elem_size != 0 && count > SIZE_MAX / elem_size) {
+    if (size != 0 && count > SIZE_MAX / size) {
         runtime_error(NULL, 0, "allocation size overflow");
     }
-    size_t total = count * elem_size;
+    size_t total = count * size;
     if (total == 0) total = 1;
     void *p = malloc(total);
     if (!p) runtime_error(NULL, 0, "out of memory");
@@ -101,583 +61,872 @@ static void checked_free(void *p) {
     free(p);
 }
 
-void suru_runtime_init(void) {
-    runtime_initialized = 1;
-}
+void suru_runtime_init(void) { runtime_initialized = 1; }
 
 void suru_runtime_shutdown(void) {
     if (!runtime_initialized) return;
     if (live_allocations != 0) {
-        fprintf(stderr,
-                "suru runtime: %lld allocation(s) still live at shutdown\n",
+        fprintf(stderr, "suru runtime: %lld allocation(s) still live at shutdown\n",
                 live_allocations);
-        if (getenv("SURU_RUNTIME_LEAK_CHECK")) {
-            fflush(stderr);
-            exit(1);
-        }
+        if (getenv("SURU_RUNTIME_LEAK_CHECK")) { fflush(stderr); exit(1); }
     }
     runtime_initialized = 0;
 }
 
-long long suru_runtime_live_allocations(void) {
-    return live_allocations;
-}
+long long suru_runtime_live_allocations(void) { return live_allocations; }
 
 /* ------------------------------------------------------------------ */
-/*  Objects                                                             */
+/*  Value and object model                                            */
 /* ------------------------------------------------------------------ */
-static SuruObject *object_new(SuruObjectKind kind) {
-    SuruObject *o = (SuruObject *)checked_alloc(1, sizeof(SuruObject));
-    memset(o, 0, sizeof(SuruObject)); /* zero length/capacity/pointers */
-    o->refs = 1;
-    o->object_kind = kind;
-    return o;
+typedef struct { int kind; union { long long i; SuruObject *o; } u; } V;
+
+enum { OBJ_LIST = 1, OBJ_MAP = 2, OBJ_SET = 3, OBJ_TEXT = 4 };
+
+typedef struct { V key; V val; } MapEntry;
+
+struct SuruObject {
+    size_t refs;
+    int obj_kind;
+    union {
+        struct {
+            int elem_kind;
+            long long length;
+            long long cap;
+            V *items;
+        } seq;
+        struct {
+            int key_kind;
+            int val_kind;
+            long long length;
+            long long cap;
+            MapEntry *entries;
+            long long bucket_cap;
+            long long *buckets;
+        } map;
+        struct {
+            char *bytes;
+            size_t len;
+            uint64_t hash;
+        } text;
+    } u;
+};
+
+static int kind_is_ref(int kind) {
+    return kind == SURU_KIND_TEXT || kind == SURU_KIND_LIST ||
+           kind == SURU_KIND_MAP || kind == SURU_KIND_SET;
 }
 
-static void object_destroy(SuruObject *o) {
-    if (o->object_kind == SURU_OBJECT_LIST) {
-        checked_free(o->u.list.elements);
-    } else if (o->object_kind == SURU_OBJECT_MAP) {
-        checked_free(o->u.map.entries);
-        checked_free(o->u.map.buckets);
+static int kind_is_scalar(int kind) {
+    return kind == SURU_KIND_INT || kind == SURU_KIND_BOOL;
+}
+
+void suru_retain(SuruObject *o) {
+    if (!o) return;
+    if (o->refs == 0) runtime_error(NULL, 0, "retain of a dead value");
+    o->refs++;
+}
+
+void suru_release(SuruObject *o) {
+    if (!o) return;
+    if (o->refs == 0) runtime_error(NULL, 0, "release of a dead value (double release)");
+    if (--o->refs != 0) return;
+    switch (o->obj_kind) {
+        case OBJ_LIST:
+        case OBJ_SET:
+            for (long long i = 0; i < o->u.seq.length; i++) {
+                if (kind_is_ref(o->u.seq.items[i].kind))
+                    suru_release(o->u.seq.items[i].u.o);
+            }
+            checked_free(o->u.seq.items);
+            break;
+        case OBJ_MAP:
+            for (long long i = 0; i < o->u.map.length; i++) {
+                if (kind_is_ref(o->u.map.entries[i].key.kind))
+                    suru_release(o->u.map.entries[i].key.u.o);
+                if (kind_is_ref(o->u.map.entries[i].val.kind))
+                    suru_release(o->u.map.entries[i].val.u.o);
+            }
+            checked_free(o->u.map.entries);
+            checked_free(o->u.map.buckets);
+            break;
+        case OBJ_TEXT:
+            checked_free(o->u.text.bytes);
+            break;
     }
     checked_free(o);
 }
 
-void suru_retain(SuruObject *object) {
-    if (!object) return;
-    if (object->refs == 0) {
-        runtime_error(NULL, 0, "retain of a dead collection");
-    }
-    object->refs++;
+static SuruObject *object_new(int obj_kind) {
+    SuruObject *o = (SuruObject *)checked_alloc(1, sizeof(SuruObject));
+    memset(o, 0, sizeof(SuruObject));
+    o->refs = 1;
+    o->obj_kind = obj_kind;
+    return o;
 }
 
-void suru_release(SuruObject *object) {
-    if (!object) return;
-    if (object->refs == 0) {
-        runtime_error(NULL, 0, "release of a dead collection (double release)");
-    }
-    object->refs--;
-    if (object->refs == 0) object_destroy(object);
-}
+static V v_int(long long i) { V v; v.kind = SURU_KIND_INT; v.u.i = i; return v; }
+static V v_bool(long long b) { V v; v.kind = SURU_KIND_BOOL; v.u.i = b ? 1 : 0; return v; }
+static V v_obj(int kind, SuruObject *o) { V v; v.kind = kind; v.u.o = o; return v; }
 
-static void require_object(const SuruObject *o, SuruObjectKind kind,
-                           const char *op, const char *file, long long line) {
-    if (!o) runtime_error(file, line, "%s on a null collection", op);
-    if (o->object_kind != kind) {
-        runtime_error(file, line, "%s on the wrong collection kind", op);
-    }
-}
-
-static void require_unique(const SuruObject *o, const char *op) {
-    if (o->refs != 1) {
-        runtime_error(NULL, 0, "%s on shared collection storage", op);
-    }
-}
+static void v_retain(V v) { if (kind_is_ref(v.kind)) suru_retain(v.u.o); }
+static void v_release(V v) { if (kind_is_ref(v.kind)) suru_release(v.u.o); }
 
 /* ------------------------------------------------------------------ */
-/*  Scalar helpers                                                      */
+/*  Hashing and structural equality                                   */
 /* ------------------------------------------------------------------ */
-static size_t scalar_size(SuruValueKind kind) {
-    return kind == SURU_KIND_TEXT ? sizeof(char *) : sizeof(long long);
-}
-
-static long long normalize_i64(SuruValueKind kind, long long v) {
-    return kind == SURU_KIND_BOOL ? (v ? 1 : 0) : v;
-}
-
-static uint64_t hash_text(const char *s) {
-    uint64_t h = 1469598103934665603ULL; /* FNV-1a 64 offset basis */
-    if (s) {
-        for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
-            h ^= (uint64_t)(*p);
-            h *= 1099511628211ULL;
-        }
+static uint64_t hash_bytes(const char *s, size_t len) {
+    uint64_t h = 1469598103934665603ULL;
+    for (size_t i = 0; i < len; i++) {
+        h ^= (uint64_t)(unsigned char)s[i];
+        h *= 1099511628211ULL;
     }
     return h;
 }
 
-static uint64_t hash_i64(long long v) {
-    return (uint64_t)v;
+static uint64_t v_hash(V v);
+
+static uint64_t combine(uint64_t h, uint64_t x) {
+    h ^= x + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
+    return h;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Output                                                              */
-/* ------------------------------------------------------------------ */
-void suru_show_int(long long value) {
-    printf("%lld\n", value);
-}
-
-void suru_show_text(const char *value) {
-    if (!value) {
-        fputs("(null)\n", stdout);
-        return;
+static uint64_t v_hash(V v) {
+    switch (v.kind) {
+        case SURU_KIND_INT:  return combine(0x100, (uint64_t)v.u.i);
+        case SURU_KIND_BOOL: return combine(0x200, (uint64_t)(v.u.i ? 1 : 0));
+        case SURU_KIND_TEXT: return combine(0x300, v.u.o->u.text.hash);
+        case SURU_KIND_LIST: {
+            uint64_t h = 0x400;
+            SuruObject *l = v.u.o;
+            for (long long i = 0; i < l->u.seq.length; i++)
+                h = combine(h, v_hash(l->u.seq.items[i]));
+            return h;
+        }
+        case SURU_KIND_SET: {
+            uint64_t h = 0x500;
+            SuruObject *s = v.u.o;
+            for (long long i = 0; i < s->u.seq.length; i++)
+                h += v_hash(s->u.seq.items[i]);
+            return combine(h, (uint64_t)s->u.seq.length);
+        }
+        case SURU_KIND_MAP: {
+            uint64_t h = 0x600;
+            SuruObject *m = v.u.o;
+            for (long long i = 0; i < m->u.map.length; i++) {
+                h += combine(v_hash(m->u.map.entries[i].key),
+                             v_hash(m->u.map.entries[i].val));
+            }
+            return combine(h, (uint64_t)m->u.map.length);
+        }
     }
-    fputs(value, stdout);
-    putchar('\n');
+    return 0;
 }
 
-void suru_show_bool(int value) {
-    fputs(value ? "true\n" : "false\n", stdout);
+static int object_equal(const SuruObject *a, const SuruObject *b);
+
+static int v_equal(V a, V b) {
+    if (a.kind != b.kind) return 0;
+    switch (a.kind) {
+        case SURU_KIND_INT:
+        case SURU_KIND_BOOL:
+            return a.u.i == b.u.i;
+        case SURU_KIND_TEXT: {
+            const SuruObject *x = a.u.o, *y = b.u.o;
+            return x->u.text.len == y->u.text.len &&
+                   memcmp(x->u.text.bytes, y->u.text.bytes, x->u.text.len) == 0;
+        }
+        case SURU_KIND_LIST:
+        case SURU_KIND_SET:
+        case SURU_KIND_MAP:
+            return object_equal(a.u.o, b.u.o);
+    }
+    return 0;
 }
 
-static void show_text_literal(const char *s) {
+static int seq_equal_ordered(const SuruObject *a, const SuruObject *b) {
+    if (a->u.seq.length != b->u.seq.length) return 0;
+    for (long long i = 0; i < a->u.seq.length; i++)
+        if (!v_equal(a->u.seq.items[i], b->u.seq.items[i])) return 0;
+    return 1;
+}
+
+static int seq_equal_unordered(const SuruObject *a, const SuruObject *b) {
+    if (a->u.seq.length != b->u.seq.length) return 0;
+    for (long long i = 0; i < a->u.seq.length; i++) {
+        int found = 0;
+        for (long long j = 0; j < b->u.seq.length; j++) {
+            if (v_equal(a->u.seq.items[i], b->u.seq.items[j])) { found = 1; break; }
+        }
+        if (!found) return 0;
+    }
+    return 1;
+}
+
+static long long map_find_v(const SuruObject *m, V key);
+
+static int map_equal(const SuruObject *a, const SuruObject *b) {
+    if (a->u.map.length != b->u.map.length) return 0;
+    for (long long i = 0; i < a->u.map.length; i++) {
+        V k = a->u.map.entries[i].key;
+        long long j = map_find_v(b, k);
+        if (j < 0) return 0;
+        if (!v_equal(a->u.map.entries[i].val, b->u.map.entries[j].val)) return 0;
+    }
+    return 1;
+}
+
+static int object_equal(const SuruObject *a, const SuruObject *b) {
+    if (a == b) return 1;
+    if (!a || !b || a->obj_kind != b->obj_kind) return 0;
+    switch (a->obj_kind) {
+        case OBJ_TEXT:
+            return a->u.text.len == b->u.text.len &&
+                   memcmp(a->u.text.bytes, b->u.text.bytes, a->u.text.len) == 0;
+        case OBJ_LIST: return seq_equal_ordered(a, b);
+        case OBJ_SET:  return seq_equal_unordered(a, b);
+        case OBJ_MAP:  return map_equal(a, b);
+    }
+    return 0;
+}
+
+long long suru_equal_int(long long a, long long b) { return a == b; }
+long long suru_equal_bool(long long a, long long b) { return (a != 0) == (b != 0); }
+long long suru_equal_ref(int kind, const SuruObject *a, const SuruObject *b) {
+    (void)kind;
+    return object_equal(a, b);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Text                                                              */
+/* ------------------------------------------------------------------ */
+static SuruObject *text_new(const char *bytes, size_t len) {
+    SuruObject *t = object_new(OBJ_TEXT);
+    t->u.text.bytes = (char *)checked_alloc(len + 1, 1);
+    if (len) memcpy(t->u.text.bytes, bytes, len);
+    t->u.text.bytes[len] = '\0';
+    t->u.text.len = len;
+    t->u.text.hash = hash_bytes(t->u.text.bytes, len);
+    return t;
+}
+
+SuruText *suru_text_from_cstr(const char *bytes) {
+    if (!bytes) bytes = "";
+    return text_new(bytes, strlen(bytes));
+}
+
+SuruText *suru_text_join(const SuruText *a, const SuruText *b) {
+    if (!a) return suru_text_from_cstr(b ? b->u.text.bytes : "");
+    if (!b) return suru_text_from_cstr(a->u.text.bytes);
+    size_t la = a->u.text.len, lb = b->u.text.len;
+    char *tmp = (char *)checked_alloc(la + lb + 1, 1);
+    memcpy(tmp, a->u.text.bytes, la);
+    memcpy(tmp + la, b->u.text.bytes, lb);
+    tmp[la + lb] = '\0';
+    SuruText *t = text_new(tmp, la + lb);
+    checked_free(tmp);
+    return t;
+}
+
+static SuruText *text_of_ll(long long value) {
+    char buf[32];
+    int n = snprintf(buf, sizeof(buf), "%lld", value);
+    return text_new(buf, (size_t)n);
+}
+
+SuruText *suru_text_of_int(long long value) { return text_of_ll(value); }
+SuruText *suru_text_of_bool(int value) {
+    return suru_text_from_cstr(value ? "true" : "false");
+}
+
+long long suru_text_length(const SuruText *t) {
+    if (!t) runtime_error(NULL, 0, "length of a null text");
+    long long n = 0;
+    for (size_t i = 0; i < t->u.text.len; i++) {
+        if (((unsigned char)t->u.text.bytes[i] & 0xC0) != 0x80) n++;
+    }
+    return n;
+}
+
+static void show_text_literal(const SuruText *t) {
     fputs("text{", stdout);
-    if (s) {
-        for (const char *p = s; *p; p++) {
-            if (*p == '\\' || *p == '{' || *p == '}') putchar('\\');
-            putchar(*p);
+    if (t) {
+        for (size_t i = 0; i < t->u.text.len; i++) {
+            char c = t->u.text.bytes[i];
+            if (c == '\\' || c == '{' || c == '}') putchar('\\');
+            putchar(c);
         }
     }
     putchar('}');
 }
 
-static void show_scalar(SuruValueKind kind, long long iv, const char *sv) {
-    switch (kind) {
-        case SURU_KIND_INT:
-            printf("%lld", iv);
-            break;
-        case SURU_KIND_BOOL:
-            fputs(iv ? "true" : "false", stdout);
-            break;
-        case SURU_KIND_TEXT:
-            show_text_literal(sv);
-            break;
-    }
+void suru_show_text(const SuruText *t) {
+    if (!t) { fputs("(null)\n", stdout); return; }
+    fwrite(t->u.text.bytes, 1, t->u.text.len, stdout);
+    putchar('\n');
 }
 
-void suru_show_list(const SuruList *list) {
-    if (!list) { fputs("(null list)\n", stdout); return; }
-    if (list->object_kind != SURU_OBJECT_LIST) {
-        fputs("(not a list)\n", stdout);
-        return;
-    }
-    fputs("list{", stdout);
-    for (long long i = 0; i < list->u.list.length; i++) {
-        if (i > 0) fputs(", ", stdout);
-        switch (list->u.list.kind) {
-            case SURU_KIND_INT:
-                printf("%lld", ((const long long *)list->u.list.elements)[i]);
-                break;
-            case SURU_KIND_BOOL:
-                fputs(((const long long *)list->u.list.elements)[i]
-                          ? "true" : "false", stdout);
-                break;
-            case SURU_KIND_TEXT:
-                show_text_literal(((const char *const *)list->u.list.elements)[i]);
-                break;
+/* ------------------------------------------------------------------ */
+/*  Sequences (List/Set storage)                                      */
+/* ------------------------------------------------------------------ */
+static void seq_grow(SuruObject *o, long long need) {
+    if (need <= o->u.seq.cap) return;
+    long long cap = o->u.seq.cap ? o->u.seq.cap : 4;
+    while (cap < need) cap *= 2;
+    V *items = (V *)checked_alloc((size_t)cap, sizeof(V));
+    if (o->u.seq.length > 0)
+        memcpy(items, o->u.seq.items, (size_t)o->u.seq.length * sizeof(V));
+    checked_free(o->u.seq.items);
+    o->u.seq.items = items;
+    o->u.seq.cap = cap;
+}
+
+static SuruObject *seq_new(int obj_kind, int elem_kind, long long count,
+                           const V *values) {
+    if (count < 0) runtime_error(NULL, 0, "negative collection length");
+    SuruObject *o = object_new(obj_kind);
+    o->u.seq.elem_kind = elem_kind;
+    seq_grow(o, count);
+    for (long long i = 0; i < count; i++) {
+        if (values[i].kind != elem_kind) {
+            runtime_error(NULL, 0, "collection element type mismatch");
         }
+        o->u.seq.items[i] = values[i];
+        v_retain(values[i]);
     }
-    fputs("}\n", stdout);
-}
-
-void suru_show_map(const SuruMap *map) {
-    if (!map) { fputs("(null map)\n", stdout); return; }
-    if (map->object_kind != SURU_OBJECT_MAP) {
-        fputs("(not a map)\n", stdout);
-        return;
-    }
-    fputs("map{", stdout);
-    for (long long i = 0; i < map->u.map.length; i++) {
-        if (i > 0) fputs(", ", stdout);
-        const SuruMapEntry *e = &map->u.map.entries[i];
-        show_scalar(map->u.map.key_kind, e->key_i, e->key_s);
-        fputs(" to ", stdout);
-        show_scalar(map->u.map.value_kind, e->val_i, e->val_s);
-    }
-    fputs("}\n", stdout);
-}
-
-/* ------------------------------------------------------------------ */
-/*  Lists                                                               */
-/* ------------------------------------------------------------------ */
-static SuruList *list_new(SuruValueKind kind, long long count,
-                          const void *values) {
-    if (count < 0) runtime_error(NULL, 0, "negative list length");
-    if (count > 0 && !values) runtime_error(NULL, 0, "null list elements");
-
-    SuruObject *o = object_new(SURU_OBJECT_LIST);
-    o->u.list.kind = kind;
-    o->u.list.length = count;
-    o->u.list.capacity = count;
-    o->u.list.elements = NULL;
-    if (count > 0) {
-        size_t es = scalar_size(kind);
-        o->u.list.elements = checked_alloc((size_t)count, es);
-        memcpy(o->u.list.elements, values, (size_t)count * es);
-    }
+    o->u.seq.length = count;
     return o;
 }
 
-SuruList *suru_list_int(long long count, const long long *values) {
-    return list_new(SURU_KIND_INT, count, values);
+static void seq_check(const SuruObject *o, int obj_kind, int elem_kind,
+                      const char *op, const char *file, long long line) {
+    if (!o) runtime_error(file, line, "%s on a null collection", op);
+    if (o->obj_kind != obj_kind) runtime_error(file, line,
+        "%s on the wrong collection kind", op);
+    if (o->u.seq.elem_kind != elem_kind) runtime_error(file, line,
+        "%s with a mismatched element type", op);
 }
 
-SuruList *suru_list_text(long long count, const char *const *values) {
-    return list_new(SURU_KIND_TEXT, count, values);
+static void seq_check_index(const SuruObject *o, long long index,
+                            const char *file, long long line, const char *op) {
+    if (index < 0 || index >= o->u.seq.length) {
+        runtime_error(file, line,
+            "%s index %lld out of range for collection of length %lld",
+            op, index, o->u.seq.length);
+    }
+}
+
+/* Build a V from a scalar/object pair according to a kind. */
+static V make_v(int kind, long long iv, void *ov) {
+    switch (kind) {
+        case SURU_KIND_INT:  return v_int(iv);
+        case SURU_KIND_BOOL: return v_bool(iv);
+        default:             return v_obj(kind, (SuruObject *)ov);
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Lists                                                             */
+/* ------------------------------------------------------------------ */
+SuruList *suru_list_int(long long count, const long long *values) {
+    SuruObject *o = object_new(OBJ_LIST);
+    o->u.seq.elem_kind = SURU_KIND_INT;
+    seq_grow(o, count);
+    for (long long i = 0; i < count; i++) o->u.seq.items[i] = v_int(values[i]);
+    o->u.seq.length = count;
+    return o;
 }
 
 SuruList *suru_list_bool(long long count, const long long *values) {
-    return list_new(SURU_KIND_BOOL, count, values);
-}
-
-long long suru_list_length(const SuruList *list) {
-    require_object(list, SURU_OBJECT_LIST, "length", NULL, 0);
-    return list->u.list.length;
-}
-
-static void check_list_index(const SuruList *list, long long index,
-                             const char *file, long long line,
-                             const char *op) {
-    require_object(list, SURU_OBJECT_LIST, op, file, line);
-    if (index < 0 || index >= list->u.list.length) {
-        runtime_error(file, line,
-                      "%s index %lld out of range for list of length %lld",
-                      op, index, list->u.list.length);
-    }
-}
-
-static void check_list_access(const SuruList *list, SuruValueKind kind,
-                              long long index, const char *file, long long line,
-                              const char *op) {
-    require_object(list, SURU_OBJECT_LIST, op, file, line);
-    if (list->u.list.kind != kind) {
-        runtime_error(file, line, "%s with a mismatched list element type", op);
-    }
-    check_list_index(list, index, file, line, op);
-}
-
-long long suru_list_at_int(const SuruList *list, long long index,
-                           const char *file, long long line) {
-    check_list_access(list, SURU_KIND_INT, index, file, line, "list index");
-    return ((const long long *)list->u.list.elements)[index];
-}
-
-const char *suru_list_at_text(const SuruList *list, long long index,
-                              const char *file, long long line) {
-    check_list_access(list, SURU_KIND_TEXT, index, file, line, "list index");
-    return ((const char *const *)list->u.list.elements)[index];
-}
-
-long long suru_list_at_bool(const SuruList *list, long long index,
-                            const char *file, long long line) {
-    check_list_access(list, SURU_KIND_BOOL, index, file, line, "list index");
-    return ((const long long *)list->u.list.elements)[index];
-}
-
-static void list_grow(SuruList *list, long long need) {
-    if (need <= list->u.list.capacity) return;
-    long long newcap = list->u.list.capacity ? list->u.list.capacity : 4;
-    while (newcap < need) newcap *= 2;
-    size_t es = scalar_size(list->u.list.kind);
-    void *newel = checked_alloc((size_t)newcap, es);
-    if (list->u.list.length > 0) {
-        memcpy(newel, list->u.list.elements,
-               (size_t)list->u.list.length * es);
-    }
-    checked_free(list->u.list.elements);
-    list->u.list.elements = newel;
-    list->u.list.capacity = newcap;
-}
-
-static void list_append_common(SuruList *list, SuruValueKind kind,
-                               long long iv, const char *sv) {
-    require_object(list, SURU_OBJECT_LIST, "append", NULL, 0);
-    if (list->u.list.kind != kind) {
-        runtime_error(NULL, 0, "append with a mismatched list element type");
-    }
-    require_unique(list, "append");
-    list_grow(list, list->u.list.length + 1);
-    if (kind == SURU_KIND_TEXT) {
-        ((const char **)list->u.list.elements)[list->u.list.length] = sv;
-    } else {
-        ((long long *)list->u.list.elements)[list->u.list.length] =
-            normalize_i64(kind, iv);
-    }
-    list->u.list.length++;
-}
-
-void suru_list_append_int(SuruList *list, long long value) {
-    list_append_common(list, SURU_KIND_INT, value, NULL);
-}
-
-void suru_list_append_text(SuruList *list, const char *value) {
-    list_append_common(list, SURU_KIND_TEXT, 0, value);
-}
-
-void suru_list_append_bool(SuruList *list, long long value) {
-    list_append_common(list, SURU_KIND_BOOL, value, NULL);
-}
-
-static void list_replace_common(SuruList *list, SuruValueKind kind,
-                                long long index, long long iv, const char *sv,
-                                const char *file, long long line) {
-    check_list_access(list, kind, index, file, line, "list replace");
-    require_unique(list, "replace");
-    if (kind == SURU_KIND_TEXT) {
-        ((const char **)list->u.list.elements)[index] = sv;
-    } else {
-        ((long long *)list->u.list.elements)[index] = normalize_i64(kind, iv);
-    }
-}
-
-void suru_list_replace_int(SuruList *list, long long index, long long value,
-                           const char *file, long long line) {
-    list_replace_common(list, SURU_KIND_INT, index, value, NULL, file, line);
-}
-
-void suru_list_replace_text(SuruList *list, long long index, const char *value,
-                            const char *file, long long line) {
-    list_replace_common(list, SURU_KIND_TEXT, index, 0, value, file, line);
-}
-
-void suru_list_replace_bool(SuruList *list, long long index, long long value,
-                            const char *file, long long line) {
-    list_replace_common(list, SURU_KIND_BOOL, index, value, NULL, file, line);
-}
-
-void suru_list_remove(SuruList *list, long long index,
-                      const char *file, long long line) {
-    check_list_index(list, index, file, line, "list remove");
-    require_unique(list, "remove");
-    size_t es = scalar_size(list->u.list.kind);
-    char *base = (char *)list->u.list.elements;
-    if (index + 1 < list->u.list.length) {
-        memmove(base + (size_t)index * es,
-                base + (size_t)(index + 1) * es,
-                (size_t)(list->u.list.length - index - 1) * es);
-    }
-    list->u.list.length--;
-}
-
-/* ------------------------------------------------------------------ */
-/*  Maps                                                                */
-/* ------------------------------------------------------------------ */
-static SuruValueKind kind_check(SuruValueKind k, const char *what) {
-    if (k != SURU_KIND_INT && k != SURU_KIND_TEXT && k != SURU_KIND_BOOL) {
-        runtime_error(NULL, 0, "invalid %s kind", what);
-    }
-    return k;
-}
-
-SuruMap *suru_map_empty(SuruValueKind key_kind, SuruValueKind value_kind) {
-    kind_check(key_kind, "map key");
-    kind_check(value_kind, "map value");
-    SuruObject *o = object_new(SURU_OBJECT_MAP);
-    o->u.map.key_kind = key_kind;
-    o->u.map.value_kind = value_kind;
+    SuruObject *o = object_new(OBJ_LIST);
+    o->u.seq.elem_kind = SURU_KIND_BOOL;
+    seq_grow(o, count);
+    for (long long i = 0; i < count; i++) o->u.seq.items[i] = v_bool(values[i]);
+    o->u.seq.length = count;
     return o;
 }
 
-long long suru_map_length(const SuruMap *map) {
-    require_object(map, SURU_OBJECT_MAP, "length", NULL, 0);
-    return map->u.map.length;
+SuruList *suru_list_text(long long count, SuruText *const *values) {
+    SuruObject *o = object_new(OBJ_LIST);
+    o->u.seq.elem_kind = SURU_KIND_TEXT;
+    seq_grow(o, count);
+    for (long long i = 0; i < count; i++) {
+        o->u.seq.items[i] = v_obj(SURU_KIND_TEXT, values[i]);
+        suru_retain(values[i]);
+    }
+    o->u.seq.length = count;
+    return o;
 }
 
-static void map_reserve_entries(SuruMap *map, long long need) {
-    if (need <= map->u.map.capacity) return;
-    long long newcap = map->u.map.capacity ? map->u.map.capacity : 4;
-    while (newcap < need) newcap *= 2;
-    SuruMapEntry *entries = (SuruMapEntry *)checked_alloc(
-        (size_t)newcap, sizeof(SuruMapEntry));
-    if (map->u.map.length > 0) {
-        memcpy(entries, map->u.map.entries,
-               (size_t)map->u.map.length * sizeof(SuruMapEntry));
+SuruList *suru_list_ref(long long count, SuruObject *const *values) {
+    SuruObject *o = object_new(OBJ_LIST);
+    int kind = count > 0 ? (int)(values[0] ? ((SuruObject *)values[0])->obj_kind
+                                         : OBJ_LIST)
+                         : OBJ_LIST;
+    (void)kind;
+    /* Element kind is carried by the caller's type; runtime derives it from
+     * the first ref's object kind, defaulting to LIST for empty. */
+    int elem_kind = SURU_KIND_LIST;
+    for (long long i = 0; i < count; i++) {
+        if (!values[i]) continue;
+        SuruObject *c = values[i];
+        elem_kind = c->obj_kind == OBJ_MAP ? SURU_KIND_MAP
+                  : c->obj_kind == OBJ_SET ? SURU_KIND_SET
+                  : c->obj_kind == OBJ_TEXT ? SURU_KIND_TEXT
+                  : SURU_KIND_LIST;
+        break;
     }
-    checked_free(map->u.map.entries);
-    map->u.map.entries = entries;
-    map->u.map.capacity = newcap;
+    o->u.seq.elem_kind = elem_kind;
+    seq_grow(o, count);
+    for (long long i = 0; i < count; i++) {
+        o->u.seq.items[i] = v_obj(elem_kind, values[i]);
+        suru_retain(values[i]);
+    }
+    o->u.seq.length = count;
+    return o;
 }
 
-static void map_rebuild_buckets(SuruMap *map) {
-    long long needed = map->u.map.length + 1;
-    long long cap = map->u.map.bucket_capacity ? map->u.map.bucket_capacity : 16;
-    while (cap * 3 / 4 < needed) cap *= 2;
+long long suru_list_length(const SuruList *l) {
+    if (!l || l->obj_kind != OBJ_LIST)
+        runtime_error(NULL, 0, "length of a non-list");
+    return l->u.seq.length;
+}
 
-    if (cap != map->u.map.bucket_capacity) {
-        checked_free(map->u.map.buckets);
-        map->u.map.buckets = (long long *)checked_alloc(
-            (size_t)cap, sizeof(long long));
-        map->u.map.bucket_capacity = cap;
+static V list_at_v(const SuruList *l, long long idx, int want_kind,
+                   const char *file, long long line) {
+    seq_check(l, OBJ_LIST, want_kind, "list index", file, line);
+    seq_check_index(l, idx, file, line, "list index");
+    V v = l->u.seq.items[idx];
+    v_retain(v);
+    return v;
+}
+
+long long suru_list_at_int(const SuruList *l, long long i, const char *f, long long ln) {
+    return list_at_v(l, i, SURU_KIND_INT, f, ln).u.i;
+}
+long long suru_list_at_bool(const SuruList *l, long long i, const char *f, long long ln) {
+    return list_at_v(l, i, SURU_KIND_BOOL, f, ln).u.i ? 1 : 0;
+}
+SuruText *suru_list_at_text(const SuruList *l, long long i, const char *f, long long ln) {
+    return (SuruText *)list_at_v(l, i, SURU_KIND_TEXT, f, ln).u.o;
+}
+SuruObject *suru_list_at_ref(const SuruList *l, long long i, const char *f, long long ln) {
+    V v = l->u.seq.items[(seq_check_index(l, i, f, ln, "list index"), i)];
+    v_retain(v);
+    return v.u.o;
+}
+
+static void list_append_v(SuruList *l, int kind, long long iv, void *ov) {
+    if (!l || l->obj_kind != OBJ_LIST)
+        runtime_error(NULL, 0, "append on a non-list");
+    if (l->u.seq.elem_kind != kind)
+        runtime_error(NULL, 0, "append with a mismatched element type");
+    if (l->refs != 1) runtime_error(NULL, 0, "append on shared storage");
+    seq_grow(l, l->u.seq.length + 1);
+    V v = make_v(kind, iv, ov);
+    l->u.seq.items[l->u.seq.length++] = v;
+    v_retain(v);
+}
+
+void suru_list_append_int(SuruList *l, long long v) { list_append_v(l, SURU_KIND_INT, v, NULL); }
+void suru_list_append_bool(SuruList *l, long long v) { list_append_v(l, SURU_KIND_BOOL, v, NULL); }
+void suru_list_append_text(SuruList *l, SuruText *v) { list_append_v(l, SURU_KIND_TEXT, 0, v); }
+void suru_list_append_ref(SuruList *l, SuruObject *v) {
+    int k = v->obj_kind == OBJ_MAP ? SURU_KIND_MAP
+          : v->obj_kind == OBJ_SET ? SURU_KIND_SET
+          : v->obj_kind == OBJ_TEXT ? SURU_KIND_TEXT
+          : SURU_KIND_LIST;
+    list_append_v(l, k, 0, v);
+}
+
+static void list_replace_v(SuruList *l, long long idx, int kind, long long iv,
+                           void *ov, const char *f, long long ln) {
+    seq_check(l, OBJ_LIST, kind, "list replace", f, ln);
+    seq_check_index(l, idx, f, ln, "list replace");
+    if (l->refs != 1) runtime_error(NULL, 0, "replace on shared storage");
+    v_release(l->u.seq.items[idx]);
+    l->u.seq.items[idx] = make_v(kind, iv, ov);
+    v_retain(l->u.seq.items[idx]);
+}
+
+void suru_list_replace_int(SuruList *l, long long i, long long v, const char *f, long long n) {
+    list_replace_v(l, i, SURU_KIND_INT, v, NULL, f, n);
+}
+void suru_list_replace_bool(SuruList *l, long long i, long long v, const char *f, long long n) {
+    list_replace_v(l, i, SURU_KIND_BOOL, v, NULL, f, n);
+}
+void suru_list_replace_text(SuruList *l, long long i, SuruText *v, const char *f, long long n) {
+    list_replace_v(l, i, SURU_KIND_TEXT, 0, v, f, n);
+}
+void suru_list_replace_ref(SuruList *l, long long i, SuruObject *v, const char *f, long long n) {
+    int k = v->obj_kind == OBJ_MAP ? SURU_KIND_MAP
+          : v->obj_kind == OBJ_SET ? SURU_KIND_SET
+          : v->obj_kind == OBJ_TEXT ? SURU_KIND_TEXT
+          : SURU_KIND_LIST;
+    list_replace_v(l, i, k, 0, v, f, n);
+}
+
+void suru_list_remove(SuruList *l, long long idx, const char *f, long long n) {
+    if (!l || l->obj_kind != OBJ_LIST)
+        runtime_error(f, n, "remove on a non-list");
+    seq_check_index(l, idx, f, n, "list remove");
+    if (l->refs != 1) runtime_error(f, n, "remove on shared storage");
+    v_release(l->u.seq.items[idx]);
+    if (idx + 1 < l->u.seq.length) {
+        memmove(&l->u.seq.items[idx], &l->u.seq.items[idx + 1],
+                (size_t)(l->u.seq.length - idx - 1) * sizeof(V));
     }
-    for (long long i = 0; i < map->u.map.bucket_capacity; i++) {
-        map->u.map.buckets[i] = -1;
+    l->u.seq.length--;
+}
+
+static V *seq_find(SuruObject *o, V key) {
+    for (long long i = 0; i < o->u.seq.length; i++)
+        if (v_equal(o->u.seq.items[i], key)) return &o->u.seq.items[i];
+    return NULL;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Sets                                                              */
+/* ------------------------------------------------------------------ */
+SuruSet *suru_set_empty(SuruValueKind element_kind) {
+    if (!kind_is_ref(element_kind) && !kind_is_scalar(element_kind))
+        runtime_error(NULL, 0, "invalid set element kind");
+    SuruObject *o = object_new(OBJ_SET);
+    o->u.seq.elem_kind = (int)element_kind;
+    return o;
+}
+
+long long suru_set_length(const SuruSet *s) {
+    if (!s || s->obj_kind != OBJ_SET) runtime_error(NULL, 0, "length of a non-set");
+    return s->u.seq.length;
+}
+
+static void set_add_v(SuruSet *s, int kind, long long iv, void *ov) {
+    seq_check(s, OBJ_SET, kind, "set add", NULL, 0);
+    if (s->refs != 1) runtime_error(NULL, 0, "set add on shared storage");
+    V key = make_v(kind, iv, ov);
+    if (seq_find(s, key)) return; /* duplicates collapse */
+    seq_grow(s, s->u.seq.length + 1);
+    s->u.seq.items[s->u.seq.length++] = key;
+    v_retain(key);
+}
+
+void suru_set_add_int(SuruSet *s, long long v) { set_add_v(s, SURU_KIND_INT, v, NULL); }
+void suru_set_add_bool(SuruSet *s, long long v) { set_add_v(s, SURU_KIND_BOOL, v, NULL); }
+void suru_set_add_text(SuruSet *s, SuruText *v) { set_add_v(s, SURU_KIND_TEXT, 0, v); }
+void suru_set_add_ref(SuruSet *s, SuruObject *v) {
+    int k = v->obj_kind == OBJ_MAP ? SURU_KIND_MAP
+          : v->obj_kind == OBJ_SET ? SURU_KIND_SET
+          : v->obj_kind == OBJ_TEXT ? SURU_KIND_TEXT
+          : SURU_KIND_LIST;
+    set_add_v(s, k, 0, v);
+}
+
+static void set_discard_v(SuruSet *s, int kind, long long iv, void *ov) {
+    seq_check(s, OBJ_SET, kind, "set discard", NULL, 0);
+    if (s->refs != 1) runtime_error(NULL, 0, "set discard on shared storage");
+    V key = make_v(kind, iv, ov);
+    V *slot = seq_find(s, key);
+    if (!slot) return; /* absent is a no-op */
+    long long idx = slot - s->u.seq.items;
+    v_release(*slot);
+    if (idx + 1 < s->u.seq.length) {
+        memmove(&s->u.seq.items[idx], &s->u.seq.items[idx + 1],
+                (size_t)(s->u.seq.length - idx - 1) * sizeof(V));
     }
-    long long mask = map->u.map.bucket_capacity - 1;
-    for (long long e = 0; e < map->u.map.length; e++) {
-        const SuruMapEntry *entry = &map->u.map.entries[e];
-        uint64_t h = (map->u.map.key_kind == SURU_KIND_TEXT)
-                         ? hash_text(entry->key_s)
-                         : hash_i64(entry->key_i);
+    s->u.seq.length--;
+}
+
+void suru_set_discard_int(SuruSet *s, long long v) { set_discard_v(s, SURU_KIND_INT, v, NULL); }
+void suru_set_discard_bool(SuruSet *s, long long v) { set_discard_v(s, SURU_KIND_BOOL, v, NULL); }
+void suru_set_discard_text(SuruSet *s, SuruText *v) { set_discard_v(s, SURU_KIND_TEXT, 0, v); }
+void suru_set_discard_ref(SuruSet *s, SuruObject *v) {
+    int k = v->obj_kind == OBJ_MAP ? SURU_KIND_MAP
+          : v->obj_kind == OBJ_SET ? SURU_KIND_SET
+          : v->obj_kind == OBJ_TEXT ? SURU_KIND_TEXT
+          : SURU_KIND_LIST;
+    set_discard_v(s, k, 0, v);
+}
+
+static long long set_contains_v(const SuruSet *s, int kind, long long iv, void *ov) {
+    if (!s || s->obj_kind != OBJ_SET) runtime_error(NULL, 0, "contains on a non-set");
+    if (s->u.seq.elem_kind != kind) return 0;
+    V key = make_v(kind, iv, ov);
+    return seq_find((SuruObject *)s, key) != NULL;
+}
+
+long long suru_set_contains_int(const SuruSet *s, long long v) { return set_contains_v(s, SURU_KIND_INT, v, NULL); }
+long long suru_set_contains_bool(const SuruSet *s, long long v) { return set_contains_v(s, SURU_KIND_BOOL, v, NULL); }
+long long suru_set_contains_text(const SuruSet *s, const SuruText *v) { return set_contains_v(s, SURU_KIND_TEXT, 0, (void *)v); }
+long long suru_set_contains_ref(const SuruSet *s, const SuruObject *v) {
+    int k = v->obj_kind == OBJ_MAP ? SURU_KIND_MAP
+          : v->obj_kind == OBJ_SET ? SURU_KIND_SET
+          : v->obj_kind == OBJ_TEXT ? SURU_KIND_TEXT
+          : SURU_KIND_LIST;
+    return set_contains_v(s, k, 0, (void *)v);
+}
+
+long long suru_set_at_int(const SuruSet *s, long long i, const char *f, long long n) {
+    return list_at_v(s, i, SURU_KIND_INT, f, n).u.i;
+}
+long long suru_set_at_bool(const SuruSet *s, long long i, const char *f, long long n) {
+    return list_at_v(s, i, SURU_KIND_BOOL, f, n).u.i ? 1 : 0;
+}
+SuruText *suru_set_at_text(const SuruSet *s, long long i, const char *f, long long n) {
+    return (SuruText *)list_at_v(s, i, SURU_KIND_TEXT, f, n).u.o;
+}
+SuruObject *suru_set_at_ref(const SuruSet *s, long long i, const char *f, long long n) {
+    V v = s->u.seq.items[(seq_check_index(s, i, f, n, "set index"), i)];
+    v_retain(v);
+    return v.u.o;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Maps                                                              */
+/* ------------------------------------------------------------------ */
+static void map_rebuild(SuruObject *m) {
+    long long need = m->u.map.length + 1;
+    long long cap = m->u.map.bucket_cap ? m->u.map.bucket_cap : 16;
+    while (cap * 3 / 4 < need) cap *= 2;
+    if (cap != m->u.map.bucket_cap) {
+        checked_free(m->u.map.buckets);
+        m->u.map.buckets = (long long *)checked_alloc((size_t)cap, sizeof(long long));
+        m->u.map.bucket_cap = cap;
+    }
+    for (long long i = 0; i < m->u.map.bucket_cap; i++) m->u.map.buckets[i] = -1;
+    long long mask = m->u.map.bucket_cap - 1;
+    for (long long e = 0; e < m->u.map.length; e++) {
+        uint64_t h = v_hash(m->u.map.entries[e].key);
         long long idx = (long long)(h & (uint64_t)mask);
-        while (map->u.map.buckets[idx] != -1) {
-            idx = (idx + 1) & mask;
-        }
-        map->u.map.buckets[idx] = e;
+        while (m->u.map.buckets[idx] != -1) idx = (idx + 1) & mask;
+        m->u.map.buckets[idx] = e;
     }
 }
 
-static int map_key_matches(const SuruMap *map, const SuruMapEntry *entry,
-                           long long key_i, const char *key_s) {
-    if (map->u.map.key_kind == SURU_KIND_TEXT) {
-        return entry->key_s && key_s && strcmp(entry->key_s, key_s) == 0;
-    }
-    return entry->key_i == normalize_i64(map->u.map.key_kind, key_i);
+SuruMap *suru_map_empty(SuruValueKind key_kind, SuruValueKind value_kind) {
+    SuruObject *m = object_new(OBJ_MAP);
+    m->u.map.key_kind = (int)key_kind;
+    m->u.map.val_kind = (int)value_kind;
+    return m;
 }
 
-static long long map_find(const SuruMap *map, long long key_i, const char *key_s) {
-    if (map->u.map.bucket_capacity == 0) return -1;
-    uint64_t h = (map->u.map.key_kind == SURU_KIND_TEXT)
-                     ? hash_text(key_s)
-                     : hash_i64(key_i);
-    long long mask = map->u.map.bucket_capacity - 1;
+long long suru_map_length(const SuruMap *m) {
+    if (!m || m->obj_kind != OBJ_MAP) runtime_error(NULL, 0, "length of a non-map");
+    return m->u.map.length;
+}
+
+static void map_reserve(SuruObject *m, long long need) {
+    if (need <= m->u.map.cap) return;
+    long long cap = m->u.map.cap ? m->u.map.cap : 4;
+    while (cap < need) cap *= 2;
+    MapEntry *e = (MapEntry *)checked_alloc((size_t)cap, sizeof(MapEntry));
+    if (m->u.map.length > 0)
+        memcpy(e, m->u.map.entries, (size_t)m->u.map.length * sizeof(MapEntry));
+    checked_free(m->u.map.entries);
+    m->u.map.entries = e;
+    m->u.map.cap = cap;
+}
+
+static long long map_find_v(const SuruObject *m, V key) {
+    if (m->u.map.bucket_cap == 0) return -1;
+    uint64_t h = v_hash(key);
+    long long mask = m->u.map.bucket_cap - 1;
     long long idx = (long long)(h & (uint64_t)mask);
-    for (long long probe = 0; probe < map->u.map.bucket_capacity; probe++) {
-        long long slot = map->u.map.buckets[idx];
+    for (long long p = 0; p < m->u.map.bucket_cap; p++) {
+        long long slot = m->u.map.buckets[idx];
         if (slot == -1) return -1;
-        if (slot >= 0 &&
-            map_key_matches(map, &map->u.map.entries[slot], key_i, key_s)) {
-            return slot;
-        }
+        if (slot >= 0 && v_equal(m->u.map.entries[slot].key, key)) return slot;
         idx = (idx + 1) & mask;
     }
     return -1;
 }
 
-static void map_insert_common(SuruMap *map, long long key_i, const char *key_s,
-                              long long val_i, const char *val_s,
-                              const char *file, long long line) {
-    require_object(map, SURU_OBJECT_MAP, "insert", file, line);
-    if (map_find(map, key_i, key_s) >= 0) {
-        runtime_error(file, line, "insert of a duplicate map key");
-    }
-    map_reserve_entries(map, map->u.map.length + 1);
-    SuruMapEntry *e = &map->u.map.entries[map->u.map.length];
-    e->key_i = normalize_i64(map->u.map.key_kind, key_i);
-    e->key_s = key_s;
-    e->val_i = normalize_i64(map->u.map.value_kind, val_i);
-    e->val_s = val_s;
-    map->u.map.length++;
-    map_rebuild_buckets(map);
+static V map_key_v(const SuruObject *m, long long ki, const char *ks) {
+    return make_v(m->u.map.key_kind, ki, (void *)ks);
+}
+static V map_val_v(const SuruObject *m, long long vi, const char *vs) {
+    return make_v(m->u.map.val_kind, vi, (void *)vs);
 }
 
-static void map_replace_common(SuruMap *map, long long key_i, const char *key_s,
-                               long long val_i, const char *val_s,
-                               const char *file, long long line) {
-    require_object(map, SURU_OBJECT_MAP, "replace", file, line);
-    long long slot = map_find(map, key_i, key_s);
-    if (slot < 0) {
-        runtime_error(file, line, "replace of a missing map key");
-    }
-    SuruMapEntry *e = &map->u.map.entries[slot];
-    e->val_i = normalize_i64(map->u.map.value_kind, val_i);
-    e->val_s = val_s;
+long long suru_map_contains(SuruMap *m, long long ki, const char *ks) {
+    if (!m || m->obj_kind != OBJ_MAP) runtime_error(NULL, 0, "contains on a non-map");
+    return map_find_v(m, map_key_v(m, ki, ks)) >= 0;
 }
 
-static void map_remove_common(SuruMap *map, long long key_i, const char *key_s,
-                              const char *file, long long line) {
-    require_object(map, SURU_OBJECT_MAP, "remove", file, line);
-    long long slot = map_find(map, key_i, key_s);
-    if (slot < 0) {
-        runtime_error(file, line, "remove of a missing map key");
-    }
-    if (slot + 1 < map->u.map.length) {
-        memmove(&map->u.map.entries[slot], &map->u.map.entries[slot + 1],
-                (size_t)(map->u.map.length - slot - 1) * sizeof(SuruMapEntry));
-    }
-    map->u.map.length--;
-    map_rebuild_buckets(map);
-}
-
-/* --- unified lookup / mutation (key kind decides representation) --- */
-static void map_check_key(const SuruMap *map, long long key_i,
-                          const char *key_s) {
-    require_object(map, SURU_OBJECT_MAP, "map operation", NULL, 0);
-    if (map->u.map.key_kind == SURU_KIND_TEXT) {
-        if (!key_s) runtime_error(NULL, 0, "text key missing for text-key map");
-    } else {
-        (void)key_i;
+void suru_map_get(SuruMap *m, long long ki, const char *ks,
+                  long long *out_i, void **out_s,
+                  const char *f, long long ln) {
+    if (!m || m->obj_kind != OBJ_MAP) runtime_error(f, ln, "get on a non-map");
+    long long slot = map_find_v(m, map_key_v(m, ki, ks));
+    if (slot < 0) runtime_error(f, ln, "get of a missing map key");
+    V v = m->u.map.entries[slot].val;
+    if (kind_is_ref(v.kind)) {
+        if (out_s) { suru_retain(v.u.o); *out_s = v.u.o; }
+    } else if (out_i) {
+        *out_i = v.u.i;
     }
 }
 
-static void map_check_value(const SuruMap *map, long long val_i,
-                            const char *val_s) {
-    if (map->u.map.value_kind == SURU_KIND_TEXT) {
-        if (!val_s) runtime_error(NULL, 0, "text value missing for text-valued map");
-    } else {
-        (void)val_i;
+static void map_insert_v(SuruObject *m, V key, V val, const char *f, long long ln) {
+    if (!m || m->obj_kind != OBJ_MAP) runtime_error(f, ln, "insert on a non-map");
+    if (m->refs != 1) runtime_error(f, ln, "insert on shared storage");
+    if (map_find_v(m, key) >= 0) runtime_error(f, ln, "insert of a duplicate map key");
+    map_reserve(m, m->u.map.length + 1);
+    MapEntry *e = &m->u.map.entries[m->u.map.length++];
+    e->key = key;
+    e->val = val;
+    v_retain(key);
+    v_retain(val);
+    map_rebuild(m);
+}
+
+void suru_map_insert(SuruMap *m, long long ki, const char *ks,
+                     long long vi, const char *vs, const char *f, long long ln) {
+    map_insert_v(m, map_key_v(m, ki, ks), map_val_v(m, vi, vs), f, ln);
+}
+
+void suru_map_replace(SuruMap *m, long long ki, const char *ks,
+                      long long vi, const char *vs, const char *f, long long ln) {
+    if (!m || m->obj_kind != OBJ_MAP) runtime_error(f, ln, "replace on a non-map");
+    if (m->refs != 1) runtime_error(f, ln, "replace on shared storage");
+    long long slot = map_find_v(m, map_key_v(m, ki, ks));
+    if (slot < 0) runtime_error(f, ln, "replace of a missing map key");
+    v_release(m->u.map.entries[slot].val);
+    m->u.map.entries[slot].val = map_val_v(m, vi, vs);
+    v_retain(m->u.map.entries[slot].val);
+}
+
+void suru_map_remove(SuruMap *m, long long ki, const char *ks,
+                     const char *f, long long ln) {
+    if (!m || m->obj_kind != OBJ_MAP) runtime_error(f, ln, "remove on a non-map");
+    if (m->refs != 1) runtime_error(f, ln, "remove on shared storage");
+    long long slot = map_find_v(m, map_key_v(m, ki, ks));
+    if (slot < 0) runtime_error(f, ln, "remove of a missing map key");
+    v_release(m->u.map.entries[slot].key);
+    v_release(m->u.map.entries[slot].val);
+    if (slot + 1 < m->u.map.length) {
+        memmove(&m->u.map.entries[slot], &m->u.map.entries[slot + 1],
+                (size_t)(m->u.map.length - slot - 1) * sizeof(MapEntry));
     }
+    m->u.map.length--;
+    map_rebuild(m);
 }
 
-long long suru_map_contains(SuruMap *map, long long key_i, const char *key_s) {
-    map_check_key(map, key_i, key_s);
-    return map_find(map, key_i, key_s) >= 0;
-}
-
-void suru_map_get(SuruMap *map, long long key_i, const char *key_s,
-                  long long *out_i, const char **out_s,
-                  const char *file, long long line) {
-    map_check_key(map, key_i, key_s);
-    long long slot = map_find(map, key_i, key_s);
-    if (slot < 0) runtime_error(file, line, "get of a missing map key");
-    const SuruMapEntry *e = &map->u.map.entries[slot];
-    if (map->u.map.value_kind == SURU_KIND_TEXT) {
-        if (out_s) *out_s = e->val_s;
-    } else {
-        if (out_i) *out_i = e->val_i;
+void suru_map_key_at(SuruMap *m, long long index, long long *out_i, void **out_s,
+                     const char *f, long long ln) {
+    if (!m || m->obj_kind != OBJ_MAP) runtime_error(f, ln, "iteration on a non-map");
+    if (index < 0 || index >= m->u.map.length)
+        runtime_error(f, ln, "map key index %lld out of range", index);
+    V k = m->u.map.entries[index].key;
+    if (kind_is_ref(k.kind)) {
+        if (out_s) { suru_retain(k.u.o); *out_s = k.u.o; }
+    } else if (out_i) {
+        *out_i = k.u.i;
     }
-}
-
-void suru_map_insert(SuruMap *map, long long key_i, const char *key_s,
-                     long long val_i, const char *val_s,
-                     const char *file, long long line) {
-    map_check_key(map, key_i, key_s);
-    map_check_value(map, val_i, val_s);
-    map_insert_common(map, key_i, key_s, val_i, val_s, file, line);
-}
-
-void suru_map_replace(SuruMap *map, long long key_i, const char *key_s,
-                      long long val_i, const char *val_s,
-                      const char *file, long long line) {
-    map_check_key(map, key_i, key_s);
-    map_check_value(map, val_i, val_s);
-    map_replace_common(map, key_i, key_s, val_i, val_s, file, line);
-}
-
-void suru_map_remove(SuruMap *map, long long key_i, const char *key_s,
-                     const char *file, long long line) {
-    map_check_key(map, key_i, key_s);
-    map_remove_common(map, key_i, key_s, file, line);
 }
 
 /* ------------------------------------------------------------------ */
-/*  Copy-on-write cloning                                               */
+/*  Display                                                           */
 /* ------------------------------------------------------------------ */
+static void show_value(V v) {
+    switch (v.kind) {
+        case SURU_KIND_INT:  printf("%lld", v.u.i); break;
+        case SURU_KIND_BOOL: fputs(v.u.i ? "true" : "false", stdout); break;
+        case SURU_KIND_TEXT: show_text_literal(v.u.o); break;
+        case SURU_KIND_LIST: suru_show_list(v.u.o); break;
+        case SURU_KIND_SET:  suru_show_set(v.u.o); break;
+        case SURU_KIND_MAP:  suru_show_map(v.u.o); break;
+    }
+}
+
+void suru_show_int(long long v) { printf("%lld\n", v); }
+void suru_show_bool(int v) { fputs(v ? "true\n" : "false\n", stdout); }
+
+void suru_show_list(const SuruList *l) {
+    if (!l || l->obj_kind != OBJ_LIST) { fputs("(not a list)\n", stdout); return; }
+    fputs("list{", stdout);
+    for (long long i = 0; i < l->u.seq.length; i++) {
+        if (i) fputs(", ", stdout);
+        show_value(l->u.seq.items[i]);
+    }
+    fputs("}\n", stdout);
+}
+
+void suru_show_set(const SuruSet *s) {
+    if (!s || s->obj_kind != OBJ_SET) { fputs("(not a set)\n", stdout); return; }
+    fputs("set{", stdout);
+    for (long long i = 0; i < s->u.seq.length; i++) {
+        if (i) fputs(", ", stdout);
+        show_value(s->u.seq.items[i]);
+    }
+    fputs("}\n", stdout);
+}
+
+void suru_show_map(const SuruMap *m) {
+    if (!m || m->obj_kind != OBJ_MAP) { fputs("(not a map)\n", stdout); return; }
+    fputs("map{", stdout);
+    for (long long i = 0; i < m->u.map.length; i++) {
+        if (i) fputs(", ", stdout);
+        show_value(m->u.map.entries[i].key);
+        fputs(" to ", stdout);
+        show_value(m->u.map.entries[i].val);
+    }
+    fputs("}\n", stdout);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Copy-on-write clone                                               */
+/* ------------------------------------------------------------------ */
+static SuruObject *list_clone(const SuruObject *src);
+
 static SuruObject *object_clone(const SuruObject *src) {
-    if (!src) return NULL;
-    if (src->object_kind == SURU_OBJECT_LIST) {
-        SuruList *copy = list_new(src->u.list.kind, src->u.list.length,
-                                  src->u.list.elements);
-        return copy;
+    switch (src->obj_kind) {
+        case OBJ_LIST:
+            return (SuruObject *)list_clone(src);
+        case OBJ_SET: {
+            SuruObject *s = object_new(OBJ_SET);
+            s->u.seq.elem_kind = src->u.seq.elem_kind;
+            seq_grow(s, src->u.seq.length);
+            for (long long i = 0; i < src->u.seq.length; i++) {
+                s->u.seq.items[i] = src->u.seq.items[i];
+                v_retain(s->u.seq.items[i]);
+            }
+            s->u.seq.length = src->u.seq.length;
+            return s;
+        }
+        case OBJ_MAP: {
+            SuruObject *m = object_new(OBJ_MAP);
+            m->u.map.key_kind = src->u.map.key_kind;
+            m->u.map.val_kind = src->u.map.val_kind;
+            map_reserve(m, src->u.map.length);
+            for (long long i = 0; i < src->u.map.length; i++) {
+                m->u.map.entries[i] = src->u.map.entries[i];
+                v_retain(m->u.map.entries[i].key);
+                v_retain(m->u.map.entries[i].val);
+            }
+            m->u.map.length = src->u.map.length;
+            map_rebuild(m);
+            return m;
+        }
+        case OBJ_TEXT:
+            return text_new(src->u.text.bytes, src->u.text.len);
     }
-    SuruMap *copy = suru_map_empty(src->u.map.key_kind, src->u.map.value_kind);
-    if (src->u.map.length > 0) {
-        map_reserve_entries(copy, src->u.map.length);
-        memcpy(copy->u.map.entries, src->u.map.entries,
-               (size_t)src->u.map.length * sizeof(SuruMapEntry));
-        copy->u.map.length = src->u.map.length;
-        map_rebuild_buckets(copy);
-    }
-    return copy;
+    return NULL;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Mutation preparation                                               */
-/* ------------------------------------------------------------------ */
-SuruObject *suru_prepare_mutation(SuruObject **slot) {
-    if (!slot || !*slot) {
-        runtime_error(NULL, 0, "mutation of a null collection");
+static SuruObject *list_clone(const SuruObject *src) {
+    SuruObject *l = object_new(OBJ_LIST);
+    l->u.seq.elem_kind = src->u.seq.elem_kind;
+    seq_grow(l, src->u.seq.length);
+    for (long long i = 0; i < src->u.seq.length; i++) {
+        l->u.seq.items[i] = src->u.seq.items[i];
+        v_retain(l->u.seq.items[i]);
     }
+    l->u.seq.length = src->u.seq.length;
+    return l;
+}
+
+SuruObject *suru_prepare_mutation(SuruObject **slot) {
+    if (!slot || !*slot) runtime_error(NULL, 0, "mutation of a null collection");
     SuruObject *old = *slot;
     if (old->refs == 1) return old;
     SuruObject *clone = object_clone(old);

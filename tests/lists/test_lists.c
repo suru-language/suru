@@ -184,16 +184,16 @@ static void test_invalid_lists(void) {
         "hold xs as list{1, text{a}}\n", "same type"), "mixed list rejected");
     CHECK(rejected_with("e_empty.suru",
         "hold xs as list{}\n", "empty list"), "empty list rejected");
-    CHECK(rejected_with("e_nested.suru",
-        "hold xs as list{list{1}, list{2}}\n", "nested"), "nested list rejected");
+    CHECK(accepted("v_nested.suru",
+        "hold xs as list{list{1}, list{2}}\nshow xs\n"), "nested list valid");
     CHECK(rejected_with("e_index_int.suru",
         "show 5 at 0\n", "requires a List"), "indexing non-list rejected");
     CHECK(rejected_with("e_index_text.suru",
         "hold xs as list{1}\nshow xs at text{a}\n", "must be Int"),
           "text index rejected");
-    CHECK(rejected_with("e_list_eq.suru",
+    CHECK(rejected_with("v_list_eq.suru",
         "hold xs as list{1}\nhold ys as list{1}\nshow xs is ys\n",
-        "equality on collection"), "list equality rejected");
+        "equality on collections"), "list equality pending M4");
     CHECK(rejected_with("e_len_zero.suru",
         "show invoke length using\n", "exactly 1 argument"), "length no arg rejected");
     CHECK(rejected_with("e_len_two.suru",
@@ -201,9 +201,9 @@ static void test_invalid_lists(void) {
         "exactly 1 argument"), "length two args rejected");
     CHECK(rejected_by_type("e_len_int.suru",
         "show invoke length using 5\n"), "length non-list rejected");
-    CHECK(rejected_with("e_listofnested.suru",
-        "weave f taking xs as List of List of Int\n    show 1\nfinish weave\n",
-        "nested collection"), "List of List rejected");
+    CHECK(accepted("v_listofnested.suru",
+        "weave f taking xs as List of List of Int\n    show 1\nfinish weave\n"),
+        "List of List type valid");
 }
 
 /* separate helper because the message differs (argument position) */

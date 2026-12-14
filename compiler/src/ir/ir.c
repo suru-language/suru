@@ -371,7 +371,7 @@ static Value lower_call(LowerCtx *c, const AstNode *call) {
         in->op = (strcmp(name, "contains") == 0) ? IR_MAP_CONTAINS : IR_MAP_GET;
         in->dest = t;
         in->dest_type = (strcmp(name, "contains") == 0)
-                            ? TYPE_BOOL : suru_map_value_type(m.type);
+                            ? TYPE_BOOL : suru_type_value(m.type);
         in->a_temp = mt; in->a_type = m.type;
         in->b_temp = kt; in->b_type = k.type;
         in->line = call->line;
@@ -424,7 +424,7 @@ static Value lower_call(LowerCtx *c, const AstNode *call) {
                                                   : IR_LIST_REPLACE;
             in->a_temp = rest[0];        /* index */
             in->b_temp = (n_rest > 1) ? rest[1] : -1; /* value */
-            in->b_type = (n_rest > 1) ? suru_list_element_type(slot->type)
+            in->b_type = (n_rest > 1) ? suru_type_element(slot->type)
                                      : TYPE_NONE;
         } else {
             if (strcmp(name, "insert") == 0) in->op = IR_MAP_INSERT;
@@ -432,7 +432,7 @@ static Value lower_call(LowerCtx *c, const AstNode *call) {
             else in->op = IR_MAP_REMOVE;
             in->a_temp = rest[0];        /* key */
             in->b_temp = (n_rest > 1) ? rest[1] : -1; /* value */
-            in->b_type = (n_rest > 1) ? suru_map_value_type(slot->type)
+            in->b_type = (n_rest > 1) ? suru_type_value(slot->type)
                                      : TYPE_NONE;
         }
         free(rest);
@@ -539,7 +539,7 @@ static Value lower_expr(LowerCtx *c, const AstNode *expr) {
             IrInstr *in = block_add_instr(cur_block(c));
             in->op = IR_MAP_MAKE;
             in->dest = t;
-            in->dest_type = suru_map_type_of(kt, vt);
+            in->dest_type = suru_type_map(kt, vt);
             in->arg_temps = vals;
             in->n_args = n * 2;
             in->a_type = kt;
@@ -555,11 +555,11 @@ static Value lower_expr(LowerCtx *c, const AstNode *expr) {
             in->dest_type = expr->collection_type;
             if (suru_type_is_map(expr->collection_type)) {
                 in->op = IR_MAP_MAKE;
-                in->a_type = suru_map_key_type(expr->collection_type);
-                in->b_type = suru_map_value_type(expr->collection_type);
+                in->a_type = suru_type_key(expr->collection_type);
+                in->b_type = suru_type_value(expr->collection_type);
             } else {
                 in->op = IR_LIST_MAKE;
-                in->a_type = suru_list_element_type(expr->collection_type);
+                in->a_type = suru_type_element(expr->collection_type);
             }
             in->line = expr->line;
             return val_temp(t, in->dest_type);
@@ -580,7 +580,7 @@ static Value lower_expr(LowerCtx *c, const AstNode *expr) {
             IrInstr *in = block_add_instr(cur_block(c));
             in->op = IR_LIST_MAKE;
             in->dest = t;
-            in->dest_type = suru_list_type_of(elem);
+            in->dest_type = suru_type_list(elem);
             in->arg_temps = elem_temps;
             in->n_args = n;
             in->a_type = elem;
@@ -599,7 +599,7 @@ static Value lower_expr(LowerCtx *c, const AstNode *expr) {
             IrInstr *in = block_add_instr(cur_block(c));
             in->op = IR_LIST_AT;
             in->dest = t;
-            in->dest_type = suru_list_element_type(coll.type);
+            in->dest_type = suru_type_element(coll.type);
             in->a_temp = ct; in->a_type = coll.type;
             in->b_temp = it; in->b_type = idx.type;
             in->line = expr->line;
@@ -913,18 +913,18 @@ static void lower_each(LowerCtx *c, const AstNode *each) {
         IrInstr *at = block_add_instr(cur_block(c));
         at->op = IR_LIST_AT;
         at->dest = elem_t;
-        at->dest_type = suru_list_element_type(coll.type);
+        at->dest_type = suru_type_element(coll.type);
         at->a_temp = snap_t; at->a_type = coll.type;
         at->b_temp = i2_t; at->b_type = TYPE_INT;
         at->line = each->line;
 
         VarEntry *iter = declare_var(c, each->name,
-                                     suru_list_element_type(coll.type), 0);
+                                     suru_type_element(coll.type), 0);
         IrInstr *st = block_add_instr(cur_block(c));
         st->op = IR_STORE;
         st->target = xstrdup(iter->unique);
         st->a_temp = elem_t;
-        st->a_type = suru_list_element_type(coll.type);
+        st->a_type = suru_type_element(coll.type);
 
         LoopCtx lc;
         lc.cond_idx = cond_idx;
@@ -1562,7 +1562,7 @@ int ir_verify(const IrModule *m, char **err_out) {
                     SuruType a_expected = in->a_type;
                     switch (in->op) {
                         case IR_LIST_APPEND:
-                            a_expected = suru_list_element_type(in->a_type);
+                            a_expected = suru_type_element(in->a_type);
                             break;
                         case IR_LIST_REPLACE:
                         case IR_LIST_REMOVE:
@@ -1571,7 +1571,7 @@ int ir_verify(const IrModule *m, char **err_out) {
                         case IR_MAP_INSERT:
                         case IR_MAP_REPLACE:
                         case IR_MAP_REMOVE:
-                            a_expected = suru_map_key_type(in->a_type);
+                            a_expected = suru_type_key(in->a_type);
                             break;
                         default:
                             break;
@@ -1613,10 +1613,11 @@ int ir_verify(const IrModule *m, char **err_out) {
                             free(reachable); free(pred); free(dom);
                             return fail_v(err_out, "equality requires same operand types");
                         }
-                        if (suru_type_is_list(in->a_type)) {
+                        if (suru_type_is_collection(in->a_type)) {
                             free(temp_types); free(def_block); free(def_idx);
                             free(reachable); free(pred); free(dom);
-                            return fail_v(err_out, "equality on lists is not supported");
+                            return fail_v(err_out,
+                                "equality on collections is not supported yet");
                         }
                     } else {
                         if (in->a_type != TYPE_INT || in->b_type != TYPE_INT) {
@@ -1645,7 +1646,7 @@ int ir_verify(const IrModule *m, char **err_out) {
                         free(reachable); free(pred); free(dom);
                         return fail_v(err_out, "list construction needs a list result type");
                     }
-                    SuruType elem = suru_list_element_type(in->dest_type);
+                    SuruType elem = suru_type_element(in->dest_type);
                     if (in->a_type != elem) {
                         free(temp_types); free(def_block); free(def_idx);
                         free(reachable); free(pred); free(dom);
@@ -1671,7 +1672,7 @@ int ir_verify(const IrModule *m, char **err_out) {
                         free(reachable); free(pred); free(dom);
                         return fail_v(err_out, "list index must be Int");
                     }
-                    if (in->dest_type != suru_list_element_type(in->a_type)) {
+                    if (in->dest_type != suru_type_element(in->a_type)) {
                         free(temp_types); free(def_block); free(def_idx);
                         free(reachable); free(pred); free(dom);
                         return fail_v(err_out, "list index result type mismatch");
@@ -1679,8 +1680,8 @@ int ir_verify(const IrModule *m, char **err_out) {
                 }
                 if (in->op == IR_MAP_MAKE) {
                     if (!suru_type_is_map(in->dest_type) ||
-                        in->a_type != suru_map_key_type(in->dest_type) ||
-                        in->b_type != suru_map_value_type(in->dest_type)) {
+                        in->a_type != suru_type_key(in->dest_type) ||
+                        in->b_type != suru_type_value(in->dest_type)) {
                         free(temp_types); free(def_block); free(def_idx);
                         free(reachable); free(pred); free(dom);
                         return fail_v(err_out, "map.make key/value type mismatch");
@@ -1693,13 +1694,13 @@ int ir_verify(const IrModule *m, char **err_out) {
                 }
                 if (in->op == IR_MAP_GET || in->op == IR_MAP_CONTAINS) {
                     if (!suru_type_is_map(in->a_type) ||
-                        in->b_type != suru_map_key_type(in->a_type)) {
+                        in->b_type != suru_type_key(in->a_type)) {
                         free(temp_types); free(def_block); free(def_idx);
                         free(reachable); free(pred); free(dom);
                         return fail_v(err_out, "map lookup type mismatch");
                     }
                     if (in->op == IR_MAP_GET &&
-                        in->dest_type != suru_map_value_type(in->a_type)) {
+                        in->dest_type != suru_type_value(in->a_type)) {
                         free(temp_types); free(def_block); free(def_idx);
                         free(reachable); free(pred); free(dom);
                         return fail_v(err_out, "map.get result type mismatch");
@@ -1718,7 +1719,7 @@ int ir_verify(const IrModule *m, char **err_out) {
                         free(reachable); free(pred); free(dom);
                         return fail_v(err_out, "list mutation requires a List target");
                     }
-                    SuruType elem = suru_list_element_type(in->a_type);
+                    SuruType elem = suru_type_element(in->a_type);
                     if (in->op == IR_LIST_APPEND && in->a_type == elem) {
                         /* unreachable, keeps elem used */ ;
                     }

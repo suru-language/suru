@@ -147,6 +147,10 @@ static const char *builtin_name(TokenType t) {
         case TOK_REPLACE:  return "replace";
         case TOK_CONTAINS: return "contains";
         case TOK_GET:      return "get";
+        case TOK_JOIN:     return "join";
+        case TOK_TEXT_OF:  return "text_of";
+        case TOK_ADD:      return "add";
+        case TOK_DISCARD:  return "discard";
         default:           return NULL;
     }
 }
@@ -344,6 +348,38 @@ static AstNode *parse_primary(Parser *p) {
     map_fail:
         for (int i = 0; i < n_entries; i++) ast_free(entries[i]);
         free(entries);
+        return NULL;
+    }
+    if (at(p, TOK_SET) && p->peek.type == TOK_LBRACE) {
+        advance(p); /* 'set' */
+        advance(p); /* '{' */
+        if (at(p, TOK_RBRACE)) {
+            perr(p, "cannot infer element type of empty set literal "
+                    "(use 'empty Set of T')");
+            return NULL;
+        }
+        AstNode **elements = NULL;
+        int n = 0, cap = 0;
+        for (;;) {
+            int saved_list = p->list_element_depth;
+            p->list_element_depth = 1;
+            AstNode *elem = parse_or(p);
+            p->list_element_depth = saved_list;
+            if (!elem) goto set_fail;
+            if (n + 1 > cap) {
+                cap = cap ? cap * 2 : 4;
+                elements = (AstNode **)realloc(
+                    elements, (size_t)cap * sizeof(AstNode *));
+            }
+            elements[n++] = elem;
+            if (at(p, TOK_COMMA)) { advance(p); continue; }
+            break;
+        }
+        if (!expect(p, TOK_RBRACE, "'}' after set elements")) goto set_fail;
+        return ast_set_new(elements, n, line, col);
+    set_fail:
+        for (int i = 0; i < n; i++) ast_free(elements[i]);
+        free(elements);
         return NULL;
     }
     if (at(p, TOK_EMPTY)) {
@@ -655,20 +691,6 @@ static AstNode *parse_loop(Parser *p) {
     return ast_repeat_new(cond, body, n_body, line, col);
 }
 
-/* Scalar type for collection parameters (nested collections deferred). */
-static SuruType parse_scalar_type(Parser *p, const char *context) {
-    if (at(p, TOK_INT_TYPE))  { advance(p); return TYPE_INT; }
-    if (at(p, TOK_TEXT_TYPE)) { advance(p); return TYPE_TEXT; }
-    if (at(p, TOK_BOOL_TYPE)) { advance(p); return TYPE_BOOL; }
-    if (at(p, TOK_LIST_TYPE) || at(p, TOK_MAP_TYPE)) {
-        perr(p, "nested collection types are not supported in SURU 0.4");
-        return TYPE_ERROR;
-    }
-    perr(p, "expected %s type (Int, Text, or Bool), found '%s'",
-         context, token_type_to_string(p->cur.type));
-    return TYPE_ERROR;
-}
-
 static SuruType parse_type_name(Parser *p) {
     if (at(p, TOK_INT_TYPE))  { advance(p); return TYPE_INT; }
     if (at(p, TOK_TEXT_TYPE)) { advance(p); return TYPE_TEXT; }
@@ -676,23 +698,30 @@ static SuruType parse_type_name(Parser *p) {
     if (at(p, TOK_LIST_TYPE)) {
         advance(p);
         if (!expect(p, TOK_OF, "'of' after 'List'")) return TYPE_ERROR;
-        SuruType elem = parse_scalar_type(p, "list element");
+        SuruType elem = parse_type_name(p);
         if (elem == TYPE_ERROR) return TYPE_ERROR;
-        return suru_list_type_of(elem);
+        return suru_type_list(elem);
+    }
+    if (at(p, TOK_SET_TYPE)) {
+        advance(p);
+        if (!expect(p, TOK_OF, "'of' after 'Set'")) return TYPE_ERROR;
+        SuruType elem = parse_type_name(p);
+        if (elem == TYPE_ERROR) return TYPE_ERROR;
+        return suru_type_set(elem);
     }
     if (at(p, TOK_MAP_TYPE)) {
         advance(p);
         if (!expect(p, TOK_OF, "'of' after 'Map'")) return TYPE_ERROR;
-        SuruType key = parse_scalar_type(p, "map key");
+        SuruType key = parse_type_name(p);
         if (key == TYPE_ERROR) return TYPE_ERROR;
         if (!expect(p, TOK_TO, "'to' between map key and value types"))
             return TYPE_ERROR;
-        SuruType value = parse_scalar_type(p, "map value");
+        SuruType value = parse_type_name(p);
         if (value == TYPE_ERROR) return TYPE_ERROR;
-        return suru_map_type_of(key, value);
+        return suru_type_map(key, value);
     }
-    perr(p, "expected a type name (Int, Text, Bool, List of T, or Map of K to V), "
-            "found '%s'", token_type_to_string(p->cur.type));
+    perr(p, "expected a type name (Int, Text, Bool, List/Set of T, or "
+            "Map of K to V), found '%s'", token_type_to_string(p->cur.type));
     return TYPE_ERROR;
 }
 

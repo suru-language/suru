@@ -138,20 +138,13 @@ static int fail(Backend *b, const char *msg) {
 }
 
 static LLVMTypeRef llvm_type_of(Backend *b, SuruType t) {
-    switch (t) {
-        case TYPE_INT:  return b->ty_i64;
-        case TYPE_TEXT: return b->ty_ptr;
-        case TYPE_BOOL: return b->ty_i1;
-        case TYPE_LIST_INT:
-        case TYPE_LIST_TEXT:
-        case TYPE_LIST_BOOL:
-            return b->ty_ptr;
-        case TYPE_MAP_INT_INT: case TYPE_MAP_INT_TEXT: case TYPE_MAP_INT_BOOL:
-        case TYPE_MAP_TEXT_INT: case TYPE_MAP_TEXT_TEXT: case TYPE_MAP_TEXT_BOOL:
-        case TYPE_MAP_BOOL_INT: case TYPE_MAP_BOOL_TEXT: case TYPE_MAP_BOOL_BOOL:
-            return b->ty_ptr;
-        case TYPE_NOTHING: return b->ty_void;
-        default:        return b->ty_i64;
+    if (suru_type_is_reference(t)) return b->ty_ptr;
+    switch (suru_type_kind(t)) {
+        case SURU_TYPE_INT:  return b->ty_i64;
+        case SURU_TYPE_TEXT: return b->ty_ptr; /* unreachable: reference */
+        case SURU_TYPE_BOOL: return b->ty_i1;
+        case SURU_TYPE_NOTHING: return b->ty_void;
+        default: return b->ty_i64;
     }
 }
 
@@ -495,7 +488,8 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             return 0;
         }
         case IR_LIST_MAKE: {
-            SuruType elem = suru_list_element_type(in->dest_type);
+            SuruType elem = suru_type_element(in->dest_type);
+            if (!suru_type_is_scalar(elem)) return 1; /* nested: M4 */
             LLVMTypeRef elem_ty = (elem == TYPE_TEXT) ? be->ty_ptr : be->ty_i64;
             char nm[64];
             snprintf(nm, sizeof(nm), "listvals.%d", g->list_counter++);
@@ -516,11 +510,11 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef args[2] = { count, arr };
             LLVMValueRef callee;
             LLVMTypeRef callee_ty;
-            if (in->dest_type == TYPE_LIST_INT) {
+            if (elem == TYPE_INT) {
                 callee = be->fn_list_int; callee_ty = be->ty_list_int_fn;
-            } else if (in->dest_type == TYPE_LIST_TEXT) {
+            } else if (elem == TYPE_TEXT) {
                 callee = be->fn_list_text; callee_ty = be->ty_list_text_fn;
-            } else if (in->dest_type == TYPE_LIST_BOOL) {
+            } else if (elem == TYPE_BOOL) {
                 callee = be->fn_list_bool; callee_ty = be->ty_list_bool_fn;
             } else {
                 return 1;
@@ -574,8 +568,8 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             return 0;
         }
         case IR_MAP_MAKE: {
-            SuruType kt = suru_map_key_type(in->dest_type);
-            SuruType vt = suru_map_value_type(in->dest_type);
+            SuruType kt = suru_type_key(in->dest_type);
+            SuruType vt = suru_type_value(in->dest_type);
             LLVMValueRef empty_args[2] = { rt_kind_const(be, kt), rt_kind_const(be, vt) };
             LLVMValueRef map = rt_call(be, "suru_map_empty", empty_args, 2, "map");
             if (!map) return 1;
@@ -598,7 +592,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef mapv = temp_get(g, in->a_temp);
             LLVMValueRef key = temp_get(g, in->b_temp);
             if (!mapv || !key) return 1;
-            SuruType kt = suru_map_key_type(in->a_type);
+            SuruType kt = suru_type_key(in->a_type);
             LLVMValueRef ki, ks;
             key_pair(be, key, kt, &ki, &ks);
             LLVMValueRef args[3] = { mapv, ki, ks };
@@ -612,7 +606,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef mapv = temp_get(g, in->a_temp);
             LLVMValueRef key = temp_get(g, in->b_temp);
             if (!mapv || !key) return 1;
-            SuruType kt = suru_map_key_type(in->a_type);
+            SuruType kt = suru_type_key(in->a_type);
             SuruType vt = in->dest_type;
             LLVMValueRef ki, ks;
             key_pair(be, key, kt, &ki, &ks);
@@ -657,7 +651,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef listv = LLVMBuildLoad2(be->builder, be->ty_ptr, slot, "list");
             LLVMValueRef v = temp_get(g, in->a_temp);
             if (!v) return 1;
-            SuruType elem = suru_list_element_type(in->a_type);
+            SuruType elem = suru_type_element(in->a_type);
             LLVMValueRef args[2] = { listv, as_rt_scalar(be, v, elem) };
             const char *name = (elem == TYPE_TEXT) ? "suru_list_append_text"
                                : (elem == TYPE_BOOL ? "suru_list_append_bool"
@@ -672,7 +666,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef idx = temp_get(g, in->a_temp);
             LLVMValueRef val = temp_get(g, in->b_temp);
             if (!idx || !val) return 1;
-            SuruType elem = suru_list_element_type(in->a_type);
+            SuruType elem = suru_type_element(in->a_type);
             LLVMValueRef args[5] = {
                 listv, idx, as_rt_scalar(be, val, elem),
                 src_file_ptr(g), line_const(g, in->line)
@@ -703,8 +697,8 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef key = temp_get(g, in->a_temp);
             LLVMValueRef val = temp_get(g, in->b_temp);
             if (!key || !val) return 1;
-            SuruType kt = suru_map_key_type(in->a_type);
-            SuruType vt = suru_map_value_type(in->a_type);
+            SuruType kt = suru_type_key(in->a_type);
+            SuruType vt = suru_type_value(in->a_type);
             LLVMValueRef ki, ks, vi, vs;
             key_pair(be, key, kt, &ki, &ks);
             value_pair(be, val, vt, &vi, &vs);
@@ -722,7 +716,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef mapv = LLVMBuildLoad2(be->builder, be->ty_ptr, slot, "map");
             LLVMValueRef key = temp_get(g, in->a_temp);
             if (!key) return 1;
-            SuruType kt = suru_map_key_type(in->a_type);
+            SuruType kt = suru_type_key(in->a_type);
             LLVMValueRef ki, ks;
             key_pair(be, key, kt, &ki, &ks);
             LLVMValueRef args[5] = {

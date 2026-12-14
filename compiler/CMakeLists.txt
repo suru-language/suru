@@ -46,6 +46,7 @@ set(SURU_SOURCES
     src/main.c
     src/lexer/lexer.c
     src/ast/ast.c
+    src/ast/types.c
     src/parser/parser.c
     src/semantic/semantic.c
     src/ir/ir.c

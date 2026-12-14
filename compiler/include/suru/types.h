@@ -22,6 +22,7 @@
 typedef struct SuruTypeDesc *SuruType;
 
 typedef enum {
+    SURU_TYPE_NONE,   /* internal sentinel: no value / not applicable */
     SURU_TYPE_INT,
     SURU_TYPE_TEXT,
     SURU_TYPE_BOOL,
@@ -39,12 +40,14 @@ struct SuruTypeDesc {
 };
 
 /* Canonical scalar handles. */
+extern const struct SuruTypeDesc suru_type_none_desc;
 extern const struct SuruTypeDesc suru_type_int_desc;
 extern const struct SuruTypeDesc suru_type_text_desc;
 extern const struct SuruTypeDesc suru_type_bool_desc;
 extern const struct SuruTypeDesc suru_type_nothing_desc;
 extern const struct SuruTypeDesc suru_type_error_desc;
 
+#define TYPE_NONE    ((SuruType)&suru_type_none_desc)
 #define TYPE_INT     ((SuruType)&suru_type_int_desc)
 #define TYPE_TEXT    ((SuruType)&suru_type_text_desc)
 #define TYPE_BOOL    ((SuruType)&suru_type_bool_desc)

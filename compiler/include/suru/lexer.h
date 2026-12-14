@@ -32,6 +32,7 @@ typedef enum {
     TOK_LIST_TYPE,/* List of T */
     TOK_MAP,      /* map{...} literal */
     TOK_MAP_TYPE, /* Map of K to V */
+    TOK_SET_TYPE, /* Set of T */
     TOK_EMPTY,    /* empty List of T */
 
     /* Reserved collection builtins (0.4) */
@@ -42,6 +43,10 @@ typedef enum {
     TOK_REPLACE,
     TOK_CONTAINS,
     TOK_GET,
+    TOK_JOIN,
+    TOK_TEXT_OF,
+    TOK_ADD,
+    TOK_DISCARD,
 
     /* Type names */
     TOK_INT_TYPE,     /* Int */

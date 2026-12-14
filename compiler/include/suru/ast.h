@@ -11,40 +11,7 @@
 
 #include <stddef.h>
 
-/* Shared type vocabulary (semantic.h re-exports this enum). */
-typedef enum {
-    TYPE_NONE,
-    TYPE_INT,
-    TYPE_TEXT,
-    TYPE_BOOL,
-    TYPE_LIST_INT,
-    TYPE_LIST_TEXT,
-    TYPE_LIST_BOOL,
-    /* Map of K to V (scalar K/V only in 0.4; nested types deferred). */
-    TYPE_MAP_INT_INT,
-    TYPE_MAP_INT_TEXT,
-    TYPE_MAP_INT_BOOL,
-    TYPE_MAP_TEXT_INT,
-    TYPE_MAP_TEXT_TEXT,
-    TYPE_MAP_TEXT_BOOL,
-    TYPE_MAP_BOOL_INT,
-    TYPE_MAP_BOOL_TEXT,
-    TYPE_MAP_BOOL_BOOL,
-    TYPE_NOTHING,
-    TYPE_ERROR
-} SuruType;
-
-/* Collection type helpers (flat scalar element/key/value types only). */
-int suru_type_is_list(SuruType type);
-SuruType suru_list_element_type(SuruType list_type);
-SuruType suru_list_type_of(SuruType element_type);
-
-int suru_type_is_map(SuruType type);
-SuruType suru_map_key_type(SuruType map_type);
-SuruType suru_map_value_type(SuruType map_type);
-SuruType suru_map_type_of(SuruType key_type, SuruType value_type);
-
-int suru_type_is_collection(SuruType type);
+#include "suru/types.h"
 
 typedef enum {
     AST_PROGRAM,
@@ -66,6 +33,7 @@ typedef enum {
     AST_LIST_LIT,     /* list{e1, e2, ...} */
     AST_LIST_INDEX,   /* collection at index */
     AST_MAP_LIT,      /* map{k1 to v1, ...} */
+    AST_SET_LIT,      /* set{e1, e2, ...} */
     AST_MAP_ENTRY,    /* key to value pair inside a map literal */
     AST_EMPTY_COLLECTION, /* empty List of T / Map of K to V */
     AST_BINARY,
@@ -188,6 +156,7 @@ AstNode *ast_list_new(AstNode **elements, int n_elements,
 AstNode *ast_list_index_new(AstNode *collection, AstNode *index,
                             int line, int column);
 AstNode *ast_map_new(AstNode **entries, int n_entries, int line, int column);
+AstNode *ast_set_new(AstNode **elements, int n_elements, int line, int column);
 AstNode *ast_map_entry_new(AstNode *key, AstNode *value, int line, int column);
 AstNode *ast_empty_collection_new(SuruType collection_type,
                                   int line, int column);
@@ -218,6 +187,5 @@ void ast_dump(const AstNode *node, int indent);
 
 const char *ast_kind_to_string(AstKind kind);
 const char *suru_op_to_string(SuruOp op);
-const char *suru_type_to_string(SuruType type);
 
 #endif /* SURU_AST_H */

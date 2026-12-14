@@ -64,6 +64,11 @@ static const Keyword KEYWORDS[] = {
     {"map",        TOK_MAP},
     {"Map",        TOK_MAP_TYPE},
     {"empty",      TOK_EMPTY},
+    {"Set",        TOK_SET_TYPE},
+    {"join",       TOK_JOIN},
+    {"text_of",    TOK_TEXT_OF},
+    {"add",        TOK_ADD},
+    {"discard",    TOK_DISCARD},
     {"append",     TOK_APPEND},
     {"insert",     TOK_INSERT},
     {"remove",     TOK_REMOVE},
@@ -367,6 +372,11 @@ const char *token_type_to_string(TokenType type) {
         X(TOK_MAP)
         X(TOK_MAP_TYPE)
         X(TOK_EMPTY)
+        X(TOK_SET_TYPE)
+        X(TOK_JOIN)
+        X(TOK_TEXT_OF)
+        X(TOK_ADD)
+        X(TOK_DISCARD)
         X(TOK_APPEND)
         X(TOK_INSERT)
         X(TOK_REMOVE)

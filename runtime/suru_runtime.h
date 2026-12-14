@@ -2,93 +2,130 @@
 #define SURU_RUNTIME_H
 
 /*
- * SURU runtime interface (0.4).
+ * SURU runtime interface (0.5).
  *
- * Called by generated code. Contains no LLVM types.
+ * Reference-counted immutable values. Lists, sets, maps, and Text are
+ * SuruObject kinds; scalars (Int, Bool) are immediate. Containers own their
+ * elements/keys/values and retain reference-typed children.
  *
- * Memory: reference counting with copy-on-write value semantics.
- * Collections are reclaimed deterministically when their last reference is
- * released. See docs/decisions/2026-12-12_memory-management.md.
+ * Ownership contract: constructors and *_at/*_get accessors return owned
+ * references for Text/List/Set/Map and increment the count; callers release
+ * exactly once. Mutation functions consume the value they insert (they
+ * retain it internally) and callers release their own reference afterwards.
  */
-
-/* Scalar element/key/value kinds stored inside collections. */
-typedef enum {
-    SURU_KIND_INT = 1,
-    SURU_KIND_TEXT = 2,
-    SURU_KIND_BOOL = 3
-} SuruValueKind;
 
 typedef struct SuruObject SuruObject;
 typedef SuruObject SuruList;
 typedef SuruObject SuruMap;
+typedef SuruObject SuruSet;
+typedef SuruObject SuruText;
 
-/* ---- process lifecycle (called by generated entry code) ---- */
+typedef enum {
+    SURU_KIND_INT = 1,
+    SURU_KIND_TEXT = 2,
+    SURU_KIND_BOOL = 3,
+    SURU_KIND_LIST = 4,
+    SURU_KIND_MAP = 5,
+    SURU_KIND_SET = 6
+} SuruValueKind;
+
+/* ---- process lifecycle ---- */
 void suru_runtime_init(void);
 void suru_runtime_shutdown(void);
 long long suru_runtime_live_allocations(void);
-
-/* Testing hook (not language API): make the Nth allocation fail.
- * n < 0 disables. Resets the allocation counter. */
 void suru_test_alloc_fail_after(long long n);
 
-/* ---- reference management ---- */
+/* ---- reference management (Text/List/Map/Set) ---- */
 void suru_retain(SuruObject *object);
 void suru_release(SuruObject *object);
-
-/* Ensure *slot has unique storage (clone if shared) and return it.
- * The returned pointer is borrowed from the slot; the slot keeps ownership. */
 SuruObject *suru_prepare_mutation(SuruObject **slot);
 
 /* ---- output ---- */
 void suru_show_int(long long value);
-void suru_show_text(const char *value);
 void suru_show_bool(int value);
+void suru_show_text(const SuruText *text);
 void suru_show_list(const SuruList *list);
 void suru_show_map(const SuruMap *map);
+void suru_show_set(const SuruSet *set);
 
-/* ---- list construction (copies `count` elements) ---- */
-SuruList *suru_list_int(long long count, const long long *values);
-SuruList *suru_list_text(long long count, const char *const *values);
-SuruList *suru_list_bool(long long count, const long long *values);
-
-/* ---- length ---- */
+/* ---- length (List/Map/Set counts; Text code points) ---- */
 long long suru_list_length(const SuruList *list);
 long long suru_map_length(const SuruMap *map);
+long long suru_set_length(const SuruSet *set);
+long long suru_text_length(const SuruText *text);
 
-/* ---- checked zero-based list access ---- */
+/* ---- Text ---- */
+SuruText *suru_text_from_cstr(const char *bytes);
+SuruText *suru_text_join(const SuruText *a, const SuruText *b);
+SuruText *suru_text_of_int(long long value);
+SuruText *suru_text_of_bool(int value);
+
+/* ---- List construction and access ---- */
+SuruList *suru_list_int(long long count, const long long *values);
+SuruList *suru_list_bool(long long count, const long long *values);
+SuruList *suru_list_text(long long count, SuruText *const *values);
+SuruList *suru_list_ref(long long count, SuruObject *const *values);
+
 long long suru_list_at_int(const SuruList *list, long long index,
                            const char *file, long long line);
-const char *suru_list_at_text(const SuruList *list, long long index,
-                              const char *file, long long line);
 long long suru_list_at_bool(const SuruList *list, long long index,
                             const char *file, long long line);
+SuruText *suru_list_at_text(const SuruList *list, long long index,
+                            const char *file, long long line);
+SuruObject *suru_list_at_ref(const SuruList *list, long long index,
+                             const char *file, long long line);
 
-/* ---- list mutation (target must be unique; prepared by caller) ---- */
 void suru_list_append_int(SuruList *list, long long value);
-void suru_list_append_text(SuruList *list, const char *value);
 void suru_list_append_bool(SuruList *list, long long value);
+void suru_list_append_text(SuruList *list, SuruText *value);
+void suru_list_append_ref(SuruList *list, SuruObject *value);
+
 void suru_list_replace_int(SuruList *list, long long index, long long value,
                            const char *file, long long line);
-void suru_list_replace_text(SuruList *list, long long index, const char *value,
-                            const char *file, long long line);
 void suru_list_replace_bool(SuruList *list, long long index, long long value,
                             const char *file, long long line);
+void suru_list_replace_text(SuruList *list, long long index, SuruText *value,
+                            const char *file, long long line);
+void suru_list_replace_ref(SuruList *list, long long index, SuruObject *value,
+                           const char *file, long long line);
+
 void suru_list_remove(SuruList *list, long long index,
                       const char *file, long long line);
 
-/* ---- map construction and access ---- */
+/* ---- Set ---- */
+SuruSet *suru_set_empty(SuruValueKind element_kind);
+
+long long suru_set_at_int(const SuruSet *set, long long index,
+                          const char *file, long long line);
+long long suru_set_at_bool(const SuruSet *set, long long index,
+                           const char *file, long long line);
+SuruText *suru_set_at_text(const SuruSet *set, long long index,
+                           const char *file, long long line);
+SuruObject *suru_set_at_ref(const SuruSet *set, long long index,
+                            const char *file, long long line);
+
+void suru_set_add_int(SuruSet *set, long long value);
+void suru_set_add_bool(SuruSet *set, long long value);
+void suru_set_add_text(SuruSet *set, SuruText *value);
+void suru_set_add_ref(SuruSet *set, SuruObject *value);
+
+void suru_set_discard_int(SuruSet *set, long long value);
+void suru_set_discard_bool(SuruSet *set, long long value);
+void suru_set_discard_text(SuruSet *set, SuruText *value);
+void suru_set_discard_ref(SuruSet *set, SuruObject *value);
+
+long long suru_set_contains_int(const SuruSet *set, long long value);
+long long suru_set_contains_bool(const SuruSet *set, long long value);
+long long suru_set_contains_text(const SuruSet *set, const SuruText *value);
+long long suru_set_contains_ref(const SuruSet *set, const SuruObject *value);
+
+/* ---- Map ---- */
 SuruMap *suru_map_empty(SuruValueKind key_kind, SuruValueKind value_kind);
 
-/* Map lookup and mutation use one key representation: integer keys pass
- * key_i with key_s == NULL; text keys pass key_s with key_i == 0. The map's
- * declared key kind decides which field is meaningful. Values likewise:
- * text values are delivered/consumed through the pointer field. */
 long long suru_map_contains(SuruMap *map, long long key_i, const char *key_s);
-
 void suru_map_get(SuruMap *map, long long key_i, const char *key_s,
-                  long long *out_i, const char **out_s,
+                  long long *out_i, void **out_s,
                   const char *file, long long line);
-
 void suru_map_insert(SuruMap *map, long long key_i, const char *key_s,
                      long long val_i, const char *val_s,
                      const char *file, long long line);
@@ -97,5 +134,15 @@ void suru_map_replace(SuruMap *map, long long key_i, const char *key_s,
                       const char *file, long long line);
 void suru_map_remove(SuruMap *map, long long key_i, const char *key_s,
                      const char *file, long long line);
+
+/* Iteration: keys in insertion order; reference keys are retained. */
+void suru_map_key_at(SuruMap *map, long long index,
+                     long long *out_i, void **out_s,
+                     const char *file, long long line);
+
+/* ---- structural equality for reference kinds and scalars ---- */
+long long suru_equal_int(long long a, long long b);
+long long suru_equal_bool(long long a, long long b);
+long long suru_equal_ref(int kind, const SuruObject *a, const SuruObject *b);
 
 #endif /* SURU_RUNTIME_H */

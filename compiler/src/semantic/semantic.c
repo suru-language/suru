@@ -210,12 +210,6 @@ static SuruType type_of_binary(SemAnalyzer *sa, const AstNode *node,
                           suru_type_to_string(lt), suru_type_to_string(rt));
                 return TYPE_ERROR;
             }
-            if (suru_type_is_collection(lt)) {
-                set_error(sa, node->line, node->column,
-                          "equality on collection values is not supported "
-                          "in SURU 0.4");
-                return TYPE_ERROR;
-            }
             return TYPE_BOOL;
 
         case OP_AND: case OP_OR:
@@ -304,7 +298,7 @@ static SuruType type_of_builtin(SemAnalyzer *sa, const AstNode *call,
                       "contains requires a Map (got %s)", suru_type_to_string(mt));
             return TYPE_ERROR;
         }
-        SuruType want = suru_map_key_type(mt);
+        SuruType want = suru_type_key(mt);
         if (kt != want) {
             set_error(sa, call->args[1]->line, call->args[1]->column,
                       "map key has type %s, expected %s",
@@ -329,14 +323,14 @@ static SuruType type_of_builtin(SemAnalyzer *sa, const AstNode *call,
                       "get requires a Map (got %s)", suru_type_to_string(mt));
             return TYPE_ERROR;
         }
-        SuruType want = suru_map_key_type(mt);
+        SuruType want = suru_type_key(mt);
         if (kt != want) {
             set_error(sa, call->args[1]->line, call->args[1]->column,
                       "map key has type %s, expected %s",
                       suru_type_to_string(kt), suru_type_to_string(want));
             return TYPE_ERROR;
         }
-        return want_value ? suru_map_value_type(mt) : TYPE_NOTHING;
+        return want_value ? suru_type_value(mt) : TYPE_NOTHING;
     }
 
     /* append: vary List, value */
@@ -356,7 +350,7 @@ static SuruType type_of_builtin(SemAnalyzer *sa, const AstNode *call,
             return TYPE_ERROR;
         }
         if (!is_mutable_target(sa, call->args[0], "append")) return TYPE_ERROR;
-        SuruType elem = suru_list_element_type(lt);
+        SuruType elem = suru_type_element(lt);
         if (vt != elem) {
             set_error(sa, call->args[1]->line, call->args[1]->column,
                       "list element has type %s, expected %s",
@@ -389,17 +383,17 @@ static SuruType type_of_builtin(SemAnalyzer *sa, const AstNode *call,
             return TYPE_ERROR;
         }
         if (!is_mutable_target(sa, call->args[0], "insert")) return TYPE_ERROR;
-        if (kt != suru_map_key_type(mt)) {
+        if (kt != suru_type_key(mt)) {
             set_error(sa, call->args[1]->line, call->args[1]->column,
                       "map key has type %s, expected %s",
                       suru_type_to_string(kt),
-                      suru_type_to_string(suru_map_key_type(mt)));
+                      suru_type_to_string(suru_type_key(mt)));
         }
-        if (vt != suru_map_value_type(mt)) {
+        if (vt != suru_type_value(mt)) {
             set_error(sa, call->args[2]->line, call->args[2]->column,
                       "map value has type %s, expected %s",
                       suru_type_to_string(vt),
-                      suru_type_to_string(suru_map_value_type(mt)));
+                      suru_type_to_string(suru_type_value(mt)));
         }
         if (want_value) {
             set_error(sa, call->line, call->column,
@@ -432,25 +426,25 @@ static SuruType type_of_builtin(SemAnalyzer *sa, const AstNode *call,
                           "list index must be Int (got %s)",
                           suru_type_to_string(it));
             }
-            if (is_replace && vt != suru_list_element_type(ct)) {
+            if (is_replace && vt != suru_type_element(ct)) {
                 set_error(sa, call->args[2]->line, call->args[2]->column,
                           "list element has type %s, expected %s",
                           suru_type_to_string(vt),
-                          suru_type_to_string(suru_list_element_type(ct)));
+                          suru_type_to_string(suru_type_element(ct)));
             }
         } else if (suru_type_is_map(ct)) {
             if (!is_mutable_target(sa, call->args[0], name)) return TYPE_ERROR;
-            if (it != suru_map_key_type(ct)) {
+            if (it != suru_type_key(ct)) {
                 set_error(sa, call->args[1]->line, call->args[1]->column,
                           "map key has type %s, expected %s",
                           suru_type_to_string(it),
-                          suru_type_to_string(suru_map_key_type(ct)));
+                          suru_type_to_string(suru_type_key(ct)));
             }
-            if (is_replace && vt != suru_map_value_type(ct)) {
+            if (is_replace && vt != suru_type_value(ct)) {
                 set_error(sa, call->args[2]->line, call->args[2]->column,
                           "map value has type %s, expected %s",
                           suru_type_to_string(vt),
-                          suru_type_to_string(suru_map_value_type(ct)));
+                          suru_type_to_string(suru_type_value(ct)));
             }
         } else {
             set_error(sa, call->args[0]->line, call->args[0]->column,
@@ -577,12 +571,6 @@ static SuruType type_of_expr(SemAnalyzer *sa, const AstNode *expr) {
             for (int i = 0; i < expr->n_args; i++) {
                 SuruType t = type_of_expr(sa, expr->args[i]);
                 if (t == TYPE_ERROR) { elem = TYPE_ERROR; continue; }
-                if (suru_type_is_list(t)) {
-                    set_error(sa, expr->args[i]->line, expr->args[i]->column,
-                              "nested lists are not supported in SURU 0.3");
-                    elem = TYPE_ERROR;
-                    continue;
-                }
                 if (t == TYPE_NOTHING) {
                     set_error(sa, expr->args[i]->line, expr->args[i]->column,
                               "list elements cannot have type Nothing");
@@ -601,7 +589,38 @@ static SuruType type_of_expr(SemAnalyzer *sa, const AstNode *expr) {
                 }
             }
             if (elem == TYPE_ERROR) return TYPE_ERROR;
-            return suru_list_type_of(elem);
+            return suru_type_list(elem);
+        }
+
+        case AST_SET_LIT: {
+            if (expr->n_args == 0) {
+                set_error(sa, expr->line, expr->column,
+                          "cannot infer element type of empty set literal");
+                return TYPE_ERROR;
+            }
+            SuruType elem = TYPE_ERROR;
+            for (int i = 0; i < expr->n_args; i++) {
+                SuruType t = type_of_expr(sa, expr->args[i]);
+                if (t == TYPE_ERROR) { elem = TYPE_ERROR; continue; }
+                if (t == TYPE_NOTHING) {
+                    set_error(sa, expr->args[i]->line, expr->args[i]->column,
+                              "set elements cannot have type Nothing");
+                    elem = TYPE_ERROR;
+                    continue;
+                }
+                if (i == 0) {
+                    elem = t;
+                } else if (elem != TYPE_ERROR && t != elem) {
+                    set_error(sa, expr->line, expr->column,
+                              "set elements must all have the same type "
+                              "(found %s and %s)",
+                              suru_type_to_string(elem),
+                              suru_type_to_string(t));
+                    elem = TYPE_ERROR;
+                }
+            }
+            if (elem == TYPE_ERROR) return TYPE_ERROR;
+            return suru_type_set(elem);
         }
 
         case AST_MAP_LIT: {
@@ -621,12 +640,6 @@ static SuruType type_of_expr(SemAnalyzer *sa, const AstNode *expr) {
                 SuruType k = type_of_expr(sa, entry->lhs);
                 SuruType v = type_of_expr(sa, entry->rhs);
                 if (k == TYPE_ERROR || v == TYPE_ERROR) {
-                    kt = vt = TYPE_ERROR;
-                    continue;
-                }
-                if (suru_type_is_collection(k) || suru_type_is_collection(v)) {
-                    set_error(sa, entry->line, entry->column,
-                              "nested collections are not supported in SURU 0.4");
                     kt = vt = TYPE_ERROR;
                     continue;
                 }
@@ -659,7 +672,7 @@ static SuruType type_of_expr(SemAnalyzer *sa, const AstNode *expr) {
                 }
             }
             if (kt == TYPE_ERROR || vt == TYPE_ERROR) return TYPE_ERROR;
-            return suru_map_type_of(kt, vt);
+            return suru_type_map(kt, vt);
         }
 
         case AST_EMPTY_COLLECTION:
@@ -681,7 +694,7 @@ static SuruType type_of_expr(SemAnalyzer *sa, const AstNode *expr) {
                           suru_type_to_string(it));
                 return TYPE_ERROR;
             }
-            return suru_list_element_type(lt);
+            return suru_type_element(lt);
         }
 
         default:
@@ -844,16 +857,19 @@ static void check_stmt(SemAnalyzer *sa, const AstNode *stmt) {
         }
         case AST_EACH: {
             SuruType ct = type_of_expr(sa, stmt->expr);
-            if (ct != TYPE_ERROR && !suru_type_is_list(ct)) {
+            int iterable = suru_type_is_list(ct) || suru_type_is_set(ct) ||
+                           suru_type_is_map(ct);
+            if (ct != TYPE_ERROR && !iterable) {
                 set_error(sa, stmt->expr->line, stmt->expr->column,
-                          "'repeat each' requires a List (got %s)",
+                          "'repeat each' requires a List, Map, or Set (got %s)",
                           suru_type_to_string(ct));
             }
             Scope *saved = sa->scope;
             sa->scope = scope_new(saved);
-            if (ct != TYPE_ERROR && suru_type_is_list(ct)) {
-                scope_add(sa->scope, stmt->name, 0, 0,
-                          suru_list_element_type(ct));
+            if (ct != TYPE_ERROR && iterable) {
+                SuruType elem = suru_type_is_map(ct) ? suru_type_key(ct)
+                                                     : suru_type_element(ct);
+                scope_add(sa->scope, stmt->name, 0, 0, elem);
             } else {
                 scope_add(sa->scope, stmt->name, 0, 0, TYPE_ERROR);
             }

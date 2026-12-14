@@ -3,6 +3,7 @@
 #include <string.h>
 #include <stdio.h>
 
+const struct SuruTypeDesc suru_type_none_desc  = { SURU_TYPE_NONE, NULL, NULL };
 const struct SuruTypeDesc suru_type_int_desc     = { SURU_TYPE_INT, NULL, NULL };
 const struct SuruTypeDesc suru_type_text_desc    = { SURU_TYPE_TEXT, NULL, NULL };
 const struct SuruTypeDesc suru_type_bool_desc    = { SURU_TYPE_BOOL, NULL, NULL };
@@ -101,6 +102,7 @@ const char *suru_type_to_string(SuruType type) {
         return buf;
     }
     switch (type->kind) {
+        case SURU_TYPE_NONE:    snprintf(buf, 256, "<none>"); break;
         case SURU_TYPE_INT:     snprintf(buf, 256, "Int"); break;
         case SURU_TYPE_TEXT:    snprintf(buf, 256, "Text"); break;
         case SURU_TYPE_BOOL:    snprintf(buf, 256, "Bool"); break;

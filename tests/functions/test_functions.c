@@ -92,10 +92,10 @@ static void test_valid_functions(void) {
 
     /* multiple parameters, mixed types */
     CHECK(analyze("v_multi.suru",
-        "weave join taking a as Text, b as Int gives Text\n"
+        "weave merge taking a as Text, b as Int gives Text\n"
         "    give a\n"
         "finish weave\n"
-        "show invoke join using text{x}, 1\n", NULL, 0), "multi-param function valid");
+        "show invoke merge using text{x}, 1\n", NULL, 0), "multi-param function valid");
 
     /* Bool parameter and return */
     CHECK(analyze("v_bool.suru",
@@ -176,13 +176,13 @@ static void test_valid_functions(void) {
 
     /* parenthesized nested call with multiple arguments */
     CHECK(analyze("v_nested_paren.suru",
-        "weave add taking a as Int, b as Int gives Int\n"
+        "weave sum taking a as Int, b as Int gives Int\n"
         "    give a plus b\n"
         "finish weave\n"
         "weave mul taking a as Int, b as Int gives Int\n"
         "    give a times b\n"
         "finish weave\n"
-        "show invoke add using (invoke mul using 2, 3), 4\n", NULL, 0),
+        "show invoke sum using (invoke mul using 2, 3), 4\n", NULL, 0),
           "parenthesized nested call valid");
 
     /* multiple nesting levels */
@@ -308,10 +308,10 @@ static void test_invalid_functions(void) {
         "finish weave\n", "type name"), "unknown type name rejected");
 
     CHECK(rejected_with("e_nested_comma.suru",
-        "weave add taking a as Int, b as Int gives Int\n"
+        "weave sum taking a as Int, b as Int gives Int\n"
         "    give a plus b\n"
         "finish weave\n"
-        "show invoke add using invoke add using 1, 2, 3\n",
+        "show invoke sum using invoke sum using 1, 2, 3\n",
         "parenthesized"), "ambiguous nested call rejected with hint");
 
     CHECK(rejected_with("e_trailing_comma.suru",

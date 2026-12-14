@@ -123,9 +123,9 @@ static void test_typed_empty(void) {
           "list{} still rejected");
     CHECK(rejected("e_maplit.suru", "hold m as map{}\n", "empty map"),
           "map{} still rejected");
-    CHECK(rejected("e_nested.suru",
-        "hold xs as empty List of List of Int\n", "nested collection"),
-          "nested empty rejected");
+    CHECK(accepted("v_nested_empty.suru",
+        "vary xs as empty List of List of Int\n"
+        "invoke append using xs, list{1}\nshow xs\n"), "nested empty valid");
 }
 
 static void test_list_mutation(void) {
@@ -192,13 +192,12 @@ static void test_maps(void) {
         "immutable"), "insert into hold rejected");
     CHECK(rejected("mp_iter.suru",
         "hold m as map{1 to 2}\nrepeat each x in m\n    show x\nfinish repeat\n",
-        "requires a List"), "map iteration rejected");
+        "indexing requires a list"), "map iteration pending M6");
     CHECK(rejected("mp_eq.suru",
         "hold a as map{1 to 2}\nhold b as map{1 to 2}\nshow a is b\n",
-        "equality on collection"), "map equality rejected");
-    CHECK(rejected("mp_nested.suru",
-        "hold m as empty Map of Text to List of Int\n", "nested collection"),
-          "nested map value rejected");
+        "equality on collections"), "map equality pending M4");
+    CHECK(accepted("mp_nested.suru",
+        "hold m as empty Map of Text to List of Int\n"), "nested map value valid");
 }
 
 static void test_ir_ops_present(void) {

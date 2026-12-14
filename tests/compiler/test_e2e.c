@@ -280,7 +280,7 @@ static void test_nested_calls(void) {
     int rc;
 
     rc = build_and_run("nestcalls",
-        "weave add taking a as Int, b as Int gives Int\n"
+        "weave sum taking a as Int, b as Int gives Int\n"
         "    give a plus b\n"
         "finish weave\n"
         "weave mul taking a as Int, b as Int gives Int\n"
@@ -289,16 +289,16 @@ static void test_nested_calls(void) {
         "weave inc taking n as Int gives Int\n"
         "    give n plus 1\n"
         "finish weave\n"
-        "show invoke add using (invoke mul using 2, 3), 4\n"
+        "show invoke sum using (invoke mul using 2, 3), 4\n"
         "show invoke inc using invoke inc using 1\n", out, sizeof(out));
     CHECK(rc == 0, "nested calls build+run");
     CHECK(strcmp(out, "10\n3\n") == 0, "nested calls output");
 
     CHECK(expect_build_failure("nestcalls_bad.suru",
-        "weave add taking a as Int, b as Int gives Int\n"
+        "weave sum taking a as Int, b as Int gives Int\n"
         "    give a plus b\n"
         "finish weave\n"
-        "show invoke add using invoke add using 1, 2, 3\n"),
+        "show invoke sum using invoke sum using 1, 2, 3\n"),
         "unparenthesized nested call with comma rejected");
 
     /* list element call needs parentheses for multi-argument calls */

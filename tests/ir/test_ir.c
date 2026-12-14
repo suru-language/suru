@@ -165,14 +165,14 @@ static void test_constructs_lower_and_verify(void) {
     ir_free(m);
 
     m = full_pipeline("c_params.suru",
-        "weave add taking a as Int, b as Int gives Int\n"
+        "weave sum taking a as Int, b as Int gives Int\n"
         "    give a plus b\n"
         "finish weave\n"
-        "show invoke add using 1, 2\n");
+        "show invoke sum using 1, 2\n");
     CHECK(m != NULL, "typed function lowers+verifies");
     if (m) {
-        IrFunction *add = find_fn(m, "add");
-        CHECK(add != NULL, "add function present");
+        IrFunction *add = find_fn(m, "sum");
+        CHECK(add != NULL, "sum function present");
         if (add) {
             CHECK(add->n_params == 2, "two params in IR");
             CHECK(add->ret_type == TYPE_INT, "returns Int in IR");
@@ -359,7 +359,7 @@ static void test_verifier_rejections(void) {
     {
         IrInstr *c0 = add_instr(b, IR_CONST_I64); c0->dest = 0; c0->dest_type = TYPE_INT;
         IrInstr *mk = add_instr(b, IR_LIST_MAKE);
-        mk->dest = 1; mk->dest_type = TYPE_LIST_INT; mk->a_type = TYPE_TEXT;
+        mk->dest = 1; mk->dest_type = suru_type_list(TYPE_INT); mk->a_type = TYPE_TEXT;
         mk->arg_temps = (int *)calloc(1, sizeof(int)); mk->arg_temps[0] = 0; mk->n_args = 1;
     }
     add_instr(b, IR_RET);
@@ -393,7 +393,7 @@ static void test_verifier_rejections(void) {
         IrInstr *i1 = add_instr(b, IR_CONST_TEXT); i1->dest = 1; i1->dest_type = TYPE_TEXT; i1->a_text = suru_strdup("x");
         IrInstr *at = add_instr(b, IR_LIST_AT);
         at->dest = 2; at->dest_type = TYPE_INT;
-        at->a_temp = 0; at->a_type = TYPE_LIST_INT;
+        at->a_temp = 0; at->a_type = suru_type_list(TYPE_INT);
         at->b_temp = 1; at->b_type = TYPE_TEXT;
     }
     add_instr(b, IR_RET);
@@ -409,7 +409,7 @@ static void test_verifier_rejections(void) {
         IrInstr *i0 = add_instr(b, IR_CONST_I64); i0->dest = 0; i0->dest_type = TYPE_INT;
         IrInstr *len = add_instr(b, IR_LIST_LEN);
         len->dest = 1; len->dest_type = TYPE_BOOL;
-        len->a_temp = 0; len->a_type = TYPE_LIST_INT;
+        len->a_temp = 0; len->a_type = suru_type_list(TYPE_INT);
     }
     add_instr(b, IR_RET);
     CHECK(ir_verify(m, &err) == 0, "list.len wrong result type rejected");

@@ -15,6 +15,7 @@ add_executable(test_parser
     parser/test_parser.c
     ${PROJECT_SOURCE_DIR}/compiler/src/lexer/lexer.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ast/ast.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/types.c
     ${PROJECT_SOURCE_DIR}/compiler/src/parser/parser.c
 )
 target_compile_options(test_parser PRIVATE -Wall -Wextra)
@@ -25,6 +26,7 @@ add_executable(test_semantic
     semantic/test_semantic.c
     ${PROJECT_SOURCE_DIR}/compiler/src/lexer/lexer.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ast/ast.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/types.c
     ${PROJECT_SOURCE_DIR}/compiler/src/parser/parser.c
     ${PROJECT_SOURCE_DIR}/compiler/src/semantic/semantic.c
 )
@@ -36,6 +38,7 @@ add_executable(test_ir
     ir/test_ir.c
     ${PROJECT_SOURCE_DIR}/compiler/src/lexer/lexer.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ast/ast.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/types.c
     ${PROJECT_SOURCE_DIR}/compiler/src/parser/parser.c
     ${PROJECT_SOURCE_DIR}/compiler/src/semantic/semantic.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ir/ir.c
@@ -48,6 +51,7 @@ add_executable(test_functions
     functions/test_functions.c
     ${PROJECT_SOURCE_DIR}/compiler/src/lexer/lexer.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ast/ast.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/types.c
     ${PROJECT_SOURCE_DIR}/compiler/src/parser/parser.c
     ${PROJECT_SOURCE_DIR}/compiler/src/semantic/semantic.c
 )
@@ -59,6 +63,7 @@ add_executable(test_loops
     loops/test_loops.c
     ${PROJECT_SOURCE_DIR}/compiler/src/lexer/lexer.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ast/ast.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/types.c
     ${PROJECT_SOURCE_DIR}/compiler/src/parser/parser.c
     ${PROJECT_SOURCE_DIR}/compiler/src/semantic/semantic.c
 )
@@ -70,6 +75,7 @@ add_executable(test_optimizer
     optimizer/test_optimizer.c
     ${PROJECT_SOURCE_DIR}/compiler/src/lexer/lexer.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ast/ast.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/types.c
     ${PROJECT_SOURCE_DIR}/compiler/src/parser/parser.c
     ${PROJECT_SOURCE_DIR}/compiler/src/semantic/semantic.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ir/ir.c
@@ -82,6 +88,7 @@ add_executable(test_lists
     lists/test_lists.c
     ${PROJECT_SOURCE_DIR}/compiler/src/lexer/lexer.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ast/ast.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/types.c
     ${PROJECT_SOURCE_DIR}/compiler/src/parser/parser.c
     ${PROJECT_SOURCE_DIR}/compiler/src/semantic/semantic.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ir/ir.c
@@ -93,6 +100,7 @@ add_executable(test_collections
     collections/test_collections.c
     ${PROJECT_SOURCE_DIR}/compiler/src/lexer/lexer.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ast/ast.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/types.c
     ${PROJECT_SOURCE_DIR}/compiler/src/parser/parser.c
     ${PROJECT_SOURCE_DIR}/compiler/src/semantic/semantic.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ir/ir.c
