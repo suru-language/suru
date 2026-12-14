@@ -393,6 +393,58 @@ static Value lower_call(LowerCtx *c, const AstNode *call) {
         return val_temp(t, TYPE_TEXT);
     }
 
+    /* ---- text.at / text.gather / text.read_text ---- */
+    if (strcmp(name, "at") == 0) {
+        if (call->n_args != 2) { lerr(c, call->line, call->column, "at arity"); return bad; }
+        Value a = lower_expr(c, call->args[0]);
+        if (c->fail) return bad;
+        Value b = lower_expr(c, call->args[1]);
+        if (c->fail) return bad;
+        int at = materialize(c, a);
+        int bt = materialize(c, b);
+        int t = new_temp(c);
+        IrInstr *in = block_add_instr(cur_block(c));
+        in->op = IR_TEXT_AT;
+        in->dest = t;
+        in->dest_type = TYPE_TEXT;
+        in->a_temp = at;
+        in->a_type = a.type;
+        in->b_temp = bt;
+        in->b_type = b.type;
+        in->line = call->line;
+        return val_temp(t, TYPE_TEXT);
+    }
+    if (strcmp(name, "gather") == 0) {
+        if (call->n_args != 1) { lerr(c, call->line, call->column, "gather arity"); return bad; }
+        Value a = lower_expr(c, call->args[0]);
+        if (c->fail) return bad;
+        int at = materialize(c, a);
+        int t = new_temp(c);
+        IrInstr *in = block_add_instr(cur_block(c));
+        in->op = IR_TEXT_GATHER;
+        in->dest = t;
+        in->dest_type = TYPE_TEXT;
+        in->a_temp = at;
+        in->a_type = a.type;
+        in->line = call->line;
+        return val_temp(t, TYPE_TEXT);
+    }
+    if (strcmp(name, "read_text") == 0) {
+        if (call->n_args != 1) { lerr(c, call->line, call->column, "read_text arity"); return bad; }
+        Value a = lower_expr(c, call->args[0]);
+        if (c->fail) return bad;
+        int at = materialize(c, a);
+        int t = new_temp(c);
+        IrInstr *in = block_add_instr(cur_block(c));
+        in->op = IR_TEXT_READ;
+        in->dest = t;
+        in->dest_type = TYPE_TEXT;
+        in->a_temp = at;
+        in->a_type = a.type;
+        in->line = call->line;
+        return val_temp(t, TYPE_TEXT);
+    }
+
     /* ---- pure set algebra ---- */
     if (strcmp(name, "union") == 0 || strcmp(name, "intersection") == 0 ||
         strcmp(name, "difference") == 0) {
