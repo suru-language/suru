@@ -46,7 +46,7 @@ weave parse_conditional gives Int
                 hold cond as invoke parse_or
                 choose
                     when cond below 0
-                        give -1
+                        give (0 minus 1)
                 finish choose
                 invoke expect_kind using text{TOK_NEWLINE}, text{newline}
                 hold body as invoke parse_block_body using text{when}
@@ -88,13 +88,13 @@ weave parse_loop gives Int
             hold var as invoke take_ident
             choose
                 when invoke length using var is 0
-                    give -1
+                    give (0 minus 1)
             finish choose
             invoke expect_kind using text{TOK_IN}, text{in}
             hold collection as invoke parse_or
             choose
                 when collection below 0
-                    give -1
+                    give (0 minus 1)
             finish choose
             invoke expect_kind using text{TOK_NEWLINE}, text{newline}
             hold body as invoke parse_block_body using text{each}
@@ -113,7 +113,7 @@ weave parse_loop gives Int
             hold cond as invoke parse_or
             choose
                 when cond below 0
-                    give -1
+                    give (0 minus 1)
             finish choose
             invoke expect_kind using text{TOK_NEWLINE}, text{newline}
             hold body as invoke parse_block_body using text{repeat}
@@ -141,13 +141,13 @@ weave parse_statement gives Int
             hold name as invoke take_ident
             choose
                 when invoke length using name is 0
-                    give -1
+                    give (0 minus 1)
             finish choose
             invoke expect_kind using text{TOK_AS}, text{as}
             hold init as invoke parse_or
             choose
                 when init below 0
-                    give -1
+                    give (0 minus 1)
             finish choose
             invoke expect_kind using text{TOK_NEWLINE}, text{newline}
             choose
@@ -161,13 +161,13 @@ weave parse_statement gives Int
             hold name as invoke take_ident
             choose
                 when invoke length using name is 0
-                    give -1
+                    give (0 minus 1)
             finish choose
             invoke expect_kind using text{TOK_TO}, text{to}
             hold value as invoke parse_or
             choose
                 when value below 0
-                    give -1
+                    give (0 minus 1)
             finish choose
             invoke expect_kind using text{TOK_NEWLINE}, text{newline}
             hold id as invoke node_new using text{ASSIGN}, name, text{}, text{}, text{}, line, column
@@ -178,7 +178,7 @@ weave parse_statement gives Int
             hold expr as invoke parse_or
             choose
                 when expr below 0
-                    give -1
+                    give (0 minus 1)
             finish choose
             invoke expect_kind using text{TOK_NEWLINE}, text{newline}
             hold id as invoke node_new using text{SHOW}, text{}, text{}, text{}, text{}, line, column
@@ -194,7 +194,7 @@ weave parse_statement gives Int
                     hold expr as invoke parse_or
                     choose
                         when expr below 0
-                            give -1
+                            give (0 minus 1)
                     finish choose
                     invoke expect_kind using text{TOK_NEWLINE}, text{newline}
                     hold id as invoke node_new using text{GIVE}, text{}, text{}, text{}, text{}, line, column
@@ -205,7 +205,7 @@ weave parse_statement gives Int
             hold call as invoke parse_invocation
             choose
                 when call below 0
-                    give -1
+                    give (0 minus 1)
             finish choose
             invoke expect_kind using text{TOK_NEWLINE}, text{newline}
             hold stmt as invoke node_new using text{INVOKE}, invoke node_name using call, text{}, text{}, text{}, line, column
@@ -227,7 +227,7 @@ weave parse_statement gives Int
             give invoke node_new using text{SKIP}, text{}, text{}, text{}, text{}, line, column
         otherwise
             invoke parser_fail using text{expected_statement}, line, column
-            give -1
+            give (0 minus 1)
     finish choose
 finish weave
 
@@ -238,7 +238,7 @@ weave parse_function gives Int
     hold name as invoke take_ident
     choose
         when invoke length using name is 0
-            give -1
+            give (0 minus 1)
     finish choose
     hold id as invoke node_new using text{FUNC_DECL}, name, text{}, text{}, text{}, line, column
     choose
@@ -249,7 +249,7 @@ weave parse_function gives Int
                 hold pname as invoke take_ident
                 choose
                     when invoke length using pname is 0
-                        give -1
+                        give (0 minus 1)
                 finish choose
                 invoke expect_kind using text{TOK_AS}, text{as}
                 hold ptype as invoke parse_type_name
@@ -281,7 +281,7 @@ weave parse_function gives Int
                 hold stmt as invoke parse_statement
                 choose
                     when stmt below 0
-                        give -1
+                        give (0 minus 1)
                     otherwise
                         invoke node_add_child using id, stmt
                         set more2 to true
@@ -310,7 +310,7 @@ weave parse_program gives Int
                 hold fn as invoke parse_function
                 choose
                     when fn below 0
-                        give -1
+                        give (0 minus 1)
                     otherwise
                         invoke node_add_child using id, fn
                         set more to true
@@ -319,7 +319,7 @@ weave parse_program gives Int
                 hold stmt as invoke parse_statement
                 choose
                     when stmt below 0
-                        give -1
+                        give (0 minus 1)
                     otherwise
                         invoke node_add_child using id, stmt
                         set more to true

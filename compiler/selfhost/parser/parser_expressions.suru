@@ -104,7 +104,7 @@ weave parse_invocation gives Int
     hold name as invoke take_call_name
     choose
         when invoke length using name is 0
-            give -1
+            give (0 minus 1)
     finish choose
     vary args as empty List of Int
     choose
@@ -118,7 +118,7 @@ weave parse_invocation gives Int
                         hold arg as invoke parse_or
                         choose
                             when arg below 0
-                                give -1
+                                give (0 minus 1)
                             otherwise
                                 invoke node_list_append using args, arg
                         finish choose
@@ -127,7 +127,7 @@ weave parse_invocation gives Int
                                 choose
                                     when ps_depth above 1
                                         invoke parser_fail using text{nested_call_comma}, invoke cur_line, invoke cur_column
-                                        give -1
+                                        give (0 minus 1)
                                     otherwise
                                         invoke advance_token
                                         invoke skip_newlines
@@ -173,13 +173,13 @@ weave parse_primary gives Int
             hold inner as invoke parse_or
             choose
                 when inner below 0
-                    give -1
+                    give (0 minus 1)
             finish choose
             choose
                 when invoke expect_kind using text{TOK_RPAREN}, text{)}
                 give inner
             otherwise
-                give -1
+                give (0 minus 1)
             finish choose
         when k is text{TOK_INVOKE}
             give invoke parse_invocation
@@ -193,7 +193,7 @@ weave parse_primary gives Int
             give invoke parse_empty_collection
         otherwise
             invoke parser_fail using text{expected_expression}, line, column
-            give -1
+            give (0 minus 1)
     finish choose
 finish weave
 
@@ -201,7 +201,7 @@ weave parse_postfix gives Int
     hold lhs as invoke parse_primary
     choose
         when lhs below 0
-            give -1
+            give (0 minus 1)
     finish choose
     vary more as true
     repeat while more
@@ -214,7 +214,7 @@ weave parse_postfix gives Int
                 hold idx as invoke parse_primary
                 choose
                     when idx below 0
-                        give -1
+                        give (0 minus 1)
                     otherwise
                         hold id as invoke node_new using text{INDEX}, text{}, text{}, text{}, text{}, line, column
                         invoke node_add_child using id, lhs
@@ -238,7 +238,7 @@ weave parse_unary gives Int
             hold operand as invoke parse_unary
             choose
                 when operand below 0
-                    give -1
+                    give (0 minus 1)
             finish choose
             hold id as invoke node_new using text{UNARY}, text{}, text{}, text{}, text{not}, line, column
             invoke node_add_child using id, operand
@@ -248,7 +248,7 @@ weave parse_unary gives Int
             hold operand as invoke parse_unary
             choose
                 when operand below 0
-                    give -1
+                    give (0 minus 1)
             finish choose
             hold id as invoke node_new using text{UNARY}, text{}, text{}, text{}, text{minus}, line, column
             invoke node_add_child using id, operand
@@ -262,7 +262,7 @@ weave parse_multiplicative gives Int
     hold lhs as invoke parse_unary
     choose
         when lhs below 0
-            give -1
+            give (0 minus 1)
     finish choose
     vary more as true
     repeat while more
@@ -291,7 +291,7 @@ weave parse_multiplicative gives Int
                 hold rhs as invoke parse_unary
                 choose
                     when rhs below 0
-                        give -1
+                        give (0 minus 1)
                     otherwise
                         set lhs to invoke binary_node using op, lhs, rhs, line, column
                 finish choose
@@ -304,7 +304,7 @@ weave parse_additive gives Int
     hold lhs as invoke parse_multiplicative
     choose
         when lhs below 0
-            give -1
+            give (0 minus 1)
     finish choose
     vary more as true
     repeat while more
@@ -327,7 +327,7 @@ weave parse_additive gives Int
                 hold rhs as invoke parse_multiplicative
                 choose
                     when rhs below 0
-                        give -1
+                        give (0 minus 1)
                     otherwise
                         set lhs to invoke binary_node using op, lhs, rhs, line, column
                 finish choose
@@ -340,7 +340,7 @@ weave parse_relational gives Int
     hold lhs as invoke parse_additive
     choose
         when lhs below 0
-            give -1
+            give (0 minus 1)
     finish choose
     hold line as invoke cur_line
     hold column as invoke cur_column
@@ -366,7 +366,7 @@ weave parse_relational gives Int
             hold rhs as invoke parse_additive
             choose
                 when rhs below 0
-                    give -1
+                    give (0 minus 1)
             finish choose
             give invoke binary_node using op, lhs, rhs, line, column
         otherwise
@@ -378,7 +378,7 @@ weave parse_equality gives Int
     hold lhs as invoke parse_relational
     choose
         when lhs below 0
-            give -1
+            give (0 minus 1)
     finish choose
     hold line as invoke cur_line
     hold column as invoke cur_column
@@ -397,7 +397,7 @@ weave parse_equality gives Int
             hold rhs as invoke parse_relational
             choose
                 when rhs below 0
-                    give -1
+                    give (0 minus 1)
             finish choose
             give invoke binary_node using op, lhs, rhs, line, column
         otherwise
@@ -409,7 +409,7 @@ weave parse_and gives Int
     hold lhs as invoke parse_equality
     choose
         when lhs below 0
-            give -1
+            give (0 minus 1)
     finish choose
     vary more as true
     repeat while more
@@ -422,7 +422,7 @@ weave parse_and gives Int
                 hold rhs as invoke parse_equality
                 choose
                     when rhs below 0
-                        give -1
+                        give (0 minus 1)
                     otherwise
                         set lhs to invoke binary_node using text{and}, lhs, rhs, line, column
                         set more to true
@@ -436,7 +436,7 @@ weave parse_or gives Int
     hold lhs as invoke parse_and
     choose
         when lhs below 0
-            give -1
+            give (0 minus 1)
     finish choose
     vary more as true
     repeat while more
@@ -449,7 +449,7 @@ weave parse_or gives Int
                 hold rhs as invoke parse_and
                 choose
                     when rhs below 0
-                        give -1
+                        give (0 minus 1)
                     otherwise
                         set lhs to invoke binary_node using text{or}, lhs, rhs, line, column
                         set more to true
@@ -467,7 +467,7 @@ weave parse_list_literal gives Int
     choose
         when invoke at_kind using text{TOK_RBRACE}
             invoke parser_fail using text{empty_list}, line, column
-            give -1
+            give (0 minus 1)
     finish choose
     vary elements as empty List of Int
     vary more as true
@@ -475,7 +475,7 @@ weave parse_list_literal gives Int
         hold elem as invoke parse_or
         choose
             when elem below 0
-                give -1
+                give (0 minus 1)
             otherwise
                 invoke node_list_append using elements, elem
         finish choose
@@ -500,7 +500,7 @@ weave parse_map_literal gives Int
     choose
         when invoke at_kind using text{TOK_RBRACE}
             invoke parser_fail using text{empty_map}, line, column
-            give -1
+            give (0 minus 1)
     finish choose
     vary entries as empty List of Int
     vary more as true
@@ -510,13 +510,13 @@ weave parse_map_literal gives Int
         hold key as invoke parse_or
         choose
             when key below 0
-                give -1
+                give (0 minus 1)
         finish choose
         invoke expect_kind using text{TOK_TO}, text{to}
         hold value as invoke parse_or
         choose
             when value below 0
-                give -1
+                give (0 minus 1)
         finish choose
         hold entry as invoke node_new using text{ENTRY}, text{}, text{}, text{}, text{}, eline, ecol
         invoke node_add_child using entry, key
@@ -543,7 +543,7 @@ weave parse_set_literal gives Int
     choose
         when invoke at_kind using text{TOK_RBRACE}
             invoke parser_fail using text{empty_set}, line, column
-            give -1
+            give (0 minus 1)
     finish choose
     vary elements as empty List of Int
     vary more as true
@@ -551,7 +551,7 @@ weave parse_set_literal gives Int
         hold elem as invoke parse_or
         choose
             when elem below 0
-                give -1
+                give (0 minus 1)
             otherwise
                 invoke node_list_append using elements, elem
         finish choose
@@ -575,13 +575,13 @@ weave parse_empty_collection gives Int
     hold t as invoke parse_type_name
     choose
         when invoke length using t is 0
-            give -1
+            give (0 minus 1)
     finish choose
     choose
         when (invoke text_has using t, text{List of }) or (invoke text_has using t, text{Map of }) or (invoke text_has using t, text{Set of })
             give invoke node_new using text{EMPTY}, text{}, text{}, t, text{}, line, column
         otherwise
             invoke parser_fail using text{empty_requires_collection}, line, column
-            give -1
+            give (0 minus 1)
     finish choose
 finish weave
