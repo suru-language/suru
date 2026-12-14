@@ -309,6 +309,8 @@ weave parse_program gives Int
     repeat while more
         set more to false
         choose
+            when invoke at_kind using text{TOK_EOF}
+                note{ end of input }
             when invoke at_kind using text{TOK_NEWLINE}
                 invoke advance_token
                 set more to true
