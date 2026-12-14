@@ -1936,6 +1936,15 @@ int ir_verify(const IrModule *m, char **err_out) {
                         return fail_v(err_out, "set.at type mismatch");
                     }
                 }
+                if (in->op == IR_SET_UNION || in->op == IR_SET_INTERSECTION ||
+                    in->op == IR_SET_DIFFERENCE) {
+                    if (!suru_type_is_set(in->a_type) || in->b_type != in->a_type ||
+                        in->dest_type != in->a_type) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "set algebra operand/result mismatch");
+                    }
+                }
 
                 if (in->op == IR_LIST_LEN) {
                     if (!(suru_type_is_collection(in->a_type) ||
