@@ -26,7 +26,8 @@ weave normalize_int taking raw as Text gives Text
 finish weave
 
 weave error_token taking class as Text, line as Int, column as Int gives Map of Text to Text
-    give invoke token_new using text{ERROR}, class, line, column
+    hold result as invoke token_new using text{ERROR}, class, line, column
+    give result
 finish weave
 
 weave lex_tokens_of taking source as Text gives List of Map of Text to Text

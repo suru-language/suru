@@ -152,9 +152,11 @@ weave parse_statement gives Int
             invoke expect_kind using text{TOK_NEWLINE}, text{newline}
             choose
                 when mutable_
-                    give invoke node_new using text{VAR_DECL}, name, text{vary}, text{}, text{}, line, column
+                    hold result as invoke node_new using text{VAR_DECL}, name, text{vary}, text{}, text{}, line, column
+                    give result
                 otherwise
-                    give invoke node_new using text{VAR_DECL}, name, text{hold}, text{}, text{}, line, column
+                    hold result as invoke node_new using text{VAR_DECL}, name, text{hold}, text{}, text{}, line, column
+                    give result
             finish choose
         when k is text{TOK_SET}
             invoke advance_token
@@ -189,7 +191,8 @@ weave parse_statement gives Int
             choose
                 when invoke at_kind using text{TOK_NEWLINE}
                     invoke advance_token
-                    give invoke node_new using text{GIVE}, text{}, text{}, text{}, text{}, line, column
+                    hold result as invoke node_new using text{GIVE}, text{}, text{}, text{}, text{}, line, column
+                    give result
                 otherwise
                     hold expr as invoke parse_or
                     choose
@@ -208,7 +211,8 @@ weave parse_statement gives Int
                     give (0 minus 1)
             finish choose
             invoke expect_kind using text{TOK_NEWLINE}, text{newline}
-            hold stmt as invoke node_new using text{INVOKE}, invoke node_name using call, text{}, text{}, text{}, line, column
+            hold callee as invoke node_name using call
+            hold stmt as invoke node_new using text{INVOKE}, callee, text{}, text{}, text{}, line, column
             invoke attach_children using stmt, invoke node_children using call
             give stmt
         when k is text{TOK_CHOOSE}
@@ -219,12 +223,14 @@ weave parse_statement gives Int
             invoke advance_token
             invoke expect_kind using text{TOK_REPEAT}, text{repeat}
             invoke expect_kind using text{TOK_NEWLINE}, text{newline}
-            give invoke node_new using text{LEAVE}, text{}, text{}, text{}, text{}, line, column
+            hold result as invoke node_new using text{LEAVE}, text{}, text{}, text{}, text{}, line, column
+            give result
         when k is text{TOK_SKIP}
             invoke advance_token
             invoke expect_kind using text{TOK_REPEAT}, text{repeat}
             invoke expect_kind using text{TOK_NEWLINE}, text{newline}
-            give invoke node_new using text{SKIP}, text{}, text{}, text{}, text{}, line, column
+            hold result as invoke node_new using text{SKIP}, text{}, text{}, text{}, text{}, line, column
+            give result
         otherwise
             invoke parser_fail using text{expected_statement}, line, column
             give (0 minus 1)

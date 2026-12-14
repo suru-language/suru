@@ -153,21 +153,26 @@ weave parse_primary gives Int
         when k is text{TOK_INT}
             hold v as invoke cur_text using text{value}
             invoke advance_token
-            give invoke node_new using text{INT}, text{}, v, text{}, text{}, line, column
+            hold result as invoke node_new using text{INT}, text{}, v, text{}, text{}, line, column
+            give result
         when k is text{TOK_TEXT}
             hold v as invoke cur_text using text{value}
             invoke advance_token
-            give invoke node_new using text{TEXT}, text{}, v, text{}, text{}, line, column
+            hold result as invoke node_new using text{TEXT}, text{}, v, text{}, text{}, line, column
+            give result
         when k is text{TOK_TRUE}
             invoke advance_token
-            give invoke node_new using text{BOOL}, text{}, text{true}, text{}, text{}, line, column
+            hold result as invoke node_new using text{BOOL}, text{}, text{true}, text{}, text{}, line, column
+            give result
         when k is text{TOK_FALSE}
             invoke advance_token
-            give invoke node_new using text{BOOL}, text{}, text{false}, text{}, text{}, line, column
+            hold result as invoke node_new using text{BOOL}, text{}, text{false}, text{}, text{}, line, column
+            give result
         when k is text{TOK_IDENT}
             hold name as invoke cur_text using text{value}
             invoke advance_token
-            give invoke node_new using text{IDENT}, name, text{}, text{}, text{}, line, column
+            hold result as invoke node_new using text{IDENT}, name, text{}, text{}, text{}, line, column
+            give result
         when k is text{TOK_LPAREN}
             invoke advance_token
             hold inner as invoke parse_or
@@ -368,7 +373,8 @@ weave parse_relational gives Int
                 when rhs below 0
                     give (0 minus 1)
             finish choose
-            give invoke binary_node using op, lhs, rhs, line, column
+            hold result as invoke binary_node using op, lhs, rhs, line, column
+            give result
         otherwise
             give lhs
     finish choose
@@ -399,7 +405,8 @@ weave parse_equality gives Int
                 when rhs below 0
                     give (0 minus 1)
             finish choose
-            give invoke binary_node using op, lhs, rhs, line, column
+            hold result as invoke binary_node using op, lhs, rhs, line, column
+            give result
         otherwise
             give lhs
     finish choose
@@ -579,7 +586,8 @@ weave parse_empty_collection gives Int
     finish choose
     choose
         when (invoke text_has using t, text{List of }) or (invoke text_has using t, text{Map of }) or (invoke text_has using t, text{Set of })
-            give invoke node_new using text{EMPTY}, text{}, text{}, t, text{}, line, column
+            hold result as invoke node_new using text{EMPTY}, text{}, text{}, t, text{}, line, column
+            give result
         otherwise
             invoke parser_fail using text{empty_requires_collection}, line, column
             give (0 minus 1)
