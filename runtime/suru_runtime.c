@@ -106,6 +106,7 @@ struct SuruObject {
         struct {
             char *bytes;
             size_t len;
+            size_t cp_len;
             uint64_t hash;
         } text;
     } u;
@@ -299,12 +300,21 @@ long long suru_equal_ref(int kind, const SuruObject *a, const SuruObject *b) {
 /* ------------------------------------------------------------------ */
 /*  Text                                                              */
 /* ------------------------------------------------------------------ */
+static size_t utf8_count_codepoints(const char *bytes, size_t len) {
+    size_t n = 0;
+    for (size_t i = 0; i < len; i++) {
+        if (((unsigned char)bytes[i] & 0xC0) != 0x80) n++;
+    }
+    return n;
+}
+
 static SuruObject *text_new(const char *bytes, size_t len) {
     SuruObject *t = object_new(OBJ_TEXT);
     t->u.text.bytes = (char *)checked_alloc(len + 1, 1);
     if (len) memcpy(t->u.text.bytes, bytes, len);
     t->u.text.bytes[len] = '\0';
     t->u.text.len = len;
+    t->u.text.cp_len = utf8_count_codepoints(t->u.text.bytes, len);
     t->u.text.hash = hash_bytes(t->u.text.bytes, len);
     return t;
 }
@@ -340,11 +350,43 @@ SuruText *suru_text_of_bool(int value) {
 
 long long suru_text_length(const SuruText *t) {
     if (!t) runtime_error(NULL, 0, "length of a null text");
-    long long n = 0;
-    for (size_t i = 0; i < t->u.text.len; i++) {
-        if (((unsigned char)t->u.text.bytes[i] & 0xC0) != 0x80) n++;
-    }
-    return n;
+    return (long long)t->u.text.cp_len;
+}
+
+long long suru_text_byte_length(const SuruText *t) {
+    if (!t) runtime_error(NULL, 0, "byte length of a null text");
+    return (long long)t->u.text.len;
+}
+
+SuruText *suru_text_char_at_byte(const SuruText *t, long long offset,
+                                 const char *file, long long line) {
+    if (!t) runtime_error(file, line, "text iteration over a null text");
+    if (offset < 0 || (size_t)offset >= t->u.text.len)
+        runtime_error(file, line,
+                      "text byte offset %lld out of range for text of %zu bytes",
+                      offset, t->u.text.len);
+    size_t n = utf8_sequence_length(
+        (const unsigned char *)t->u.text.bytes + offset,
+        t->u.text.len - (size_t)offset);
+    if (n == 0) runtime_error(file, line, "text is not valid UTF-8");
+    return text_new(t->u.text.bytes + offset, n);
+}
+
+long long suru_text_advance(const SuruText *t, long long offset) {
+    if (!t) runtime_error(NULL, 0, "text iteration over a null text");
+    if (offset < 0 || (size_t)offset >= t->u.text.len)
+        runtime_error(NULL, 0, "text iterator advanced past the end");
+    size_t n = utf8_sequence_length(
+        (const unsigned char *)t->u.text.bytes + offset,
+        t->u.text.len - (size_t)offset);
+    if (n == 0) runtime_error(NULL, 0, "text is not valid UTF-8");
+    return offset + (long long)n;
+}
+
+void suru_global_uninitialized(const char *name, const char *file,
+                               long long line) {
+    runtime_error(file, line,
+                  "global '%s' used before initialization", name ? name : "?");
 }
 
 /* Length in bytes of the UTF-8 sequence starting at s, or 0 if malformed. */
