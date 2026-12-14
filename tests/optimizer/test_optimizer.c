@@ -162,7 +162,8 @@ static void test_folding(void) {
     CHECK(m != NULL, "text-eq pipeline valid");
     if (m) {
         IrFunction *e = find_fn(m, "_suru_entry");
-        CHECK(e && count_op(e, IR_BINOP) == 0, "text equality folded");
+        CHECK(e && count_op(e, IR_BINOP) == 1,
+              "text equality is not folded (runtime objects)");
         ir_free(m);
     }
 }

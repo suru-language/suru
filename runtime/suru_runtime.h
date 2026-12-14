@@ -65,6 +65,8 @@ SuruList *suru_list_int(long long count, const long long *values);
 SuruList *suru_list_bool(long long count, const long long *values);
 SuruList *suru_list_text(long long count, SuruText *const *values);
 SuruList *suru_list_ref(long long count, SuruObject *const *values);
+SuruList *suru_list_ref_kind(int element_kind, long long count,
+                             SuruObject *const *values);
 
 long long suru_list_at_int(const SuruList *list, long long index,
                            const char *file, long long line);

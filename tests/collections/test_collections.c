@@ -193,9 +193,9 @@ static void test_maps(void) {
     CHECK(rejected("mp_iter.suru",
         "hold m as map{1 to 2}\nrepeat each x in m\n    show x\nfinish repeat\n",
         "indexing requires a list"), "map iteration pending M6");
-    CHECK(rejected("mp_eq.suru",
-        "hold a as map{1 to 2}\nhold b as map{1 to 2}\nshow a is b\n",
-        "equality on collections"), "map equality pending M4");
+    CHECK(accepted("mp_eq.suru",
+        "hold a as map{1 to 2}\nhold b as map{1 to 2}\nshow a is b\n"),
+        "map structural equality");
     CHECK(accepted("mp_nested.suru",
         "hold m as empty Map of Text to List of Int\n"), "nested map value valid");
 }

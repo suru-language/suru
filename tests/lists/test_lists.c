@@ -191,9 +191,9 @@ static void test_invalid_lists(void) {
     CHECK(rejected_with("e_index_text.suru",
         "hold xs as list{1}\nshow xs at text{a}\n", "must be Int"),
           "text index rejected");
-    CHECK(rejected_with("v_list_eq.suru",
-        "hold xs as list{1}\nhold ys as list{1}\nshow xs is ys\n",
-        "equality on collections"), "list equality pending M4");
+    CHECK(accepted("v_list_eq.suru",
+        "hold xs as list{1}\nhold ys as list{1}\nshow xs is ys\n"),
+        "list structural equality");
     CHECK(rejected_with("e_len_zero.suru",
         "show invoke length using\n", "exactly 1 argument"), "length no arg rejected");
     CHECK(rejected_with("e_len_two.suru",

@@ -104,48 +104,59 @@ static void test_shared_iteration_snapshot(void) {
 static void test_maps(void) {
     for (int i = 0; i < 500; i++) {
         SuruMap *m = suru_map_empty(SURU_KIND_TEXT, SURU_KIND_INT);
-        suru_map_insert(m, 0, "alpha", 1, NULL, NULL, 0);
-        suru_map_insert(m, 0, "beta", 2, NULL, NULL, 0);
+        SuruText *alpha = suru_text_from_cstr("alpha");
+        SuruText *beta = suru_text_from_cstr("beta");
+        suru_map_insert(m, 0, (const char *)alpha, 1, NULL, NULL, 0);
+        suru_map_insert(m, 0, (const char *)beta, 2, NULL, NULL, 0);
         long long out_i = 0;
-        suru_map_get(m, 0, "beta", &out_i, NULL, NULL, 0);
-        if (out_i != 2) { CHECK(0, "map get"); suru_release(m); return; }
-        suru_map_remove(m, 0, "alpha", NULL, 0);
+        suru_map_get(m, 0, (const char *)beta, &out_i, NULL, NULL, 0);
+        if (out_i != 2) { CHECK(0, "map get"); }
+        CHECK(suru_map_contains(m, 0, (const char *)alpha) != 0, "content key lookup");
+        suru_map_remove(m, 0, (const char *)alpha, NULL, 0);
+        suru_release((SuruObject *)alpha);
+        suru_release((SuruObject *)beta);
         suru_release(m);
     }
     expect_live(0, "500 map lifecycles reclaimed");
 
     SuruMap *m = suru_map_empty(SURU_KIND_TEXT, SURU_KIND_TEXT);
-    suru_map_insert(m, 0, "k", 0, "v1", NULL, 0);
-    CHECK(suru_map_contains(m, 0, "k") != 0, "text key content lookup");
-    CHECK(suru_map_contains(m, 0, "nope") == 0, "absent text key");
+    SuruText *k = suru_text_from_cstr("k");
+    SuruText *v1 = suru_text_from_cstr("v1");
+    suru_map_insert(m, 0, (const char *)k, 0, (const char *)v1, NULL, 0);
+    CHECK(suru_map_contains(m, 0, (const char *)k) != 0, "text key content lookup");
+    {
+        SuruText *nope = suru_text_from_cstr("nope");
+        CHECK(suru_map_contains(m, 0, (const char *)nope) == 0, "absent text key");
+        suru_release((SuruObject *)nope);
+    }
     void *out_s = NULL;
-    SuruText *want = suru_text_from_cstr("v1");
-    suru_map_get(m, 0, "k", NULL, &out_s, NULL, 0);
-    CHECK(out_s && suru_equal_ref(SURU_KIND_TEXT, out_s, want),
-          "text value retrieval");
+    suru_map_get(m, 0, (const char *)k, NULL, &out_s, NULL, 0);
+    CHECK(out_s && suru_equal_ref(SURU_KIND_TEXT, out_s, v1), "text value retrieval");
     suru_release((SuruObject *)out_s);
-    suru_release(want);
 
-    suru_map_replace(m, 0, "k", 0, "v2", NULL, 0);
-    want = suru_text_from_cstr("v2");
+    SuruText *v2 = suru_text_from_cstr("v2");
+    suru_map_replace(m, 0, (const char *)k, 0, (const char *)v2, NULL, 0);
     out_s = NULL;
-    suru_map_get(m, 0, "k", NULL, &out_s, NULL, 0);
-    CHECK(out_s && suru_equal_ref(SURU_KIND_TEXT, out_s, want),
-          "text value replacement");
+    suru_map_get(m, 0, (const char *)k, NULL, &out_s, NULL, 0);
+    CHECK(out_s && suru_equal_ref(SURU_KIND_TEXT, out_s, v2), "text value replacement");
     suru_release((SuruObject *)out_s);
-    suru_release(want);
+    suru_release((SuruObject *)v1);
+    suru_release((SuruObject *)v2);
 
     /* COW clone of a map is independent. */
     SuruMap *slot = m;
     suru_retain(m);
     SuruMap *copy = suru_prepare_mutation(&slot);
     CHECK(copy != m, "shared map detaches");
-    suru_map_insert(copy, 0, "extra", 0, "yes", NULL, 0);
-    CHECK(suru_map_contains(m, 0, "extra") == 0, "original map unchanged");
-    CHECK(suru_map_contains(copy, 0, "extra") != 0, "copy has new key");
+    SuruText *extra = suru_text_from_cstr("extra");
+    suru_map_insert(copy, 0, (const char *)extra, 0, (const char *)extra, NULL, 0);
+    CHECK(suru_map_contains(m, 0, (const char *)extra) == 0, "original map unchanged");
+    CHECK(suru_map_contains(copy, 0, (const char *)extra) != 0, "copy has new key");
 
     suru_release(m);
     suru_release(copy);
+    suru_release((SuruObject *)extra);
+    suru_release((SuruObject *)k);
     expect_live(0, "map COW reclaimed");
 }
 

@@ -468,6 +468,19 @@ SuruList *suru_list_ref(long long count, SuruObject *const *values) {
     return o;
 }
 
+SuruList *suru_list_ref_kind(int element_kind, long long count,
+                             SuruObject *const *values) {
+    SuruObject *o = object_new(OBJ_LIST);
+    o->u.seq.elem_kind = element_kind;
+    seq_grow(o, count);
+    for (long long i = 0; i < count; i++) {
+        o->u.seq.items[i] = v_obj(element_kind, values[i]);
+        suru_retain(values[i]);
+    }
+    o->u.seq.length = count;
+    return o;
+}
+
 long long suru_list_length(const SuruList *l) {
     if (!l || l->obj_kind != OBJ_LIST)
         runtime_error(NULL, 0, "length of a non-list");

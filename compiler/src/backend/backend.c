@@ -95,6 +95,7 @@ typedef struct {
     LLVMValueRef fn_list_at_int;
     LLVMValueRef fn_list_at_text;
     LLVMValueRef fn_list_at_bool;
+    LLVMValueRef fn_list_at_ref;
     LLVMTypeRef ty_show_list_fn;
     LLVMTypeRef ty_list_int_fn;
     LLVMTypeRef ty_list_text_fn;
@@ -103,6 +104,7 @@ typedef struct {
     LLVMTypeRef ty_list_at_int_fn;
     LLVMTypeRef ty_list_at_text_fn;
     LLVMTypeRef ty_list_at_bool_fn;
+    LLVMTypeRef ty_list_at_ref_fn;
 
     const char *source_file;
     const IrModule *ir_module;
@@ -345,16 +347,32 @@ static int gen_binop(FnGen *g, const IrInstr *in) {
         case OP_DIFFERS_FROM: {
             LLVMIntPredicate pred_ne =
                 (in->binop == OP_IS) ? LLVMIntEQ : LLVMIntNE;
-            if (in->a_type == TYPE_TEXT) {
-                LLVMValueRef args[2] = { lhs, rhs };
-                LLVMValueRef cmp = LLVMBuildCall2(be->builder, be->ty_strcmp_fn,
-                                                  be->fn_strcmp, args, 2, "strcmp");
-                LLVMValueRef zero = LLVMConstInt(be->ty_i32, 0, 0);
-                result = LLVMBuildICmp(be->builder, pred_ne, cmp, zero, "texteq");
+            if (suru_type_is_reference(in->a_type)) {
+                int kc = 2;
+                switch (suru_type_kind(in->a_type)) {
+                    case SURU_TYPE_TEXT: kc = 2; break;
+                    case SURU_TYPE_LIST: kc = 4; break;
+                    case SURU_TYPE_MAP:  kc = 5; break;
+                    case SURU_TYPE_SET:  kc = 6; break;
+                    default: kc = 2; break;
+                }
+                LLVMValueRef eqargs[3] = {
+                    LLVMConstInt(be->ty_i32, (unsigned long long)kc, 0), lhs, rhs
+                };
+                LLVMValueRef eq = rt_call(be, "suru_equal_ref", eqargs, 3, "eqv");
+                if (!eq) return 1;
+                LLVMValueRef zero = LLVMConstInt(be->ty_i64, 0, 0);
+                LLVMIntPredicate rp = (in->binop == OP_IS) ? LLVMIntNE : LLVMIntEQ;
+                result = LLVMBuildICmp(be->builder, rp, eq, zero, "refeq");
             } else {
                 LLVMIntPredicate pred =
                     (in->binop == OP_IS) ? LLVMIntEQ : LLVMIntNE;
                 result = LLVMBuildICmp(be->builder, pred, lhs, rhs, "eq");
+            }
+            /* Operand references are owned temporaries; release them. */
+            if (suru_type_is_reference(in->a_type)) {
+                rt_release(be, lhs);
+                rt_release(be, rhs);
             }
             break;
         }
@@ -505,7 +523,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
         }
         case IR_LIST_MAKE: {
             SuruType elem = suru_type_element(in->dest_type);
-            if (!suru_type_is_scalar(elem)) return 1; /* nested: M4 */
+            if (!suru_type_is_value(elem)) return 1;
             LLVMTypeRef elem_ty = (elem == TYPE_TEXT) ? be->ty_ptr : be->ty_i64;
             char nm[64];
             snprintf(nm, sizeof(nm), "listvals.%d", g->list_counter++);
@@ -526,6 +544,15 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef args[2] = { count, arr };
             LLVMValueRef callee;
             LLVMTypeRef callee_ty;
+            if (suru_type_is_collection(elem)) {
+                LLVMValueRef rkargs[3] = { rt_kind_const(be, elem), count, arr };
+                LLVMValueRef r = rt_call(be, "suru_list_ref_kind", rkargs, 3, "list");
+                if (!r) return 1;
+                for (int a = 0; a < in->n_args; a++)
+                    rt_release(be, temp_get(g, in->arg_temps[a]));
+                temp_set(g, in->dest, r);
+                return 0;
+            }
             if (elem == TYPE_INT) {
                 callee = be->fn_list_int; callee_ty = be->ty_list_int_fn;
             } else if (elem == TYPE_TEXT) {
@@ -560,6 +587,8 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
                 callee = be->fn_list_at_text; callee_ty = be->ty_list_at_text_fn;
             } else if (in->dest_type == TYPE_BOOL) {
                 callee = be->fn_list_at_bool; callee_ty = be->ty_list_at_bool_fn;
+            } else if (suru_type_is_collection(in->dest_type)) {
+                callee = be->fn_list_at_ref; callee_ty = be->ty_list_at_ref_fn;
             } else {
                 return 1;
             }
@@ -644,7 +673,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             };
             if (!rt_call(be, "suru_map_get", args, 7, "")) return 1;
             LLVMValueRef r;
-            if (vt == TYPE_TEXT) {
+            if (suru_type_is_reference(vt)) {
                 r = LLVMBuildLoad2(be->builder, be->ty_ptr, out_s, "mget");
             } else {
                 r = LLVMBuildLoad2(be->builder, be->ty_i64, out_i, "mget");
@@ -681,6 +710,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef args[2] = { listv, as_rt_scalar(be, v, elem) };
             const char *name = (elem == TYPE_TEXT) ? "suru_list_append_text"
                                : (elem == TYPE_BOOL ? "suru_list_append_bool"
+                               : suru_type_is_collection(elem) ? "suru_list_append_ref"
                                                     : "suru_list_append_int");
             if (!rt_call(be, name, args, 2, "")) return 1;
             if (suru_type_is_reference(elem)) rt_release(be, v);
@@ -700,6 +730,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             };
             const char *name = (elem == TYPE_TEXT) ? "suru_list_replace_text"
                                : (elem == TYPE_BOOL ? "suru_list_replace_bool"
+                               : suru_type_is_collection(elem) ? "suru_list_replace_ref"
                                                     : "suru_list_replace_int");
             if (!rt_call(be, name, args, 5, "")) return 1;
             if (suru_type_is_reference(elem)) rt_release(be, val);
@@ -923,12 +954,15 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         LLVMTypeRef p1_i64[1] = { be.ty_i64 };
         be.ty_show_int_fn = LLVMFunctionType(be.ty_void, p1_i64, 1, 0);
         be.fn_show_int = LLVMAddFunction(be.module, SURU_RT_SHOW_INT, be.ty_show_int_fn);
+        fn_type_put(&be, SURU_RT_SHOW_INT, be.ty_show_int_fn);
         LLVMTypeRef p1_ptr[1] = { be.ty_ptr };
         be.ty_show_text_fn = LLVMFunctionType(be.ty_void, p1_ptr, 1, 0);
         be.fn_show_text = LLVMAddFunction(be.module, SURU_RT_SHOW_TEXT, be.ty_show_text_fn);
+        fn_type_put(&be, SURU_RT_SHOW_TEXT, be.ty_show_text_fn);
         LLVMTypeRef p1_i1[1] = { be.ty_i1 };
         be.ty_show_bool_fn = LLVMFunctionType(be.ty_void, p1_i1, 1, 0);
         be.fn_show_bool = LLVMAddFunction(be.module, SURU_RT_SHOW_BOOL, be.ty_show_bool_fn);
+        fn_type_put(&be, SURU_RT_SHOW_BOOL, be.ty_show_bool_fn);
         LLVMTypeRef p2_ptr[2] = { be.ty_ptr, be.ty_ptr };
         be.ty_strcmp_fn = LLVMFunctionType(be.ty_i32, p2_ptr, 2, 0);
         be.fn_strcmp = LLVMAddFunction(be.module, "strcmp", be.ty_strcmp_fn);
@@ -959,6 +993,9 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         be.fn_list_at_text = LLVMAddFunction(be.module, "suru_list_at_text", be.ty_list_at_text_fn);
         be.ty_list_at_bool_fn = LLVMFunctionType(be.ty_i64, p_at_int, 4, 0);
         be.fn_list_at_bool = LLVMAddFunction(be.module, "suru_list_at_bool", be.ty_list_at_bool_fn);
+        be.ty_list_at_ref_fn = LLVMFunctionType(be.ty_ptr, p_at_int, 4, 0);
+        fn_type_put(&be, "suru_list_at_ref", be.ty_list_at_ref_fn);
+        be.fn_list_at_ref = LLVMAddFunction(be.module, "suru_list_at_ref", be.ty_list_at_ref_fn);
     }
 
     be.source_file = m->source_file;
@@ -1001,6 +1038,10 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         LLVMTypeRef ty_from = LLVMFunctionType(be.ty_ptr, p1p, 1, 0);
         fn_type_put(&be, "suru_text_from_cstr", ty_from);
         LLVMAddFunction(be.module, "suru_text_from_cstr", ty_from);
+        LLVMTypeRef p_rk[3] = { be.ty_i32, be.ty_i64, be.ty_ptr };
+        LLVMTypeRef ty_rk = LLVMFunctionType(be.ty_ptr, p_rk, 3, 0);
+        fn_type_put(&be, "suru_list_ref_kind", ty_rk);
+        LLVMAddFunction(be.module, "suru_list_ref_kind", ty_rk);
         LLVMTypeRef ty_tlen = LLVMFunctionType(be.ty_i64, p1p, 1, 0);
         fn_type_put(&be, "suru_text_length", ty_tlen);
         LLVMAddFunction(be.module, "suru_text_length", ty_tlen);
@@ -1049,6 +1090,8 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         LLVMTypeRef ty_app_t = LLVMFunctionType(be.ty_void, p_app_t, 2, 0);
         fn_type_put(&be, "suru_list_append_text", ty_app_t);
         LLVMAddFunction(be.module, "suru_list_append_text", ty_app_t);
+        fn_type_put(&be, "suru_list_append_ref", ty_app_t);
+        LLVMAddFunction(be.module, "suru_list_append_ref", ty_app_t);
 
         LLVMTypeRef p_rep_i[5] = { be.ty_ptr, be.ty_i64, be.ty_i64, be.ty_ptr, be.ty_i64 };
         LLVMTypeRef ty_rep_i = LLVMFunctionType(be.ty_void, p_rep_i, 5, 0);
@@ -1060,6 +1103,10 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         LLVMTypeRef ty_rep_t = LLVMFunctionType(be.ty_void, p_rep_t, 5, 0);
         fn_type_put(&be, "suru_list_replace_text", ty_rep_t);
         LLVMAddFunction(be.module, "suru_list_replace_text", ty_rep_t);
+        LLVMTypeRef p_rep_r[5] = { be.ty_ptr, be.ty_i64, be.ty_ptr, be.ty_ptr, be.ty_i64 };
+        LLVMTypeRef ty_rep_r = LLVMFunctionType(be.ty_void, p_rep_r, 5, 0);
+        fn_type_put(&be, "suru_list_replace_ref", ty_rep_r);
+        LLVMAddFunction(be.module, "suru_list_replace_ref", ty_rep_r);
 
         LLVMTypeRef p_rm[4] = { be.ty_ptr, be.ty_i64, be.ty_ptr, be.ty_i64 };
         LLVMTypeRef ty_rm = LLVMFunctionType(be.ty_void, p_rm, 4, 0);
