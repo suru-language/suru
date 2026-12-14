@@ -273,7 +273,7 @@ weave parse_function gives Int
         when invoke at_kind using text{TOK_GIVES}
             invoke advance_token
             hold rt as invoke parse_type_name
-            set ast_type at id to rt
+            invoke replace using ast_type, id, rt
     finish choose
     invoke expect_kind using text{TOK_NEWLINE}, text{newline}
     vary more2 as true
