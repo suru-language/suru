@@ -439,6 +439,45 @@ static SuruType type_of_builtin(SemAnalyzer *sa, const AstNode *call,
         return want_value ? TYPE_TEXT : TYPE_NOTHING;
     }
 
+    /* sorted / sorted_keys: deterministic ordered copy */
+    if (strcmp(name, "sorted") == 0 || strcmp(name, "sorted_keys") == 0) {
+        if (n != 1) {
+            set_error(sa, call->line, call->column,
+                      "%s expects 1 argument, got %d", name, n);
+            for (int i = 0; i < n; i++) (void)type_arg(sa, call, i);
+            return TYPE_ERROR;
+        }
+        SuruType ct = type_arg(sa, call, 0);
+        if (ct == TYPE_ERROR) return TYPE_ERROR;
+        SuruType ordered;
+        if (strcmp(name, "sorted") == 0) {
+            if (!suru_type_is_set(ct)) {
+                set_error(sa, call->args[0]->line, call->args[0]->column,
+                          "sorted requires a Set (got %s)",
+                          suru_type_to_string(ct));
+                return TYPE_ERROR;
+            }
+            ordered = suru_type_element(ct);
+        } else {
+            if (!suru_type_is_map(ct)) {
+                set_error(sa, call->args[0]->line, call->args[0]->column,
+                          "sorted_keys requires a Map (got %s)",
+                          suru_type_to_string(ct));
+                return TYPE_ERROR;
+            }
+            ordered = suru_type_key(ct);
+        }
+        if (!(suru_type_is_scalar(ordered) ||
+              suru_type_kind(ordered) == SURU_TYPE_TEXT)) {
+            set_error(sa, call->args[0]->line, call->args[0]->column,
+                      "%s requires Int, Bool, or Text %s (got %s)", name,
+                      strcmp(name, "sorted") == 0 ? "elements" : "keys",
+                      suru_type_to_string(ordered));
+            return TYPE_ERROR;
+        }
+        return want_value ? suru_type_list(ordered) : TYPE_NOTHING;
+    }
+
     /* union/intersection/difference: Set, Set -> new Set */
     if (strcmp(name, "union") == 0 || strcmp(name, "intersection") == 0 ||
         strcmp(name, "difference") == 0) {

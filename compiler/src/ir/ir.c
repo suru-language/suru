@@ -445,6 +445,28 @@ static Value lower_call(LowerCtx *c, const AstNode *call) {
         return val_temp(t, TYPE_TEXT);
     }
 
+    /* ---- sorted views ---- */
+    if (strcmp(name, "sorted") == 0 || strcmp(name, "sorted_keys") == 0) {
+        if (call->n_args != 1) {
+            lerr(c, call->line, call->column, "%s arity", name);
+            return bad;
+        }
+        Value a = lower_expr(c, call->args[0]);
+        if (c->fail) return bad;
+        int at = materialize(c, a);
+        int t = new_temp(c);
+        IrInstr *in = block_add_instr(cur_block(c));
+        in->op = strcmp(name, "sorted") == 0 ? IR_SET_SORTED : IR_MAP_SORTED_KEYS;
+        in->dest = t;
+        SuruType elem = strcmp(name, "sorted") == 0
+                            ? suru_type_element(a.type) : suru_type_key(a.type);
+        in->dest_type = suru_type_list(elem);
+        in->a_temp = at;
+        in->a_type = a.type;
+        in->line = call->line;
+        return val_temp(t, in->dest_type);
+    }
+
     /* ---- pure set algebra ---- */
     if (strcmp(name, "union") == 0 || strcmp(name, "intersection") == 0 ||
         strcmp(name, "difference") == 0) {
