@@ -791,37 +791,6 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             temp_set(g, in->dest, r);
             return 0;
         }
-        case IR_TEXT_AT: {
-            LLVMValueRef a = temp_get(g, in->a_temp);
-            LLVMValueRef b = temp_get(g, in->b_temp);
-            if (!a || !b) return 1;
-            LLVMValueRef args[4] = { a, b, src_file_ptr(g), line_const(g, in->line) };
-            LLVMValueRef r = rt_call(be, "suru_text_at", args, 4, "tat");
-            if (!r) return 1;
-            rt_release(be, a);
-            temp_set(g, in->dest, r);
-            return 0;
-        }
-        case IR_TEXT_GATHER: {
-            LLVMValueRef a = temp_get(g, in->a_temp);
-            if (!a) return 1;
-            LLVMValueRef args[1] = { a };
-            LLVMValueRef r = rt_call(be, "suru_text_gather", args, 1, "tga");
-            if (!r) return 1;
-            rt_release(be, a);
-            temp_set(g, in->dest, r);
-            return 0;
-        }
-        case IR_TEXT_READ: {
-            LLVMValueRef a = temp_get(g, in->a_temp);
-            if (!a) return 1;
-            LLVMValueRef args[3] = { a, src_file_ptr(g), line_const(g, in->line) };
-            LLVMValueRef r = rt_call(be, "suru_text_read_file", args, 3, "trd");
-            if (!r) return 1;
-            rt_release(be, a);
-            temp_set(g, in->dest, r);
-            return 0;
-        }
         case IR_TEXT_JOIN: {
             LLVMValueRef a = temp_get(g, in->a_temp);
             LLVMValueRef b = temp_get(g, in->b_temp);
