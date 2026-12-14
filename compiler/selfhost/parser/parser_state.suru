@@ -68,7 +68,8 @@ weave cur_kind gives Text
 finish weave
 
 weave peek_kind gives Text
-    hold tok as invoke token_at using ps_pos plus 1
+    hold next as ps_pos plus 1
+    hold tok as invoke token_at using next
     give invoke get using tok, text{kind}
 finish weave
 
@@ -84,12 +85,14 @@ finish weave
 
 weave cur_line gives Int
     hold tok as invoke token_at using ps_pos
-    give 0 plus (invoke text_to_int using invoke get using tok, text{line})
+    hold raw as invoke get using tok, text{line}
+    give 0 plus (invoke text_to_int using raw)
 finish weave
 
 weave cur_column gives Int
     hold tok as invoke token_at using ps_pos
-    give 0 plus (invoke text_to_int using invoke get using tok, text{column})
+    hold raw as invoke get using tok, text{column}
+    give 0 plus (invoke text_to_int using raw)
 finish weave
 
 weave advance_token
@@ -137,7 +140,8 @@ weave node_new taking kind as Text, name as Text, value as Text, node_type as Te
     invoke append using ast_column, column
     hold id as (invoke length using ast_kind) minus 1
     vary children as empty List of Int
-    invoke insert using ast_children, invoke text_of using id, children
+    hold id_text as invoke text_of using id
+    invoke insert using ast_children, id_text, children
     give id
 finish weave
 

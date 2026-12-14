@@ -35,7 +35,7 @@ weave text_to_int taking s as Text gives Int
         hold c as invoke at using s, i
         choose
             when i is 0 and c is text{-}
-                set sign to -1
+                set sign to 0 minus 1
             otherwise
                 set out to (out times 10) plus (invoke digit_value using c)
         finish choose
