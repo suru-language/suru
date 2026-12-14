@@ -88,7 +88,7 @@ finish weave
 weave take_call_name gives Text
     hold b as invoke builtin_call_name
     choose
-        when invoke length using b above 0
+        when (invoke length using b) above 0
             invoke advance_token
             give b
         otherwise
@@ -203,7 +203,7 @@ weave parse_primary gives Int
 finish weave
 
 weave parse_postfix gives Int
-    hold lhs as invoke parse_primary
+    vary lhs as invoke parse_primary
     choose
         when lhs below 0
             give (0 minus 1)
@@ -212,7 +212,7 @@ weave parse_postfix gives Int
     repeat while more
         set more to false
         choose
-            when invoke at_kind using text{TOK_AT} and not (invoke peek_kind is text{TOK_LEAST}) and not (invoke peek_kind is text{TOK_MOST})
+            when (invoke at_kind using text{TOK_AT}) and not (invoke peek_kind is text{TOK_LEAST}) and not (invoke peek_kind is text{TOK_MOST})
                 hold line as invoke cur_line
                 hold column as invoke cur_column
                 invoke advance_token
@@ -264,7 +264,7 @@ weave parse_unary gives Int
 finish weave
 
 weave parse_multiplicative gives Int
-    hold lhs as invoke parse_unary
+    vary lhs as invoke parse_unary
     choose
         when lhs below 0
             give (0 minus 1)
@@ -274,25 +274,25 @@ weave parse_multiplicative gives Int
         set more to false
         hold line as invoke cur_line
         hold column as invoke cur_column
-        hold op as text{}
+        vary op as text{}
         choose
             when invoke at_kind using text{TOK_TIMES}
                 invoke advance_token
                 set op to text{times}
                 set more to true
-            when invoke at_kind using text{TOK_DIVIDED} and invoke peek_kind is text{TOK_BY}
+            when (invoke at_kind using text{TOK_DIVIDED}) and (invoke peek_kind is text{TOK_BY})
                 invoke advance_token
                 invoke advance_token
                 set op to text{divided by}
                 set more to true
-            when invoke at_kind using text{TOK_REMAINDER} and invoke peek_kind is text{TOK_OF}
+            when (invoke at_kind using text{TOK_REMAINDER}) and (invoke peek_kind is text{TOK_OF})
                 invoke advance_token
                 invoke advance_token
                 set op to text{remainder of}
                 set more to true
         finish choose
         choose
-            when invoke length using op above 0
+            when (invoke length using op) above 0
                 hold rhs as invoke parse_unary
                 choose
                     when rhs below 0
@@ -306,7 +306,7 @@ weave parse_multiplicative gives Int
 finish weave
 
 weave parse_additive gives Int
-    hold lhs as invoke parse_multiplicative
+    vary lhs as invoke parse_multiplicative
     choose
         when lhs below 0
             give (0 minus 1)
@@ -316,7 +316,7 @@ weave parse_additive gives Int
         set more to false
         hold line as invoke cur_line
         hold column as invoke cur_column
-        hold op as text{}
+        vary op as text{}
         choose
             when invoke at_kind using text{TOK_PLUS}
                 invoke advance_token
@@ -328,7 +328,7 @@ weave parse_additive gives Int
                 set more to true
         finish choose
         choose
-            when invoke length using op above 0
+            when (invoke length using op) above 0
                 hold rhs as invoke parse_multiplicative
                 choose
                     when rhs below 0
@@ -342,14 +342,14 @@ weave parse_additive gives Int
 finish weave
 
 weave parse_relational gives Int
-    hold lhs as invoke parse_additive
+    vary lhs as invoke parse_additive
     choose
         when lhs below 0
             give (0 minus 1)
     finish choose
     hold line as invoke cur_line
     hold column as invoke cur_column
-    hold op as text{}
+    vary op as text{}
     choose
         when invoke at_kind using text{TOK_ABOVE}
             invoke advance_token
@@ -357,17 +357,17 @@ weave parse_relational gives Int
         when invoke at_kind using text{TOK_BELOW}
             invoke advance_token
             set op to text{below}
-        when invoke at_kind using text{TOK_AT} and invoke peek_kind is text{TOK_LEAST}
+        when (invoke at_kind using text{TOK_AT}) and (invoke peek_kind is text{TOK_LEAST})
             invoke advance_token
             invoke advance_token
             set op to text{at least}
-        when invoke at_kind using text{TOK_AT} and invoke peek_kind is text{TOK_MOST}
+        when (invoke at_kind using text{TOK_AT}) and (invoke peek_kind is text{TOK_MOST})
             invoke advance_token
             invoke advance_token
             set op to text{at most}
     finish choose
     choose
-        when invoke length using op above 0
+        when (invoke length using op) above 0
             hold rhs as invoke parse_additive
             choose
                 when rhs below 0
@@ -381,25 +381,25 @@ weave parse_relational gives Int
 finish weave
 
 weave parse_equality gives Int
-    hold lhs as invoke parse_relational
+    vary lhs as invoke parse_relational
     choose
         when lhs below 0
             give (0 minus 1)
     finish choose
     hold line as invoke cur_line
     hold column as invoke cur_column
-    hold op as text{}
+    vary op as text{}
     choose
         when invoke at_kind using text{TOK_IS}
             invoke advance_token
             set op to text{is}
-        when invoke at_kind using text{TOK_DIFFERS} and invoke peek_kind is text{TOK_FROM}
+        when (invoke at_kind using text{TOK_DIFFERS}) and (invoke peek_kind is text{TOK_FROM})
             invoke advance_token
             invoke advance_token
             set op to text{differs from}
     finish choose
     choose
-        when invoke length using op above 0
+        when (invoke length using op) above 0
             hold rhs as invoke parse_relational
             choose
                 when rhs below 0
@@ -413,7 +413,7 @@ weave parse_equality gives Int
 finish weave
 
 weave parse_and gives Int
-    hold lhs as invoke parse_equality
+    vary lhs as invoke parse_equality
     choose
         when lhs below 0
             give (0 minus 1)
@@ -440,7 +440,7 @@ weave parse_and gives Int
 finish weave
 
 weave parse_or gives Int
-    hold lhs as invoke parse_and
+    vary lhs as invoke parse_and
     choose
         when lhs below 0
             give (0 minus 1)

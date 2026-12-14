@@ -147,7 +147,7 @@ finish weave
 
 weave node_add_child taking parent as Int, child as Int
     hold key as invoke text_of using parent
-    hold kids as invoke get using ast_children, key
+    vary kids as invoke get using ast_children, key
     invoke append using kids, child
     invoke insert using ast_children, key, kids
 finish weave
@@ -200,8 +200,9 @@ weave parser_fail_check_depth
 finish weave
 
 weave node_list_append taking items as List of Int, item as Int gives List of Int
-    invoke append using items, item
-    give items
+    vary copy as items
+    invoke append using copy, item
+    give copy
 finish weave
 
 weave attach_children taking parent as Int, children as List of Int
