@@ -1,0 +1,567 @@
+note{ Self-hosted parser: expression and type grammar. }
+
+weave parse_type_name gives Text
+    invoke parser_fail_check_depth
+    hold k as invoke cur_kind
+    choose
+        when k is text{TOK_INT_TYPE}
+            invoke advance_token
+            give text{Int}
+        when k is text{TOK_TEXT_TYPE}
+            invoke advance_token
+            give text{Text}
+        when k is text{TOK_BOOL_TYPE}
+            invoke advance_token
+            give text{Bool}
+        when k is text{TOK_NOTHING}
+            invoke advance_token
+            give text{Nothing}
+        when k is text{TOK_LIST_TYPE}
+            invoke advance_token
+            invoke expect_kind using text{TOK_OF}, text{of}
+            hold elem as invoke parse_type_name
+            give invoke join using text{List of }, elem
+        when k is text{TOK_SET_TYPE}
+            invoke advance_token
+            invoke expect_kind using text{TOK_OF}, text{of}
+            hold elem as invoke parse_type_name
+            give invoke join using text{Set of }, elem
+        when k is text{TOK_MAP_TYPE}
+            invoke advance_token
+            invoke expect_kind using text{TOK_OF}, text{of}
+            hold key as invoke parse_type_name
+            invoke expect_kind using text{TOK_TO}, text{to}
+            hold value as invoke parse_type_name
+            give invoke join using text{Map of }, key, text{ to }, value
+        otherwise
+            invoke parser_fail using text{expected_type}, invoke cur_line, invoke cur_column
+            give text{}
+    finish choose
+finish weave
+
+weave builtin_call_name gives Text
+    hold k as invoke cur_kind
+    choose
+        when k is text{TOK_LENGTH}       give text{length}
+        when k is text{TOK_APPEND}       give text{append}
+        when k is text{TOK_INSERT}       give text{insert}
+        when k is text{TOK_REMOVE}       give text{remove}
+        when k is text{TOK_REPLACE}      give text{replace}
+        when k is text{TOK_CONTAINS}     give text{contains}
+        when k is text{TOK_GET}          give text{get}
+        when k is text{TOK_JOIN}         give text{join}
+        when k is text{TOK_TEXT_OF}      give text{text_of}
+        when k is text{TOK_ADD}          give text{add}
+        when k is text{TOK_DISCARD}      give text{discard}
+        when k is text{TOK_UNION}        give text{union}
+        when k is text{TOK_INTERSECTION} give text{intersection}
+        when k is text{TOK_DIFFERENCE}   give text{difference}
+        when k is text{TOK_GATHER}       give text{gather}
+        when k is text{TOK_READ_TEXT}    give text{read_text}
+        when k is text{TOK_SORTED}       give text{sorted}
+        when k is text{TOK_SORTED_KEYS}  give text{sorted_keys}
+        when k is text{TOK_AT}           give text{at}
+        otherwise                        give text{}
+    finish choose
+finish weave
+
+weave take_call_name gives Text
+    hold b as invoke builtin_call_name
+    choose
+        when invoke length using b above 0
+            invoke advance_token
+            give b
+        otherwise
+            give invoke take_ident
+    finish choose
+finish weave
+
+weave parse_invocation gives Int
+    invoke parser_fail_check_depth
+    hold line as invoke cur_line
+    hold column as invoke cur_column
+    invoke advance_token
+    hold name as invoke take_call_name
+    choose
+        when invoke length using name is 0
+            give -1
+    finish choose
+    vary args as empty List of Int
+    choose
+        when invoke at_kind using text{TOK_USING}
+            invoke advance_token
+            set ps_depth to ps_depth plus 1
+            choose
+                when not (invoke at_kind using text{TOK_NEWLINE}) and not (invoke at_kind using text{TOK_EOF})
+                    vary more as true
+                    repeat while more
+                        hold arg as invoke parse_or
+                        choose
+                            when arg below 0
+                                give -1
+                            otherwise
+                                invoke node_list_append using args, arg
+                        finish choose
+                        choose
+                            when invoke at_kind using text{TOK_COMMA}
+                                choose
+                                    when ps_depth above 1
+                                        invoke parser_fail using text{nested_call_comma}, invoke cur_line, invoke cur_column
+                                        give -1
+                                    otherwise
+                                        invoke advance_token
+                                        invoke skip_newlines
+                                finish choose
+                            otherwise
+                                set more to false
+                        finish choose
+                    finish repeat
+            finish choose
+            set ps_depth to ps_depth minus 1
+    finish choose
+    hold id as invoke node_new using text{CALL}, name, text{}, text{}, text{}, line, column
+    invoke attach_children using id, args
+    give id
+finish weave
+
+weave parse_primary gives Int
+    invoke parser_fail_check_depth
+    hold line as invoke cur_line
+    hold column as invoke cur_column
+    hold k as invoke cur_kind
+    choose
+        when k is text{TOK_INT}
+            hold v as invoke cur_text using text{value}
+            invoke advance_token
+            give invoke node_new using text{INT}, text{}, v, text{}, text{}, line, column
+        when k is text{TOK_TEXT}
+            hold v as invoke cur_text using text{value}
+            invoke advance_token
+            give invoke node_new using text{TEXT}, text{}, v, text{}, text{}, line, column
+        when k is text{TOK_TRUE}
+            invoke advance_token
+            give invoke node_new using text{BOOL}, text{}, text{true}, text{}, text{}, line, column
+        when k is text{TOK_FALSE}
+            invoke advance_token
+            give invoke node_new using text{BOOL}, text{}, text{false}, text{}, text{}, line, column
+        when k is text{TOK_IDENT}
+            hold name as invoke cur_text using text{value}
+            invoke advance_token
+            give invoke node_new using text{IDENT}, name, text{}, text{}, text{}, line, column
+        when k is text{TOK_LPAREN}
+            invoke advance_token
+            hold inner as invoke parse_or
+            choose
+                when inner below 0
+                    give -1
+            finish choose
+            choose
+                when invoke expect_kind using text{TOK_RPAREN}, text{)}
+                give inner
+            otherwise
+                give -1
+            finish choose
+        when k is text{TOK_INVOKE}
+            give invoke parse_invocation
+        when k is text{TOK_LIST}
+            give invoke parse_list_literal
+        when k is text{TOK_MAP}
+            give invoke parse_map_literal
+        when k is text{TOK_SET}
+            give invoke parse_set_literal
+        when k is text{TOK_EMPTY}
+            give invoke parse_empty_collection
+        otherwise
+            invoke parser_fail using text{expected_expression}, line, column
+            give -1
+    finish choose
+finish weave
+
+weave parse_postfix gives Int
+    hold lhs as invoke parse_primary
+    choose
+        when lhs below 0
+            give -1
+    finish choose
+    vary more as true
+    repeat while more
+        set more to false
+        choose
+            when invoke at_kind using text{TOK_AT} and not (invoke peek_kind is text{TOK_LEAST}) and not (invoke peek_kind is text{TOK_MOST})
+                hold line as invoke cur_line
+                hold column as invoke cur_column
+                invoke advance_token
+                hold idx as invoke parse_primary
+                choose
+                    when idx below 0
+                        give -1
+                    otherwise
+                        hold id as invoke node_new using text{INDEX}, text{}, text{}, text{}, text{}, line, column
+                        invoke node_add_child using id, lhs
+                        invoke node_add_child using id, idx
+                        set lhs to id
+                        set more to true
+                finish choose
+        finish choose
+    finish repeat
+    give lhs
+finish weave
+
+weave parse_unary gives Int
+    invoke parser_fail_check_depth
+    hold line as invoke cur_line
+    hold column as invoke cur_column
+    hold k as invoke cur_kind
+    choose
+        when k is text{TOK_NOT}
+            invoke advance_token
+            hold operand as invoke parse_unary
+            choose
+                when operand below 0
+                    give -1
+            finish choose
+            hold id as invoke node_new using text{UNARY}, text{}, text{}, text{}, text{not}, line, column
+            invoke node_add_child using id, operand
+            give id
+        when k is text{TOK_MINUS}
+            invoke advance_token
+            hold operand as invoke parse_unary
+            choose
+                when operand below 0
+                    give -1
+            finish choose
+            hold id as invoke node_new using text{UNARY}, text{}, text{}, text{}, text{minus}, line, column
+            invoke node_add_child using id, operand
+            give id
+        otherwise
+            give invoke parse_postfix
+    finish choose
+finish weave
+
+weave parse_multiplicative gives Int
+    hold lhs as invoke parse_unary
+    choose
+        when lhs below 0
+            give -1
+    finish choose
+    vary more as true
+    repeat while more
+        set more to false
+        hold line as invoke cur_line
+        hold column as invoke cur_column
+        hold op as text{}
+        choose
+            when invoke at_kind using text{TOK_TIMES}
+                invoke advance_token
+                set op to text{times}
+                set more to true
+            when invoke at_kind using text{TOK_DIVIDED} and invoke peek_kind is text{TOK_BY}
+                invoke advance_token
+                invoke advance_token
+                set op to text{divided by}
+                set more to true
+            when invoke at_kind using text{TOK_REMAINDER} and invoke peek_kind is text{TOK_OF}
+                invoke advance_token
+                invoke advance_token
+                set op to text{remainder of}
+                set more to true
+        finish choose
+        choose
+            when invoke length using op above 0
+                hold rhs as invoke parse_unary
+                choose
+                    when rhs below 0
+                        give -1
+                    otherwise
+                        set lhs to invoke binary_node using op, lhs, rhs, line, column
+                finish choose
+        finish choose
+    finish repeat
+    give lhs
+finish weave
+
+weave parse_additive gives Int
+    hold lhs as invoke parse_multiplicative
+    choose
+        when lhs below 0
+            give -1
+    finish choose
+    vary more as true
+    repeat while more
+        set more to false
+        hold line as invoke cur_line
+        hold column as invoke cur_column
+        hold op as text{}
+        choose
+            when invoke at_kind using text{TOK_PLUS}
+                invoke advance_token
+                set op to text{plus}
+                set more to true
+            when invoke at_kind using text{TOK_MINUS}
+                invoke advance_token
+                set op to text{minus}
+                set more to true
+        finish choose
+        choose
+            when invoke length using op above 0
+                hold rhs as invoke parse_multiplicative
+                choose
+                    when rhs below 0
+                        give -1
+                    otherwise
+                        set lhs to invoke binary_node using op, lhs, rhs, line, column
+                finish choose
+        finish choose
+    finish repeat
+    give lhs
+finish weave
+
+weave parse_relational gives Int
+    hold lhs as invoke parse_additive
+    choose
+        when lhs below 0
+            give -1
+    finish choose
+    hold line as invoke cur_line
+    hold column as invoke cur_column
+    hold op as text{}
+    choose
+        when invoke at_kind using text{TOK_ABOVE}
+            invoke advance_token
+            set op to text{above}
+        when invoke at_kind using text{TOK_BELOW}
+            invoke advance_token
+            set op to text{below}
+        when invoke at_kind using text{TOK_AT} and invoke peek_kind is text{TOK_LEAST}
+            invoke advance_token
+            invoke advance_token
+            set op to text{at least}
+        when invoke at_kind using text{TOK_AT} and invoke peek_kind is text{TOK_MOST}
+            invoke advance_token
+            invoke advance_token
+            set op to text{at most}
+    finish choose
+    choose
+        when invoke length using op above 0
+            hold rhs as invoke parse_additive
+            choose
+                when rhs below 0
+                    give -1
+            finish choose
+            give invoke binary_node using op, lhs, rhs, line, column
+        otherwise
+            give lhs
+    finish choose
+finish weave
+
+weave parse_equality gives Int
+    hold lhs as invoke parse_relational
+    choose
+        when lhs below 0
+            give -1
+    finish choose
+    hold line as invoke cur_line
+    hold column as invoke cur_column
+    hold op as text{}
+    choose
+        when invoke at_kind using text{TOK_IS}
+            invoke advance_token
+            set op to text{is}
+        when invoke at_kind using text{TOK_DIFFERS} and invoke peek_kind is text{TOK_FROM}
+            invoke advance_token
+            invoke advance_token
+            set op to text{differs from}
+    finish choose
+    choose
+        when invoke length using op above 0
+            hold rhs as invoke parse_relational
+            choose
+                when rhs below 0
+                    give -1
+            finish choose
+            give invoke binary_node using op, lhs, rhs, line, column
+        otherwise
+            give lhs
+    finish choose
+finish weave
+
+weave parse_and gives Int
+    hold lhs as invoke parse_equality
+    choose
+        when lhs below 0
+            give -1
+    finish choose
+    vary more as true
+    repeat while more
+        set more to false
+        choose
+            when invoke at_kind using text{TOK_AND}
+                hold line as invoke cur_line
+                hold column as invoke cur_column
+                invoke advance_token
+                hold rhs as invoke parse_equality
+                choose
+                    when rhs below 0
+                        give -1
+                    otherwise
+                        set lhs to invoke binary_node using text{and}, lhs, rhs, line, column
+                        set more to true
+                finish choose
+        finish choose
+    finish repeat
+    give lhs
+finish weave
+
+weave parse_or gives Int
+    hold lhs as invoke parse_and
+    choose
+        when lhs below 0
+            give -1
+    finish choose
+    vary more as true
+    repeat while more
+        set more to false
+        choose
+            when invoke at_kind using text{TOK_OR}
+                hold line as invoke cur_line
+                hold column as invoke cur_column
+                invoke advance_token
+                hold rhs as invoke parse_and
+                choose
+                    when rhs below 0
+                        give -1
+                    otherwise
+                        set lhs to invoke binary_node using text{or}, lhs, rhs, line, column
+                        set more to true
+                finish choose
+        finish choose
+    finish repeat
+    give lhs
+finish weave
+
+weave parse_list_literal gives Int
+    hold line as invoke cur_line
+    hold column as invoke cur_column
+    invoke advance_token
+    invoke expect_kind using text{TOK_LBRACE}, text{}
+    choose
+        when invoke at_kind using text{TOK_RBRACE}
+            invoke parser_fail using text{empty_list}, line, column
+            give -1
+    finish choose
+    vary elements as empty List of Int
+    vary more as true
+    repeat while more
+        hold elem as invoke parse_or
+        choose
+            when elem below 0
+                give -1
+            otherwise
+                invoke node_list_append using elements, elem
+        finish choose
+        choose
+            when invoke at_kind using text{TOK_COMMA}
+                invoke advance_token
+            otherwise
+                set more to false
+        finish choose
+    finish repeat
+    invoke expect_kind using text{TOK_RBRACE}, text{}
+    hold id as invoke node_new using text{LIST}, text{}, text{}, text{}, text{}, line, column
+    invoke attach_children using id, elements
+    give id
+finish weave
+
+weave parse_map_literal gives Int
+    hold line as invoke cur_line
+    hold column as invoke cur_column
+    invoke advance_token
+    invoke expect_kind using text{TOK_LBRACE}, text{}
+    choose
+        when invoke at_kind using text{TOK_RBRACE}
+            invoke parser_fail using text{empty_map}, line, column
+            give -1
+    finish choose
+    vary entries as empty List of Int
+    vary more as true
+    repeat while more
+        hold eline as invoke cur_line
+        hold ecol as invoke cur_column
+        hold key as invoke parse_or
+        choose
+            when key below 0
+                give -1
+        finish choose
+        invoke expect_kind using text{TOK_TO}, text{to}
+        hold value as invoke parse_or
+        choose
+            when value below 0
+                give -1
+        finish choose
+        hold entry as invoke node_new using text{ENTRY}, text{}, text{}, text{}, text{}, eline, ecol
+        invoke node_add_child using entry, key
+        invoke node_add_child using entry, value
+        invoke node_list_append using entries, entry
+        choose
+            when invoke at_kind using text{TOK_COMMA}
+                invoke advance_token
+            otherwise
+                set more to false
+        finish choose
+    finish repeat
+    invoke expect_kind using text{TOK_RBRACE}, text{}
+    hold id as invoke node_new using text{MAP}, text{}, text{}, text{}, text{}, line, column
+    invoke attach_children using id, entries
+    give id
+finish weave
+
+weave parse_set_literal gives Int
+    hold line as invoke cur_line
+    hold column as invoke cur_column
+    invoke advance_token
+    invoke expect_kind using text{TOK_LBRACE}, text{}
+    choose
+        when invoke at_kind using text{TOK_RBRACE}
+            invoke parser_fail using text{empty_set}, line, column
+            give -1
+    finish choose
+    vary elements as empty List of Int
+    vary more as true
+    repeat while more
+        hold elem as invoke parse_or
+        choose
+            when elem below 0
+                give -1
+            otherwise
+                invoke node_list_append using elements, elem
+        finish choose
+        choose
+            when invoke at_kind using text{TOK_COMMA}
+                invoke advance_token
+            otherwise
+                set more to false
+        finish choose
+    finish repeat
+    invoke expect_kind using text{TOK_RBRACE}, text{}
+    hold id as invoke node_new using text{SET}, text{}, text{}, text{}, text{}, line, column
+    invoke attach_children using id, elements
+    give id
+finish weave
+
+weave parse_empty_collection gives Int
+    hold line as invoke cur_line
+    hold column as invoke cur_column
+    invoke advance_token
+    hold t as invoke parse_type_name
+    choose
+        when invoke length using t is 0
+            give -1
+    finish choose
+    choose
+        when (invoke text_has using t, text{List of }) or (invoke text_has using t, text{Map of }) or (invoke text_has using t, text{Set of })
+            give invoke node_new using text{EMPTY}, text{}, text{}, t, text{}, line, column
+        otherwise
+            invoke parser_fail using text{empty_requires_collection}, line, column
+            give -1
+    finish choose
+finish weave

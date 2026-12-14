@@ -185,3 +185,42 @@ weave node_children taking id as Int gives List of Int
             give empty List of Int
     finish choose
 finish weave
+
+weave parser_fail_check_depth
+    set ps_depth to ps_depth plus 1
+    choose
+        when ps_depth above ps_max_depth
+            invoke parser_fail using text{nesting_too_deep}, invoke cur_line, invoke cur_column
+    finish choose
+    set ps_depth to ps_depth minus 1
+finish weave
+
+weave node_list_append taking items as List of Int, item as Int gives List of Int
+    invoke append using items, item
+    give items
+finish weave
+
+weave attach_children taking parent as Int, children as List of Int
+    repeat each child in children
+        invoke node_add_child using parent, child
+    finish repeat
+finish weave
+
+weave binary_node taking op as Text, lhs as Int, rhs as Int, line as Int, column as Int gives Int
+    hold id as invoke node_new using text{BINARY}, text{}, text{}, text{}, op, line, column
+    invoke node_add_child using id, lhs
+    invoke node_add_child using id, rhs
+    give id
+finish weave
+
+weave take_ident gives Text
+    choose
+        when invoke at_kind using text{TOK_IDENT}
+            hold name as invoke cur_text using text{value}
+            invoke advance_token
+            give name
+        otherwise
+            invoke parser_fail using text{expected_ident}, invoke cur_line, invoke cur_column
+            give text{}
+    finish choose
+finish weave
