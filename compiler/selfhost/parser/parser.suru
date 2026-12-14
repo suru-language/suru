@@ -310,7 +310,7 @@ weave parse_program gives Int
         set more to false
         choose
             when invoke at_kind using text{TOK_EOF}
-                note{ end of input }
+                set more to false
             when invoke at_kind using text{TOK_NEWLINE}
                 invoke advance_token
                 set more to true
