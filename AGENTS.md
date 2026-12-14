@@ -36,21 +36,21 @@ Extra harnesses (also run by CTest):
 
 ## Milestone status
 
-- v0.1.0 / v0.2.0 / v0.3.0: released and preserved; reproducible via
-  `scripts/test-v010-baseline.sh`, `test-v020-baseline.sh`,
-  `test-v030-baseline.sh`.
-- v0.4.0 M0 Baseline: done (0.3 tree green, historical baselines pass).
-- M1 Memory design: done (`docs/decisions/2026-12-12_memory-management.md`,
-  `spec-0.4.md`, runtime/IR/optimizer docs).
-- M2 Typed empty collections: done (`empty List/Map`).
-- M3 Memory management: done (refcount + COW, scope cleanup, sanitizers).
-- M4 Mutable lists: done (`append`/`replace`/`remove`, vary-only, COW).
-- M5 Maps: done (literal/type/contains/get/insert/replace/remove/display).
-- M6 Sets/nested collections: deferred to 0.5.0 (approved).
-- M7 Optimization/reliability: done (`-O0`/`-O1` equivalence incl. errors).
-- M8 Docs/regression: done (docs, examples, v0.1-v0.3 baselines).
-- M9 Release: done. Tagged `v0.4.0`; final report at
-  `reports/SURU-0.4.0-final-development-report.md`.
+- v0.1.0–v0.4.0: released and preserved; reproducible via
+  `scripts/test-v0{10,20,30,40}-baseline.sh`.
+- v0.5.0 M0 Baseline: done (0.4 tree green, baselines pass).
+- M1 Spec: done (`spec-0.5.md`, `features-0.5.md`, decision records).
+- M2 Recursive types: done (interned `SuruType`).
+- M3 Runtime value model: done (tagged values, refcounted Text, nested
+  ownership).
+- M4 Nested collections + structural equality: done.
+- M5 Sets: done.
+- M6 Collection iteration: done (List/Map keys/Set).
+- M7 Dynamic Text: done (`join`, `text_of`, code-point `length`).
+- M8 Verifier/optimizer reliability: done (side-effect preservation,
+  equivalence incl. runtime errors).
+- M9 Docs/regression: in progress (final verification).
+- M10 Release: pending tag approval.
 
 ## Conventions
 

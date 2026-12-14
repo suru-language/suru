@@ -38,6 +38,14 @@ typedef enum {
     IR_MAP_INSERT,     /* target = slot; a_temp = key, b_temp = value */
     IR_MAP_REPLACE,    /* target = slot; a_temp = key, b_temp = value */
     IR_MAP_REMOVE,     /* target = slot; a_temp = key */
+    IR_SET_MAKE,        /* dest = set; arg_temps[] = elements */
+    IR_SET_ADD,         /* target = slot; a_temp = value */
+    IR_SET_DISCARD,     /* target = slot; a_temp = value */
+    IR_SET_CONTAINS,    /* dest = Bool; a_temp = set, b_temp = value */
+    IR_SET_AT,          /* dest = element; a_temp = set, b_temp = index */
+    IR_MAP_KEY_AT,      /* dest = key; a_temp = map, b_temp = index (insertion order) */
+    IR_TEXT_JOIN,       /* dest = Text; a_temp, b_temp Texts */
+    IR_TEXT_OF,         /* dest = Text; a_temp Int|Bool|Text */
     IR_COLLECTION_DETACH, /* target = slot (make storage unique) */
     IR_COLLECTION_RELEASE /* target = slot (release one reference) */
 } IrOp;

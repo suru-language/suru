@@ -14,12 +14,13 @@ conservative IR optimizer.
 **SURU 0.3.0** added immutable list collections (`list{...}`, `List of T`,
 `at` indexing, `invoke length using`), `repeat each` iteration, and
 unambiguous nested invocation rules.
-**SURU 0.4.0** adds reference-counted, copy-on-write collections: typed empty
-collections (`empty List of T`, `empty Map of K to V`), mutable lists
-(`append`/`replace`/`remove`), maps (`map{...}`, `contains`/`get`,
-`insert`/`replace`/`remove`), and deterministic reclamation.
+**SURU 0.4.0** added reference-counted, copy-on-write collections: typed empty
+collections, mutable lists, maps, and deterministic reclamation.
+**SURU 0.5.0** adds sets, nested collection types and values, iteration over
+lists/maps/sets, structural collection equality, and dynamic Text
+(`join`, `text_of`, code-point `length`).
 
-## Status (0.4.0)
+## Status (0.5.0-dev)
 
 | Area | Status |
 |------|--------|
@@ -33,6 +34,11 @@ collections (`empty List of T`, `empty Map of K to V`), mutable lists
 | Mutable lists | Implemented (`append`, `replace`, `remove`, COW) |
 | Maps | Implemented (`map{...}`, `contains`, `get`, `insert`, `replace`, `remove`) |
 | Memory | Implemented (reference counting + copy-on-write) |
+| Nested collections | Implemented (arbitrary depth) |
+| Sets | Implemented (`set{...}`, `Set of T`, add/discard/contains) |
+| Collection iteration | Implemented (List elements, Map keys, Set elements) |
+| Structural equality | Implemented (ordered lists; unordered maps/sets) |
+| Dynamic Text | Implemented (`join`, `text_of`, code-point `length`) |
 | Optimizer | Implemented (`-O0` default, `-O1` conservative passes) |
 | LLVM backend | Implemented (params, calls, returns, PIC objects) |
 | Minimal runtime | Implemented (`show` primitives) |
@@ -40,6 +46,7 @@ collections (`empty List of T`, `empty Map of K to V`), mutable lists
 | 0.2.0 release | Released (`v0.2.0`) |
 | 0.3.0 release | Released (`v0.3.0`) |
 | 0.4.0 release | Released (`v0.4.0`) |
+| 0.5.0 release | Pending final verification |
 
 ## Building
 
@@ -77,6 +84,7 @@ git tags):
 ./scripts/test-v010-baseline.sh
 ./scripts/test-v020-baseline.sh
 ./scripts/test-v030-baseline.sh
+./scripts/test-v040-baseline.sh
 ```
 
 ## Language example (0.2)
@@ -100,12 +108,16 @@ finish repeat
 vary ages as empty Map of Text to Int
 invoke insert using ages, text{Amina}, 24
 show invoke get using ages, text{Amina}
+
+vary tags as empty Set of Text
+invoke add using tags, text{alpha}
+show invoke join using text{tags: }, invoke text_of using 1
 ```
 
 Top-level statements are the program body (no `main` function). Functions are
 declared with `weave` and ended with `finish weave`.
 
-See `docs/language/spec-0.4.md` for the full specification.
+See `docs/language/spec-0.5.md` for the full specification.
 
 ## Repository layout
 

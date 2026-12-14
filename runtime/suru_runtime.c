@@ -487,13 +487,23 @@ long long suru_list_length(const SuruList *l) {
     return l->u.seq.length;
 }
 
-static V list_at_v(const SuruList *l, long long idx, int want_kind,
-                   const char *file, long long line) {
-    seq_check(l, OBJ_LIST, want_kind, "list index", file, line);
-    seq_check_index(l, idx, file, line, "list index");
+static V seq_at_v(int obj_kind, const SuruObject *l, long long idx, int want_kind,
+                  const char *file, long long line, const char *op) {
+    seq_check(l, obj_kind, want_kind, op, file, line);
+    seq_check_index(l, idx, file, line, op);
     V v = l->u.seq.items[idx];
     v_retain(v);
     return v;
+}
+
+static V list_at_v(const SuruList *l, long long idx, int want_kind,
+                   const char *file, long long line) {
+    return seq_at_v(OBJ_LIST, l, idx, want_kind, file, line, "list index");
+}
+
+static V set_at_v(const SuruSet *s, long long idx, int want_kind,
+                  const char *file, long long line) {
+    return seq_at_v(OBJ_SET, s, idx, want_kind, file, line, "set index");
 }
 
 long long suru_list_at_int(const SuruList *l, long long i, const char *f, long long ln) {
@@ -662,18 +672,16 @@ long long suru_set_contains_ref(const SuruSet *s, const SuruObject *v) {
 }
 
 long long suru_set_at_int(const SuruSet *s, long long i, const char *f, long long n) {
-    return list_at_v(s, i, SURU_KIND_INT, f, n).u.i;
+    return set_at_v(s, i, SURU_KIND_INT, f, n).u.i;
 }
 long long suru_set_at_bool(const SuruSet *s, long long i, const char *f, long long n) {
-    return list_at_v(s, i, SURU_KIND_BOOL, f, n).u.i ? 1 : 0;
+    return set_at_v(s, i, SURU_KIND_BOOL, f, n).u.i ? 1 : 0;
 }
 SuruText *suru_set_at_text(const SuruSet *s, long long i, const char *f, long long n) {
-    return (SuruText *)list_at_v(s, i, SURU_KIND_TEXT, f, n).u.o;
+    return (SuruText *)set_at_v(s, i, SURU_KIND_TEXT, f, n).u.o;
 }
 SuruObject *suru_set_at_ref(const SuruSet *s, long long i, const char *f, long long n) {
-    V v = s->u.seq.items[(seq_check_index(s, i, f, n, "set index"), i)];
-    v_retain(v);
-    return v.u.o;
+    return set_at_v(s, i, SURU_KIND_LIST, f, n).u.o; /* kind checked below */
 }
 
 /* ------------------------------------------------------------------ */
@@ -823,14 +831,45 @@ void suru_map_key_at(SuruMap *m, long long index, long long *out_i, void **out_s
 /* ------------------------------------------------------------------ */
 /*  Display                                                           */
 /* ------------------------------------------------------------------ */
-static void show_value(V v) {
+static void show_value_inline(V v);
+
+static void show_list_inline(const SuruObject *l) {
+    fputs("list{", stdout);
+    for (long long i = 0; i < l->u.seq.length; i++) {
+        if (i) fputs(", ", stdout);
+        show_value_inline(l->u.seq.items[i]);
+    }
+    fputc('}', stdout);
+}
+
+static void show_set_inline(const SuruObject *s) {
+    fputs("set{", stdout);
+    for (long long i = 0; i < s->u.seq.length; i++) {
+        if (i) fputs(", ", stdout);
+        show_value_inline(s->u.seq.items[i]);
+    }
+    fputc('}', stdout);
+}
+
+static void show_map_inline(const SuruObject *m) {
+    fputs("map{", stdout);
+    for (long long i = 0; i < m->u.map.length; i++) {
+        if (i) fputs(", ", stdout);
+        show_value_inline(m->u.map.entries[i].key);
+        fputs(" to ", stdout);
+        show_value_inline(m->u.map.entries[i].val);
+    }
+    fputc('}', stdout);
+}
+
+static void show_value_inline(V v) {
     switch (v.kind) {
         case SURU_KIND_INT:  printf("%lld", v.u.i); break;
         case SURU_KIND_BOOL: fputs(v.u.i ? "true" : "false", stdout); break;
         case SURU_KIND_TEXT: show_text_literal(v.u.o); break;
-        case SURU_KIND_LIST: suru_show_list(v.u.o); break;
-        case SURU_KIND_SET:  suru_show_set(v.u.o); break;
-        case SURU_KIND_MAP:  suru_show_map(v.u.o); break;
+        case SURU_KIND_LIST: show_list_inline(v.u.o); break;
+        case SURU_KIND_SET:  show_set_inline(v.u.o); break;
+        case SURU_KIND_MAP:  show_map_inline(v.u.o); break;
     }
 }
 
@@ -839,34 +878,20 @@ void suru_show_bool(int v) { fputs(v ? "true\n" : "false\n", stdout); }
 
 void suru_show_list(const SuruList *l) {
     if (!l || l->obj_kind != OBJ_LIST) { fputs("(not a list)\n", stdout); return; }
-    fputs("list{", stdout);
-    for (long long i = 0; i < l->u.seq.length; i++) {
-        if (i) fputs(", ", stdout);
-        show_value(l->u.seq.items[i]);
-    }
-    fputs("}\n", stdout);
+    show_list_inline(l);
+    fputc('\n', stdout);
 }
 
 void suru_show_set(const SuruSet *s) {
     if (!s || s->obj_kind != OBJ_SET) { fputs("(not a set)\n", stdout); return; }
-    fputs("set{", stdout);
-    for (long long i = 0; i < s->u.seq.length; i++) {
-        if (i) fputs(", ", stdout);
-        show_value(s->u.seq.items[i]);
-    }
-    fputs("}\n", stdout);
+    show_set_inline(s);
+    fputc('\n', stdout);
 }
 
 void suru_show_map(const SuruMap *m) {
     if (!m || m->obj_kind != OBJ_MAP) { fputs("(not a map)\n", stdout); return; }
-    fputs("map{", stdout);
-    for (long long i = 0; i < m->u.map.length; i++) {
-        if (i) fputs(", ", stdout);
-        show_value(m->u.map.entries[i].key);
-        fputs(" to ", stdout);
-        show_value(m->u.map.entries[i].val);
-    }
-    fputs("}\n", stdout);
+    show_map_inline(m);
+    fputc('\n', stdout);
 }
 
 /* ------------------------------------------------------------------ */

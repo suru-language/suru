@@ -273,16 +273,17 @@ static SuruType type_of_builtin(SemAnalyzer *sa, const AstNode *call,
         }
         SuruType t = type_arg(sa, call, 0);
         if (t == TYPE_ERROR) return TYPE_ERROR;
-        if (!suru_type_is_collection(t)) {
+        if (!(suru_type_is_collection(t) ||
+              suru_type_kind(t) == SURU_TYPE_TEXT)) {
             set_error(sa, call->args[0]->line, call->args[0]->column,
-                      "length requires a List or Map argument (got %s)",
+                      "length requires a collection or Text argument (got %s)",
                       suru_type_to_string(t));
             return TYPE_ERROR;
         }
         return want_value ? TYPE_INT : TYPE_NOTHING;
     }
 
-    /* contains: Map, key -> Bool */
+    /* contains: Map or Set, element -> Bool */
     if (strcmp(name, "contains") == 0) {
         if (n != 2) {
             set_error(sa, call->line, call->column,
@@ -293,15 +294,18 @@ static SuruType type_of_builtin(SemAnalyzer *sa, const AstNode *call,
         SuruType mt = type_arg(sa, call, 0);
         SuruType kt = type_arg(sa, call, 1);
         if (mt == TYPE_ERROR || kt == TYPE_ERROR) return TYPE_ERROR;
-        if (!suru_type_is_map(mt)) {
+        SuruType want;
+        if (suru_type_is_map(mt)) want = suru_type_key(mt);
+        else if (suru_type_is_set(mt)) want = suru_type_element(mt);
+        else {
             set_error(sa, call->args[0]->line, call->args[0]->column,
-                      "contains requires a Map (got %s)", suru_type_to_string(mt));
+                      "contains requires a Map or Set (got %s)",
+                      suru_type_to_string(mt));
             return TYPE_ERROR;
         }
-        SuruType want = suru_type_key(mt);
         if (kt != want) {
             set_error(sa, call->args[1]->line, call->args[1]->column,
-                      "map key has type %s, expected %s",
+                      "element type is %s, expected %s",
                       suru_type_to_string(kt), suru_type_to_string(want));
         }
         return want_value ? TYPE_BOOL : TYPE_NOTHING;
@@ -331,6 +335,76 @@ static SuruType type_of_builtin(SemAnalyzer *sa, const AstNode *call,
             return TYPE_ERROR;
         }
         return want_value ? suru_type_value(mt) : TYPE_NOTHING;
+    }
+
+    /* join: two or more Text values -> Text */
+    if (strcmp(name, "join") == 0) {
+        if (n < 2) {
+            set_error(sa, call->line, call->column,
+                      "join expects 2 or more Text arguments, got %d", n);
+            for (int i = 0; i < n; i++) (void)type_arg(sa, call, i);
+            return TYPE_ERROR;
+        }
+        for (int i = 0; i < n; i++) {
+            SuruType t = type_arg(sa, call, i);
+            if (t == TYPE_ERROR) continue;
+            if (suru_type_kind(t) != SURU_TYPE_TEXT) {
+                set_error(sa, call->args[i]->line, call->args[i]->column,
+                          "join requires Text arguments (got %s)",
+                          suru_type_to_string(t));
+            }
+        }
+        return want_value ? TYPE_TEXT : TYPE_NOTHING;
+    }
+
+    /* text_of: Int|Bool|Text -> Text */
+    if (strcmp(name, "text_of") == 0) {
+        if (n != 1) {
+            set_error(sa, call->line, call->column,
+                      "text_of expects 1 argument, got %d", n);
+            for (int i = 0; i < n; i++) (void)type_arg(sa, call, i);
+            return TYPE_ERROR;
+        }
+        SuruType t = type_arg(sa, call, 0);
+        if (t == TYPE_ERROR) return TYPE_ERROR;
+        if (!(suru_type_is_scalar(t) || suru_type_kind(t) == SURU_TYPE_TEXT)) {
+            set_error(sa, call->args[0]->line, call->args[0]->column,
+                      "text_of accepts Int, Bool, or Text (got %s)",
+                      suru_type_to_string(t));
+            return TYPE_ERROR;
+        }
+        return want_value ? TYPE_TEXT : TYPE_NOTHING;
+    }
+
+    /* add/discard: vary Set, value */
+    if (strcmp(name, "add") == 0 || strcmp(name, "discard") == 0) {
+        if (n != 2) {
+            set_error(sa, call->line, call->column,
+                      "%s expects 2 arguments (a Set and a value), got %d", name, n);
+            for (int i = 0; i < n; i++) (void)type_arg(sa, call, i);
+            return TYPE_ERROR;
+        }
+        SuruType st = type_arg(sa, call, 0);
+        SuruType vt = type_arg(sa, call, 1);
+        if (st == TYPE_ERROR || vt == TYPE_ERROR) return TYPE_ERROR;
+        if (!suru_type_is_set(st)) {
+            set_error(sa, call->args[0]->line, call->args[0]->column,
+                      "%s requires a Set (got %s)", name, suru_type_to_string(st));
+            return TYPE_ERROR;
+        }
+        if (!is_mutable_target(sa, call->args[0], name)) return TYPE_ERROR;
+        SuruType elem = suru_type_element(st);
+        if (vt != elem) {
+            set_error(sa, call->args[1]->line, call->args[1]->column,
+                      "set element has type %s, expected %s",
+                      suru_type_to_string(vt), suru_type_to_string(elem));
+        }
+        if (want_value) {
+            set_error(sa, call->line, call->column,
+                      "%s does not return a value", name);
+            return TYPE_ERROR;
+        }
+        return TYPE_NOTHING;
     }
 
     /* append: vary List, value */

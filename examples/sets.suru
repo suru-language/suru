@@ -1,0 +1,19 @@
+note{ Sets: uniqueness, membership, iteration, structural equality }
+vary tags as empty Set of Text
+invoke add using tags, text{alpha}
+invoke add using tags, text{beta}
+invoke add using tags, text{alpha}
+show tags
+show invoke length using tags
+
+show invoke contains using tags, text{beta}
+invoke discard using tags, text{alpha}
+show tags
+
+hold a as set{1, 2, 3}
+hold b as set{3, 1, 2}
+show a is b
+
+repeat each tag in tags
+    show tag
+finish repeat

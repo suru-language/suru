@@ -4,11 +4,12 @@ The optimizer operates on SURU IR (never on source text), after verification.
 Passes preserve observable program behavior (stdout, stderr/defined runtime
 errors, and exit status).
 
-## 0.4 notes (collection memory)
+## 0.5 notes (nested collections, sets, Text)
 
-- All collection operations (construction, access, mutation, detach,
-  release) are treated as side-effecting by dead-code elimination. No
-  collection folding or reordering is added in 0.4.
+- All collection, set, Text, and ownership operations are side-effecting and
+  are never reordered, duplicated, or removed.
+- Text literals are runtime objects; text equality is never folded, and
+  constant text is not propagated into comparisons.
 - No loop optimization is added; `repeat each` is optimized only by the
   existing block-local passes.
 - Equivalence tests compare stdout, stderr and exit status for every valid

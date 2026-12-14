@@ -210,7 +210,7 @@ static void test_invalid_lists(void) {
 static int rejected_by_type(const char *name, const char *content) {
     char err[256];
     int ok = pipeline(name, content, err, sizeof(err), NULL);
-    return !ok && strstr(err, "List or Map argument") != NULL;
+    return !ok && strstr(err, "collection or Text argument") != NULL;
 }
 
 static void test_invalid_iteration(void) {

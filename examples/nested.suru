@@ -1,0 +1,11 @@
+note{ Nested collections and structural equality }
+hold matrix as list{list{1, 2}, list{3, 4}}
+show matrix
+show matrix at 1 at 0
+
+hold ages as map{text{Amina} to list{24, 25}, text{Brian} to list{29}}
+show ages
+show invoke get using ages, text{Brian}
+
+hold same as list{list{1, 2}, list{3, 4}}
+show matrix is same

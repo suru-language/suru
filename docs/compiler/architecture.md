@@ -59,6 +59,17 @@ native executable (Linux x86-64)
 - The LLVM target machine uses PIC + default triple so emitted objects link
   into the system default (PIE) executables.
 
+## 0.5 additions
+
+- `SuruType` is an interned recursive type handle (`compiler/include/suru/types.h`),
+  replacing the flat 0.4 enum; scalars are canonical singletons and
+  `List`/`Set`/`Map` nest arbitrarily.
+- Runtime values are tagged (`Int`, `Bool` immediate; `Text`, `List`, `Map`,
+  `Set` reference-counted). Containers retain/release reference children.
+- Text is a refcounted object; literals are materialized at evaluation time.
+- `repeat each` iterates List elements, Map keys, and Set elements from a
+  retained snapshot.
+
 ## 0.4 additions
 
 - Collections are reference-counted with copy-on-write mutation. The compiler

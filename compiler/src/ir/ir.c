@@ -357,6 +357,42 @@ static Value lower_call(LowerCtx *c, const AstNode *call) {
         return val_temp(t, TYPE_INT);
     }
 
+    /* ---- text join / text_of ---- */
+    if (strcmp(name, "join") == 0) {
+        Value acc = lower_expr(c, call->args[0]);
+        if (c->fail) return bad;
+        for (int i = 1; i < call->n_args; i++) {
+            Value b = lower_expr(c, call->args[i]);
+            if (c->fail) return bad;
+            int at = materialize(c, acc);
+            int bt = materialize(c, b);
+            int t = new_temp(c);
+            IrInstr *in = block_add_instr(cur_block(c));
+            in->op = IR_TEXT_JOIN;
+            in->dest = t;
+            in->dest_type = TYPE_TEXT;
+            in->a_temp = at; in->a_type = TYPE_TEXT;
+            in->b_temp = bt; in->b_type = TYPE_TEXT;
+            in->line = call->line;
+            acc = val_temp(t, TYPE_TEXT);
+        }
+        return acc;
+    }
+    if (strcmp(name, "text_of") == 0) {
+        Value a = lower_expr(c, call->args[0]);
+        if (c->fail) return bad;
+        int at = materialize(c, a);
+        int t = new_temp(c);
+        IrInstr *in = block_add_instr(cur_block(c));
+        in->op = IR_TEXT_OF;
+        in->dest = t;
+        in->dest_type = TYPE_TEXT;
+        in->a_temp = at;
+        in->a_type = a.type;
+        in->line = call->line;
+        return val_temp(t, TYPE_TEXT);
+    }
+
     /* ---- map get / contains ---- */
     if (strcmp(name, "get") == 0 || strcmp(name, "contains") == 0) {
         if (call->n_args != 2) { lerr(c, call->line, call->column, "%s arity", name); return bad; }
@@ -368,7 +404,12 @@ static Value lower_call(LowerCtx *c, const AstNode *call) {
         int kt = materialize(c, k);
         int t = new_temp(c);
         IrInstr *in = block_add_instr(cur_block(c));
-        in->op = (strcmp(name, "contains") == 0) ? IR_MAP_CONTAINS : IR_MAP_GET;
+        if (strcmp(name, "contains") == 0) {
+            in->op = suru_type_is_set(m.type) ? IR_SET_CONTAINS
+                                              : IR_MAP_CONTAINS;
+        } else {
+            in->op = IR_MAP_GET;
+        }
         in->dest = t;
         in->dest_type = (strcmp(name, "contains") == 0)
                             ? TYPE_BOOL : suru_type_value(m.type);
@@ -379,6 +420,32 @@ static Value lower_call(LowerCtx *c, const AstNode *call) {
     }
 
     /* ---- mutation builtins (statement forms only) ---- */
+    if (strcmp(name, "add") == 0 || strcmp(name, "discard") == 0) {
+        AstNode *target_expr = call->n_args > 0 ? call->args[0] : NULL;
+        VarEntry *slot = NULL;
+        if (target_expr && target_expr->kind == AST_IDENT)
+            slot = scope_lookup(c, target_expr->ident_name);
+        if (!slot) {
+            lerr(c, call->line, call->column,
+                 "lowering: mutation requires a known variable target");
+            return bad;
+        }
+        IrInstr *det = block_add_instr(cur_block(c));
+        det->op = IR_COLLECTION_DETACH;
+        det->target = xstrdup(slot->unique);
+        det->a_type = slot->type;
+        Value v = lower_expr(c, call->args[1]);
+        if (c->fail) return bad;
+        int vt = materialize(c, v);
+        IrInstr *in = block_add_instr(cur_block(c));
+        in->op = (strcmp(name, "add") == 0) ? IR_SET_ADD : IR_SET_DISCARD;
+        in->target = xstrdup(slot->unique);
+        in->a_type = slot->type;
+        in->a_temp = vt;
+        in->line = call->line;
+        return val_temp(-1, TYPE_NOTHING);
+    }
+
     if (strcmp(name, "append") == 0 || strcmp(name, "insert") == 0 ||
         strcmp(name, "replace") == 0 || strcmp(name, "remove") == 0) {
         AstNode *target_expr = call->n_args > 0 ? call->args[0] : NULL;
@@ -519,6 +586,29 @@ static Value lower_expr(LowerCtx *c, const AstNode *expr) {
         case AST_CALL_EXPR:
             return lower_call(c, expr);
 
+        case AST_SET_LIT: {
+            int n = expr->n_args;
+            int *vals = NULL;
+            SuruType elem = TYPE_ERROR;
+            if (n > 0) vals = (int *)calloc((size_t)n, sizeof(int));
+            for (int i = 0; i < n; i++) {
+                Value v = lower_expr(c, expr->args[i]);
+                if (c->fail) { free(vals); return bad; }
+                if (i == 0) elem = v.type;
+                vals[i] = materialize(c, v);
+            }
+            int t = new_temp(c);
+            IrInstr *in = block_add_instr(cur_block(c));
+            in->op = IR_SET_MAKE;
+            in->dest = t;
+            in->dest_type = suru_type_set(elem);
+            in->arg_temps = vals;
+            in->n_args = n;
+            in->a_type = elem;
+            in->line = expr->line;
+            return val_temp(t, in->dest_type);
+        }
+
         case AST_MAP_LIT: {
             int n = expr->n_args; /* entries */
             int *vals = NULL;
@@ -557,6 +647,9 @@ static Value lower_expr(LowerCtx *c, const AstNode *expr) {
                 in->op = IR_MAP_MAKE;
                 in->a_type = suru_type_key(expr->collection_type);
                 in->b_type = suru_type_value(expr->collection_type);
+            } else if (suru_type_is_set(expr->collection_type)) {
+                in->op = IR_SET_MAKE;
+                in->a_type = suru_type_element(expr->collection_type);
             } else {
                 in->op = IR_LIST_MAKE;
                 in->a_type = suru_type_element(expr->collection_type);
@@ -911,20 +1004,24 @@ static void lower_each(LowerCtx *c, const AstNode *each) {
 
         int elem_t = new_temp(c);
         IrInstr *at = block_add_instr(cur_block(c));
-        at->op = IR_LIST_AT;
+        SuruType elem_ty = suru_type_is_map(coll.type)
+                               ? suru_type_key(coll.type)
+                               : suru_type_element(coll.type);
+        at->op = suru_type_is_map(coll.type) ? IR_MAP_KEY_AT
+               : suru_type_is_set(coll.type) ? IR_SET_AT
+                                             : IR_LIST_AT;
         at->dest = elem_t;
-        at->dest_type = suru_type_element(coll.type);
+        at->dest_type = elem_ty;
         at->a_temp = snap_t; at->a_type = coll.type;
         at->b_temp = i2_t; at->b_type = TYPE_INT;
         at->line = each->line;
 
-        VarEntry *iter = declare_var(c, each->name,
-                                     suru_type_element(coll.type), 0);
+        VarEntry *iter = declare_var(c, each->name, elem_ty, 0);
         IrInstr *st = block_add_instr(cur_block(c));
         st->op = IR_STORE;
         st->target = xstrdup(iter->unique);
         st->a_temp = elem_t;
-        st->a_type = suru_type_element(coll.type);
+        st->a_type = elem_ty;
 
         LoopCtx lc;
         lc.cond_idx = cond_idx;
@@ -1573,6 +1670,10 @@ int ir_verify(const IrModule *m, char **err_out) {
                         case IR_MAP_REMOVE:
                             a_expected = suru_type_key(in->a_type);
                             break;
+                        case IR_SET_ADD:
+                        case IR_SET_DISCARD:
+                            a_expected = suru_type_element(in->a_type);
+                            break;
                         default:
                             break;
                     }
@@ -1745,6 +1846,66 @@ int ir_verify(const IrModule *m, char **err_out) {
                         free(temp_types); free(def_block); free(def_idx);
                         free(reachable); free(pred); free(dom);
                         return fail_v(err_out, "ownership op requires a collection");
+                    }
+                }
+
+                if (in->op == IR_TEXT_JOIN) {
+                    if (in->a_type != TYPE_TEXT || in->b_type != TYPE_TEXT ||
+                        in->dest_type != TYPE_TEXT) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "text.join requires Text operands");
+                    }
+                }
+                if (in->op == IR_TEXT_OF) {
+                    if (in->dest_type != TYPE_TEXT ||
+                        !(suru_type_is_scalar(in->a_type) ||
+                          suru_type_kind(in->a_type) == SURU_TYPE_TEXT)) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "text.of operand/result mismatch");
+                    }
+                }
+                if (in->op == IR_MAP_KEY_AT) {
+                    if (!suru_type_is_map(in->a_type) ||
+                        in->b_type != TYPE_INT ||
+                        in->dest_type != suru_type_key(in->a_type)) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "map.key_at type mismatch");
+                    }
+                }
+                if (in->op == IR_SET_MAKE) {
+                    if (!suru_type_is_set(in->dest_type) ||
+                        in->a_type != suru_type_element(in->dest_type)) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "set.make element type mismatch");
+                    }
+                }
+                if (in->op == IR_SET_ADD || in->op == IR_SET_DISCARD) {
+                    if (!suru_type_is_set(in->a_type)) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "set mutation requires a Set target");
+                    }
+                }
+                if (in->op == IR_SET_CONTAINS) {
+                    if (!suru_type_is_set(in->a_type) ||
+                        in->b_type != suru_type_element(in->a_type) ||
+                        in->dest_type != TYPE_BOOL) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "set.contains type mismatch");
+                    }
+                }
+                if (in->op == IR_SET_AT) {
+                    if (!suru_type_is_set(in->a_type) ||
+                        in->b_type != TYPE_INT ||
+                        in->dest_type != suru_type_element(in->a_type)) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "set.at type mismatch");
                     }
                 }
 
@@ -1956,6 +2117,44 @@ void ir_dump(const IrModule *m) {
                         break;
                     case IR_LIST_LEN:
                         printf("%%t%d = collection.len %%t%d", in->dest, in->a_temp);
+                        break;
+                    case IR_SET_MAKE:
+                        printf("%%t%d = set.make %s(", in->dest,
+                               suru_type_to_string(in->dest_type));
+                        for (int a = 0; a < in->n_args; a++) {
+                            if (a) printf(", ");
+                            printf("%%t%d", in->arg_temps[a]);
+                        }
+                        printf(")");
+                        break;
+                    case IR_SET_ADD:
+                        printf("set.add %s, %%t%d",
+                               in->target ? in->target : "?", in->a_temp);
+                        break;
+                    case IR_SET_DISCARD:
+                        printf("set.discard %s, %%t%d",
+                               in->target ? in->target : "?", in->a_temp);
+                        break;
+                    case IR_SET_CONTAINS:
+                        printf("%%t%d = set.contains %%t%d, %%t%d",
+                               in->dest, in->a_temp, in->b_temp);
+                        break;
+                    case IR_TEXT_JOIN:
+                        printf("%%t%d = text.join %%t%d, %%t%d",
+                               in->dest, in->a_temp, in->b_temp);
+                        break;
+                    case IR_TEXT_OF:
+                        printf("%%t%d = text.of %%t%d (%s)",
+                               in->dest, in->a_temp,
+                               suru_type_to_string(in->a_type));
+                        break;
+                    case IR_MAP_KEY_AT:
+                        printf("%%t%d = map.key_at %%t%d, %%t%d",
+                               in->dest, in->a_temp, in->b_temp);
+                        break;
+                    case IR_SET_AT:
+                        printf("%%t%d = set.at %%t%d, %%t%d",
+                               in->dest, in->a_temp, in->b_temp);
                         break;
                     case IR_MAP_MAKE:
                         printf("%%t%d = map.make %s(", in->dest,

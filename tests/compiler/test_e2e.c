@@ -428,6 +428,84 @@ static void test_collection_native(void) {
           "function-local mutation does not change the caller");
 }
 
+
+static void test_collection05_native(void) {
+    char out[8192];
+    int rc;
+
+    rc = build_and_run("c_set",
+        "vary s as empty Set of Int\n"
+        "invoke add using s, 3\n"
+        "invoke add using s, 1\n"
+        "invoke add using s, 3\n"
+        "show s\n"
+        "show invoke length using s\n"
+        "show invoke contains using s, 1\n"
+        "show invoke contains using s, 9\n"
+        "invoke discard using s, 3\n"
+        "show s\n", out, sizeof(out));
+    CHECK(rc == 0, "set build+run");
+    CHECK(strcmp(out, "set{3, 1}\n2\ntrue\nfalse\nset{1}\n") == 0, "set output");
+
+    rc = build_and_run("c_set_eq",
+        "hold a as set{1, 2}\n"
+        "hold b as set{2, 1}\n"
+        "show a is b\n"
+        "hold c as set{1, 3}\n"
+        "show a is c\n", out, sizeof(out));
+    CHECK(rc == 0, "set equality build+run");
+    CHECK(strcmp(out, "true\nfalse\n") == 0, "set equality unordered");
+
+    rc = build_and_run("c_nested",
+        "hold xs as list{list{1, 2}, list{3}}\n"
+        "show xs\n"
+        "show xs at 0 at 1\n"
+        "hold ys as list{list{1, 2}, list{3}}\n"
+        "show xs is ys\n"
+        "hold m as map{text{k} to list{9}}\n"
+        "show m\n"
+        "show invoke get using m, text{k}\n", out, sizeof(out));
+    CHECK(rc == 0, "nested build+run");
+    CHECK(strcmp(out,
+        "list{list{1, 2}, list{3}}\n2\ntrue\n"
+        "map{text{k} to list{9}}\nlist{9}\n") == 0, "nested output");
+
+    rc = build_and_run("c_map_iter",
+        "hold m as map{text{a} to 1, text{b} to 2}\n"
+        "repeat each k in m\n"
+        "    show k\n"
+        "    show invoke get using m, k\n"
+        "finish repeat\n"
+        "hold s as set{10, 20}\n"
+        "repeat each e in s\n    show e\nfinish repeat\n", out, sizeof(out));
+    CHECK(rc == 0, "map/set iteration build+run");
+    CHECK(strcmp(out, "a\n1\nb\n2\n10\n20\n") == 0, "map/set iteration output");
+
+    rc = build_and_run("c_text",
+        "show invoke join using text{a}, text{b}, text{c}\n"
+        "hold n as 7\n"
+        "show invoke text_of using n\n"
+        "show invoke text_of using false\n"
+        "show invoke length using text{caf\u00e9}\n"
+        "vary m as empty Map of Text to Int\n"
+        "hold k as invoke join using text{k}, invoke text_of using 1\n"
+        "invoke insert using m, k, 42\n"
+        "show invoke get using m, text{k1}\n", out, sizeof(out));
+    CHECK(rc == 0, "text build+run");
+    CHECK(strcmp(out, "abc\n7\nfalse\n4\n42\n") == 0, "text output");
+
+    /* nested mutation with copy-on-write keeps aliases intact */
+    rc = build_and_run("c_nested_cow",
+        "vary xs as list{list{1}}\n"
+        "vary ys as xs\n"
+        "invoke append using xs, list{2}\n"
+        "show ys\n"
+        "show xs\n", out, sizeof(out));
+    CHECK(rc == 0, "nested COW build+run");
+    CHECK(strcmp(out, "list{list{1}}\nlist{list{1}, list{2}}\n") == 0,
+          "nested COW value semantics");
+}
+
 int main(void) {
     make_env();
     test_valid_programs();
@@ -435,6 +513,7 @@ int main(void) {
     test_list_programs();
     test_nested_calls();
     test_collection_native();
+    test_collection05_native();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

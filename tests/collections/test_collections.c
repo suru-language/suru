@@ -190,9 +190,9 @@ static void test_maps(void) {
     CHECK(rejected("mp_hold.suru",
         "hold m as map{1 to 2}\ninvoke insert using m, 3, 4\n",
         "immutable"), "insert into hold rejected");
-    CHECK(rejected("mp_iter.suru",
-        "hold m as map{1 to 2}\nrepeat each x in m\n    show x\nfinish repeat\n",
-        "indexing requires a list"), "map iteration pending M6");
+    CHECK(accepted("mp_iter.suru",
+        "hold m as map{1 to 2}\nrepeat each x in m\n    show x\nfinish repeat\n"),
+        "map iteration valid");
     CHECK(accepted("mp_eq.suru",
         "hold a as map{1 to 2}\nhold b as map{1 to 2}\nshow a is b\n"),
         "map structural equality");

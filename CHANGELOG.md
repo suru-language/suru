@@ -2,6 +2,30 @@
 
 All notable changes to SURU will be documented in this file.
 
+## [0.5.0] - Unreleased
+
+### Added
+
+- Sets: `set{...}`, `Set of T`, `empty Set of T`, `add`/`discard`/`contains`,
+  insertion-order display, unordered structural equality.
+- Nested collection types and values at arbitrary finite depth; nested `at`
+  and map `get`; nested display and equality.
+- Iteration over lists (elements), maps (keys, insertion order), and sets
+  (elements) from a retained snapshot.
+- Structural equality for collections via `is`/`differs from`: lists ordered,
+  text content, maps/sets unordered.
+- Dynamic immutable Text: `invoke join using ...`, `invoke text_of using v`,
+  code-point `invoke length using text`; Text is reference-counted.
+- Recursive interned type system (`compiler/include/suru/types.h`).
+- 0.5 feature suite, native e2e cases, sanitizer set/nested/Text memory tests;
+  `scripts/test-v040-baseline.sh`.
+
+### Changed
+
+- `add`, `discard`, `join`, `text_of` are reserved words in 0.5.
+- Text values are runtime reference objects; literals allocate per evaluation.
+- Equality on collections is now supported (was rejected in 0.4).
+
 ## [0.4.0] - 2026-12-13
 
 ### Added

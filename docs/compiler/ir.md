@@ -1,4 +1,4 @@
-# SURU IR (Intermediate Representation) — Version 0.4
+# SURU IR (Intermediate Representation) — Version 0.5
 
 SURU lowers its AST into a SURU-owned, text-dumpable IR before LLVM code
 generation. The IR is independent of LLVM types and APIs.
@@ -21,9 +21,9 @@ it to the native `main` symbol).
 - `i64` — Int
 - `text` — Text (pointer to runtime-managed UTF-8 string)
 - `bool` — Bool
-- `list<i64>` / `list<text>` / `list<bool>` and
-  `map<i64,i64>`, `map<text,i64>`, ... — List/Map of scalar types
-  (all collections map to one opaque runtime pointer in the backend)
+- `list<T>`, `set<T>`, `map<K,V>` for any value type T/K/V (recursive);
+  all reference values map to one opaque runtime pointer in the backend.
+  `text` is a reference value in 0.5.
 - `nothing` — void return (functions without `gives`)
 
 ## Instructions
@@ -55,8 +55,16 @@ map.remove   slot, tKey         ; key must be present
 list.append  slot, tValue
 list.replace slot, tIndex, tValue
 list.remove  slot, tIndex
+set.make     tN, tA, ...        ; dest type set<T>
+set.add      slot, tValue
+set.discard  slot, tValue
+set.contains tN, tSet, tValue   ; tN: bool
+set.at       tN, tSet, tIndex   ; tN: element type
+map.key_at   tN, tMap, tIndex   ; tN: key type (insertion order)
+text.join    tN, tTextA, tTextB ; tN: text
+text.of      tN, tValue         ; tN: text (Int|Bool|Text)
 collection.detach slot          ; COW: make slot storage unique
-collection.release slot         ; release a slot's reference
+collection.release slot         ; release a slot's reference (incl. Text)
 ```
 
 List instructions carry their declared types in the IR operand metadata
@@ -72,8 +80,9 @@ operand metadata. `collection.detach` runs before each mutation;
 `collection.release` runs at scope/iteration/return cleanup (see the memory
 ADR for the ownership contract).
 
-`repeat each` lowering: preheader stores a retained snapshot of the list and
-captures its length once;
+`repeat each` lowering: preheader stores a retained snapshot of the List/Map/Set
+(evaluated once) and captures its length once; the body reads elements via
+`list.at`, map keys via `map.key_at`, or set elements via `set.at`;
 condition tests `index < length`; body loads `list.at list, index`, binds the
 immutable iteration variable, runs statements; step increments the index and
 branches to the condition; exit continues after the loop.
@@ -104,6 +113,11 @@ entry:
    yields that element type; `list.len` takes a list and yields Int.
 10. Every temp use is dominated by its definition (no cross-block use of an
     undefined or later-defined temp).
+11. Set ops carry a Set target and element-typed operands/results;
+    `map.key_at` yields the key type; `text.join` takes/produces Text;
+    `text.of` takes Int/Bool/Text and yields Text.
+12. `collection.release` accepts any reference type (collections or Text);
+    `collection.detach` accepts collections only.
 
 ## Optimizer
 

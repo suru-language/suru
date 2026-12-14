@@ -1,0 +1,15 @@
+note{ Dynamic text: join, text_of, code-point length }
+hold name as text{SURU}
+hold greeting as invoke join using text{Hello, }, name, text{!}
+show greeting
+show invoke length using greeting
+
+hold n as 42
+show invoke join using text{n = }, invoke text_of using n
+show invoke text_of using true
+
+vary totals as empty Map of Text to Int
+hold key as invoke join using text{item-}, invoke text_of using 7
+invoke insert using totals, key, 700
+show totals
+show invoke get using totals, text{item-7}

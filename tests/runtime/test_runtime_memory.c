@@ -160,6 +160,78 @@ static void test_maps(void) {
     expect_live(0, "map COW reclaimed");
 }
 
+static void test_sets_and_nesting(void) {
+    /* Sets: duplicates collapse, discard never errors, released fully. */
+    SuruSet *s = suru_set_empty(SURU_KIND_INT);
+    suru_set_add_int(s, 3);
+    suru_set_add_int(s, 1);
+    suru_set_add_int(s, 3);
+    CHECK(suru_set_length(s) == 2, "set collapses duplicates");
+    CHECK(suru_set_contains_int(s, 3) != 0, "set membership");
+    suru_set_discard_int(s, 3);
+    suru_set_discard_int(s, 42);
+    CHECK(suru_set_length(s) == 1, "set discard");
+    suru_release(s);
+    expect_live(0, "set reclaimed");
+
+    /* Nested: a list owns its children; releasing it frees the tree. */
+    long long inner_vals[2] = { 1, 2 };
+    SuruList *inner1 = suru_list_int(2, inner_vals);
+    SuruList *inner2 = suru_list_int(1, inner_vals);
+    SuruObject *children[2] = { (SuruObject *)inner1, (SuruObject *)inner2 };
+    SuruList *outer = suru_list_ref_kind(SURU_KIND_LIST, 2, children);
+    suru_release((SuruObject *)inner1);
+    suru_release((SuruObject *)inner2);
+    CHECK(suru_list_length(outer) == 2, "nested outer length");
+    SuruObject *got = suru_list_at_ref(outer, 0, NULL, 0);
+    CHECK(suru_list_length(got) == 2, "nested inner length");
+    suru_release(got);
+    suru_release(outer);
+    expect_live(0, "nested tree reclaimed");
+
+    /* Nested structural equality. */
+    SuruList *a1 = suru_list_int(2, inner_vals);
+    SuruObject *c1[1] = { (SuruObject *)a1 };
+    SuruList *a = suru_list_ref_kind(SURU_KIND_LIST, 1, c1);
+    suru_release((SuruObject *)a1);
+    SuruList *b1 = suru_list_int(2, inner_vals);
+    SuruObject *c2[1] = { (SuruObject *)b1 };
+    SuruList *b = suru_list_ref_kind(SURU_KIND_LIST, 1, c2);
+    suru_release((SuruObject *)b1);
+    CHECK(suru_equal_ref(SURU_KIND_LIST, (SuruObject *)a, (SuruObject *)b),
+          "nested structural equality");
+    suru_release(a);
+    suru_release(b);
+    expect_live(0, "nested equality operands reclaimed");
+}
+
+static void test_text_objects(void) {
+    SuruText *a = suru_text_from_cstr("caf\xc3\xa9");
+    SuruText *b = suru_text_from_cstr("!");
+    SuruText *j = suru_text_join(a, b);
+    SuruText *want_j = suru_text_from_cstr("caf\xc3\xa9!");
+    CHECK(suru_equal_ref(SURU_KIND_TEXT, (SuruObject *)j, (SuruObject *)want_j),
+          "text join equality");
+    CHECK(suru_text_length(a) == 4, "text code-point length");
+    SuruText *n = suru_text_of_int(-12);
+    SuruText *want_n = suru_text_from_cstr("-12");
+    CHECK(suru_equal_ref(SURU_KIND_TEXT, (SuruObject *)n, (SuruObject *)want_n),
+          "text_of int");
+    SuruText *t = suru_text_of_bool(1);
+    SuruText *want_t = suru_text_from_cstr("true");
+    CHECK(suru_equal_ref(SURU_KIND_TEXT, (SuruObject *)t, (SuruObject *)want_t),
+          "text_of bool");
+    suru_release(want_j);
+    suru_release(want_n);
+    suru_release(want_t);
+    suru_release(a);
+    suru_release(b);
+    suru_release(j);
+    suru_release(n);
+    suru_release(t);
+    expect_live(0, "text objects reclaimed");
+}
+
 static void test_bool_and_empty(void) {
     SuruList *empty = suru_list_bool(0, NULL);
     CHECK(suru_list_length(empty) == 0, "empty list length");
@@ -192,6 +264,8 @@ int main(void) {
     test_copy_on_write();
     test_shared_iteration_snapshot();
     test_maps();
+    test_sets_and_nesting();
+    test_text_objects();
     test_bool_and_empty();
     test_allocation_failure();
     expect_live(0, "no live allocations before shutdown");

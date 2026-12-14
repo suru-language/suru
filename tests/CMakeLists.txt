@@ -107,6 +107,19 @@ add_executable(test_collections
 )
 target_compile_options(test_collections PRIVATE -Wall -Wextra)
 add_test(NAME collections_cases COMMAND test_collections)
+# ---- 0.5 feature suite: sets, nesting, iteration, text ----------------
+add_executable(test_collections05
+    collections/test_collections05.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/lexer/lexer.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/ast.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/types.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/parser/parser.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/semantic/semantic.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ir/ir.c
+)
+target_compile_options(test_collections05 PRIVATE -Wall -Wextra)
+add_test(NAME collections05_cases COMMAND test_collections05)
+
 # ---- 0.4 runtime memory tests (sanitized where available) -----------
 include(CheckCSourceCompiles)
 check_c_source_compiles("int main(void){return 0;}" SURU_HAVE_SANITIZE)
