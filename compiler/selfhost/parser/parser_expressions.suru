@@ -80,7 +80,8 @@ weave builtin_call_name gives Text
             give text{sorted_keys}
         when k is text{TOK_AT}
             give text{at}
-        otherwise                        give text{}
+        otherwise
+            give text{}
     finish choose
 finish weave
 
