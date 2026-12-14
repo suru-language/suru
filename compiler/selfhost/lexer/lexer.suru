@@ -1,15 +1,5 @@
 note{ Self-hosted SURU lexer: sequential Text iteration, no prefix rescans. }
 
-weave ident_char_at taking source as Text, index as Int gives Bool
-    hold c as invoke at using source, index
-    give invoke is_ident_char using c
-finish weave
-
-weave digit_char_at taking source as Text, index as Int gives Bool
-    hold c as invoke at using source, index
-    give invoke is_digit_char using c
-finish weave
-
 weave normalize_int taking raw as Text gives Text
     hold n as invoke length using raw
     vary i as 0
@@ -47,170 +37,191 @@ weave lex_tokens_of taking source as Text gives List of Map of Text to Text
     vary mode as 0
     vary depth as 0
     vary parts as empty List of Text
+    vary escaped as false
+    vary word as empty List of Text
+    vary word_kind as 0
     vary start_line as 1
     vary start_column as 1
     vary failed as false
-    vary pending as text{}
-    vary have_pending as false
     repeat each c in source
         choose
-            when not failed
+            when failed
+                set failed to failed
+            when mode is 1
                 choose
-                    when have_pending
-                        set have_pending to false
-                        hold pc as c
-                        set c to pending
-                        set pending to pc
-                        set have_pending to true
-                    otherwise
-                        note{ use c directly }
-                finish choose
-                choose
-                    when mode is 1
+                    when escaped
+                        set escaped to false
                         choose
-                            when c is text{
-}
-                                set line to line plus 1
-                                set column to 1
+                            when c is text{\{} or c is text{\}} or c is text{\\}
                                 invoke append using parts, c
-                            when c is text{\\}
-                                set have_pending to false
-                                choose
-                                    when have_pending
-                                        note{ unreachable }
-                                    otherwise
-                                        note{ reserve the escaped character }
-                                finish choose
-                                set pending to c
-                                set have_pending to true
-                            when c is text{\{}
-                                set depth to depth plus 1
-                                set column to column plus 1
-                                invoke append using parts, c
-                            when c is text{\}}
-                                set depth to depth minus 1
-                                set column to column plus 1
-                                choose
-                                    when depth is 0
-                                        hold content as invoke gather using parts
-                                        hold tok as invoke token_new using text{TOK_TEXT}, content, start_line, start_column
-                                        invoke append using tokens, tok
-                                        set mode to 0
-                                        set parts to empty List of Text
-                                    otherwise
-                                        invoke append using parts, c
-                                finish choose
-                            otherwise
-                                set column to column plus 1
-                                invoke append using parts, c
-                        finish choose
-                    when mode is 2
-                        choose
-                            when c is text{
-}
-                                set line to line plus 1
-                                set column to 1
-                            when c is text{\{}
-                                set depth to depth plus 1
-                                set column to column plus 1
-                            when c is text{\}}
-                                set depth to depth minus 1
-                                set column to column plus 1
-                                choose
-                                    when depth is 0
-                                        set mode to 0
-                                finish choose
-                            otherwise
-                                set column to column plus 1
-                        finish choose
-                    otherwise
-                        choose
-                            when c is text{
-}
-                                hold nl as invoke token_new using text{TOK_NEWLINE}, text{}, line, column
-                                invoke append using tokens, nl
-                                set line to line plus 1
-                                set column to 1
-                            when invoke is_space_char using c
-                                set column to column plus 1
-                            when invoke is_ident_start using c
-                                set start_line to line
-                                set start_column to column
-                                vary word as empty List of Text
-                                invoke append using word, c
-                                set column to column plus 1
-                                vary more as true
-                                repeat while more
-                                    hold wlen as invoke gather using word
-                                    choose
-                                        when invoke ident_at using source, (invoke length using source) minus 1
-                                            note{ placeholder }
-                                        otherwise
-                                            set more to false
-                                    finish choose
-                                finish repeat
-                                hold text_word as invoke gather using word
-                                hold is_brace as false
-                                choose
-                                    when is_brace and text_word is text{text}
-                                        set mode to 1
-                                        set depth to 1
-                                        set parts to empty List of Text
-                                    when is_brace and text_word is text{note}
-                                        set mode to 2
-                                        set depth to 1
-                                    when text_word is text{craft} and not is_brace
-                                        hold et as invoke error_token using text{unknown_word}, start_line, start_column
-                                        invoke append using tokens, et
-                                        set failed to true
-                                    otherwise
-                                        hold kind as invoke keyword_kind using keywords, text_word
-                                        vary value as text{}
-                                        choose
-                                            when kind is text{TOK_IDENT}
-                                                set value to text_word
-                                        finish choose
-                                        hold tok as invoke token_new using kind, value, start_line, start_column
-                                        invoke append using tokens, tok
-                                finish choose
-                            when invoke is_digit_char using c
-                                set start_line to line
-                                set start_column to column
-                                vary digits as empty List of Text
-                                invoke append using digits, c
-                                set column to column plus 1
-                                hold raw as invoke gather using digits
-                                hold norm as invoke normalize_int using raw
-                                hold tok as invoke token_new using text{TOK_INT}, norm, start_line, start_column
-                                invoke append using tokens, tok
-                            when c is text{(}
-                                hold tok as invoke token_new using text{TOK_LPAREN}, text{}, line, column
-                                invoke append using tokens, tok
-                                set column to column plus 1
-                            when c is text{)}
-                                hold tok as invoke token_new using text{TOK_RPAREN}, text{}, line, column
-                                invoke append using tokens, tok
-                                set column to column plus 1
-                            when c is text{,}
-                                hold tok as invoke token_new using text{TOK_COMMA}, text{}, line, column
-                                invoke append using tokens, tok
-                                set column to column plus 1
-                            when c is text{\{}
-                                hold tok as invoke token_new using text{TOK_LBRACE}, text{}, line, column
-                                invoke append using tokens, tok
-                                set column to column plus 1
-                            when c is text{\}}
-                                hold tok as invoke token_new using text{TOK_RBRACE}, text{}, line, column
-                                invoke append using tokens, tok
                                 set column to column plus 1
                             otherwise
-                                hold et as invoke error_token using text{unexpected_char}, line, column
+                                hold et as invoke error_token using text{invalid_escape}, start_line, start_column
                                 invoke append using tokens, et
                                 set failed to true
                         finish choose
+                    when c is text{\\}
+                        set escaped to true
+                    when c is text{
+}
+                        set line to line plus 1
+                        set column to 1
+                        invoke append using parts, c
+                    when c is text{\{}
+                        set depth to depth plus 1
+                        set column to column plus 1
+                        invoke append using parts, c
+                    when c is text{\}}
+                        set depth to depth minus 1
+                        set column to column plus 1
+                        choose
+                            when depth is 0
+                                hold content as invoke gather using parts
+                                hold tok as invoke token_new using text{TOK_TEXT}, content, start_line, start_column
+                                invoke append using tokens, tok
+                                set mode to 0
+                                set parts to empty List of Text
+                            otherwise
+                                invoke append using parts, c
+                        finish choose
+                    otherwise
+                        set column to column plus 1
+                        invoke append using parts, c
                 finish choose
+            when mode is 2
+                choose
+                    when c is text{
+}
+                        set line to line plus 1
+                        set column to 1
+                    when c is text{\{}
+                        set depth to depth plus 1
+                        set column to column plus 1
+                    when c is text{\}}
+                        set depth to depth minus 1
+                        set column to column plus 1
+                        choose
+                            when depth is 0
+                                set mode to 0
+                        finish choose
+                    otherwise
+                        set column to column plus 1
+                finish choose
+            otherwise
+                vary again as true
+                repeat while again
+                    set again to false
+                    choose
+                        when word_kind is 1 and not (invoke is_ident_char using c)
+                            hold word_text as invoke gather using word
+                            set word to empty List of Text
+                            set word_kind to 0
+                            choose
+                                when c is text{\{} and word_text is text{text}
+                                    set mode to 1
+                                    set depth to 1
+                                    set parts to empty List of Text
+                                    set column to column plus 1
+                                when c is text{\{} and word_text is text{note}
+                                    set mode to 2
+                                    set depth to 1
+                                    set column to column plus 1
+                                when word_text is text{craft} and not (c is text{\{})
+                                    hold et as invoke error_token using text{unknown_word}, start_line, start_column
+                                    invoke append using tokens, et
+                                    set failed to true
+                                otherwise
+                                    hold kind as invoke keyword_kind using keywords, word_text
+                                    vary value as text{}
+                                    choose
+                                        when kind is text{TOK_IDENT}
+                                            set value to word_text
+                                    finish choose
+                                    hold tok as invoke token_new using kind, value, start_line, start_column
+                                    invoke append using tokens, tok
+                                    set again to true
+                            finish choose
+                        when word_kind is 2 and not (invoke is_digit_char using c)
+                            hold raw as invoke gather using word
+                            set word to empty List of Text
+                            set word_kind to 0
+                            hold norm as invoke normalize_int using raw
+                            hold tok as invoke token_new using text{TOK_INT}, norm, start_line, start_column
+                            invoke append using tokens, tok
+                            set again to true
+                        when word_kind is 0
+                            choose
+                                when c is text{
+}
+                                    hold nl as invoke token_new using text{TOK_NEWLINE}, text{}, line, column
+                                    invoke append using tokens, nl
+                                    set line to line plus 1
+                                    set column to 1
+                                when invoke is_space_char using c
+                                    set column to column plus 1
+                                when invoke is_ident_start using c
+                                    set word_kind to 1
+                                    set start_line to line
+                                    set start_column to column
+                                    invoke append using word, c
+                                    set column to column plus 1
+                                when invoke is_digit_char using c
+                                    set word_kind to 2
+                                    set start_line to line
+                                    set start_column to column
+                                    invoke append using word, c
+                                    set column to column plus 1
+                                when c is text{(}
+                                    hold tok as invoke token_new using text{TOK_LPAREN}, text{}, line, column
+                                    invoke append using tokens, tok
+                                    set column to column plus 1
+                                when c is text{)}
+                                    hold tok as invoke token_new using text{TOK_RPAREN}, text{}, line, column
+                                    invoke append using tokens, tok
+                                    set column to column plus 1
+                                when c is text{,}
+                                    hold tok as invoke token_new using text{TOK_COMMA}, text{}, line, column
+                                    invoke append using tokens, tok
+                                    set column to column plus 1
+                                when c is text{\{}
+                                    hold tok as invoke token_new using text{TOK_LBRACE}, text{}, line, column
+                                    invoke append using tokens, tok
+                                    set column to column plus 1
+                                when c is text{\}}
+                                    hold tok as invoke token_new using text{TOK_RBRACE}, text{}, line, column
+                                    invoke append using tokens, tok
+                                    set column to column plus 1
+                                otherwise
+                                    hold et as invoke error_token using text{unexpected_char}, line, column
+                                    invoke append using tokens, et
+                                    set failed to true
+                            finish choose
+                        otherwise
+                            invoke append using word, c
+                            set column to column plus 1
+                    finish choose
+                finish repeat
         finish choose
     finish repeat
+    choose
+        when failed
+            give tokens
+        when word_kind is 1
+            hold word_text as invoke gather using word
+            hold kind as invoke keyword_kind using keywords, word_text
+            vary value as text{}
+            choose
+                when kind is text{TOK_IDENT}
+                    set value to word_text
+            finish choose
+            hold tok as invoke token_new using kind, value, start_line, start_column
+            invoke append using tokens, tok
+        when word_kind is 2
+            hold raw as invoke gather using word
+            hold norm as invoke normalize_int using raw
+            hold tok as invoke token_new using text{TOK_INT}, norm, start_line, start_column
+            invoke append using tokens, tok
+    finish choose
     choose
         when failed
             give tokens
