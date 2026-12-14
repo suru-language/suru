@@ -232,6 +232,65 @@ static void test_text_objects(void) {
     expect_live(0, "text objects reclaimed");
 }
 
+static void test_set_algebra(void) {
+    SuruSet *a = suru_set_empty(SURU_KIND_INT);
+    suru_set_add_int(a, 1); suru_set_add_int(a, 2); suru_set_add_int(a, 3);
+    SuruSet *b = suru_set_empty(SURU_KIND_INT);
+    suru_set_add_int(b, 3); suru_set_add_int(b, 4);
+    SuruSet *u = suru_set_union(a, b);
+    SuruSet *i = suru_set_intersection(a, b);
+    SuruSet *d = suru_set_difference(a, b);
+    CHECK(suru_set_length(a) == 3 && suru_set_length(b) == 2,
+          "set algebra leaves operands unchanged");
+    CHECK(suru_set_length(u) == 4, "union length");
+    CHECK(suru_set_length(i) == 1 && suru_set_contains_int(i, 3), "intersection");
+    CHECK(suru_set_length(d) == 2 && !suru_set_contains_int(d, 3), "difference");
+    suru_release(u); suru_release(i); suru_release(d);
+    suru_release(a); suru_release(b);
+    expect_live(0, "set algebra reclaimed");
+}
+
+static void test_text_access(void) {
+    SuruText *t = suru_text_from_cstr("caf\xc3\xa9");
+    SuruText *at = suru_text_at(t, 3, NULL, 0);
+    SuruText *want = suru_text_from_cstr("\xc3\xa9");
+    CHECK(suru_equal_ref(SURU_KIND_TEXT, (SuruObject *)at, (SuruObject *)want),
+          "text at returns one code point");
+    SuruList *parts = suru_list_ref_kind(SURU_KIND_TEXT, 2,
+        (SuruObject *[]){ (SuruObject *)t, (SuruObject *)want });
+    SuruText *g = suru_text_gather(parts);
+    SuruText *want_g = suru_text_from_cstr("caf\xc3\xa9\xc3\xa9");
+    CHECK(suru_equal_ref(SURU_KIND_TEXT, (SuruObject *)g, (SuruObject *)want_g),
+          "text gather concatenates");
+    suru_release(g); suru_release(want_g);
+    suru_release(parts);
+    suru_release(at); suru_release(want); suru_release(t);
+    expect_live(0, "text access reclaimed");
+}
+
+static void test_sorted_views(void) {
+    SuruSet *s = suru_set_empty(SURU_KIND_INT);
+    suru_set_add_int(s, 3); suru_set_add_int(s, 1); suru_set_add_int(s, 2);
+    SuruList *l = suru_set_sorted(s);
+    CHECK(suru_list_length(l) == 3, "sorted set length");
+    CHECK(suru_list_at_int(l, 0, NULL, 0) == 1 &&
+          suru_list_at_int(l, 2, NULL, 0) == 3, "sorted set ascending order");
+    suru_release(l);
+    suru_release(s);
+    SuruMap *m = suru_map_empty(SURU_KIND_TEXT, SURU_KIND_INT);
+    suru_map_insert(m, 0, "b", 2, NULL, NULL, 0);
+    suru_map_insert(m, 0, "a", 1, NULL, NULL, 0);
+    SuruList *keys = suru_map_sorted_keys(m);
+    SuruText *first = suru_list_at_text(keys, 0, NULL, 0);
+    SuruText *want = suru_text_from_cstr("a");
+    CHECK(suru_equal_ref(SURU_KIND_TEXT, (SuruObject *)first, (SuruObject *)want),
+          "sorted map keys ascending");
+    suru_release(first); suru_release(want);
+    suru_release(keys);
+    suru_release(m);
+    expect_live(0, "sorted views reclaimed");
+}
+
 static void test_bool_and_empty(void) {
     SuruList *empty = suru_list_bool(0, NULL);
     CHECK(suru_list_length(empty) == 0, "empty list length");
@@ -266,6 +325,9 @@ int main(void) {
     test_maps();
     test_sets_and_nesting();
     test_text_objects();
+    test_set_algebra();
+    test_text_access();
+    test_sorted_views();
     test_bool_and_empty();
     test_allocation_failure();
     expect_live(0, "no live allocations before shutdown");
