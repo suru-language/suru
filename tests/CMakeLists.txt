@@ -133,6 +133,17 @@ add_executable(test_collections06
 target_compile_options(test_collections06 PRIVATE -Wall -Wextra)
 add_test(NAME collections06_cases COMMAND test_collections06)
 
+# ---- 0.6 self-hosted lexer differential harness ----------------------
+add_executable(c_lexer_dump
+    selfhost/c_lexer_dump.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/lexer/lexer.c
+)
+target_compile_options(c_lexer_dump PRIVATE -Wall -Wextra)
+add_test(NAME selfhost_lexer
+         COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-selfhost-lexer.sh)
+set_tests_properties(selfhost_lexer PROPERTIES
+    ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru;C_LEXER_BIN=${CMAKE_BINARY_DIR}/tests/c_lexer_dump")
+
 # ---- 0.4 runtime memory tests (sanitized where available) -----------
 include(CheckCSourceCompiles)
 check_c_source_compiles("int main(void){return 0;}" SURU_HAVE_SANITIZE)
