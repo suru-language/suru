@@ -1734,8 +1734,13 @@ int ir_verify(const IrModule *m, char **err_out) {
                         return fail_v(err_out, "map mutation requires a Map target");
                     }
                 }
-                if (in->op == IR_COLLECTION_DETACH ||
-                    in->op == IR_COLLECTION_RELEASE) {
+                if (in->op == IR_COLLECTION_RELEASE &&
+                    !suru_type_is_reference(in->a_type)) {
+                    free(temp_types); free(def_block); free(def_idx);
+                    free(reachable); free(pred); free(dom);
+                    return fail_v(err_out, "release requires a reference value");
+                }
+                if (in->op == IR_COLLECTION_DETACH) {
                     if (!suru_type_is_collection(in->a_type)) {
                         free(temp_types); free(def_block); free(def_idx);
                         free(reachable); free(pred); free(dom);

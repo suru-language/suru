@@ -480,6 +480,10 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
                 LLVMValueRef args[1] = { v };
                 if (suru_type_is_map(in->a_type)) {
                     (void)rt_call(be, "suru_show_map", args, 1, "");
+                } else if (suru_type_is_set(in->a_type)) {
+                    (void)rt_call(be, "suru_show_set", args, 1, "");
+                } else if (suru_type_kind(in->a_type) == SURU_TYPE_TEXT) {
+                    (void)rt_call(be, "suru_show_text", args, 1, "");
                 } else {
                     (void)rt_call(be, "suru_show_list", args, 1, "");
                 }
