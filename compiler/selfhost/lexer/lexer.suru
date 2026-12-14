@@ -73,12 +73,12 @@ weave lex_tokens_of taking source as Text gives List of Map of Text to Text
                                         set column to column plus 1
                                         invoke append using parts, lit
                                     otherwise
-                                        hold et as invoke error_token using text{invalid_escape}, line, column
+                                        hold et as invoke error_token using text{invalid_escape}, start_line, start_column
                                         invoke append using tokens, et
                                         set failed to true
                                 finish choose
                             otherwise
-                                hold et as invoke error_token using text{invalid_escape}, line, column
+                                hold et as invoke error_token using text{invalid_escape}, start_line, start_column
                                 invoke append using tokens, et
                                 set failed to true
                         finish choose
