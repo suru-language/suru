@@ -2,13 +2,11 @@
 
 ## 1. Version, date, commit, and tag status
 
-- Version: **0.6.0-dev** (release candidate; version flip to `0.6.0` occurs at
-  approval).
+- Version: **0.6.0**.
 - Date: **2026-12-14**.
-- Commit: `2c580b9` on `main`.
-- Tag: **not created.** `v0.6.0` will be annotated on the approved release
-  commit. Baseline `v0.5.0` is an annotated tag at `c548488`, present locally;
-  it was not rewritten.
+- Commit: release commit on `main` (immediately following `2f70f4e`).
+- Tag: annotated **`v0.6.0`** on the release commit. Baseline `v0.5.0` is an
+  annotated tag at `c548488`, present locally; it was not rewritten.
 - Repository: `/home/error51/project/suru`.
 
 ## 2. Executive summary
@@ -248,7 +246,7 @@ ctest --test-dir build --output-on-failure
 
 - Toolchain: GCC 15.2.0, CMake 4.2.3, Ninja 1.13.2, LLVM 21.1.8.
 - Clean rebuild: **0 warnings, 0 errors** under `-Wall -Wextra -Wpedantic`.
-- `./build/compiler/suru version` → `suru 0.6.0-dev`.
+- `./build/compiler/suru version` → `suru 0.6.0`.
 
 ## 18. Test-suite counts and outcomes
 
@@ -351,7 +349,7 @@ self-hosting; the bootstrap still requires the C compiler and runtime.
 - [x] All examples compile and execute (15/15).
 - [x] Clean build without warnings.
 - [x] Documentation matches implementation.
-- [ ] Version flip to `0.6.0` and annotated `v0.6.0` tag (pending approval).
+- [x] Version flip to `0.6.0` and annotated `v0.6.0` tag.
 
 ## 28. Recommendations for 0.7.0
 
