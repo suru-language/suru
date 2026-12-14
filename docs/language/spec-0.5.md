@@ -122,7 +122,7 @@ repeat each e in s    ... finish repeat   note{ Set: elements, insertion order }
 show invoke join using text{Hello, }, text{SURU}, text{!}
 show invoke text_of using 42
 show invoke text_of using true
-show invoke length using text{caf\u{e9}}   note{ 4 code points }
+show invoke length using text{café}       note{ 4 code points }
 ```
 
 - `join` concatenates two or more `Text` arguments left to right.
