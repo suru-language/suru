@@ -1066,6 +1066,15 @@ static void lower_each(LowerCtx *c, const AstNode *each) {
 
     int is_text = suru_type_kind(coll.type) == SURU_TYPE_TEXT;
     SuruType limit_ty = TYPE_INT;
+    SuruType elem_ty = is_text
+                           ? TYPE_TEXT
+                           : (suru_type_is_map(coll.type)
+                                  ? suru_type_key(coll.type)
+                                  : suru_type_element(coll.type));
+    /* The loop variable lives in the loop scope (not the body scope) so that
+     * every exit path — normal completion, `leave`, and `skip` — releases it
+     * exactly once when the loop scope is left. */
+    VarEntry *iter = declare_var(c, each->name, elem_ty, 0);
 
     /* Limit is taken from a fresh snapshot load: the store above consumed
      * the original temp's ownership, and length releases its operand. */
@@ -1162,11 +1171,6 @@ static void lower_each(LowerCtx *c, const AstNode *each) {
 
         int elem_t = new_temp(c);
         IrInstr *at = block_add_instr(cur_block(c));
-        SuruType elem_ty = is_text
-                               ? TYPE_TEXT
-                               : (suru_type_is_map(coll.type)
-                                      ? suru_type_key(coll.type)
-                                      : suru_type_element(coll.type));
         at->op = is_text ? IR_TEXT_CHAR_AT_BYTE
                : suru_type_is_map(coll.type) ? IR_MAP_KEY_AT
                : suru_type_is_set(coll.type) ? IR_SET_AT
@@ -1177,7 +1181,6 @@ static void lower_each(LowerCtx *c, const AstNode *each) {
         at->b_temp = i2_t; at->b_type = TYPE_INT;
         at->line = each->line;
 
-        VarEntry *iter = declare_var(c, each->name, elem_ty, 0);
         IrInstr *st = block_add_instr(cur_block(c));
         st->op = IR_STORE;
         st->target = xstrdup(iter->unique);
