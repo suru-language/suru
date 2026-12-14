@@ -19,8 +19,10 @@ collections, mutable lists, maps, and deterministic reclamation.
 **SURU 0.5.0** adds sets, nested collection types and values, iteration over
 lists/maps/sets, structural collection equality, and dynamic Text
 (`join`, `text_of`, code-point `length`).
+**SURU 0.6.0** adds set algebra, efficient text construction and access, sorted
+collection views, optimizer folding, and a compiled self-hosted lexer prototype.
 
-## Status (0.5.0)
+## Status (0.6.0-dev)
 
 | Area | Status |
 |------|--------|
@@ -36,17 +38,23 @@ lists/maps/sets, structural collection equality, and dynamic Text
 | Memory | Implemented (reference counting + copy-on-write) |
 | Nested collections | Implemented (arbitrary depth) |
 | Sets | Implemented (`set{...}`, `Set of T`, add/discard/contains) |
+| Set algebra | Implemented (`union`, `intersection`, `difference`) |
 | Collection iteration | Implemented (List elements, Map keys, Set elements) |
 | Structural equality | Implemented (ordered lists; unordered maps/sets) |
 | Dynamic Text | Implemented (`join`, `text_of`, code-point `length`) |
+| Text access/construction | Implemented (`at`, `gather`, `read_text`) |
+| Sorted collection views | Implemented (`sorted`, `sorted_keys`) |
 | Optimizer | Implemented (`-O0` default, `-O1` conservative passes) |
 | LLVM backend | Implemented (params, calls, returns, PIC objects) |
 | Minimal runtime | Implemented (`show` primitives) |
 | CLI | Implemented (`version/tokens/check/ir/build/run`, `-O0/-O1`) |
+| Self-hosted lexer | Implemented (prototype, differential-tested) |
+| Self-hosted parser | Deferred |
 | 0.2.0 release | Released (`v0.2.0`) |
 | 0.3.0 release | Released (`v0.3.0`) |
 | 0.4.0 release | Released (`v0.4.0`) |
 | 0.5.0 release | Released (`v0.5.0`) |
+| 0.6.0 release | In development |
 
 ## Building
 

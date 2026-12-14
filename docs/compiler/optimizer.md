@@ -4,6 +4,19 @@ The optimizer operates on SURU IR (never on source text), after verification.
 Passes preserve observable program behavior (stdout, stderr/defined runtime
 errors, and exit status).
 
+## 0.6 notes (set algebra, length, text access)
+
+- `length` of a literal collection (`list{...}`, `set{...}`, `map{...}` with all
+  constant elements) or a constant Text literal folds to an `Int` constant.
+  The literal construction remains (it is side-effecting), so allocation
+  behavior is unchanged.
+- `union`/`intersection`/`difference` over literal sets with constant elements
+  fold to an equivalent `set.make` of literal elements. Operand set
+  constructions remain, so the number of runtime allocations is unchanged.
+- New text/sorted/set-algebra operations are marked side-effecting and are never
+  removed or reordered.
+- Equivalence was re-run over all fixtures, including runtime-error programs.
+
 ## 0.5 notes (nested collections, sets, Text)
 
 - All collection, set, Text, and ownership operations are side-effecting and

@@ -1,0 +1,13 @@
+note{ Efficient text construction with List of Text and gather }
+vary parts as empty List of Text
+invoke append using parts, text{items: }
+invoke append using parts, invoke text_of using 1
+invoke append using parts, text{, }
+invoke append using parts, invoke text_of using 2
+invoke append using parts, text{, }
+invoke append using parts, invoke text_of using 3
+show invoke gather using parts
+
+hold word as text{café}
+show invoke at using word, 3
+show invoke length using word

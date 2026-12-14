@@ -2,6 +2,38 @@
 
 All notable changes to SURU will be documented in this file.
 
+## [0.6.0] - 2026-12-14
+
+### Added
+
+- Set algebra: `invoke union`, `invoke intersection`, and
+  `invoke difference`, each returning a new set with deterministic order.
+- Text access and construction: `invoke at using text, i` (one code point),
+  `invoke gather using list-of-text` (single-allocation assembly), and
+  `invoke read_text using path` (UTF-8 validated file input).
+- Sorted views: `invoke sorted using set` and `invoke sorted_keys using map`,
+  ordered `Int` < `Bool` < `Text`; nested values are rejected.
+- `-O1` folds `length` of literal Text/collection literals and constant set
+  algebra over literal sets.
+- Self-hosted lexer prototype (`compiler/selfhost/lexer`) with a differential
+  harness against the C lexer; the prototype is compiled by the current
+  compiler and matches the C token stream on the fixture corpus.
+- `scripts/test-v050-baseline.sh`, `scripts/build-selfhost.sh`, and
+  `scripts/check-selfhost-lexer.sh`.
+
+### Fixed
+
+- Text literals now treat escaped braces `text{\{}` / `text{\}}` as content
+  rather than nesting delimiters.
+- A function that falls off the end now releases its reference locals, fixing a
+  leak in functions returning by fall-through.
+
+### Changed
+
+- `union`, `intersection`, `difference`, `gather`, `read_text`, `sorted`, and
+  `sorted_keys` are reserved words. `at` is also a builtin invocation name.
+- Modules, a self-hosted parser, and sorted map values are deferred.
+
 ## [0.5.0] - 2026-12-14
 
 ### Added

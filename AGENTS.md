@@ -53,6 +53,19 @@ Extra harnesses (also run by CTest):
   sanitizer suite green).
 - M10 Release: done (version 0.5.0, CHANGELOG dated, report written,
   annotated `v0.5.0` tag created).
+- v0.6.0 M0 Baseline audit: done (`2026-12-14_suru-0.5-baseline-audit.md`).
+- M1 Set algebra: done (`union`/`intersection`/`difference`).
+- M2 Text construction: done (`at`, `gather`, `read_text`; List of Text).
+- M3 Sorted views: done (`sorted`, `sorted_keys`; Int/Bool/Text).
+- M4 Optimizer: done (length + constant set algebra folding).
+- M5 Module design: done (design only, `modules-design-0.6.md`).
+- M6 Self-hosted lexer: done (compiled, differential-tested).
+- M7 Self-hosted parser: deferred (documented; not implemented).
+- M8 Self-hosting roadmap: done (`self-hosting-roadmap.md`).
+- M9 IR/runtime reliability: done (new ops verified and ownership-tested).
+- M10 Testing: done (0.6 suite, e2e, selfhost, baselines).
+- M11 Docs: done (spec/features/router/optimizer/selfhost updated).
+- M12 Release: prepared (version 0.6.0-dev; tag pending approval).
 
 ## Conventions
 

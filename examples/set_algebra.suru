@@ -1,0 +1,15 @@
+note{ Set algebra: union, intersection, difference }
+hold first as set{1, 2, 3}
+hold second as set{3, 4, 5}
+
+hold combined as invoke union using first, second
+hold common as invoke intersection using first, second
+hold remaining as invoke difference using first, second
+
+show combined
+show common
+show remaining
+
+note{ operands are unchanged }
+show first
+show second

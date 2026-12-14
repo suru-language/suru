@@ -33,6 +33,12 @@ runtime errors.
   `suru_list_length`.
 - Sets: `suru_set_empty`, `suru_set_add_*`, `suru_set_discard_*`,
   `suru_set_contains_*`, `suru_set_at_*`, `suru_set_length`.
+- Set algebra (0.6): `suru_set_union/intersection/difference` (new set;
+  operands unchanged).
+- Text access/construction (0.6): `suru_text_at` (one code point, checked),
+  `suru_text_gather` (List of Text, one allocation), `suru_text_read_file`
+  (UTF-8 validated).
+- Sorted views (0.6): `suru_set_sorted`, `suru_map_sorted_keys`.
 - Maps: `suru_map_empty`, `suru_map_contains/get/insert/replace/remove`,
   `suru_map_key_at`, `suru_map_length`; keys/values pass a scalar and a
   pointer slot; reference kinds use the pointer.

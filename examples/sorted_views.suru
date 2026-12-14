@@ -1,0 +1,11 @@
+note{ Deterministic sorted views; insertion order stays the default }
+hold numbers as set{3, 1, 2}
+show numbers
+show invoke sorted using numbers
+
+hold ages as map{text{Brian} to 29, text{Amina} to 24}
+show ages
+show invoke sorted_keys using ages
+
+hold flags as set{true, false}
+show invoke sorted using flags

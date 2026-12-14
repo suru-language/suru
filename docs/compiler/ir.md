@@ -1,4 +1,4 @@
-# SURU IR (Intermediate Representation) — Version 0.5
+# SURU IR (Intermediate Representation) — Version 0.6
 
 SURU lowers its AST into a SURU-owned, text-dumpable IR before LLVM code
 generation. The IR is independent of LLVM types and APIs.
