@@ -9,7 +9,7 @@ TMP="$(mktemp -d /tmp/kilo/suru-selfhost-lexer.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 fail=0; checks=0
 
-FIXTURES="examples/hello.suru tests/programs/valid/arithmetic.suru tests/programs/valid/conditional.suru tests/programs/valid/function.suru tests/programs/valid/expression.suru tests/programs/invalid/unterminated_text.suru tests/programs/invalid/unexpected_char.suru"
+FIXTURES="examples/hello.suru tests/programs/valid/arithmetic.suru tests/programs/valid/conditional.suru tests/programs/valid/function.suru tests/programs/valid/expression.suru tests/programs/invalid/unterminated_text.suru tests/programs/invalid/unexpected_char.suru tests/selfhost/fixtures/invalid_unterminated_text.suru tests/selfhost/fixtures/invalid_unexpected_char.suru tests/selfhost/fixtures/invalid_escape.suru tests/selfhost/fixtures/valid_braces.suru"
 
 cat compiler/selfhost/lexer/token_model.suru \
     compiler/selfhost/lexer/lexer.suru \

@@ -62,3 +62,7 @@ invoke print_tokens using text{tests/programs/valid/function.suru}
 invoke print_tokens using text{tests/programs/valid/expression.suru}
 invoke print_tokens using text{tests/programs/invalid/unterminated_text.suru}
 invoke print_tokens using text{tests/programs/invalid/unexpected_char.suru}
+invoke print_tokens using text{tests/selfhost/fixtures/invalid_unterminated_text.suru}
+invoke print_tokens using text{tests/selfhost/fixtures/invalid_unexpected_char.suru}
+invoke print_tokens using text{tests/selfhost/fixtures/invalid_escape.suru}
+invoke print_tokens using text{tests/selfhost/fixtures/valid_braces.suru}
