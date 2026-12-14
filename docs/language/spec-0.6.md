@@ -1,7 +1,7 @@
 # SURU Language Specification — Version 0.6
 
-**Status:** In development (`0.6.0-dev`). Everything in `spec-0.5.md` remains in
-force except where this document adds to it.
+**Status:** Released (`0.6.0`). Everything in `spec-0.5.md` remains in force
+except where this document adds to it.
 
 ## 1. Set algebra
 

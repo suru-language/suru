@@ -65,7 +65,8 @@ Extra harnesses (also run by CTest):
 - M9 IR/runtime reliability: done (new ops verified and ownership-tested).
 - M10 Testing: done (0.6 suite, e2e, selfhost, baselines).
 - M11 Docs: done (spec/features/router/optimizer/selfhost updated).
-- M12 Release: prepared (version 0.6.0-dev; tag pending approval).
+- M12 Release: done (version 0.6.0, CHANGELOG dated, report written,
+  annotated `v0.6.0` tag created).
 
 ## Conventions
 
