@@ -42,25 +42,44 @@ finish weave
 weave builtin_call_name gives Text
     hold k as invoke cur_kind
     choose
-        when k is text{TOK_LENGTH}       give text{length}
-        when k is text{TOK_APPEND}       give text{append}
-        when k is text{TOK_INSERT}       give text{insert}
-        when k is text{TOK_REMOVE}       give text{remove}
-        when k is text{TOK_REPLACE}      give text{replace}
-        when k is text{TOK_CONTAINS}     give text{contains}
-        when k is text{TOK_GET}          give text{get}
-        when k is text{TOK_JOIN}         give text{join}
-        when k is text{TOK_TEXT_OF}      give text{text_of}
-        when k is text{TOK_ADD}          give text{add}
-        when k is text{TOK_DISCARD}      give text{discard}
-        when k is text{TOK_UNION}        give text{union}
-        when k is text{TOK_INTERSECTION} give text{intersection}
-        when k is text{TOK_DIFFERENCE}   give text{difference}
-        when k is text{TOK_GATHER}       give text{gather}
-        when k is text{TOK_READ_TEXT}    give text{read_text}
-        when k is text{TOK_SORTED}       give text{sorted}
-        when k is text{TOK_SORTED_KEYS}  give text{sorted_keys}
-        when k is text{TOK_AT}           give text{at}
+        when k is text{TOK_LENGTH}
+            give text{length}
+        when k is text{TOK_APPEND}
+            give text{append}
+        when k is text{TOK_INSERT}
+            give text{insert}
+        when k is text{TOK_REMOVE}
+            give text{remove}
+        when k is text{TOK_REPLACE}
+            give text{replace}
+        when k is text{TOK_CONTAINS}
+            give text{contains}
+        when k is text{TOK_GET}
+            give text{get}
+        when k is text{TOK_JOIN}
+            give text{join}
+        when k is text{TOK_TEXT_OF}
+            give text{text_of}
+        when k is text{TOK_ADD}
+            give text{add}
+        when k is text{TOK_DISCARD}
+            give text{discard}
+        when k is text{TOK_UNION}
+            give text{union}
+        when k is text{TOK_INTERSECTION}
+            give text{intersection}
+        when k is text{TOK_DIFFERENCE}
+            give text{difference}
+        when k is text{TOK_GATHER}
+            give text{gather}
+        when k is text{TOK_READ_TEXT}
+            give text{read_text}
+        when k is text{TOK_SORTED}
+            give text{sorted}
+        when k is text{TOK_SORTED_KEYS}
+            give text{sorted_keys}
+        when k is text{TOK_AT}
+            give text{at}
         otherwise                        give text{}
     finish choose
 finish weave
