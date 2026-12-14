@@ -54,6 +54,12 @@ typedef enum {
     IR_MAP_KEY_AT,      /* dest = key; a_temp = map, b_temp = index (insertion order) */
     IR_TEXT_JOIN,       /* dest = Text; a_temp, b_temp Texts */
     IR_TEXT_OF,         /* dest = Text; a_temp Int|Bool|Text */
+    IR_TEXT_BYTE_LEN,   /* dest = Int; a_temp = Text */
+    IR_TEXT_CHAR_AT_BYTE, /* dest = Text; a_temp = Text, b_temp = Int byte offset */
+    IR_TEXT_ADVANCE,    /* dest = Int; a_temp = Text, b_temp = Int byte offset */
+    IR_GLOBAL_LOAD,     /* dest = value; target = global slot */
+    IR_GLOBAL_INIT,     /* target = global slot; a_temp = value */
+    IR_GLOBAL_STORE,    /* target = global slot; a_temp = value (requires init) */
     IR_COLLECTION_DETACH, /* target = slot (make storage unique) */
     IR_COLLECTION_RELEASE /* target = slot (release one reference) */
 } IrOp;
@@ -109,10 +115,20 @@ typedef struct IrFunction {
     int cap_blocks;
 } IrFunction;
 
+typedef struct IrGlobal {
+    char *slot;          /* unique slot name used by load/store targets */
+    char *name;          /* source name (diagnostics) */
+    SuruType type;
+    int mutable_;
+} IrGlobal;
+
 typedef struct IrModule {
     IrFunction *functions;
     int n_functions;
     int cap_functions;
+    IrGlobal *globals;
+    int n_globals;
+    int cap_globals;
     char *source_file;   /* optional; used for runtime diagnostics */
 } IrModule;
 
