@@ -246,9 +246,52 @@ static void test_lists_survive_optimization(void) {
     }
 }
 
+static void test_constant_collection_folding(void) {
+    IrModule *m = opt_pipeline("lenlist.suru",
+        "show invoke length using list{1, 2, 3}\n", 1);
+    CHECK(m != NULL, "list length folds and verifies");
+    if (m) {
+        IrFunction *e = find_fn(m, "_suru_entry");
+        CHECK(e && count_op(e, IR_LIST_LEN) == 0, "list length folded");
+        CHECK(e && has_const_i64(e, 3), "list length is 3");
+        CHECK(e && count_op(e, IR_LIST_MAKE) == 1, "list.make retained");
+        ir_free(m);
+    }
+
+    m = opt_pipeline("lentext.suru",
+        "show invoke length using text{café}\n", 1);
+    CHECK(m != NULL, "text length folds and verifies");
+    if (m) {
+        IrFunction *e = find_fn(m, "_suru_entry");
+        CHECK(e && count_op(e, IR_LIST_LEN) == 0, "text length folded");
+        CHECK(e && has_const_i64(e, 4), "text length counts code points");
+        ir_free(m);
+    }
+
+    m = opt_pipeline("lennonconst.suru",
+        "hold n as 2\nshow invoke length using list{n}\n", 1);
+    CHECK(m != NULL, "non-constant list length valid");
+    if (m) {
+        IrFunction *e = find_fn(m, "_suru_entry");
+        CHECK(e && count_op(e, IR_LIST_LEN) == 1, "non-constant length retained");
+        ir_free(m);
+    }
+
+    m = opt_pipeline("setalg.suru",
+        "show invoke union using set{1, 2}, set{2, 3}\n", 1);
+    CHECK(m != NULL, "constant set union folds and verifies");
+    if (m) {
+        IrFunction *e = find_fn(m, "_suru_entry");
+        CHECK(e && count_op(e, IR_SET_UNION) == 0, "set.union folded");
+        CHECK(e && count_op(e, IR_SET_MAKE) == 3, "folded union is a set.make");
+        ir_free(m);
+    }
+}
+
 int main(void) {
     make_tmpdir();
     test_lists_survive_optimization();
+    test_constant_collection_folding();
     test_folding();
     test_dead_code();
     test_const_branch_and_unreachable();

@@ -127,12 +127,122 @@ static int fold_mod(long a, long b, long *out) {
     return 1;
 }
 
+static int const_defs_equal(const IrInstr *x, const IrInstr *y) {
+    if (x->op != y->op) return 0;
+    switch (x->op) {
+        case IR_CONST_I64:  return x->a_int == y->a_int;
+        case IR_CONST_BOOL: return x->a_bool == y->a_bool;
+        case IR_CONST_TEXT:
+            return strcmp(x->a_text ? x->a_text : "",
+                          y->a_text ? y->a_text : "") == 0;
+        default: return 0;
+    }
+}
+
+static int def_is_const_instr(const IrInstr *d) {
+    return d && (d->op == IR_CONST_I64 || d->op == IR_CONST_BOOL ||
+                 d->op == IR_CONST_TEXT);
+}
+
+static int fold_set_algebra(IrFunction *fn, IrInstr *in) {
+    if (in->op != IR_SET_UNION && in->op != IR_SET_INTERSECTION &&
+        in->op != IR_SET_DIFFERENCE) return 0;
+    IrInstr *da = find_def(fn, in->a_temp);
+    IrInstr *db = find_def(fn, in->b_temp);
+    if (!da || !db || da->op != IR_SET_MAKE || db->op != IR_SET_MAKE) return 0;
+    for (int i = 0; i < da->n_args; i++)
+        if (!def_is_const_instr(find_def(fn, da->arg_temps[i]))) return 0;
+    for (int i = 0; i < db->n_args; i++)
+        if (!def_is_const_instr(find_def(fn, db->arg_temps[i]))) return 0;
+
+    int cap = da->n_args + db->n_args;
+    int *result = cap ? (int *)calloc((size_t)cap, sizeof(int)) : NULL;
+    int n = 0;
+
+    for (int i = 0; i < da->n_args; i++) {
+        int t = da->arg_temps[i];
+        IrInstr *d = find_def(fn, t);
+        int present_in_b = 0;
+        for (int j = 0; j < db->n_args; j++) {
+            if (const_defs_equal(d, find_def(fn, db->arg_temps[j]))) {
+                present_in_b = 1;
+                break;
+            }
+        }
+        if (in->op == IR_SET_INTERSECTION && !present_in_b) continue;
+        if (in->op == IR_SET_DIFFERENCE && present_in_b) continue;
+        int duplicate = 0;
+        for (int j = 0; j < n; j++)
+            if (const_defs_equal(d, find_def(fn, result[j]))) duplicate = 1;
+        if (!duplicate) result[n++] = t;
+    }
+    if (in->op == IR_SET_UNION) {
+        for (int i = 0; i < db->n_args; i++) {
+            int t = db->arg_temps[i];
+            IrInstr *d = find_def(fn, t);
+            int duplicate = 0;
+            for (int j = 0; j < n; j++)
+                if (const_defs_equal(d, find_def(fn, result[j]))) duplicate = 1;
+            if (!duplicate) result[n++] = t;
+        }
+    }
+
+    in->op = IR_SET_MAKE;
+    in->a_type = suru_type_element(in->dest_type);
+    in->b_type = TYPE_NONE;
+    in->a_temp = -1;
+    in->b_temp = -1;
+    in->arg_temps = result;
+    in->n_args = n;
+    return 1;
+}
+
+static int fold_length(IrFunction *fn, IrInstr *in) {
+    if (in->op != IR_LIST_LEN || in->dest < 0) return 0;
+    IrInstr *d = find_def(fn, in->a_temp);
+    if (!d) return 0;
+    long n;
+    if (d->op == IR_LIST_MAKE || d->op == IR_SET_MAKE) {
+        int all_const = 1;
+        for (int i = 0; i < d->n_args; i++)
+            if (!def_is_const_instr(find_def(fn, d->arg_temps[i]))) all_const = 0;
+        if (!all_const) return 0;
+        n = d->n_args;
+    } else if (d->op == IR_MAP_MAKE) {
+        int all_const = 1;
+        for (int i = 0; i + 1 < d->n_args; i += 2)
+            if (!def_is_const_instr(find_def(fn, d->arg_temps[i])) ||
+                !def_is_const_instr(find_def(fn, d->arg_temps[i + 1]))) all_const = 0;
+        if (!all_const) return 0;
+        n = d->n_args / 2;
+    } else if (d->op == IR_CONST_TEXT &&
+               suru_type_kind(in->a_type) == SURU_TYPE_TEXT) {
+        const char *p = d->a_text ? d->a_text : "";
+        n = 0;
+        for (; *p; p++)
+            if (((unsigned char)*p & 0xC0) != 0x80) n++;
+    } else {
+        return 0;
+    }
+    in->op = IR_CONST_I64;
+    in->a_int = n;
+    in->a_temp = -1;
+    in->b_temp = -1;
+    in->a_type = TYPE_INT;
+    in->dest_type = TYPE_INT;
+    return 1;
+}
+
 static int pass_fold(IrFunction *fn) {
     int changed = 0;
     for (int b = 0; b < fn->n_blocks; b++) {
         IrBlock *blk = &fn->blocks[b];
         for (int k = 0; k < blk->n_instrs; k++) {
             IrInstr *in = &blk->instrs[k];
+            if (fold_length(fn, in) || fold_set_algebra(fn, in)) {
+                changed = 1;
+                continue;
+            }
             if (in->op != IR_BINOP && in->op != IR_UNOP) continue;
             if (in->dest < 0) continue;
 

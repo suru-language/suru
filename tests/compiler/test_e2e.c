@@ -506,6 +506,52 @@ static void test_collection05_native(void) {
           "nested COW value semantics");
 }
 
+static void test_collection06_native(void) {
+    char out[8192];
+    int rc;
+
+    rc = build_and_run("c_set_algebra",
+        "hold a as set{1, 2, 3}\n"
+        "hold b as set{3, 4, 5}\n"
+        "show invoke union using a, b\n"
+        "show invoke intersection using a, b\n"
+        "show invoke difference using a, b\n"
+        "show a\n"
+        "show b\n", out, sizeof(out));
+    CHECK(rc == 0, "set algebra build+run");
+    CHECK(strcmp(out,
+        "set{1, 2, 3, 4, 5}\nset{3}\nset{1, 2}\nset{1, 2, 3}\nset{3, 4, 5}\n") == 0,
+        "set algebra output and operands unchanged");
+
+    rc = build_and_run("c_text_access",
+        "hold t as text{café}\n"
+        "show invoke at using t, 1\n"
+        "vary parts as empty List of Text\n"
+        "invoke append using parts, text{ab}\n"
+        "invoke append using parts, invoke text_of using 7\n"
+        "show invoke gather using parts\n", out, sizeof(out));
+    CHECK(rc == 0, "text at/gather build+run");
+    CHECK(strcmp(out, "a\nab7\n") == 0, "text at/gather output");
+
+    rc = build_and_run("c_sorted",
+        "hold s as set{3, 1, 2}\n"
+        "show invoke sorted using s\n"
+        "show s\n"
+        "hold m as map{text{b} to 2, text{a} to 1}\n"
+        "show invoke sorted_keys using m\n"
+        "show m\n", out, sizeof(out));
+    CHECK(rc == 0, "sorted views build+run");
+    CHECK(strcmp(out,
+        "list{1, 2, 3}\nset{3, 1, 2}\nlist{text{a}, text{b}}\n"
+        "map{text{b} to 2, text{a} to 1}\n") == 0,
+        "sorted views output and source unchanged");
+
+    rc = build_and_run_status("c_text_at_bad",
+        "show invoke at using text{ab}, 2\n", out, sizeof(out));
+    CHECK(rc != 0, "out-of-range text at exits nonzero");
+    CHECK(strstr(out, "out of range") != NULL, "text at range message");
+}
+
 int main(void) {
     make_env();
     test_valid_programs();
@@ -514,6 +560,7 @@ int main(void) {
     test_nested_calls();
     test_collection_native();
     test_collection05_native();
+    test_collection06_native();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
