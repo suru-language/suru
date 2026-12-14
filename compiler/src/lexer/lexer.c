@@ -74,6 +74,8 @@ static const Keyword KEYWORDS[] = {
     {"difference", TOK_DIFFERENCE},
     {"gather",     TOK_GATHER},
     {"read_text",  TOK_READ_TEXT},
+    {"sorted",     TOK_SORTED},
+    {"sorted_keys", TOK_SORTED_KEYS},
     {"append",     TOK_APPEND},
     {"insert",     TOK_INSERT},
     {"remove",     TOK_REMOVE},
@@ -387,6 +389,8 @@ const char *token_type_to_string(TokenType type) {
         X(TOK_DIFFERENCE)
         X(TOK_GATHER)
         X(TOK_READ_TEXT)
+        X(TOK_SORTED)
+        X(TOK_SORTED_KEYS)
         X(TOK_APPEND)
         X(TOK_INSERT)
         X(TOK_REMOVE)

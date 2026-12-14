@@ -57,6 +57,10 @@ typedef enum {
     TOK_GATHER,
     TOK_READ_TEXT,
 
+    /* Sorted views (0.6) */
+    TOK_SORTED,
+    TOK_SORTED_KEYS,
+
     /* Type names */
     TOK_INT_TYPE,     /* Int */
     TOK_TEXT_TYPE,    /* Text */
