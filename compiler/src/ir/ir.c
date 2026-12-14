@@ -1946,6 +1946,30 @@ int ir_verify(const IrModule *m, char **err_out) {
                         return fail_v(err_out, "text.of operand/result mismatch");
                     }
                 }
+                if (in->op == IR_TEXT_AT) {
+                    if (in->a_type != TYPE_TEXT || in->b_type != TYPE_INT ||
+                        in->dest_type != TYPE_TEXT) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "text.at type mismatch");
+                    }
+                }
+                if (in->op == IR_TEXT_GATHER) {
+                    if (!suru_type_is_list(in->a_type) ||
+                        suru_type_kind(suru_type_element(in->a_type)) != SURU_TYPE_TEXT ||
+                        in->dest_type != TYPE_TEXT) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "text.gather requires List of Text");
+                    }
+                }
+                if (in->op == IR_TEXT_READ) {
+                    if (in->a_type != TYPE_TEXT || in->dest_type != TYPE_TEXT) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "text.read requires a Text path");
+                    }
+                }
                 if (in->op == IR_MAP_KEY_AT) {
                     if (!suru_type_is_map(in->a_type) ||
                         in->b_type != TYPE_INT ||
@@ -2236,6 +2260,18 @@ void ir_dump(const IrModule *m) {
                         printf("%%t%d = text.of %%t%d (%s)",
                                in->dest, in->a_temp,
                                suru_type_to_string(in->a_type));
+                        break;
+                    case IR_TEXT_AT:
+                        printf("%%t%d = text.at %%t%d, %%t%d",
+                               in->dest, in->a_temp, in->b_temp);
+                        break;
+                    case IR_TEXT_GATHER:
+                        printf("%%t%d = text.gather %%t%d",
+                               in->dest, in->a_temp);
+                        break;
+                    case IR_TEXT_READ:
+                        printf("%%t%d = text.read %%t%d",
+                               in->dest, in->a_temp);
                         break;
                     case IR_MAP_KEY_AT:
                         printf("%%t%d = map.key_at %%t%d, %%t%d",

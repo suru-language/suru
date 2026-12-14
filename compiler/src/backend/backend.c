@@ -760,6 +760,37 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             temp_set(g, in->dest, r);
             return 0;
         }
+        case IR_TEXT_AT: {
+            LLVMValueRef a = temp_get(g, in->a_temp);
+            LLVMValueRef b = temp_get(g, in->b_temp);
+            if (!a || !b) return 1;
+            LLVMValueRef args[4] = { a, b, src_file_ptr(g), line_const(g, in->line) };
+            LLVMValueRef r = rt_call(be, "suru_text_at", args, 4, "tat");
+            if (!r) return 1;
+            rt_release(be, a);
+            temp_set(g, in->dest, r);
+            return 0;
+        }
+        case IR_TEXT_GATHER: {
+            LLVMValueRef a = temp_get(g, in->a_temp);
+            if (!a) return 1;
+            LLVMValueRef args[1] = { a };
+            LLVMValueRef r = rt_call(be, "suru_text_gather", args, 1, "tga");
+            if (!r) return 1;
+            rt_release(be, a);
+            temp_set(g, in->dest, r);
+            return 0;
+        }
+        case IR_TEXT_READ: {
+            LLVMValueRef a = temp_get(g, in->a_temp);
+            if (!a) return 1;
+            LLVMValueRef args[3] = { a, src_file_ptr(g), line_const(g, in->line) };
+            LLVMValueRef r = rt_call(be, "suru_text_read_file", args, 3, "trd");
+            if (!r) return 1;
+            rt_release(be, a);
+            temp_set(g, in->dest, r);
+            return 0;
+        }
         case IR_TEXT_JOIN: {
             LLVMValueRef a = temp_get(g, in->a_temp);
             LLVMValueRef b = temp_get(g, in->b_temp);
@@ -1277,6 +1308,17 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         LLVMTypeRef ty_tlen = LLVMFunctionType(be.ty_i64, p1p, 1, 0);
         fn_type_put(&be, "suru_text_length", ty_tlen);
         LLVMAddFunction(be.module, "suru_text_length", ty_tlen);
+        LLVMTypeRef p_tat[4] = { be.ty_ptr, be.ty_i64, be.ty_ptr, be.ty_i64 };
+        LLVMTypeRef ty_tat = LLVMFunctionType(be.ty_ptr, p_tat, 4, 0);
+        fn_type_put(&be, "suru_text_at", ty_tat);
+        LLVMAddFunction(be.module, "suru_text_at", ty_tat);
+        LLVMTypeRef ty_tga = LLVMFunctionType(be.ty_ptr, p1p, 1, 0);
+        fn_type_put(&be, "suru_text_gather", ty_tga);
+        LLVMAddFunction(be.module, "suru_text_gather", ty_tga);
+        LLVMTypeRef p_trd[3] = { be.ty_ptr, be.ty_ptr, be.ty_i64 };
+        LLVMTypeRef ty_trd = LLVMFunctionType(be.ty_ptr, p_trd, 3, 0);
+        fn_type_put(&be, "suru_text_read_file", ty_trd);
+        LLVMAddFunction(be.module, "suru_text_read_file", ty_trd);
         LLVMTypeRef p_eq[3] = { be.ty_i32, be.ty_ptr, be.ty_ptr };
         LLVMTypeRef ty_eq = LLVMFunctionType(be.ty_i64, p_eq, 3, 0);
         fn_type_put(&be, "suru_equal_ref", ty_eq);
