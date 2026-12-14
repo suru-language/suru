@@ -376,6 +376,33 @@ static SuruType type_of_builtin(SemAnalyzer *sa, const AstNode *call,
         return want_value ? TYPE_TEXT : TYPE_NOTHING;
     }
 
+    /* union/intersection/difference: Set, Set -> new Set */
+    if (strcmp(name, "union") == 0 || strcmp(name, "intersection") == 0 ||
+        strcmp(name, "difference") == 0) {
+        if (n != 2) {
+            set_error(sa, call->line, call->column,
+                      "%s expects 2 Set arguments, got %d", name, n);
+            for (int i = 0; i < n; i++) (void)type_arg(sa, call, i);
+            return TYPE_ERROR;
+        }
+        SuruType at = type_arg(sa, call, 0);
+        SuruType bt = type_arg(sa, call, 1);
+        if (at == TYPE_ERROR || bt == TYPE_ERROR) return TYPE_ERROR;
+        if (!suru_type_is_set(at) || !suru_type_is_set(bt)) {
+            set_error(sa, call->line, call->column,
+                      "%s requires two Set arguments (got %s and %s)", name,
+                      suru_type_to_string(at), suru_type_to_string(bt));
+            return TYPE_ERROR;
+        }
+        if (at != bt) {
+            set_error(sa, call->args[1]->line, call->args[1]->column,
+                      "%s operand type is %s, expected %s", name,
+                      suru_type_to_string(bt), suru_type_to_string(at));
+            return TYPE_ERROR;
+        }
+        return want_value ? at : TYPE_NOTHING;
+    }
+
     /* add/discard: vary Set, value */
     if (strcmp(name, "add") == 0 || strcmp(name, "discard") == 0) {
         if (n != 2) {
