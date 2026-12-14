@@ -791,6 +791,19 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             temp_set(g, in->dest, r);
             return 0;
         }
+        case IR_SET_SORTED:
+        case IR_MAP_SORTED_KEYS: {
+            LLVMValueRef a = temp_get(g, in->a_temp);
+            if (!a) return 1;
+            LLVMValueRef args[1] = { a };
+            const char *fn = in->op == IR_SET_SORTED ? "suru_set_sorted"
+                                                     : "suru_map_sorted_keys";
+            LLVMValueRef r = rt_call(be, fn, args, 1, "srt");
+            if (!r) return 1;
+            rt_release(be, a);
+            temp_set(g, in->dest, r);
+            return 0;
+        }
         case IR_TEXT_JOIN: {
             LLVMValueRef a = temp_get(g, in->a_temp);
             LLVMValueRef b = temp_get(g, in->b_temp);
@@ -1319,6 +1332,11 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         LLVMTypeRef ty_trd = LLVMFunctionType(be.ty_ptr, p_trd, 3, 0);
         fn_type_put(&be, "suru_text_read_file", ty_trd);
         LLVMAddFunction(be.module, "suru_text_read_file", ty_trd);
+        LLVMTypeRef ty_srt = LLVMFunctionType(be.ty_ptr, p1p, 1, 0);
+        fn_type_put(&be, "suru_set_sorted", ty_srt);
+        LLVMAddFunction(be.module, "suru_set_sorted", ty_srt);
+        fn_type_put(&be, "suru_map_sorted_keys", ty_srt);
+        LLVMAddFunction(be.module, "suru_map_sorted_keys", ty_srt);
         LLVMTypeRef p_eq[3] = { be.ty_i32, be.ty_ptr, be.ty_ptr };
         LLVMTypeRef ty_eq = LLVMFunctionType(be.ty_i64, p_eq, 3, 0);
         fn_type_put(&be, "suru_equal_ref", ty_eq);
