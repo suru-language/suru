@@ -83,12 +83,12 @@ From `docs/language/spec-0.5.md` and `docs/language/features-0.5.md`:
 ### Sets
 
 ```suru
-hold bowl be set{1, 2, 3}
-hold none be empty Set of Int
-vary bag be set{1, 2}
+hold bowl as set{1, 2, 3}
+hold none as empty Set of Int
+vary bag as set{1, 2}
 
-invoke add using bag, 3        # idempotent; inserts at the end
-invoke discard using bag, 1    # idempotent; no error if absent
+invoke add using bag, 3        note{ idempotent; inserts at the end }
+invoke discard using bag, 1    note{ idempotent; no error if absent }
 show invoke contains using bag, 2
 show invoke length using bag
 ```
@@ -102,11 +102,11 @@ show invoke length using bag
 ### Nested collections
 
 ```suru
-hold grid be list{list{1, 2}, list{3, 4}}
-hold labels be map{"a" to set{1, 2}, "b" to list{3}}
+hold grid as list{list{1, 2}, list{3, 4}}
+hold labels as map{text{a} to set{1, 2}, text{b} to list{3}}
 
-show invoke at using invoke at using grid, 0, 1     # 2
-show invoke get using labels, "a"
+show grid at 0 at 1     note{ 2 }
+show invoke get using labels, text{a}
 ```
 
 - Types nest arbitrarily: `List of Map of Text to Set of Int`, etc.
@@ -116,9 +116,15 @@ show invoke get using labels, "a"
 ### Collection iteration
 
 ```suru
-repeat each item in list{1, 2, 3} { show item }
-repeat each key in map{"a" to 1, "b" to 2} { show key }   # prints a, b
-repeat each value in set{4, 5} { show value }
+repeat each item in list{1, 2, 3}
+    show item
+finish repeat
+repeat each key in map{text{a} to 1, text{b} to 2}
+    show key
+finish repeat
+repeat each value in set{4, 5}
+    show value
+finish repeat
 ```
 
 - Iteration observes a retained snapshot; mutating the original during the
@@ -127,9 +133,9 @@ repeat each value in set{4, 5} { show value }
 ### Dynamic Text
 
 ```suru
-hold greeting be invoke join using "hello", " ", "world"
-hold n be invoke text_of using 42
-show invoke length using "café"     # 4 code points
+hold greeting as invoke join using text{hello}, text{ }, text{world}
+hold n as invoke text_of using 42
+show invoke length using text{café}     note{ 4 code points }
 ```
 
 - `join` accepts two or more Text values; `text_of` accepts Int, Bool, Text.
@@ -410,7 +416,7 @@ a compact interned handle rather than ad-hoc per-node structures.
 - [x] CLI, equivalence, examples, and sanitizer harnesses green.
 - [x] Historical v0.1–v0.4 baselines green.
 - [x] Final development report written.
-- [ ] Release commit and annotated `v0.5.0` tag (pending explicit approval).
+- [x] Release commit and annotated `v0.5.0` tag created locally at `c548488`.
 
 ## 25. Recommendations for SURU 0.6.0
 
