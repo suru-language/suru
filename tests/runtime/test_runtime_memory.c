@@ -278,8 +278,12 @@ static void test_sorted_views(void) {
     suru_release(l);
     suru_release(s);
     SuruMap *m = suru_map_empty(SURU_KIND_TEXT, SURU_KIND_INT);
-    suru_map_insert(m, 0, "b", 2, NULL, NULL, 0);
-    suru_map_insert(m, 0, "a", 1, NULL, NULL, 0);
+    SuruText *kb = suru_text_from_cstr("b");
+    SuruText *ka = suru_text_from_cstr("a");
+    suru_map_insert(m, 0, (const char *)kb, 2, NULL, NULL, 0);
+    suru_map_insert(m, 0, (const char *)ka, 1, NULL, NULL, 0);
+    suru_release((SuruObject *)kb);
+    suru_release((SuruObject *)ka);
     SuruList *keys = suru_map_sorted_keys(m);
     SuruText *first = suru_list_at_text(keys, 0, NULL, 0);
     SuruText *want = suru_text_from_cstr("a");
