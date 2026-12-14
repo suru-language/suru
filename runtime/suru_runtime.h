@@ -107,6 +107,12 @@ SuruText *suru_text_at(const SuruText *t, long long index,
 SuruText *suru_text_read_file(const SuruText *path,
                               const char *file, long long line);
 SuruText *suru_text_gather(const SuruList *list);
+long long suru_text_byte_length(const SuruText *t);
+SuruText *suru_text_char_at_byte(const SuruText *t, long long offset,
+                                 const char *file, long long line);
+long long suru_text_advance(const SuruText *t, long long offset);
+void suru_global_uninitialized(const char *name, const char *file,
+                               long long line);
 
 long long suru_set_at_int(const SuruSet *set, long long index,
                           const char *file, long long line);

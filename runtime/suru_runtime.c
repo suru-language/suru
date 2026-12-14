@@ -308,6 +308,8 @@ static size_t utf8_count_codepoints(const char *bytes, size_t len) {
     return n;
 }
 
+static size_t utf8_sequence_length(const unsigned char *s, size_t remaining);
+
 static SuruObject *text_new(const char *bytes, size_t len) {
     SuruObject *t = object_new(OBJ_TEXT);
     t->u.text.bytes = (char *)checked_alloc(len + 1, 1);
@@ -465,6 +467,7 @@ SuruText *suru_text_gather(const SuruList *list) {
     }
     r->u.text.bytes[total] = '\0';
     r->u.text.len = total;
+    r->u.text.cp_len = utf8_count_codepoints(r->u.text.bytes, total);
     r->u.text.hash = hash_bytes(r->u.text.bytes, total);
     return r;
 }
