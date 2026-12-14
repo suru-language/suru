@@ -109,8 +109,8 @@ static void test_iteration(void) {
                    "repeat each inner in xs\n"
                    "    repeat each e in inner\n        show e\n"
                    "    finish repeat\nfinish repeat\n"), "nested iteration");
-    CHECK(bad("i4", "repeat each c in text{ab}\n    show c\nfinish repeat\n",
-              "requires a List, Map, or Set"), "text not iterable");
+    CHECK(ok("i4", "repeat each c in text{ab}\n    show c\nfinish repeat\n"),
+          "text iteration (0.7)");
 }
 
 static void test_text(void) {
