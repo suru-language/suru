@@ -1,0 +1,228 @@
+note{ Self-hosted SURU lexer: consumes lex_source and appends to lex_tokens. }
+
+weave is_newline taking c as Text gives Bool
+    give (invoke length using c) is 1 and (invoke text_has using text{
+}, c)
+finish weave
+
+weave text_has taking hay as Text, needle as Text gives Bool
+    vary i as 0
+    hold n as invoke length using hay
+    repeat while i below n
+        choose
+            when (invoke at using hay, i) is needle
+                give true
+            otherwise
+                set i to i plus 1
+        finish choose
+    finish repeat
+    give false
+finish weave
+
+weave is_digit_char taking c as Text gives Bool
+    give invoke text_has using text{0123456789}, c
+finish weave
+
+weave is_letter_char taking c as Text gives Bool
+    give invoke text_has using text{abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ}, c
+finish weave
+
+weave is_ident_start taking c as Text gives Bool
+    give (invoke is_letter_char using c) or c is text{_}
+finish weave
+
+weave is_ident_char taking c as Text gives Bool
+    give (invoke is_letter_char using c) or (invoke is_digit_char using c) or c is text{_}
+finish weave
+
+weave is_space_char taking c as Text gives Bool
+    give c is text{ } or c is text{	}
+finish weave
+
+weave lex_has_char gives Bool
+    give lex_position below lex_length
+finish weave
+
+weave lex_current gives Text
+    give invoke at using lex_source, lex_position
+finish weave
+
+weave lex_consume gives Text
+    hold c as invoke lex_current
+    set lex_position to lex_position plus 1
+    choose
+        when invoke is_newline using c
+            set lex_line to lex_line plus 1
+            set lex_column to 1
+        otherwise
+            set lex_column to lex_column plus 1
+    finish choose
+    give c
+finish weave
+
+weave lex_read_word gives Text
+    vary chars as empty List of Text
+    repeat while (invoke lex_has_char) and (invoke is_ident_char using invoke lex_current)
+        invoke append using chars, invoke lex_consume
+    finish repeat
+    give invoke gather using chars
+finish weave
+
+weave lex_read_digits gives Text
+    vary chars as empty List of Text
+    repeat while (invoke lex_has_char) and (invoke is_digit_char using invoke lex_current)
+        invoke append using chars, invoke lex_consume
+    finish repeat
+    give invoke gather using chars
+finish weave
+
+weave lex_normalize_int taking raw as Text gives Text
+    hold n as invoke length using raw
+    vary i as 0
+    repeat while i below n
+        choose
+            when (invoke at using raw, i) is text{0}
+                set i to i plus 1
+            otherwise
+                leave repeat
+        finish choose
+    finish repeat
+    choose
+        when i is n
+            give text{0}
+        otherwise
+            vary out as empty List of Text
+            repeat while i below n
+                invoke append using out, invoke at using raw, i
+                set i to i plus 1
+            finish repeat
+            give invoke gather using out
+    finish choose
+finish weave
+
+weave lex_brace_content taking is_text as Bool, start_line as Int, start_column as Int gives Text
+    vary depth as 1
+    vary parts as empty List of Text
+    repeat while depth above 0 and not lex_failed
+        choose
+            when not invoke lex_has_char
+                choose
+                    when is_text
+                        invoke lex_fail using text{unterminated_text}, start_line, start_column
+                    otherwise
+                        invoke lex_fail using text{unterminated_comment}, start_line, start_column
+                finish choose
+            otherwise
+                vary c as invoke lex_consume
+                vary literal as false
+                choose
+                    when is_text and c is text{\\}
+                        choose
+                            when invoke lex_has_char
+                                hold n as invoke lex_current
+                                choose
+                                    when n is text{\{} or n is text{\}} or n is text{\\}
+                                        invoke lex_consume
+                                        set c to n
+                                        set literal to true
+                                    otherwise
+                                        invoke lex_fail using text{invalid_escape}, start_line, start_column
+                                finish choose
+                            otherwise
+                                invoke lex_fail using text{invalid_escape}, start_line, start_column
+                        finish choose
+                    otherwise
+                        note{ plain character }
+                finish choose
+                choose
+                    when literal
+                        note{ escaped character is content, not a delimiter }
+                    when c is text{\{}
+                        set depth to depth plus 1
+                    when c is text{\}}
+                        set depth to depth minus 1
+                    otherwise
+                        note{ ordinary }
+                finish choose
+                choose
+                    when is_text and depth above 0
+                        invoke append using parts, c
+                    otherwise
+                        note{ closing brace or comment }
+                finish choose
+        finish choose
+    finish repeat
+    give invoke gather using parts
+finish weave
+
+weave lex_emit_word taking word as Text, line as Int, column as Int
+    choose
+        when word is text{craft}
+            choose
+                when invoke lex_has_char and invoke lex_current is text{\{}
+                    note{ craft{ is a collection-style identifier; fall through }
+                otherwise
+                    invoke lex_fail using text{unknown_word}, line, column
+                    give
+            finish choose
+    finish choose
+    hold kind as invoke keyword_kind using word
+    invoke token_emit using kind, word, line, column
+finish weave
+
+weave lex_next
+    repeat while invoke lex_has_char and invoke is_space_char using invoke lex_current
+        invoke lex_consume
+    finish repeat
+    choose
+        when not invoke lex_has_char
+            give
+        otherwise
+            hold line as lex_line
+            hold column as lex_column
+            hold c as invoke lex_current
+            choose
+                when invoke is_newline using c
+                    invoke lex_consume
+                    invoke token_emit using text{TOK_NEWLINE}, text{}, line, column
+                when invoke is_ident_start using c
+                    vary word as invoke lex_read_word
+                    choose
+                        when word is text{text} and (invoke lex_has_char) and (invoke lex_current is text{\{})
+                            invoke lex_consume
+                            hold content as invoke lex_brace_content using true, line, column
+                            choose
+                                when not lex_failed
+                                    invoke token_emit using text{TOK_TEXT}, content, line, column
+                                otherwise
+                                    note{ error already recorded }
+                            finish choose
+                        when word is text{note} and (invoke lex_has_char) and (invoke lex_current is text{\{})
+                            invoke lex_consume
+                            hold ignored as invoke lex_brace_content using false, line, column
+                        otherwise
+                            invoke lex_emit_word using word, line, column
+                    finish choose
+                when invoke is_digit_char using c
+                    invoke token_emit using text{TOK_INT}, invoke lex_normalize_int using invoke lex_read_digits, line, column
+                when c is text{(}
+                    invoke lex_consume
+                    invoke token_emit using text{TOK_LPAREN}, text{}, line, column
+                when c is text{)}
+                    invoke lex_consume
+                    invoke token_emit using text{TOK_RPAREN}, text{}, line, column
+                when c is text{,}
+                    invoke lex_consume
+                    invoke token_emit using text{TOK_COMMA}, text{}, line, column
+                when c is text{\{}
+                    invoke lex_consume
+                    invoke token_emit using text{TOK_LBRACE}, text{}, line, column
+                when c is text{\}}
+                    invoke lex_consume
+                    invoke token_emit using text{TOK_RBRACE}, text{}, line, column
+                otherwise
+                    invoke lex_consume
+                    invoke lex_fail using text{unexpected_char}, line, column
+            finish choose
+    finish choose
+finish weave

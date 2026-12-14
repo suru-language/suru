@@ -22,7 +22,8 @@ weave token_new taking kind as Text, value as Text, line as Int, column as Int g
 finish weave
 
 weave token_emit taking kind as Text, value as Text, line as Int, column as Int
-    invoke append using lex_tokens, invoke token_new using kind, value, line, column
+    hold t as invoke token_new using kind, value, line, column
+    invoke append using lex_tokens, t
 finish weave
 
 weave lex_fail taking kind as Text, line as Int, column as Int
