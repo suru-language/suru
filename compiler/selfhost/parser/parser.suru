@@ -23,7 +23,7 @@ weave parse_block_body taking context as Text gives List of Int
         set more to false
         choose
             when invoke block_boundary
-                note{ arm/construct boundary reached }
+                set more to false
             when invoke at_kind using text{TOK_NEWLINE}
                 invoke advance_token
                 set more to true
@@ -68,6 +68,7 @@ weave parse_conditional gives Int
                 finish choose
                 invoke expect_kind using text{TOK_NEWLINE}, text{newline}
                 hold body as invoke parse_block_body using text{when}
+                show invoke join using text{DEBUG when body=}, invoke text_of using invoke length using body
                 hold arm as invoke node_new using text{WHEN}, text{}, text{}, text{}, text{}, wline, wcol
                 invoke node_add_child using arm, cond
                 invoke attach_children using arm, body
