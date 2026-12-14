@@ -1,0 +1,87 @@
+note{ Self-hosted parser driver: lex, parse, print a canonical S-expression. }
+
+weave node_sexpr taking id as Int gives Text
+    hold parts as empty List of Text
+    invoke append using parts, text{(} 
+    invoke append using parts, invoke node_kind using id
+    hold name as invoke node_name using id
+    choose
+        when invoke length using name above 0
+            invoke append using parts, text{ "}
+            invoke append using parts, invoke escape_node_attr using name
+            invoke append using parts, text{"}
+    finish choose
+    hold value as invoke node_value using id
+    choose
+        when invoke length using value above 0
+            invoke append using parts, text{ "}
+            invoke append using parts, invoke escape_node_attr using value
+            invoke append using parts, text{"}
+    finish choose
+    hold node_type as invoke node_type using id
+    choose
+        when invoke length using node_type above 0
+            invoke append using parts, text{ "}
+            invoke append using parts, invoke escape_node_attr using node_type
+            invoke append using parts, text{"}
+    finish choose
+    hold op as invoke node_op using id
+    choose
+        when invoke length using op above 0
+            invoke append using parts, text{ "}
+            invoke append using parts, invoke escape_node_attr using op
+            invoke append using parts, text{"}
+    finish choose
+    invoke append using parts, text{ }
+    invoke append using parts, invoke text_of using invoke node_line using id
+    invoke append using parts, text{ }
+    invoke append using parts, invoke text_of using invoke node_column using id
+    hold children as invoke node_children using id
+    repeat each child in children
+        invoke append using parts, text{ }
+        invoke append using parts, invoke node_sexpr using child
+    finish repeat
+    invoke append using parts, text{)}
+    give invoke gather using parts
+finish weave
+
+weave parse_file taking path as Text
+    show invoke join using text{FILE }, path
+    hold source as invoke read_text using path
+    hold tokens as invoke lex_tokens_of using source
+    vary had_error as false
+    vary err_token as empty Map of Text to Text
+    repeat each tok in tokens
+        hold kind as invoke get using tok, text{kind}
+        choose
+            when kind is text{ERROR} and not had_error
+                set had_error to true
+                set err_token to tok
+        finish choose
+    finish repeat
+    choose
+        when had_error
+            hold line as invoke get using err_token, text{line}
+            hold column as invoke get using err_token, text{column}
+            hold cls as invoke get using err_token, text{value}
+            show invoke join using text{ERROR }, cls, text{ }, line, text{ }, column
+        otherwise
+            invoke parser_reset using tokens, path
+            hold root as invoke parse_program
+            choose
+                when ps_failed
+                    show invoke join using text{ERROR }, ps_error_class, text{ }, invoke text_of using ps_error_line, text{ }, invoke text_of using ps_error_column
+                otherwise
+                    show invoke join using text{OK }, invoke node_sexpr using root
+            finish choose
+    finish choose
+finish weave
+
+invoke parse_file using text{examples/hello.suru}
+invoke parse_file using text{examples/arithmetic.suru}
+invoke parse_file using text{examples/functions.suru}
+invoke parse_file using text{tests/programs/valid/arithmetic.suru}
+invoke parse_file using text{tests/programs/valid/conditional.suru}
+invoke parse_file using text{tests/programs/valid/function.suru}
+invoke parse_file using text{tests/programs/valid/expression.suru}
+invoke parse_file using text{tests/programs/invalid/unterminated_text.suru}

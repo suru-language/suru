@@ -1,4 +1,31 @@
 note{ text_to_int: parse a decimal text into an Int. }
+weave digit_value taking c as Text gives Int
+    choose
+        when c is text{0}
+            give 0
+        when c is text{1}
+            give 1
+        when c is text{2}
+            give 2
+        when c is text{3}
+            give 3
+        when c is text{4}
+            give 4
+        when c is text{5}
+            give 5
+        when c is text{6}
+            give 6
+        when c is text{7}
+            give 7
+        when c is text{8}
+            give 8
+        when c is text{9}
+            give 9
+        otherwise
+            give 0
+    finish choose
+finish weave
+
 weave text_to_int taking s as Text gives Int
     hold n as invoke length using s
     vary i as 0
@@ -10,20 +37,7 @@ weave text_to_int taking s as Text gives Int
             when i is 0 and c is text{-}
                 set sign to -1
             otherwise
-                vary digit as 0
-                choose
-                    when c is text{0}  set digit to 0
-                    when c is text{1}  set digit to 1
-                    when c is text{2}  set digit to 2
-                    when c is text{3}  set digit to 3
-                    when c is text{4}  set digit to 4
-                    when c is text{5}  set digit to 5
-                    when c is text{6}  set digit to 6
-                    when c is text{7}  set digit to 7
-                    when c is text{8}  set digit to 8
-                    when c is text{9}  set digit to 9
-                finish choose
-                set out to (out times 10) plus digit
+                set out to (out times 10) plus (invoke digit_value using c)
         finish choose
         set i to i plus 1
     finish repeat

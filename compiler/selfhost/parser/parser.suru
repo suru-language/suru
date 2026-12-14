@@ -1,0 +1,330 @@
+note{ Self-hosted parser: statements, blocks, and function declarations. }
+
+weave parse_block_body taking context as Text gives List of Int
+    vary body as empty List of Int
+    vary more as true
+    repeat while more
+        set more to false
+        choose
+            when invoke at_kind using text{TOK_NEWLINE}
+                invoke advance_token
+                set more to true
+            otherwise
+                hold stmt as invoke parse_statement
+                choose
+                    when stmt below 0
+                        give body
+                    otherwise
+                        invoke node_list_append using body, stmt
+                        set more to true
+                finish choose
+        finish choose
+    finish repeat
+    choose
+        when invoke length using body is 0
+            invoke parser_fail using text{empty_block}, invoke cur_line, invoke cur_column
+            give body
+        otherwise
+            give body
+    finish choose
+finish weave
+
+weave parse_conditional gives Int
+    hold line as invoke cur_line
+    hold column as invoke cur_column
+    invoke advance_token
+    invoke expect_kind using text{TOK_NEWLINE}, text{newline}
+    vary arms as empty List of Int
+    vary more as true
+    repeat while more
+        set more to invoke at_kind using text{TOK_WHEN}
+        choose
+            when invoke at_kind using text{TOK_WHEN}
+                hold wline as invoke cur_line
+                hold wcol as invoke cur_column
+                invoke advance_token
+                hold cond as invoke parse_or
+                choose
+                    when cond below 0
+                        give -1
+                finish choose
+                invoke expect_kind using text{TOK_NEWLINE}, text{newline}
+                hold body as invoke parse_block_body using text{when}
+                hold arm as invoke node_new using text{WHEN}, text{}, text{}, text{}, text{}, wline, wcol
+                invoke node_add_child using arm, cond
+                invoke attach_children using arm, body
+                invoke node_list_append using arms, arm
+        finish choose
+    finish repeat
+    choose
+        when invoke at_kind using text{TOK_OTHERWISE}
+            hold oline as invoke cur_line
+            hold ocol as invoke cur_column
+            invoke advance_token
+            invoke expect_kind using text{TOK_NEWLINE}, text{newline}
+            hold body as invoke parse_block_body using text{otherwise}
+            hold arm as invoke node_new using text{OTHERWISE}, text{}, text{}, text{}, text{}, oline, ocol
+            invoke attach_children using arm, body
+            invoke node_list_append using arms, arm
+    finish choose
+    invoke expect_kind using text{TOK_FINISH}, text{finish}
+    invoke expect_kind using text{TOK_CHOOSE}, text{choose}
+    choose
+        when invoke at_kind using text{TOK_NEWLINE}
+            invoke advance_token
+    finish choose
+    hold id as invoke node_new using text{CHOOSE}, text{}, text{}, text{}, text{}, line, column
+    invoke attach_children using id, arms
+    give id
+finish weave
+
+weave parse_loop gives Int
+    hold line as invoke cur_line
+    hold column as invoke cur_column
+    invoke advance_token
+    choose
+        when invoke at_kind using text{TOK_EACH}
+            invoke advance_token
+            hold var as invoke take_ident
+            choose
+                when invoke length using var is 0
+                    give -1
+            finish choose
+            invoke expect_kind using text{TOK_IN}, text{in}
+            hold collection as invoke parse_or
+            choose
+                when collection below 0
+                    give -1
+            finish choose
+            invoke expect_kind using text{TOK_NEWLINE}, text{newline}
+            hold body as invoke parse_block_body using text{each}
+            invoke expect_kind using text{TOK_FINISH}, text{finish}
+            invoke expect_kind using text{TOK_REPEAT}, text{repeat}
+            choose
+                when invoke at_kind using text{TOK_NEWLINE}
+                    invoke advance_token
+            finish choose
+            hold id as invoke node_new using text{EACH}, var, text{}, text{}, text{}, line, column
+            invoke node_add_child using id, collection
+            invoke attach_children using id, body
+            give id
+        otherwise
+            invoke expect_kind using text{TOK_WHILE}, text{while}
+            hold cond as invoke parse_or
+            choose
+                when cond below 0
+                    give -1
+            finish choose
+            invoke expect_kind using text{TOK_NEWLINE}, text{newline}
+            hold body as invoke parse_block_body using text{repeat}
+            invoke expect_kind using text{TOK_FINISH}, text{finish}
+            invoke expect_kind using text{TOK_REPEAT}, text{repeat}
+            choose
+                when invoke at_kind using text{TOK_NEWLINE}
+                    invoke advance_token
+            finish choose
+            hold id as invoke node_new using text{REPEAT}, text{}, text{}, text{}, text{}, line, column
+            invoke node_add_child using id, cond
+            invoke attach_children using id, body
+            give id
+    finish choose
+finish weave
+
+weave parse_statement gives Int
+    hold line as invoke cur_line
+    hold column as invoke cur_column
+    hold k as invoke cur_kind
+    choose
+        when k is text{TOK_HOLD} or k is text{TOK_VARY}
+            hold mutable_ as invoke at_kind using text{TOK_VARY}
+            invoke advance_token
+            hold name as invoke take_ident
+            choose
+                when invoke length using name is 0
+                    give -1
+            finish choose
+            invoke expect_kind using text{TOK_AS}, text{as}
+            hold init as invoke parse_or
+            choose
+                when init below 0
+                    give -1
+            finish choose
+            invoke expect_kind using text{TOK_NEWLINE}, text{newline}
+            choose
+                when mutable_
+                    give invoke node_new using text{VAR_DECL}, name, text{vary}, text{}, text{}, line, column
+                otherwise
+                    give invoke node_new using text{VAR_DECL}, name, text{hold}, text{}, text{}, line, column
+            finish choose
+        when k is text{TOK_SET}
+            invoke advance_token
+            hold name as invoke take_ident
+            choose
+                when invoke length using name is 0
+                    give -1
+            finish choose
+            invoke expect_kind using text{TOK_TO}, text{to}
+            hold value as invoke parse_or
+            choose
+                when value below 0
+                    give -1
+            finish choose
+            invoke expect_kind using text{TOK_NEWLINE}, text{newline}
+            hold id as invoke node_new using text{ASSIGN}, name, text{}, text{}, text{}, line, column
+            invoke node_add_child using id, value
+            give id
+        when k is text{TOK_SHOW}
+            invoke advance_token
+            hold expr as invoke parse_or
+            choose
+                when expr below 0
+                    give -1
+            finish choose
+            invoke expect_kind using text{TOK_NEWLINE}, text{newline}
+            hold id as invoke node_new using text{SHOW}, text{}, text{}, text{}, text{}, line, column
+            invoke node_add_child using id, expr
+            give id
+        when k is text{TOK_GIVE}
+            invoke advance_token
+            choose
+                when invoke at_kind using text{TOK_NEWLINE}
+                    invoke advance_token
+                    give invoke node_new using text{GIVE}, text{}, text{}, text{}, text{}, line, column
+                otherwise
+                    hold expr as invoke parse_or
+                    choose
+                        when expr below 0
+                            give -1
+                    finish choose
+                    invoke expect_kind using text{TOK_NEWLINE}, text{newline}
+                    hold id as invoke node_new using text{GIVE}, text{}, text{}, text{}, text{}, line, column
+                    invoke node_add_child using id, expr
+                    give id
+            finish choose
+        when k is text{TOK_INVOKE}
+            hold call as invoke parse_invocation
+            choose
+                when call below 0
+                    give -1
+            finish choose
+            invoke expect_kind using text{TOK_NEWLINE}, text{newline}
+            hold stmt as invoke node_new using text{INVOKE}, invoke node_name using call, text{}, text{}, text{}, line, column
+            invoke attach_children using stmt, invoke node_children using call
+            give stmt
+        when k is text{TOK_CHOOSE}
+            give invoke parse_conditional
+        when k is text{TOK_REPEAT}
+            give invoke parse_loop
+        when k is text{TOK_LEAVE}
+            invoke advance_token
+            invoke expect_kind using text{TOK_REPEAT}, text{repeat}
+            invoke expect_kind using text{TOK_NEWLINE}, text{newline}
+            give invoke node_new using text{LEAVE}, text{}, text{}, text{}, text{}, line, column
+        when k is text{TOK_SKIP}
+            invoke advance_token
+            invoke expect_kind using text{TOK_REPEAT}, text{repeat}
+            invoke expect_kind using text{TOK_NEWLINE}, text{newline}
+            give invoke node_new using text{SKIP}, text{}, text{}, text{}, text{}, line, column
+        otherwise
+            invoke parser_fail using text{expected_statement}, line, column
+            give -1
+    finish choose
+finish weave
+
+weave parse_function gives Int
+    hold line as invoke cur_line
+    hold column as invoke cur_column
+    invoke advance_token
+    hold name as invoke take_ident
+    choose
+        when invoke length using name is 0
+            give -1
+    finish choose
+    hold id as invoke node_new using text{FUNC_DECL}, name, text{}, text{}, text{}, line, column
+    choose
+        when invoke at_kind using text{TOK_TAKING}
+            invoke advance_token
+            vary more as true
+            repeat while more
+                hold pname as invoke take_ident
+                choose
+                    when invoke length using pname is 0
+                        give -1
+                finish choose
+                invoke expect_kind using text{TOK_AS}, text{as}
+                hold ptype as invoke parse_type_name
+                hold param as invoke node_new using text{PARAM}, pname, text{}, ptype, text{}, line, column
+                invoke node_add_child using id, param
+                choose
+                    when invoke at_kind using text{TOK_COMMA}
+                        invoke advance_token
+                    otherwise
+                        set more to false
+                finish choose
+            finish repeat
+    finish choose
+    choose
+        when invoke at_kind using text{TOK_GIVES}
+            invoke advance_token
+            hold rt as invoke parse_type_name
+            set ast_type at id to rt
+    finish choose
+    invoke expect_kind using text{TOK_NEWLINE}, text{newline}
+    vary more2 as true
+    repeat while more2
+        set more2 to false
+        choose
+            when invoke at_kind using text{TOK_NEWLINE}
+                invoke advance_token
+                set more2 to true
+            otherwise
+                hold stmt as invoke parse_statement
+                choose
+                    when stmt below 0
+                        give -1
+                    otherwise
+                        invoke node_add_child using id, stmt
+                        set more2 to true
+                finish choose
+        finish choose
+    finish repeat
+    invoke expect_kind using text{TOK_FINISH}, text{finish}
+    invoke expect_kind using text{TOK_WEAVE}, text{weave}
+    choose
+        when invoke at_kind using text{TOK_NEWLINE}
+            invoke advance_token
+    finish choose
+    give id
+finish weave
+
+weave parse_program gives Int
+    hold id as invoke node_new using text{PROGRAM}, text{}, text{}, text{}, text{}, 1, 1
+    vary more as true
+    repeat while more
+        set more to false
+        choose
+            when invoke at_kind using text{TOK_NEWLINE}
+                invoke advance_token
+                set more to true
+            when invoke at_kind using text{TOK_WEAVE}
+                hold fn as invoke parse_function
+                choose
+                    when fn below 0
+                        give -1
+                    otherwise
+                        invoke node_add_child using id, fn
+                        set more to true
+                finish choose
+            otherwise
+                hold stmt as invoke parse_statement
+                choose
+                    when stmt below 0
+                        give -1
+                    otherwise
+                        invoke node_add_child using id, stmt
+                        set more to true
+                finish choose
+        finish choose
+    finish repeat
+    give id
+finish weave

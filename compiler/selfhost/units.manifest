@@ -2,4 +2,9 @@
 # Consumed by scripts/build-selfhost.sh; paths are relative to the repo root.
 compiler/selfhost/lexer/token_model.suru
 compiler/selfhost/lexer/lexer.suru
+compiler/selfhost/parser/parser_model.suru
+compiler/selfhost/parser/parser_state.suru
+compiler/selfhost/parser/parser_expressions.suru
+compiler/selfhost/parser/parser.suru
 compiler/selfhost/lexer/driver.suru
+compiler/selfhost/parser/driver.suru
