@@ -671,6 +671,47 @@ long long suru_set_contains_ref(const SuruSet *s, const SuruObject *v) {
     return set_contains_v(s, k, 0, (void *)v);
 }
 
+/* Set algebra: returns a new set whose storage is built without mutating
+ * either operand. op: 0 union, 1 intersection, 2 difference. */
+static SuruSet *set_algebra(const SuruSet *a, const SuruSet *b, int op) {
+    if (!a || !b || a->obj_kind != OBJ_SET || b->obj_kind != OBJ_SET)
+        runtime_error(NULL, 0, "set algebra on a non-set");
+    if (a->u.seq.elem_kind != b->u.seq.elem_kind)
+        runtime_error(NULL, 0, "set algebra with mismatched element types");
+    SuruSet *r = suru_set_empty(a->u.seq.elem_kind);
+    for (long long i = 0; i < a->u.seq.length; i++) {
+        V item = a->u.seq.items[i];
+        int present_in_b = seq_find((SuruObject *)b, item) != NULL;
+        int keep = op == 0 /* union */ ? 1
+                 : op == 1 /* intersection */ ? present_in_b
+                 : /* difference */ !present_in_b;
+        if (!keep) continue;
+        seq_grow((SuruObject *)r, r->u.seq.length + 1);
+        r->u.seq.items[r->u.seq.length++] = item;
+        v_retain(item);
+    }
+    if (op == 0 /* union */) {
+        for (long long i = 0; i < b->u.seq.length; i++) {
+            V item = b->u.seq.items[i];
+            if (seq_find((SuruObject *)r, item)) continue;
+            seq_grow((SuruObject *)r, r->u.seq.length + 1);
+            r->u.seq.items[r->u.seq.length++] = item;
+            v_retain(item);
+        }
+    }
+    return r;
+}
+
+SuruSet *suru_set_union(const SuruSet *a, const SuruSet *b) {
+    return set_algebra(a, b, 0);
+}
+SuruSet *suru_set_intersection(const SuruSet *a, const SuruSet *b) {
+    return set_algebra(a, b, 1);
+}
+SuruSet *suru_set_difference(const SuruSet *a, const SuruSet *b) {
+    return set_algebra(a, b, 2);
+}
+
 long long suru_set_at_int(const SuruSet *s, long long i, const char *f, long long n) {
     return set_at_v(s, i, SURU_KIND_INT, f, n).u.i;
 }
