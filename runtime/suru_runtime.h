@@ -8,7 +8,7 @@
  * SuruObject kinds; scalars (Int, Bool) are immediate. Containers own their
  * elements/keys/values and retain reference-typed children.
  *
- * Ownership contract: constructors and *_at/*_get accessors return owned
+ * Ownership contract: constructors and the element accessors return owned
  * references for Text/List/Set/Map and increment the count; callers release
  * exactly once. Mutation functions consume the value they insert (they
  * retain it internally) and callers release their own reference afterwards.

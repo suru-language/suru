@@ -118,13 +118,22 @@ static void test_maps(void) {
     suru_map_insert(m, 0, "k", 0, "v1", NULL, 0);
     CHECK(suru_map_contains(m, 0, "k") != 0, "text key content lookup");
     CHECK(suru_map_contains(m, 0, "nope") == 0, "absent text key");
-    const char *out_s = NULL;
+    void *out_s = NULL;
+    SuruText *want = suru_text_from_cstr("v1");
     suru_map_get(m, 0, "k", NULL, &out_s, NULL, 0);
-    CHECK(out_s && strcmp(out_s, "v1") == 0, "text value retrieval");
+    CHECK(out_s && suru_equal_ref(SURU_KIND_TEXT, out_s, want),
+          "text value retrieval");
+    suru_release((SuruObject *)out_s);
+    suru_release(want);
 
     suru_map_replace(m, 0, "k", 0, "v2", NULL, 0);
+    want = suru_text_from_cstr("v2");
+    out_s = NULL;
     suru_map_get(m, 0, "k", NULL, &out_s, NULL, 0);
-    CHECK(out_s && strcmp(out_s, "v2") == 0, "text value replacement");
+    CHECK(out_s && suru_equal_ref(SURU_KIND_TEXT, out_s, want),
+          "text value replacement");
+    suru_release((SuruObject *)out_s);
+    suru_release(want);
 
     /* COW clone of a map is independent. */
     SuruMap *slot = m;
