@@ -51,8 +51,8 @@ Extra harnesses (also run by CTest):
   equivalence incl. runtime errors).
 - M9 Docs/regression: done (full build/ctest, baselines, CLI, equivalence,
   sanitizer suite green).
-- M10 Release: prepared (version 0.5.0, CHANGELOG dated, report written;
-  annotated `v0.5.0` tag pending approval).
+- M10 Release: done (version 0.5.0, CHANGELOG dated, report written,
+  annotated `v0.5.0` tag created).
 
 ## Conventions
 
