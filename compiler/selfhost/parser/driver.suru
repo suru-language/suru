@@ -1,7 +1,7 @@
 note{ Self-hosted parser driver: lex, parse, print a canonical S-expression. }
 
 weave node_sexpr taking id as Int gives Text
-    hold parts as empty List of Text
+    vary parts as empty List of Text
     invoke append using parts, text{(} 
     invoke append using parts, invoke node_kind using id
     hold name as invoke node_name using id
