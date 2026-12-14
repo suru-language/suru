@@ -103,7 +103,7 @@ weave parse_invocation gives Int
     invoke advance_token
     hold name as invoke take_call_name
     choose
-        when invoke length using name is 0
+        when (invoke length using name) is 0
             give (0 minus 1)
     finish choose
     vary args as empty List of Int
@@ -581,7 +581,7 @@ weave parse_empty_collection gives Int
     invoke advance_token
     hold t as invoke parse_type_name
     choose
-        when invoke length using t is 0
+        when (invoke length using t) is 0
             give (0 minus 1)
     finish choose
     choose

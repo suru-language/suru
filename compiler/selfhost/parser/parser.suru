@@ -21,7 +21,7 @@ weave parse_block_body taking context as Text gives List of Int
         finish choose
     finish repeat
     choose
-        when invoke length using body is 0
+        when (invoke length using body) is 0
             invoke parser_fail using text{empty_block}, invoke cur_line, invoke cur_column
             give body
         otherwise
@@ -87,7 +87,7 @@ weave parse_loop gives Int
             invoke advance_token
             hold var as invoke take_ident
             choose
-                when invoke length using var is 0
+                when (invoke length using var) is 0
                     give (0 minus 1)
             finish choose
             invoke expect_kind using text{TOK_IN}, text{in}
@@ -140,7 +140,7 @@ weave parse_statement gives Int
             invoke advance_token
             hold name as invoke take_ident
             choose
-                when invoke length using name is 0
+                when (invoke length using name) is 0
                     give (0 minus 1)
             finish choose
             invoke expect_kind using text{TOK_AS}, text{as}
@@ -162,7 +162,7 @@ weave parse_statement gives Int
             invoke advance_token
             hold name as invoke take_ident
             choose
-                when invoke length using name is 0
+                when (invoke length using name) is 0
                     give (0 minus 1)
             finish choose
             invoke expect_kind using text{TOK_TO}, text{to}
@@ -243,7 +243,7 @@ weave parse_function gives Int
     invoke advance_token
     hold name as invoke take_ident
     choose
-        when invoke length using name is 0
+        when (invoke length using name) is 0
             give (0 minus 1)
     finish choose
     hold id as invoke node_new using text{FUNC_DECL}, name, text{}, text{}, text{}, line, column
@@ -254,7 +254,7 @@ weave parse_function gives Int
             repeat while more
                 hold pname as invoke take_ident
                 choose
-                    when invoke length using pname is 0
+                    when (invoke length using pname) is 0
                         give (0 minus 1)
                 finish choose
                 invoke expect_kind using text{TOK_AS}, text{as}
