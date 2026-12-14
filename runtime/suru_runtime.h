@@ -100,6 +100,12 @@ SuruSet *suru_set_union(const SuruSet *a, const SuruSet *b);
 SuruSet *suru_set_intersection(const SuruSet *a, const SuruSet *b);
 SuruSet *suru_set_difference(const SuruSet *a, const SuruSet *b);
 
+SuruText *suru_text_at(const SuruText *t, long long index,
+                       const char *file, long long line);
+SuruText *suru_text_read_file(const SuruText *path,
+                              const char *file, long long line);
+SuruText *suru_text_gather(const SuruList *list);
+
 long long suru_set_at_int(const SuruSet *set, long long index,
                           const char *file, long long line);
 long long suru_set_at_bool(const SuruSet *set, long long index,

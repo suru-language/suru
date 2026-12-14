@@ -376,6 +376,69 @@ static SuruType type_of_builtin(SemAnalyzer *sa, const AstNode *call,
         return want_value ? TYPE_TEXT : TYPE_NOTHING;
     }
 
+    /* at: Text, Int -> Text (one code point) */
+    if (strcmp(name, "at") == 0) {
+        if (n != 2) {
+            set_error(sa, call->line, call->column,
+                      "at expects 2 arguments (Text, index), got %d", n);
+            for (int i = 0; i < n; i++) (void)type_arg(sa, call, i);
+            return TYPE_ERROR;
+        }
+        SuruType tt = type_arg(sa, call, 0);
+        SuruType it = type_arg(sa, call, 1);
+        if (tt == TYPE_ERROR || it == TYPE_ERROR) return TYPE_ERROR;
+        if (suru_type_kind(tt) != SURU_TYPE_TEXT) {
+            set_error(sa, call->args[0]->line, call->args[0]->column,
+                      "at requires a Text value (got %s)", suru_type_to_string(tt));
+            return TYPE_ERROR;
+        }
+        if (it != TYPE_INT) {
+            set_error(sa, call->args[1]->line, call->args[1]->column,
+                      "text index must be Int (got %s)", suru_type_to_string(it));
+            return TYPE_ERROR;
+        }
+        return want_value ? TYPE_TEXT : TYPE_NOTHING;
+    }
+
+    /* gather: List of Text -> Text */
+    if (strcmp(name, "gather") == 0) {
+        if (n != 1) {
+            set_error(sa, call->line, call->column,
+                      "gather expects 1 argument (List of Text), got %d", n);
+            for (int i = 0; i < n; i++) (void)type_arg(sa, call, i);
+            return TYPE_ERROR;
+        }
+        SuruType lt = type_arg(sa, call, 0);
+        if (lt == TYPE_ERROR) return TYPE_ERROR;
+        if (!suru_type_is_list(lt) ||
+            suru_type_kind(suru_type_element(lt)) != SURU_TYPE_TEXT) {
+            set_error(sa, call->args[0]->line, call->args[0]->column,
+                      "gather requires a List of Text (got %s)",
+                      suru_type_to_string(lt));
+            return TYPE_ERROR;
+        }
+        return want_value ? TYPE_TEXT : TYPE_NOTHING;
+    }
+
+    /* read_text: Text path -> Text */
+    if (strcmp(name, "read_text") == 0) {
+        if (n != 1) {
+            set_error(sa, call->line, call->column,
+                      "read_text expects 1 argument (a path), got %d", n);
+            for (int i = 0; i < n; i++) (void)type_arg(sa, call, i);
+            return TYPE_ERROR;
+        }
+        SuruType pt = type_arg(sa, call, 0);
+        if (pt == TYPE_ERROR) return TYPE_ERROR;
+        if (suru_type_kind(pt) != SURU_TYPE_TEXT) {
+            set_error(sa, call->args[0]->line, call->args[0]->column,
+                      "read_text requires a Text path (got %s)",
+                      suru_type_to_string(pt));
+            return TYPE_ERROR;
+        }
+        return want_value ? TYPE_TEXT : TYPE_NOTHING;
+    }
+
     /* union/intersection/difference: Set, Set -> new Set */
     if (strcmp(name, "union") == 0 || strcmp(name, "intersection") == 0 ||
         strcmp(name, "difference") == 0) {

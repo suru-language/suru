@@ -347,6 +347,113 @@ long long suru_text_length(const SuruText *t) {
     return n;
 }
 
+/* Length in bytes of the UTF-8 sequence starting at s, or 0 if malformed. */
+static size_t utf8_sequence_length(const unsigned char *s, size_t remaining) {
+    if (remaining == 0) return 0;
+    unsigned char c = s[0];
+    if (c < 0x80) return 1;
+    size_t n;
+    unsigned int cp;
+    if ((c & 0xE0) == 0xC0) { n = 2; cp = c & 0x1F; }
+    else if ((c & 0xF0) == 0xE0) { n = 3; cp = c & 0x0F; }
+    else if ((c & 0xF8) == 0xF0) { n = 4; cp = c & 0x07; }
+    else return 0;
+    if (n > remaining) return 0;
+    for (size_t i = 1; i < n; i++) {
+        if ((s[i] & 0xC0) != 0x80) return 0;
+        cp = (cp << 6) | (s[i] & 0x3F);
+    }
+    if ((n == 2 && cp < 0x80) || (n == 3 && cp < 0x800) ||
+        (n == 4 && cp < 0x10000)) return 0;      /* overlong */
+    if (cp >= 0xD800 && cp <= 0xDFFF) return 0;  /* surrogate */
+    if (cp > 0x10FFFF) return 0;
+    return n;
+}
+
+static int text_is_valid_utf8(const char *bytes, size_t len) {
+    size_t i = 0;
+    while (i < len) {
+        size_t n = utf8_sequence_length((const unsigned char *)bytes + i, len - i);
+        if (n == 0) return 0;
+        i += n;
+    }
+    return 1;
+}
+
+SuruText *suru_text_at(const SuruText *t, long long index,
+                       const char *file, long long line) {
+    if (!t) runtime_error(file, line, "at on a null text");
+    if (index < 0) runtime_error(file, line, "text index %lld is negative", index);
+    size_t offset = 0, len = t->u.text.len;
+    long long cp = 0;
+    while (offset < len) {
+        size_t n = utf8_sequence_length(
+            (const unsigned char *)t->u.text.bytes + offset, len - offset);
+        if (n == 0) runtime_error(file, line, "text is not valid UTF-8");
+        if (cp == index) return text_new(t->u.text.bytes + offset, n);
+        offset += n;
+        cp++;
+    }
+    runtime_error(file, line,
+                  "text index %lld out of range for text of length %lld",
+                  index, cp);
+    return NULL;
+}
+
+SuruText *suru_text_gather(const SuruList *list) {
+    if (!list || list->obj_kind != OBJ_LIST)
+        runtime_error(NULL, 0, "gather on a non-list");
+    if (list->u.seq.elem_kind != SURU_KIND_TEXT)
+        runtime_error(NULL, 0, "gather requires a List of Text");
+    size_t total = 0;
+    for (long long i = 0; i < list->u.seq.length; i++) {
+        SuruText *part = (SuruText *)list->u.seq.items[i].u.o;
+        size_t n = part ? part->u.text.len : 0;
+        if (n > SIZE_MAX - total) runtime_error(NULL, 0, "gathered text too large");
+        total += n;
+    }
+    SuruObject *r = object_new(OBJ_TEXT);
+    r->u.text.bytes = (char *)checked_alloc(total + 1, 1);
+    size_t at = 0;
+    for (long long i = 0; i < list->u.seq.length; i++) {
+        SuruText *part = (SuruText *)list->u.seq.items[i].u.o;
+        if (!part || part->u.text.len == 0) continue;
+        memcpy(r->u.text.bytes + at, part->u.text.bytes, part->u.text.len);
+        at += part->u.text.len;
+    }
+    r->u.text.bytes[total] = '\0';
+    r->u.text.len = total;
+    r->u.text.hash = hash_bytes(r->u.text.bytes, total);
+    return r;
+}
+
+SuruText *suru_text_read_file(const SuruText *path,
+                              const char *file, long long line) {
+    if (!path) runtime_error(file, line, "read_text on a null path");
+    const char *p = path->u.text.bytes;
+    if (strlen(p) != path->u.text.len)
+        runtime_error(file, line, "read_text path contains a NUL byte");
+    FILE *fp = fopen(p, "rb");
+    if (!fp) runtime_error(file, line, "cannot open text file '%s'", p);
+    if (fseek(fp, 0, SEEK_END) != 0) { fclose(fp); runtime_error(file, line,
+        "cannot seek text file '%s'", p); }
+    long size = ftell(fp);
+    if (size < 0) { fclose(fp); runtime_error(file, line,
+        "cannot size text file '%s'", p); }
+    rewind(fp);
+    char *buf = (char *)checked_alloc((size_t)size + 1, 1);
+    size_t got = fread(buf, 1, (size_t)size, fp);
+    fclose(fp);
+    if (got != (size_t)size) { checked_free(buf); runtime_error(file, line,
+        "cannot read text file '%s'", p); }
+    buf[size] = '\0';
+    if (!text_is_valid_utf8(buf, got)) { checked_free(buf); runtime_error(file, line,
+        "text file '%s' is not valid UTF-8", p); }
+    SuruText *r = text_new(buf, got);
+    checked_free(buf);
+    return r;
+}
+
 static void show_text_literal(const SuruText *t) {
     fputs("text{", stdout);
     if (t) {
