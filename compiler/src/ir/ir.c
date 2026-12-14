@@ -1268,7 +1268,11 @@ static void lower_each(LowerCtx *c, const AstNode *each) {
     }
 
     c->block_idx = exit_idx;
-    leave_scope(c); /* release snapshot/index slots */
+    /* Release the loop's own slots (snapshot, index, loop variable) on the
+     * exit path. leave_scope would emit them here too, but it is called
+     * after later statements have been emitted into the exit block, so the
+     * releases must be appended now to keep them first on every exit path. */
+    leave_scope(c);
 }
 
 static void lower_stmt(LowerCtx *c, const AstNode *stmt) {
