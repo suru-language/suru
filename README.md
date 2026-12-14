@@ -20,7 +20,7 @@ collections, mutable lists, maps, and deterministic reclamation.
 lists/maps/sets, structural collection equality, and dynamic Text
 (`join`, `text_of`, code-point `length`).
 
-## Status (0.5.0-dev)
+## Status (0.5.0)
 
 | Area | Status |
 |------|--------|
@@ -46,7 +46,7 @@ lists/maps/sets, structural collection equality, and dynamic Text
 | 0.2.0 release | Released (`v0.2.0`) |
 | 0.3.0 release | Released (`v0.3.0`) |
 | 0.4.0 release | Released (`v0.4.0`) |
-| 0.5.0 release | Pending final verification |
+| 0.5.0 release | Released (`v0.5.0`) |
 
 ## Building
 

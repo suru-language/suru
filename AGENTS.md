@@ -49,8 +49,10 @@ Extra harnesses (also run by CTest):
 - M7 Dynamic Text: done (`join`, `text_of`, code-point `length`).
 - M8 Verifier/optimizer reliability: done (side-effect preservation,
   equivalence incl. runtime errors).
-- M9 Docs/regression: in progress (final verification).
-- M10 Release: pending tag approval.
+- M9 Docs/regression: done (full build/ctest, baselines, CLI, equivalence,
+  sanitizer suite green).
+- M10 Release: prepared (version 0.5.0, CHANGELOG dated, report written;
+  annotated `v0.5.0` tag pending approval).
 
 ## Conventions
 
