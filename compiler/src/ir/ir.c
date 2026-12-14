@@ -393,6 +393,34 @@ static Value lower_call(LowerCtx *c, const AstNode *call) {
         return val_temp(t, TYPE_TEXT);
     }
 
+    /* ---- pure set algebra ---- */
+    if (strcmp(name, "union") == 0 || strcmp(name, "intersection") == 0 ||
+        strcmp(name, "difference") == 0) {
+        if (call->n_args != 2) {
+            lerr(c, call->line, call->column, "%s arity", name);
+            return bad;
+        }
+        Value a = lower_expr(c, call->args[0]);
+        if (c->fail) return bad;
+        Value b = lower_expr(c, call->args[1]);
+        if (c->fail) return bad;
+        int at = materialize(c, a);
+        int bt = materialize(c, b);
+        int t = new_temp(c);
+        IrInstr *in = block_add_instr(cur_block(c));
+        in->op = strcmp(name, "union") == 0 ? IR_SET_UNION
+               : strcmp(name, "intersection") == 0 ? IR_SET_INTERSECTION
+                                                   : IR_SET_DIFFERENCE;
+        in->dest = t;
+        in->dest_type = a.type;
+        in->a_temp = at;
+        in->a_type = a.type;
+        in->b_temp = bt;
+        in->b_type = b.type;
+        in->line = call->line;
+        return val_temp(t, a.type);
+    }
+
     /* ---- map get / contains ---- */
     if (strcmp(name, "get") == 0 || strcmp(name, "contains") == 0) {
         if (call->n_args != 2) { lerr(c, call->line, call->column, "%s arity", name); return bad; }
