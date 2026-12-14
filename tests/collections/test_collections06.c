@@ -95,9 +95,58 @@ static void test_set_algebra(void) {
                "expects 2"), "algebra arity rejected");
 }
 
+static void test_text_construction(void) {
+    CHECK(ok("tx1", "hold t as text{café}\nshow invoke at using t, 0\n"
+                     "show invoke at using t, 3\n"), "text at code point");
+    CHECK(ok("tx2", "vary parts as empty List of Text\n"
+                     "invoke append using parts, text{a}\n"
+                     "invoke append using parts, invoke text_of using 1\n"
+                     "show invoke gather using parts\n"), "gather list of text");
+    CHECK(ok("tx3", "show invoke gather using empty List of Text\n"),
+          "gather empty list");
+    CHECK(ok("tx4", "show invoke read_text using text{examples/hello.suru}\n"),
+          "read_text path");
+    CHECK(bad("tx5", "show invoke at using list{1}, 0\n", "requires a Text"),
+          "at on list rejected");
+    CHECK(bad("tx6", "show invoke at using text{a}, text{0}\n", "must be Int"),
+          "text index type rejected");
+    CHECK(bad("tx7", "show invoke gather using list{1}\n", "List of Text"),
+          "gather requires Text elements");
+    CHECK(bad("tx8", "show invoke read_text using 1\n", "Text path"),
+          "read_text requires Text");
+    CHECK(bad("tx9", "show invoke read_text using text{a}, text{b}\n", "expects 1"),
+          "read_text arity");
+}
+
+static void test_sorted_views(void) {
+    CHECK(ok("sv1", "hold s as set{3, 1, 2}\nshow invoke sorted using s\n"),
+          "sorted Int set");
+    CHECK(ok("sv2", "hold s as set{text{b}, text{a}}\n"
+                     "show invoke sorted using s\n"), "sorted Text set");
+    CHECK(ok("sv3", "hold s as set{true, false}\n"
+                     "show invoke sorted using s\n"), "sorted Bool set");
+    CHECK(ok("sv4", "hold m as map{text{b} to 2, text{a} to 1}\n"
+                     "show invoke sorted_keys using m\n"), "sorted map keys");
+    CHECK(ok("sv5", "hold s as empty Set of Int\n"
+                     "show invoke sorted using s\n"), "sorted empty set");
+    CHECK(bad("sv6", "hold xs as list{1}\nshow invoke sorted using xs\n",
+               "requires a Set"), "sorted on list rejected");
+    CHECK(bad("sv7", "hold s as set{1}\nshow invoke sorted_keys using s\n",
+               "requires a Map"), "sorted_keys on set rejected");
+    CHECK(bad("sv8", "hold s as set{list{1}}\nshow invoke sorted using s\n",
+               "requires Int, Bool, or Text"), "sorted nested elements rejected");
+    CHECK(bad("sv9", "hold m as map{list{1} to 2}\n"
+                     "show invoke sorted_keys using m\n",
+               "requires Int, Bool, or Text"), "sorted nested keys rejected");
+    CHECK(bad("sv10", "hold s as set{1}\nshow invoke sorted using\n",
+                "expects 1"), "sorted arity");
+}
+
 int main(void) {
     make_tmpdir();
     test_set_algebra();
+    test_text_construction();
+    test_sorted_views();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
