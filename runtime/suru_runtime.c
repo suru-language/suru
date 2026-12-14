@@ -3,7 +3,7 @@
  *
  * Reference-counted immutable collections (List, Set, Map) and Text, with
  * copy-on-write mutation. Containers hold tagged values and own their
- * reference-typed children. See docs/decisions/*memory*.
+ * reference-typed children. See the memory decision record.
  */
 #include "suru_runtime.h"
 
@@ -378,23 +378,6 @@ static void seq_grow(SuruObject *o, long long need) {
     checked_free(o->u.seq.items);
     o->u.seq.items = items;
     o->u.seq.cap = cap;
-}
-
-static SuruObject *seq_new(int obj_kind, int elem_kind, long long count,
-                           const V *values) {
-    if (count < 0) runtime_error(NULL, 0, "negative collection length");
-    SuruObject *o = object_new(obj_kind);
-    o->u.seq.elem_kind = elem_kind;
-    seq_grow(o, count);
-    for (long long i = 0; i < count; i++) {
-        if (values[i].kind != elem_kind) {
-            runtime_error(NULL, 0, "collection element type mismatch");
-        }
-        o->u.seq.items[i] = values[i];
-        v_retain(values[i]);
-    }
-    o->u.seq.length = count;
-    return o;
 }
 
 static void seq_check(const SuruObject *o, int obj_kind, int elem_kind,
