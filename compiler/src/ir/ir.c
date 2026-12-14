@@ -168,7 +168,7 @@ static int block_terminated(LowerCtx *c) {
 
 /* Emit a release for one collection slot. */
 static void emit_release_slot(LowerCtx *c, VarEntry *e) {
-    if (!e || !e->name || !suru_type_is_collection(e->type)) return;
+    if (!e || !e->name || !suru_type_is_reference(e->type)) return;
     IrInstr *in = block_add_instr(cur_block(c));
     in->op = IR_COLLECTION_RELEASE;
     in->target = xstrdup(e->unique);
@@ -1613,12 +1613,7 @@ int ir_verify(const IrModule *m, char **err_out) {
                             free(reachable); free(pred); free(dom);
                             return fail_v(err_out, "equality requires same operand types");
                         }
-                        if (suru_type_is_collection(in->a_type)) {
-                            free(temp_types); free(def_block); free(def_idx);
-                            free(reachable); free(pred); free(dom);
-                            return fail_v(err_out,
-                                "equality on collections is not supported yet");
-                        }
+
                     } else {
                         if (in->a_type != TYPE_INT || in->b_type != TYPE_INT) {
                             free(temp_types); free(def_block); free(def_idx);
@@ -1749,7 +1744,8 @@ int ir_verify(const IrModule *m, char **err_out) {
                 }
 
                 if (in->op == IR_LIST_LEN) {
-                    if (!suru_type_is_collection(in->a_type) ||
+                    if (!(suru_type_is_collection(in->a_type) ||
+                          suru_type_kind(in->a_type) == SURU_TYPE_TEXT) ||
                         in->dest_type != TYPE_INT) {
                         free(temp_types); free(def_block); free(def_idx);
                         free(reachable); free(pred); free(dom);

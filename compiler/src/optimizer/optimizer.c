@@ -205,12 +205,9 @@ static int pass_fold(IrFunction *fn) {
                 changed = 1;
             } else if (in->binop == OP_IS || in->binop == OP_DIFFERS_FROM) {
                 int r;
-                if (in->a_type == TYPE_TEXT) {
-                    if (da->op != IR_CONST_TEXT || db->op != IR_CONST_TEXT) continue;
-                    int eq = strcmp(da->a_text ? da->a_text : "",
-                                    db->a_text ? db->a_text : "") == 0;
-                    r = (in->binop == OP_IS) ? eq : !eq;
-                } else if (in->a_type == TYPE_BOOL) {
+                if (suru_type_kind(in->a_type) == SURU_TYPE_TEXT) {
+                    continue; /* text values are runtime objects; no folding */
+                } else if (suru_type_kind(in->a_type) == SURU_TYPE_BOOL) {
                     if (da->op != IR_CONST_BOOL || db->op != IR_CONST_BOOL) continue;
                     int eq = da->a_bool == db->a_bool;
                     r = (in->binop == OP_IS) ? eq : !eq;

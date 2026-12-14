@@ -249,7 +249,16 @@ static LLVMValueRef as_rt_scalar(Backend *be, LLVMValueRef v, SuruType ty) {
 
 /* Runtime value-kind constant (matches SuruValueKind in the runtime). */
 static LLVMValueRef rt_kind_const(Backend *be, SuruType ty) {
-    int k = (ty == TYPE_TEXT) ? 2 : (ty == TYPE_BOOL ? 3 : 1);
+    int k = 1;
+    switch (suru_type_kind(ty)) {
+        case SURU_TYPE_INT:  k = 1; break;
+        case SURU_TYPE_TEXT: k = 2; break;
+        case SURU_TYPE_BOOL: k = 3; break;
+        case SURU_TYPE_LIST: k = 4; break;
+        case SURU_TYPE_MAP:  k = 5; break;
+        case SURU_TYPE_SET:  k = 6; break;
+        default: k = 1; break;
+    }
     return LLVMConstInt(be->ty_i32, (unsigned long long)k, 0);
 }
 
@@ -264,7 +273,7 @@ static LLVMValueRef scratch_alloca(FnGen *g, LLVMTypeRef ty, const char *pfx) {
 /* Split a logical key into the runtime's (key_i, key_s) pair. */
 static void key_pair(Backend *be, LLVMValueRef key, SuruType kt,
                      LLVMValueRef *key_i, LLVMValueRef *key_s) {
-    if (kt == TYPE_TEXT) {
+    if (suru_type_is_reference(kt)) {
         *key_i = LLVMConstInt(be->ty_i64, 0, 0);
         *key_s = key;
     } else {
@@ -276,7 +285,7 @@ static void key_pair(Backend *be, LLVMValueRef key, SuruType kt,
 /* Split a logical value into the runtime's (val_i, val_s) pair. */
 static void value_pair(Backend *be, LLVMValueRef val, SuruType vt,
                        LLVMValueRef *val_i, LLVMValueRef *val_s) {
-    if (vt == TYPE_TEXT) {
+    if (suru_type_is_reference(vt)) {
         *val_i = LLVMConstInt(be->ty_i64, 0, 0);
         *val_s = val;
     } else {
@@ -371,8 +380,11 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             return 0;
         }
         case IR_CONST_TEXT: {
-            LLVMValueRef v = LLVMBuildGlobalStringPtr(
+            LLVMValueRef cstr = LLVMBuildGlobalStringPtr(
                 be->builder, in->a_text ? in->a_text : "", "textstr");
+            LLVMValueRef arg[1] = { cstr };
+            LLVMValueRef v = rt_call(be, "suru_text_from_cstr", arg, 1, "text");
+            if (!v) return 1;
             temp_set(g, in->dest, v);
             return 0;
         }
@@ -381,7 +393,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef v = LLVMBuildLoad2(be->builder,
                                             llvm_type_of(be, in->a_type),
                                             slot, "load");
-            if (suru_type_is_collection(in->a_type)) rt_retain(be, v);
+            if (suru_type_is_reference(in->a_type)) rt_retain(be, v);
             temp_set(g, in->dest, v);
             return 0;
         }
@@ -390,7 +402,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef v = temp_get(g, in->a_temp);
             if (!v) return 1;
             LLVMValueRef old = NULL;
-            if (suru_type_is_collection(in->a_type)) {
+            if (suru_type_is_reference(in->a_type)) {
                 old = LLVMBuildLoad2(be->builder, be->ty_ptr, slot, "old");
             }
             LLVMBuildStore(be->builder, v, slot); /* consumes temp ownership */
@@ -446,7 +458,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             if (sig) {
                 for (int i = 0; i < n && i < sig->n_params; i++) {
                     arg_is_collection[i] =
-                        suru_type_is_collection(sig->params[i].type);
+                        suru_type_is_reference(sig->params[i].type);
                 }
             }
             for (int i = 0; i < n; i++) {
@@ -464,7 +476,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
         case IR_SHOW: {
             LLVMValueRef v = temp_get(g, in->a_temp);
             if (!v) return 1;
-            if (suru_type_is_collection(in->a_type)) {
+            if (suru_type_is_reference(in->a_type)) {
                 LLVMValueRef args[1] = { v };
                 if (suru_type_is_map(in->a_type)) {
                     (void)rt_call(be, "suru_show_map", args, 1, "");
@@ -521,6 +533,10 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             }
             LLVMValueRef r = LLVMBuildCall2(
                 be->builder, callee_ty, callee, args, 2, "list");
+            if (suru_type_is_reference(elem)) {
+                for (int a = 0; a < in->n_args; a++)
+                    rt_release(be, temp_get(g, in->arg_temps[a]));
+            }
             temp_set(g, in->dest, r);
             return 0;
         }
@@ -559,6 +575,10 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef r;
             if (suru_type_is_map(in->a_type)) {
                 r = rt_call(be, "suru_map_length", args, 1, "len");
+            } else if (suru_type_is_set(in->a_type)) {
+                r = rt_call(be, "suru_set_length", args, 1, "len");
+            } else if (suru_type_kind(in->a_type) == SURU_TYPE_TEXT) {
+                r = rt_call(be, "suru_text_length", args, 1, "len");
             } else {
                 r = rt_call(be, "suru_list_length", args, 1, "len");
             }
@@ -584,6 +604,8 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
                     map, ki, ks, vi, vs, src_file_ptr(g), line_const(g, in->line)
                 };
                 if (!rt_call(be, "suru_map_insert", args, 7, "")) return 1;
+                if (suru_type_is_reference(kt)) rt_release(be, key);
+                if (suru_type_is_reference(vt)) rt_release(be, val);
             }
             temp_set(g, in->dest, map);
             return 0;
@@ -657,6 +679,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
                                : (elem == TYPE_BOOL ? "suru_list_append_bool"
                                                     : "suru_list_append_int");
             if (!rt_call(be, name, args, 2, "")) return 1;
+            if (suru_type_is_reference(elem)) rt_release(be, v);
             return 0;
         }
         case IR_LIST_REPLACE: {
@@ -675,6 +698,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
                                : (elem == TYPE_BOOL ? "suru_list_replace_bool"
                                                     : "suru_list_replace_int");
             if (!rt_call(be, name, args, 5, "")) return 1;
+            if (suru_type_is_reference(elem)) rt_release(be, val);
             return 0;
         }
         case IR_LIST_REMOVE: {
@@ -708,6 +732,8 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             const char *fn = (in->op == IR_MAP_INSERT) ? "suru_map_insert"
                                                        : "suru_map_replace";
             if (!rt_call(be, fn, args, 7, "")) return 1;
+            if (suru_type_is_reference(kt)) rt_release(be, key);
+            if (suru_type_is_reference(vt)) rt_release(be, val);
             return 0;
         }
         case IR_MAP_REMOVE: {
@@ -965,6 +991,19 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         LLVMTypeRef ty_empty = LLVMFunctionType(be.ty_ptr, p2_i32, 2, 0);
         fn_type_put(&be, "suru_map_empty", ty_empty);
         LLVMAddFunction(be.module, "suru_map_empty", ty_empty);
+
+        /* Text runtime (0.5) */
+        LLVMTypeRef p1p[1] = { be.ty_ptr };
+        LLVMTypeRef ty_from = LLVMFunctionType(be.ty_ptr, p1p, 1, 0);
+        fn_type_put(&be, "suru_text_from_cstr", ty_from);
+        LLVMAddFunction(be.module, "suru_text_from_cstr", ty_from);
+        LLVMTypeRef ty_tlen = LLVMFunctionType(be.ty_i64, p1p, 1, 0);
+        fn_type_put(&be, "suru_text_length", ty_tlen);
+        LLVMAddFunction(be.module, "suru_text_length", ty_tlen);
+        LLVMTypeRef p_eq[3] = { be.ty_i32, be.ty_ptr, be.ty_ptr };
+        LLVMTypeRef ty_eq = LLVMFunctionType(be.ty_i64, p_eq, 3, 0);
+        fn_type_put(&be, "suru_equal_ref", ty_eq);
+        LLVMAddFunction(be.module, "suru_equal_ref", ty_eq);
 
         /* map contains: (ptr, i64 key_i, ptr key_s) -> i64 */
         LLVMTypeRef p_contains[3] = { be.ty_ptr, be.ty_i64, be.ty_ptr };
