@@ -1,11 +1,29 @@
 note{ Self-hosted parser: statements, blocks, and function declarations. }
 
+weave block_boundary gives Bool
+    hold k as invoke cur_kind
+    choose
+        when k is text{TOK_WHEN}
+            give true
+        when k is text{TOK_OTHERWISE}
+            give true
+        when k is text{TOK_FINISH}
+            give true
+        when k is text{TOK_EOF}
+            give true
+        otherwise
+            give false
+    finish choose
+finish weave
+
 weave parse_block_body taking context as Text gives List of Int
     vary body as empty List of Int
     vary more as true
     repeat while more
         set more to false
         choose
+            when invoke block_boundary
+                note{ arm/construct boundary reached }
             when invoke at_kind using text{TOK_NEWLINE}
                 invoke advance_token
                 set more to true
