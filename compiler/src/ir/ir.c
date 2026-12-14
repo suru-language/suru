@@ -1236,14 +1236,16 @@ static void lower_each(LowerCtx *c, const AstNode *each) {
         one->dest_type = TYPE_INT;
         one->a_int = 1;
 
-        int snap_step_t = new_temp(c);
-        IrInstr *sls = block_add_instr(cur_block(c));
-        sls->op = IR_LOAD;
-        sls->dest = snap_step_t;
-        sls->dest_type = coll.type;
-        sls->target = xstrdup(snap_var->unique);
-        sls->a_var = snap_var->unique;
-        sls->a_type = coll.type;
+        int snap_step_t = is_text ? new_temp(c) : -1;
+        if (is_text) {
+            IrInstr *sls = block_add_instr(cur_block(c));
+            sls->op = IR_LOAD;
+            sls->dest = snap_step_t;
+            sls->dest_type = coll.type;
+            sls->target = xstrdup(snap_var->unique);
+            sls->a_var = snap_var->unique;
+            sls->a_type = coll.type;
+        }
 
         int sum_t = new_temp(c);
         IrInstr *add = block_add_instr(cur_block(c));
