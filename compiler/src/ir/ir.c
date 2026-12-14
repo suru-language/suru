@@ -2193,6 +2193,15 @@ void ir_dump(const IrModule *m) {
                         printf("%%t%d = set.at %%t%d, %%t%d",
                                in->dest, in->a_temp, in->b_temp);
                         break;
+                    case IR_SET_UNION:
+                    case IR_SET_INTERSECTION:
+                    case IR_SET_DIFFERENCE:
+                        printf("%%t%d = set.%s %%t%d, %%t%d", in->dest,
+                               in->op == IR_SET_UNION ? "union" :
+                               in->op == IR_SET_INTERSECTION ? "intersection" :
+                                                               "difference",
+                               in->a_temp, in->b_temp);
+                        break;
                     case IR_MAP_MAKE:
                         printf("%%t%d = map.make %s(", in->dest,
                                suru_type_to_string(in->dest_type));

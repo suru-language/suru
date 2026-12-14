@@ -743,6 +743,23 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             temp_set(g, in->dest, LLVMBuildTrunc(be->builder, r, be->ty_i1, "hasb"));
             return 0;
         }
+        case IR_SET_UNION:
+        case IR_SET_INTERSECTION:
+        case IR_SET_DIFFERENCE: {
+            LLVMValueRef a = temp_get(g, in->a_temp);
+            LLVMValueRef b = temp_get(g, in->b_temp);
+            if (!a || !b) return 1;
+            const char *fn = in->op == IR_SET_UNION ? "suru_set_union"
+                           : in->op == IR_SET_INTERSECTION ? "suru_set_intersection"
+                                                           : "suru_set_difference";
+            LLVMValueRef args[2] = { a, b };
+            LLVMValueRef r = rt_call(be, fn, args, 2, "setop");
+            if (!r) return 1;
+            rt_release(be, a);
+            rt_release(be, b);
+            temp_set(g, in->dest, r);
+            return 0;
+        }
         case IR_TEXT_JOIN: {
             LLVMValueRef a = temp_get(g, in->a_temp);
             LLVMValueRef b = temp_get(g, in->b_temp);
