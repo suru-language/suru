@@ -1992,6 +1992,24 @@ int ir_verify(const IrModule *m, char **err_out) {
                         return fail_v(err_out, "text.read requires a Text path");
                     }
                 }
+                if (in->op == IR_SET_SORTED) {
+                    if (!suru_type_is_set(in->a_type) ||
+                        !suru_type_is_list(in->dest_type) ||
+                        suru_type_element(in->dest_type) != suru_type_element(in->a_type)) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "set.sorted type mismatch");
+                    }
+                }
+                if (in->op == IR_MAP_SORTED_KEYS) {
+                    if (!suru_type_is_map(in->a_type) ||
+                        !suru_type_is_list(in->dest_type) ||
+                        suru_type_element(in->dest_type) != suru_type_key(in->a_type)) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "map.sorted_keys type mismatch");
+                    }
+                }
                 if (in->op == IR_MAP_KEY_AT) {
                     if (!suru_type_is_map(in->a_type) ||
                         in->b_type != TYPE_INT ||
@@ -2293,6 +2311,14 @@ void ir_dump(const IrModule *m) {
                         break;
                     case IR_TEXT_READ:
                         printf("%%t%d = text.read %%t%d",
+                               in->dest, in->a_temp);
+                        break;
+                    case IR_SET_SORTED:
+                        printf("%%t%d = set.sorted %%t%d",
+                               in->dest, in->a_temp);
+                        break;
+                    case IR_MAP_SORTED_KEYS:
+                        printf("%%t%d = map.sorted_keys %%t%d",
                                in->dest, in->a_temp);
                         break;
                     case IR_MAP_KEY_AT:
