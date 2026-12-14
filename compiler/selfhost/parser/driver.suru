@@ -6,28 +6,28 @@ weave node_sexpr taking id as Int gives Text
     invoke append using parts, invoke node_kind using id
     hold name as invoke node_name using id
     choose
-        when invoke length using name above 0
+        when (invoke length using name) above 0
             invoke append using parts, text{ "}
             invoke append using parts, invoke escape_node_attr using name
             invoke append using parts, text{"}
     finish choose
     hold value as invoke node_value using id
     choose
-        when invoke length using value above 0
+        when (invoke length using value) above 0
             invoke append using parts, text{ "}
             invoke append using parts, invoke escape_node_attr using value
             invoke append using parts, text{"}
     finish choose
     hold node_type as invoke node_type using id
     choose
-        when invoke length using node_type above 0
+        when (invoke length using node_type) above 0
             invoke append using parts, text{ "}
             invoke append using parts, invoke escape_node_attr using node_type
             invoke append using parts, text{"}
     finish choose
     hold op as invoke node_op using id
     choose
-        when invoke length using op above 0
+        when (invoke length using op) above 0
             invoke append using parts, text{ "}
             invoke append using parts, invoke escape_node_attr using op
             invoke append using parts, text{"}
