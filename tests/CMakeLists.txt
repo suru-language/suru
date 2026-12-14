@@ -194,6 +194,14 @@ target_compile_definitions(test_globals PRIVATE
 add_dependencies(test_globals suru)
 add_test(NAME globals_cases COMMAND test_globals)
 
+# ---- Text traversal / length regressions (0.7) -----------------------
+add_executable(test_text07 text/test_text07.c)
+target_compile_options(test_text07 PRIVATE -Wall -Wextra)
+target_compile_definitions(test_text07 PRIVATE
+    SURU_COMPILER_BIN="${CMAKE_BINARY_DIR}/compiler/suru")
+add_dependencies(test_text07 suru)
+add_test(NAME text07_cases COMMAND test_text07)
+
 # ---- Token-dump smoke tests over valid program fixtures --------------
 add_executable(test_lexer lexer/test_lexer.c ${LEXER_SRC})
 target_compile_options(test_lexer PRIVATE -Wall -Wextra)
