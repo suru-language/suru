@@ -1,0 +1,3 @@
+note{ braces {nested} and escaped braces \} \{ \} inside text{literal \{ \}}
+hold x as 0
+show x
