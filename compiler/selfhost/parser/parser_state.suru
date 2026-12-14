@@ -1,0 +1,187 @@
+note{ Self-hosted parser: shared state and AST arena. }
+
+vary ps_tokens as empty List of Map of Text to Text
+vary ps_pos as 0
+vary ps_file as text{}
+vary ps_failed as false
+vary ps_error_class as text{parse}
+vary ps_error_line as 0
+vary ps_error_column as 0
+vary ps_depth as 0
+vary ps_max_depth as 256
+
+vary ast_kind as empty List of Text
+vary ast_name as empty List of Text
+vary ast_value as empty List of Text
+vary ast_type as empty List of Text
+vary ast_op as empty List of Text
+vary ast_line as empty List of Int
+vary ast_column as empty List of Int
+vary ast_children as empty Map of Text to List of Int
+
+weave parser_reset taking tokens as List of Map of Text to Text, file as Text
+    set ps_tokens to tokens
+    set ps_pos to 0
+    set ps_file to file
+    set ps_failed to false
+    set ps_error_class to text{parse}
+    set ps_error_line to 0
+    set ps_error_column to 0
+    set ps_depth to 0
+    set ast_kind to empty List of Text
+    set ast_name to empty List of Text
+    set ast_value to empty List of Text
+    set ast_type to empty List of Text
+    set ast_op to empty List of Text
+    set ast_line to empty List of Int
+    set ast_column to empty List of Int
+    set ast_children to empty Map of Text to List of Int
+finish weave
+
+weave parser_fail taking class as Text, line as Int, column as Int
+    choose
+        when not ps_failed
+            set ps_failed to true
+            set ps_error_class to class
+            set ps_error_line to line
+            set ps_error_column to column
+    finish choose
+finish weave
+
+weave token_at taking index as Int gives Map of Text to Text
+    choose
+        when index below (invoke length using ps_tokens)
+            give ps_tokens at index
+        otherwise
+            vary eof as empty Map of Text to Text
+            invoke insert using eof, text{kind}, text{TOK_EOF}
+            invoke insert using eof, text{value}, text{}
+            invoke insert using eof, text{line}, text{0}
+            invoke insert using eof, text{column}, text{0}
+            give eof
+    finish choose
+finish weave
+
+weave cur_kind gives Text
+    hold tok as invoke token_at using ps_pos
+    give invoke get using tok, text{kind}
+finish weave
+
+weave peek_kind gives Text
+    hold tok as invoke token_at using ps_pos plus 1
+    give invoke get using tok, text{kind}
+finish weave
+
+weave cur_text taking field as Text gives Text
+    hold tok as invoke token_at using ps_pos
+    choose
+        when invoke contains using tok, field
+            give invoke get using tok, field
+        otherwise
+            give text{}
+    finish choose
+finish weave
+
+weave cur_line gives Int
+    hold tok as invoke token_at using ps_pos
+    give 0 plus (invoke text_to_int using invoke get using tok, text{line})
+finish weave
+
+weave cur_column gives Int
+    hold tok as invoke token_at using ps_pos
+    give 0 plus (invoke text_to_int using invoke get using tok, text{column})
+finish weave
+
+weave advance_token
+    set ps_pos to ps_pos plus 1
+finish weave
+
+weave at_kind taking kind as Text gives Bool
+    give invoke cur_kind is kind
+finish weave
+
+weave accept_kind taking kind as Text gives Bool
+    choose
+        when invoke at_kind using kind
+            invoke advance_token
+            give true
+        otherwise
+            give false
+    finish choose
+finish weave
+
+weave expect_kind taking kind as Text, what as Text gives Bool
+    choose
+        when invoke accept_kind using kind
+            give true
+        otherwise
+            invoke parser_fail using text{unexpected_token}, invoke cur_line, invoke cur_column
+            give false
+    finish choose
+finish weave
+
+weave skip_newlines
+    vary again as true
+    repeat while again
+        set again to invoke accept_kind using text{TOK_NEWLINE}
+    finish repeat
+finish weave
+
+weave node_new taking kind as Text, name as Text, value as Text, node_type as Text, op as Text, line as Int, column as Int gives Int
+    invoke append using ast_kind, kind
+    invoke append using ast_name, name
+    invoke append using ast_value, value
+    invoke append using ast_type, node_type
+    invoke append using ast_op, op
+    invoke append using ast_line, line
+    invoke append using ast_column, column
+    hold id as (invoke length using ast_kind) minus 1
+    vary children as empty List of Int
+    invoke insert using ast_children, invoke text_of using id, children
+    give id
+finish weave
+
+weave node_add_child taking parent as Int, child as Int
+    hold key as invoke text_of using parent
+    hold kids as invoke get using ast_children, key
+    invoke append using kids, child
+    invoke insert using ast_children, key, kids
+finish weave
+
+weave node_kind taking id as Int gives Text
+    give ast_kind at id
+finish weave
+
+weave node_name taking id as Int gives Text
+    give ast_name at id
+finish weave
+
+weave node_value taking id as Int gives Text
+    give ast_value at id
+finish weave
+
+weave node_type taking id as Int gives Text
+    give ast_type at id
+finish weave
+
+weave node_op taking id as Int gives Text
+    give ast_op at id
+finish weave
+
+weave node_line taking id as Int gives Int
+    give ast_line at id
+finish weave
+
+weave node_column taking id as Int gives Int
+    give ast_column at id
+finish weave
+
+weave node_children taking id as Int gives List of Int
+    hold key as invoke text_of using id
+    choose
+        when invoke contains using ast_children, key
+            give invoke get using ast_children, key
+        otherwise
+            give empty List of Int
+    finish choose
+finish weave

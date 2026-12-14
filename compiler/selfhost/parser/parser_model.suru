@@ -1,0 +1,48 @@
+note{ text_to_int: parse a decimal text into an Int. }
+weave text_to_int taking s as Text gives Int
+    hold n as invoke length using s
+    vary i as 0
+    vary out as 0
+    vary sign as 1
+    repeat while i below n
+        hold c as invoke at using s, i
+        choose
+            when i is 0 and c is text{-}
+                set sign to -1
+            otherwise
+                vary digit as 0
+                choose
+                    when c is text{0}  set digit to 0
+                    when c is text{1}  set digit to 1
+                    when c is text{2}  set digit to 2
+                    when c is text{3}  set digit to 3
+                    when c is text{4}  set digit to 4
+                    when c is text{5}  set digit to 5
+                    when c is text{6}  set digit to 6
+                    when c is text{7}  set digit to 7
+                    when c is text{8}  set digit to 8
+                    when c is text{9}  set digit to 9
+                finish choose
+                set out to (out times 10) plus digit
+        finish choose
+        set i to i plus 1
+    finish repeat
+    give out times sign
+finish weave
+
+weave escape_node_attr taking s as Text gives Text
+    vary out as empty List of Text
+    repeat each c in s
+        choose
+            when c is text{\\}  
+                hold e as invoke join using text{\\}, text{\\}
+                invoke append using out, e
+            when c is text{"}   
+                hold e as invoke join using text{\\}, text{"}
+                invoke append using out, e
+            otherwise
+                invoke append using out, c
+        finish choose
+    finish repeat
+    give invoke gather using out
+finish weave
