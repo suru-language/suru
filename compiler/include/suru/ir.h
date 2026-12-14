@@ -46,6 +46,9 @@ typedef enum {
     IR_SET_UNION,       /* dest = new set; a_temp, b_temp = operand sets */
     IR_SET_INTERSECTION,/* dest = new set; a_temp, b_temp = operand sets */
     IR_SET_DIFFERENCE,  /* dest = new set; a_temp, b_temp = operand sets */
+    IR_TEXT_AT,         /* dest = Text; a_temp = Text, b_temp = Int code-point index */
+    IR_TEXT_GATHER,     /* dest = Text; arg_temps[] = List of Text segments */
+    IR_TEXT_READ,       /* dest = Text; a_temp = Text path */
     IR_MAP_KEY_AT,      /* dest = key; a_temp = map, b_temp = index (insertion order) */
     IR_TEXT_JOIN,       /* dest = Text; a_temp, b_temp Texts */
     IR_TEXT_OF,         /* dest = Text; a_temp Int|Bool|Text */

@@ -53,6 +53,10 @@ typedef enum {
     TOK_INTERSECTION,
     TOK_DIFFERENCE,
 
+    /* Text construction/access builtins (0.6) */
+    TOK_GATHER,
+    TOK_READ_TEXT,
+
     /* Type names */
     TOK_INT_TYPE,     /* Int */
     TOK_TEXT_TYPE,    /* Text */

@@ -154,6 +154,9 @@ static const char *builtin_name(TokenType t) {
         case TOK_UNION:    return "union";
         case TOK_INTERSECTION: return "intersection";
         case TOK_DIFFERENCE: return "difference";
+        case TOK_GATHER:     return "gather";
+        case TOK_READ_TEXT:  return "read_text";
+        case TOK_AT:         return "at";
         default:           return NULL;
     }
 }
