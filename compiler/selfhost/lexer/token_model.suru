@@ -1,16 +1,4 @@
-note{ Self-hosted lexer: shared token model and lexer state. }
-
-vary lex_source as text{}
-vary lex_length as 0
-vary lex_position as 0
-vary lex_line as 1
-vary lex_column as 1
-vary lex_failed as false
-vary lex_error_kind as text{lexical}
-vary lex_error_line as 0
-vary lex_error_column as 0
-vary lex_tokens as empty List of Map of Text to Text
-vary lex_keywords as empty Map of Text to Text
+note{ Self-hosted lexer: pure helpers and token construction. }
 
 weave token_new taking kind as Text, value as Text, line as Int, column as Int gives Map of Text to Text
     vary t as empty Map of Text to Text
@@ -21,100 +9,120 @@ weave token_new taking kind as Text, value as Text, line as Int, column as Int g
     give t
 finish weave
 
-weave token_emit taking kind as Text, value as Text, line as Int, column as Int
-    hold t as invoke token_new using kind, value, line, column
-    invoke append using lex_tokens, t
+weave make_keywords gives Map of Text to Text
+    vary m as empty Map of Text to Text
+    invoke insert using m, text{hold}, text{TOK_HOLD}
+    invoke insert using m, text{vary}, text{TOK_VARY}
+    invoke insert using m, text{set}, text{TOK_SET}
+    invoke insert using m, text{weave}, text{TOK_WEAVE}
+    invoke insert using m, text{taking}, text{TOK_TAKING}
+    invoke insert using m, text{gives}, text{TOK_GIVES}
+    invoke insert using m, text{nothing}, text{TOK_NOTHING}
+    invoke insert using m, text{Nothing}, text{TOK_NOTHING}
+    invoke insert using m, text{leave}, text{TOK_LEAVE}
+    invoke insert using m, text{skip}, text{TOK_SKIP}
+    invoke insert using m, text{while}, text{TOK_WHILE}
+    invoke insert using m, text{Int}, text{TOK_INT_TYPE}
+    invoke insert using m, text{Text}, text{TOK_TEXT_TYPE}
+    invoke insert using m, text{Bool}, text{TOK_BOOL_TYPE}
+    invoke insert using m, text{invoke}, text{TOK_INVOKE}
+    invoke insert using m, text{choose}, text{TOK_CHOOSE}
+    invoke insert using m, text{when}, text{TOK_WHEN}
+    invoke insert using m, text{otherwise}, text{TOK_OTHERWISE}
+    invoke insert using m, text{finish}, text{TOK_FINISH}
+    invoke insert using m, text{show}, text{TOK_SHOW}
+    invoke insert using m, text{give}, text{TOK_GIVE}
+    invoke insert using m, text{repeat}, text{TOK_REPEAT}
+    invoke insert using m, text{using}, text{TOK_USING}
+    invoke insert using m, text{to}, text{TOK_TO}
+    invoke insert using m, text{as}, text{TOK_AS}
+    invoke insert using m, text{plus}, text{TOK_PLUS}
+    invoke insert using m, text{minus}, text{TOK_MINUS}
+    invoke insert using m, text{times}, text{TOK_TIMES}
+    invoke insert using m, text{divided}, text{TOK_DIVIDED}
+    invoke insert using m, text{by}, text{TOK_BY}
+    invoke insert using m, text{remainder}, text{TOK_REMAINDER}
+    invoke insert using m, text{of}, text{TOK_OF}
+    invoke insert using m, text{above}, text{TOK_ABOVE}
+    invoke insert using m, text{below}, text{TOK_BELOW}
+    invoke insert using m, text{at}, text{TOK_AT}
+    invoke insert using m, text{least}, text{TOK_LEAST}
+    invoke insert using m, text{most}, text{TOK_MOST}
+    invoke insert using m, text{is}, text{TOK_IS}
+    invoke insert using m, text{differs}, text{TOK_DIFFERS}
+    invoke insert using m, text{from}, text{TOK_FROM}
+    invoke insert using m, text{and}, text{TOK_AND}
+    invoke insert using m, text{or}, text{TOK_OR}
+    invoke insert using m, text{not}, text{TOK_NOT}
+    invoke insert using m, text{true}, text{TOK_TRUE}
+    invoke insert using m, text{false}, text{TOK_FALSE}
+    invoke insert using m, text{each}, text{TOK_EACH}
+    invoke insert using m, text{in}, text{TOK_IN}
+    invoke insert using m, text{list}, text{TOK_LIST}
+    invoke insert using m, text{List}, text{TOK_LIST_TYPE}
+    invoke insert using m, text{length}, text{TOK_LENGTH}
+    invoke insert using m, text{map}, text{TOK_MAP}
+    invoke insert using m, text{Map}, text{TOK_MAP_TYPE}
+    invoke insert using m, text{empty}, text{TOK_EMPTY}
+    invoke insert using m, text{Set}, text{TOK_SET_TYPE}
+    invoke insert using m, text{join}, text{TOK_JOIN}
+    invoke insert using m, text{text_of}, text{TOK_TEXT_OF}
+    invoke insert using m, text{add}, text{TOK_ADD}
+    invoke insert using m, text{discard}, text{TOK_DISCARD}
+    invoke insert using m, text{union}, text{TOK_UNION}
+    invoke insert using m, text{intersection}, text{TOK_INTERSECTION}
+    invoke insert using m, text{difference}, text{TOK_DIFFERENCE}
+    invoke insert using m, text{gather}, text{TOK_GATHER}
+    invoke insert using m, text{read_text}, text{TOK_READ_TEXT}
+    invoke insert using m, text{sorted}, text{TOK_SORTED}
+    invoke insert using m, text{sorted_keys}, text{TOK_SORTED_KEYS}
+    invoke insert using m, text{append}, text{TOK_APPEND}
+    invoke insert using m, text{insert}, text{TOK_INSERT}
+    invoke insert using m, text{remove}, text{TOK_REMOVE}
+    invoke insert using m, text{replace}, text{TOK_REPLACE}
+    invoke insert using m, text{contains}, text{TOK_CONTAINS}
+    invoke insert using m, text{get}, text{TOK_GET}
+    give m
 finish weave
 
-weave lex_fail taking kind as Text, line as Int, column as Int
-    set lex_failed to true
-    set lex_error_kind to kind
-    set lex_error_line to line
-    set lex_error_column to column
+weave text_has taking hay as Text, needle as Text gives Bool
+    vary i as 0
+    hold n as invoke length using hay
+    repeat while i below n
+        choose
+            when (invoke at using hay, i) is needle
+                give true
+            otherwise
+                set i to i plus 1
+        finish choose
+    finish repeat
+    give false
 finish weave
 
-weave keyword_put taking word as Text, kind as Text
-    invoke insert using lex_keywords, word, kind
+weave is_digit_char taking c as Text gives Bool
+    give invoke text_has using text{0123456789}, c
 finish weave
 
-weave lex_init_keywords
-    invoke keyword_put using text{hold}, text{TOK_HOLD}
-    invoke keyword_put using text{vary}, text{TOK_VARY}
-    invoke keyword_put using text{set}, text{TOK_SET}
-    invoke keyword_put using text{weave}, text{TOK_WEAVE}
-    invoke keyword_put using text{taking}, text{TOK_TAKING}
-    invoke keyword_put using text{gives}, text{TOK_GIVES}
-    invoke keyword_put using text{nothing}, text{TOK_NOTHING}
-    invoke keyword_put using text{Nothing}, text{TOK_NOTHING}
-    invoke keyword_put using text{leave}, text{TOK_LEAVE}
-    invoke keyword_put using text{skip}, text{TOK_SKIP}
-    invoke keyword_put using text{while}, text{TOK_WHILE}
-    invoke keyword_put using text{Int}, text{TOK_INT_TYPE}
-    invoke keyword_put using text{Text}, text{TOK_TEXT_TYPE}
-    invoke keyword_put using text{Bool}, text{TOK_BOOL_TYPE}
-    invoke keyword_put using text{invoke}, text{TOK_INVOKE}
-    invoke keyword_put using text{choose}, text{TOK_CHOOSE}
-    invoke keyword_put using text{when}, text{TOK_WHEN}
-    invoke keyword_put using text{otherwise}, text{TOK_OTHERWISE}
-    invoke keyword_put using text{finish}, text{TOK_FINISH}
-    invoke keyword_put using text{show}, text{TOK_SHOW}
-    invoke keyword_put using text{give}, text{TOK_GIVE}
-    invoke keyword_put using text{repeat}, text{TOK_REPEAT}
-    invoke keyword_put using text{using}, text{TOK_USING}
-    invoke keyword_put using text{to}, text{TOK_TO}
-    invoke keyword_put using text{as}, text{TOK_AS}
-    invoke keyword_put using text{plus}, text{TOK_PLUS}
-    invoke keyword_put using text{minus}, text{TOK_MINUS}
-    invoke keyword_put using text{times}, text{TOK_TIMES}
-    invoke keyword_put using text{divided}, text{TOK_DIVIDED}
-    invoke keyword_put using text{by}, text{TOK_BY}
-    invoke keyword_put using text{remainder}, text{TOK_REMAINDER}
-    invoke keyword_put using text{of}, text{TOK_OF}
-    invoke keyword_put using text{above}, text{TOK_ABOVE}
-    invoke keyword_put using text{below}, text{TOK_BELOW}
-    invoke keyword_put using text{at}, text{TOK_AT}
-    invoke keyword_put using text{least}, text{TOK_LEAST}
-    invoke keyword_put using text{most}, text{TOK_MOST}
-    invoke keyword_put using text{is}, text{TOK_IS}
-    invoke keyword_put using text{differs}, text{TOK_DIFFERS}
-    invoke keyword_put using text{from}, text{TOK_FROM}
-    invoke keyword_put using text{and}, text{TOK_AND}
-    invoke keyword_put using text{or}, text{TOK_OR}
-    invoke keyword_put using text{not}, text{TOK_NOT}
-    invoke keyword_put using text{true}, text{TOK_TRUE}
-    invoke keyword_put using text{false}, text{TOK_FALSE}
-    invoke keyword_put using text{each}, text{TOK_EACH}
-    invoke keyword_put using text{in}, text{TOK_IN}
-    invoke keyword_put using text{list}, text{TOK_LIST}
-    invoke keyword_put using text{List}, text{TOK_LIST_TYPE}
-    invoke keyword_put using text{length}, text{TOK_LENGTH}
-    invoke keyword_put using text{map}, text{TOK_MAP}
-    invoke keyword_put using text{Map}, text{TOK_MAP_TYPE}
-    invoke keyword_put using text{empty}, text{TOK_EMPTY}
-    invoke keyword_put using text{Set}, text{TOK_SET_TYPE}
-    invoke keyword_put using text{join}, text{TOK_JOIN}
-    invoke keyword_put using text{text_of}, text{TOK_TEXT_OF}
-    invoke keyword_put using text{add}, text{TOK_ADD}
-    invoke keyword_put using text{discard}, text{TOK_DISCARD}
-    invoke keyword_put using text{union}, text{TOK_UNION}
-    invoke keyword_put using text{intersection}, text{TOK_INTERSECTION}
-    invoke keyword_put using text{difference}, text{TOK_DIFFERENCE}
-    invoke keyword_put using text{gather}, text{TOK_GATHER}
-    invoke keyword_put using text{read_text}, text{TOK_READ_TEXT}
-    invoke keyword_put using text{sorted}, text{TOK_SORTED}
-    invoke keyword_put using text{sorted_keys}, text{TOK_SORTED_KEYS}
-    invoke keyword_put using text{append}, text{TOK_APPEND}
-    invoke keyword_put using text{insert}, text{TOK_INSERT}
-    invoke keyword_put using text{remove}, text{TOK_REMOVE}
-    invoke keyword_put using text{replace}, text{TOK_REPLACE}
-    invoke keyword_put using text{contains}, text{TOK_CONTAINS}
-    invoke keyword_put using text{get}, text{TOK_GET}
+weave is_letter_char taking c as Text gives Bool
+    give invoke text_has using text{abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ}, c
 finish weave
 
-weave keyword_kind taking word as Text gives Text
+weave is_ident_start taking c as Text gives Bool
+    give (invoke is_letter_char using c) or c is text{_}
+finish weave
+
+weave is_ident_char taking c as Text gives Bool
+    give (invoke is_letter_char using c) or (invoke is_digit_char using c) or c is text{_}
+finish weave
+
+weave is_space_char taking c as Text gives Bool
+    give c is text{ } or c is text{	}
+finish weave
+
+weave keyword_kind taking keywords as Map of Text to Text, word as Text gives Text
     choose
-        when invoke contains using lex_keywords, word
-            give invoke get using lex_keywords, word
+        when invoke contains using keywords, word
+            give invoke get using keywords, word
         otherwise
             give text{TOK_IDENT}
     finish choose

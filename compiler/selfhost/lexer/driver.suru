@@ -1,4 +1,4 @@
-note{ Self-hosted lexer driver: reads fixtures, prints canonical token records. }
+note{ Self-hosted lexer driver: reads fixtures and prints canonical records. }
 
 weave escape_text taking s as Text gives Text
     vary out as empty List of Text
@@ -9,15 +9,17 @@ weave escape_text taking s as Text gives Text
         choose
             when c is text{
 }
-                invoke append using out, invoke join using text{\\}, text{n}
+                hold esc as invoke join using text{\\}, text{n}
+                invoke append using out, esc
             when c is text{	}
-                invoke append using out, invoke join using text{\\}, text{t}
+                hold esct as invoke join using text{\\}, text{t}
+                invoke append using out, esct
             when c is text{\\}
-                invoke append using out, text{\\}
+                hold escb as invoke join using text{\\}, text{\\}
+                invoke append using out, escb
             when c is text{\{}
-                invoke append using out, text{\{}
-            when c is text{\}}
-                invoke append using out, text{\}}
+                hold escp as invoke join using text{\{} , text{}
+                invoke append using out, escp
             otherwise
                 invoke append using out, c
         finish choose
@@ -26,50 +28,33 @@ weave escape_text taking s as Text gives Text
     give invoke gather using out
 finish weave
 
-weave lex_reset taking source as Text
-    set lex_source to source
-    set lex_length to invoke length using source
-    set lex_position to 0
-    set lex_line to 1
-    set lex_column to 1
-    set lex_failed to false
-    set lex_error_kind to text{lexical}
-    set lex_error_line to 0
-    set lex_error_column to 0
-    set lex_tokens to empty List of Map of Text to Text
-finish weave
-
 weave print_tokens taking path as Text
     show invoke join using text{FILE }, path
     hold source as invoke read_text using path
-    invoke lex_reset using source
-    repeat while not lex_failed
-        hold before as invoke length using lex_tokens
-        invoke lex_next
-        choose
-            when invoke length using lex_tokens is before
-                leave repeat
-        finish choose
-    finish repeat
+    hold tokens as invoke lex_tokens_of using source
     vary i as 0
-    repeat while i below invoke length using lex_tokens
-        hold tok as invoke at using lex_tokens, i
+    repeat while i below (invoke length using tokens)
+        hold tok as tokens at i
         hold kind as invoke get using tok, text{kind}
         hold value as invoke get using tok, text{value}
         hold line as invoke get using tok, text{line}
         hold column as invoke get using tok, text{column}
-        show invoke join using text{TOKEN }, kind, text{ }, line, text{ }, column, text{ }, invoke escape_text using value
+        choose
+            when kind is text{ERROR}
+                show invoke join using text{ERROR }, value, text{ }, line, text{ }, column
+            otherwise
+                choose
+                    when value is text{}
+                        show invoke join using text{TOKEN }, kind, text{ }, line, text{ }, column
+                    otherwise
+                        hold safe as invoke escape_text using value
+                        show invoke join using text{TOKEN }, kind, text{ }, line, text{ }, column, text{ }, safe
+                finish choose
+        finish choose
         set i to i plus 1
     finish repeat
-    choose
-        when lex_failed
-            show invoke join using text{ERROR }, lex_error_kind, text{ }, invoke text_of using lex_error_line, text{ }, invoke text_of using lex_error_column
-        otherwise
-            show invoke join using text{TOKEN TOK_EOF }, invoke text_of using lex_line, text{ }, invoke text_of using lex_column
-    finish choose
 finish weave
 
-invoke lex_init_keywords
 invoke print_tokens using text{examples/hello.suru}
 invoke print_tokens using text{tests/programs/valid/arithmetic.suru}
 invoke print_tokens using text{tests/programs/valid/conditional.suru}
