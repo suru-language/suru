@@ -78,11 +78,4 @@ weave parse_file taking path as Text
     finish choose
 finish weave
 
-invoke parse_file using text{examples/hello.suru}
-invoke parse_file using text{examples/arithmetic.suru}
-invoke parse_file using text{examples/functions.suru}
-invoke parse_file using text{tests/programs/valid/arithmetic.suru}
-invoke parse_file using text{tests/programs/valid/conditional.suru}
-invoke parse_file using text{tests/programs/valid/function.suru}
-invoke parse_file using text{tests/programs/valid/expression.suru}
-invoke parse_file using text{tests/programs/invalid/unterminated_text.suru}
+invoke parse_corpus using text{tests/selfhost/parser_corpus.txt}
