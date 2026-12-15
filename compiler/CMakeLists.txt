@@ -49,6 +49,7 @@ set(SURU_SOURCES
     src/ast/types.c
     src/parser/parser.c
     src/semantic/semantic.c
+    src/semantic/modules.c
     src/ir/ir.c
     src/optimizer/optimizer.c
     src/backend/backend.c
