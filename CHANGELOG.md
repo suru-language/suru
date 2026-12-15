@@ -2,6 +2,31 @@
 
 All notable changes to SURU will be documented in this file.
 
+## [0.7.0] - 2026-12-15
+
+### Added
+
+- Shared global storage: top-level `hold`/`vary` bindings now have one
+  program-wide storage slot visible to every function, with defined
+  init-before-use trapping and release at shutdown.
+- Sequential Text iteration: `repeat each` over Text yields one Unicode code
+  point per step in O(n) total.
+- O(1) cached Text `length`.
+- Self-hosted parser prototype (`compiler/selfhost/parser`) covering the full
+  0.6 grammar with a documented parallel-array AST, plus a canonical AST
+  differential harness against the C parser.
+- Manifest-based, reproducible multi-file self-hosted builds
+  (`compiler/selfhost/units.manifest`, `scripts/build-selfhost.sh`).
+- `scripts/test-v060-baseline.sh`, `scripts/check-selfhost-parser.sh`, and
+  `scripts/check-text-scaling.sh`.
+
+### Fixed
+
+- Top-level mutable bindings were lowered to per-function stack slots, so
+  functions read garbage scalars and null collections; they now share storage.
+- Map removal leaked its key temporary.
+- `repeat each` loop variables leaked on `leave`/`skip`/normal exit.
+
 ## [0.6.0] - 2026-12-14
 
 ### Added

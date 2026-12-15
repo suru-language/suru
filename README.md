@@ -22,7 +22,7 @@ lists/maps/sets, structural collection equality, and dynamic Text
 **SURU 0.6.0** adds set algebra, efficient text construction and access, sorted
 collection views, optimizer folding, and a compiled self-hosted lexer prototype.
 
-## Status (0.6.0)
+## Status (0.7.0-dev)
 
 | Area | Status |
 |------|--------|
