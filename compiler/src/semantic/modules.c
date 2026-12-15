@@ -365,7 +365,7 @@ static Module *load_module(Loader *ld, const char *stem, const char *dir,
         }
         name_push(&m->imports, &m->n_imports, xstrdup(use->name));
         Module *dep = load_module(ld, use->name, child_dir, path, use->line,
-                                  use->column, depth + 1);
+                                  use->column, depth + 1, 0);
         if (!dep) {
             free(child_dir);
             free(path);
@@ -398,7 +398,7 @@ AstNode *modules_load_program(const char *entry_path, char **first_error) {
 
     char *stem = stem_of(entry_path);
     char *dir = dir_of(entry_path);
-    Module *entry = load_module(&ld, stem, dir, entry_path, 1, 1, 0);
+    Module *entry = load_module(&ld, stem, dir, entry_path, 1, 1, 0, 1);
     free(stem);
     free(dir);
     if (entry) entry->is_entry = 1;
