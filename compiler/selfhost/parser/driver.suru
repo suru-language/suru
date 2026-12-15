@@ -107,7 +107,8 @@ weave trim_line taking s as Text gives Text
     vary out as empty List of Text
     vary i as start
     repeat while i below stop
-        invoke append using out, invoke at using s, i
+        hold ch as invoke at using s, i
+        invoke append using out, ch
         set i to i plus 1
     finish repeat
     give invoke gather using out
