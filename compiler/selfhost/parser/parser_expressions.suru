@@ -584,7 +584,7 @@ weave parse_empty_collection gives Int
         when (invoke length using t) is 0
             give (0 minus 1)
     finish choose
-    hold first as text{}
+    vary first as text{}
     choose
         when (invoke length using t) above 0
             set first to invoke at using t, 0
