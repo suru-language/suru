@@ -102,7 +102,12 @@ typedef enum {
     TOK_OR,
     TOK_NOT,
     TOK_TRUE,
-    TOK_FALSE
+    TOK_FALSE,
+
+    /* 0.8 module support */
+    TOK_USE,
+    TOK_SHARE,
+    TOK_DOT
 } TokenType;
 
 typedef struct {
