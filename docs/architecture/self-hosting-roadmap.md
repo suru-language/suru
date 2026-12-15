@@ -5,10 +5,10 @@ compiler written in SURU. It is directional; a stage is complete only when its
 implementation is compiled by SURU, tested, and shown equivalent to the C
 component on shared fixtures.
 
-| Stage | Component | Status in 0.6 |
+| Stage | Component | Status in 0.7 |
 |-------|-----------|---------------|
-| 1 | Lexer | **Prototype complete.** `compiler/selfhost/lexer` tokenizes the fixture corpus and matches the C lexer's canonical output. |
-| 2 | Parser | **Deferred.** No SURU parser prototype ships in 0.6. |
+| 1 | Lexer | **Prototype complete.** `compiler/selfhost/lexer` uses sequential Text iteration and matches the C lexer's canonical output. |
+| 2 | Parser | **Prototype complete.** `compiler/selfhost/parser` covers the full 0.6 grammar and matches the C parser's canonical AST records on the shared corpus. |
 | 3 | Type checker / semantic analysis | Not started |
 | 4 | IR construction | Not started |
 | 5 | IR verification | Not started |
