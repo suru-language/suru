@@ -282,6 +282,23 @@ static AstNode *parse_primary(Parser *p) {
     if (at(p, TOK_IDENT)) {
         char *name = suru_strdup(p->cur.value.str_val);
         advance(p);
+        /* Dotted reference: module.name (0.8). */
+        if (at(p, TOK_DOT)) {
+            advance(p);
+            if (!at(p, TOK_IDENT)) {
+                perr(p, "expected a name after '.' in a module reference");
+                free(name);
+                return NULL;
+            }
+            const char *second = p->cur.value.str_val;
+            size_t n = strlen(name) + 1 + strlen(second) + 1;
+            char *qualified = (char *)malloc(n);
+            if (!qualified) { free(name); return NULL; }
+            snprintf(qualified, n, "%s.%s", name, second);
+            advance(p);
+            free(name);
+            name = qualified;
+        }
         return ast_ident_new(name, line, col);
     }
     if (at(p, TOK_LPAREN)) {

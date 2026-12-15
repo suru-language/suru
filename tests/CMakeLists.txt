@@ -216,6 +216,14 @@ target_compile_definitions(test_text07 PRIVATE
 add_dependencies(test_text07 suru)
 add_test(NAME text07_cases COMMAND test_text07)
 
+# ---- Module/import regressions (0.8) ---------------------------------
+add_executable(test_modules modules/test_modules.c)
+target_compile_options(test_modules PRIVATE -Wall -Wextra)
+target_compile_definitions(test_modules PRIVATE
+    SURU_COMPILER_BIN="${CMAKE_BINARY_DIR}/compiler/suru")
+add_dependencies(test_modules suru)
+add_test(NAME modules_cases COMMAND test_modules)
+
 # ---- Token-dump smoke tests over valid program fixtures --------------
 add_executable(test_lexer lexer/test_lexer.c ${LEXER_SRC})
 target_compile_options(test_lexer PRIVATE -Wall -Wextra)
