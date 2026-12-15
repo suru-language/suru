@@ -221,7 +221,7 @@ weave parse_postfix gives Int
                     when idx below 0
                         give (0 minus 1)
                     otherwise
-                        hold id as invoke node_new using text{INDEX}, text{}, text{}, text{}, text{}, line, column
+                        hold id as invoke node_new using text{LIST_INDEX}, text{}, text{}, text{}, text{}, line, column
                         invoke node_add_child using id, lhs
                         invoke node_add_child using id, idx
                         set lhs to id
@@ -584,8 +584,13 @@ weave parse_empty_collection gives Int
         when (invoke length using t) is 0
             give (0 minus 1)
     finish choose
+    hold first as text{}
     choose
-        when (invoke text_has using t, text{List of }) or (invoke text_has using t, text{Map of }) or (invoke text_has using t, text{Set of })
+        when (invoke length using t) above 0
+            set first to invoke at using t, 0
+    finish choose
+    choose
+        when first is text{L} or first is text{M} or first is text{S}
             hold result as invoke node_new using text{EMPTY_COLLECTION}, text{}, text{}, t, text{}, line, column
             give result
         otherwise
