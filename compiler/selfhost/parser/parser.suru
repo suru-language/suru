@@ -33,7 +33,7 @@ weave parse_block_body taking context as Text gives List of Int
                     when stmt below 0
                         give body
                     otherwise
-                        invoke node_list_append using body, stmt
+                        invoke append using body, stmt
                         set more to true
                 finish choose
         finish choose
@@ -68,11 +68,10 @@ weave parse_conditional gives Int
                 finish choose
                 invoke expect_kind using text{TOK_NEWLINE}, text{newline}
                 hold body as invoke parse_block_body using text{when}
-                show invoke join using text{DEBUG when body=}, invoke text_of using invoke length using body
                 hold arm as invoke node_new using text{WHEN}, text{}, text{}, text{}, text{}, wline, wcol
                 invoke node_add_child using arm, cond
                 invoke attach_children using arm, body
-                invoke node_list_append using arms, arm
+                invoke append using arms, arm
         finish choose
     finish repeat
     choose
@@ -84,7 +83,7 @@ weave parse_conditional gives Int
             hold body as invoke parse_block_body using text{otherwise}
             hold arm as invoke node_new using text{OTHERWISE}, text{}, text{}, text{}, text{}, oline, ocol
             invoke attach_children using arm, body
-            invoke node_list_append using arms, arm
+            invoke append using arms, arm
     finish choose
     invoke expect_kind using text{TOK_FINISH}, text{finish}
     invoke expect_kind using text{TOK_CHOOSE}, text{choose}
@@ -299,6 +298,8 @@ weave parse_function gives Int
     repeat while more2
         set more2 to false
         choose
+            when invoke at_kind using text{TOK_FINISH}
+                set more2 to false
             when invoke at_kind using text{TOK_NEWLINE}
                 invoke advance_token
                 set more2 to true

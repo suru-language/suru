@@ -120,7 +120,7 @@ weave parse_invocation gives Int
                             when arg below 0
                                 give (0 minus 1)
                             otherwise
-                                invoke node_list_append using args, arg
+                                invoke append using args, arg
                         finish choose
                         choose
                             when invoke at_kind using text{TOK_COMMA}
@@ -484,7 +484,7 @@ weave parse_list_literal gives Int
             when elem below 0
                 give (0 minus 1)
             otherwise
-                invoke node_list_append using elements, elem
+                invoke append using elements, elem
         finish choose
         choose
             when invoke at_kind using text{TOK_COMMA}
@@ -528,7 +528,7 @@ weave parse_map_literal gives Int
         hold entry as invoke node_new using text{ENTRY}, text{}, text{}, text{}, text{}, eline, ecol
         invoke node_add_child using entry, key
         invoke node_add_child using entry, value
-        invoke node_list_append using entries, entry
+        invoke append using entries, entry
         choose
             when invoke at_kind using text{TOK_COMMA}
                 invoke advance_token
@@ -560,7 +560,7 @@ weave parse_set_literal gives Int
             when elem below 0
                 give (0 minus 1)
             otherwise
-                invoke node_list_append using elements, elem
+                invoke append using elements, elem
         finish choose
         choose
             when invoke at_kind using text{TOK_COMMA}

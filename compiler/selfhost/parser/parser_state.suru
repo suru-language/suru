@@ -199,12 +199,6 @@ weave parser_fail_check_depth
     set ps_depth to ps_depth minus 1
 finish weave
 
-weave node_list_append taking items as List of Int, item as Int gives List of Int
-    vary copy as items
-    invoke append using copy, item
-    give copy
-finish weave
-
 weave attach_children taking parent as Int, children as List of Int
     repeat each child in children
         invoke node_add_child using parent, child
