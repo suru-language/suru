@@ -300,7 +300,7 @@ static void rewrite_node(Rewriter *rw, AstNode *n) {
 /* ------------------------------------------------------------------ */
 static Module *load_module(Loader *ld, const char *stem, const char *dir,
                            const char *from_file, int from_line, int from_col,
-                           int depth) {
+                           int depth, int entry_path_exact) {
     if (depth > 64) {
         loader_error(ld, "%s:%d:%d: error: module import chain too deep",
                      from_file, from_line, from_col);
@@ -309,10 +309,15 @@ static Module *load_module(Loader *ld, const char *stem, const char *dir,
     Module *existing = find_module(ld, stem);
     if (existing) return existing;
 
-    size_t n = strlen(dir) + strlen(stem) + 6;
-    char *path = (char *)malloc(n);
-    if (!path) return NULL;
-    snprintf(path, n, "%s%s.suru", dir, stem);
+    char *path;
+    if (entry_path_exact) {
+        path = xstrdup(from_file);
+    } else {
+        size_t n = strlen(dir) + strlen(stem) + 6;
+        path = (char *)malloc(n);
+        if (!path) return NULL;
+        snprintf(path, n, "%s%s.suru", dir, stem);
+    }
 
     Module *m = (Module *)calloc(1, sizeof(Module));
     m->stem = xstrdup(stem);
