@@ -995,23 +995,14 @@ AstNode *parser_parse_program(Parser *p) {
             ast_add_use(program, use);
             continue;
         }
-        if (at(p, TOK_WEAVE) || at(p, TOK_SHARE)) {
-            if (at(p, TOK_SHARE) && p->peek.type == TOK_WEAVE) {
-                AstNode *fn = parse_function(p);
-                if (!fn) {
-                    ast_free(program);
-                    return NULL;
-                }
-                ast_add_function(program, fn);
-                continue;
-            }
-            AstNode *stmt = parse_statement(p);
-            if (!stmt) {
+        if (at(p, TOK_WEAVE) ||
+            (at(p, TOK_SHARE) && p->peek.type == TOK_WEAVE)) {
+            AstNode *fn = parse_function(p);
+            if (!fn) {
                 ast_free(program);
                 return NULL;
             }
-            ast_add_top_stmt(program, stmt);
-            seen_code = 1;
+            ast_add_function(program, fn);
             continue;
         }
         AstNode *stmt = parse_statement(p);
