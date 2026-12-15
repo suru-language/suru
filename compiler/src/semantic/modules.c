@@ -1,5 +1,6 @@
 #include "suru/modules.h"
 #include "suru/parser.h"
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,11 +33,13 @@ static char *xstrdup(const char *s) {
     return out;
 }
 
-static void loader_error(Loader *ld, const char *fmt, const char *a,
-                         const char *b, int line, int col) {
+static void loader_error(Loader *ld, const char *fmt, ...) {
     if (ld->error) return;
     char detail[512];
-    snprintf(detail, sizeof(detail), fmt, a ? a : "", b ? b : "", line, col);
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(detail, sizeof(detail), fmt, args);
+    va_end(args);
     size_t n = strlen(detail) + 1;
     ld->error = (char *)malloc(n);
     if (ld->error) memcpy(ld->error, detail, n);
