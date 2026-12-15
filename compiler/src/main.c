@@ -5,6 +5,7 @@
 #include "suru/parser.h"
 #include "suru/ast.h"
 #include "suru/semantic.h"
+#include "suru/modules.h"
 #include "suru/ir.h"
 #include "suru/optimizer.h"
 #include "suru/backend.h"
@@ -47,37 +48,31 @@ static int cmd_tokens(const char *path) {
 /* Parse, analyze, lower to IR, verify, and optionally dump.
  * Exit 0 = OK, 1 = error. */
 static int build_pipeline(const char *path, int dump_ir, int opt_level) {
-    Parser *p = parser_open(path);
-    if (!p) {
-        fprintf(stderr, "suru: cannot open '%s'\n", path);
+    char *modules_error = NULL;
+    AstNode *loaded = modules_load_program(path, &modules_error);
+    if (!loaded) {
+        fprintf(stderr, "%s\n", modules_error ? modules_error : "module error");
+        modules_error_free(modules_error);
         return 1;
     }
-    AstNode *program = parser_parse_program(p);
-    if (!program) {
-        fprintf(stderr, "%s:%d:%d: error: %s\n",
-                path, parser_error_line(p), parser_error_column(p),
-                parser_error(p));
-        parser_close(p);
-        return 1;
-    }
-    parser_close(p);
+    modules_error_free(modules_error);
 
     SemAnalyzer *sa = sem_new(path);
-    if (!sem_analyze(sa, program)) {
+    if (!sem_analyze(sa, loaded)) {
         for (int i = 0; i < sem_error_count(sa); i++) {
             fprintf(stderr, "%s\n", sem_error(sa, i));
         }
         sem_free(sa);
-        ast_free(program);
+        ast_free(loaded);
         return 1;
     }
     sem_free(sa);
 
-    IrModule *ir = ir_lower(program);
+    IrModule *ir = ir_lower(loaded);
     if (ir) ir_set_source_file(ir, path);
     if (!ir) {
         fprintf(stderr, "%s: error: IR lowering failed\n", path);
-        ast_free(program);
+        ast_free(loaded);
         return 1;
     }
     char *verr = NULL;
@@ -86,7 +81,7 @@ static int build_pipeline(const char *path, int dump_ir, int opt_level) {
                 path, verr ? verr : "unknown error");
         free(verr);
         ir_free(ir);
-        ast_free(program);
+        ast_free(loaded);
         return 1;
     }
 
@@ -96,7 +91,7 @@ static int build_pipeline(const char *path, int dump_ir, int opt_level) {
                 path, oerr ? oerr : "unknown");
         free(oerr);
         ir_free(ir);
-        ast_free(program);
+        ast_free(loaded);
         return 1;
     }
     free(oerr);
@@ -107,7 +102,7 @@ static int build_pipeline(const char *path, int dump_ir, int opt_level) {
                 path, verr ? verr : "unknown error");
         free(verr);
         ir_free(ir);
-        ast_free(program);
+        ast_free(loaded);
         return 1;
     }
     free(verr);
@@ -115,7 +110,7 @@ static int build_pipeline(const char *path, int dump_ir, int opt_level) {
     if (dump_ir) ir_dump(ir);
 
     ir_free(ir);
-    ast_free(program);
+    ast_free(loaded);
     return 0;
 }
 
@@ -150,20 +145,14 @@ static int cmd_check(const char *path) {
  * Output executable path: derived from source (dir/<base>) unless -o given. */
 static int cmd_build(const char *path, const char *out_override, int opt_level) {
     /* 1. front end through verified IR */
-    Parser *p = parser_open(path);
-    if (!p) {
-        fprintf(stderr, "suru: cannot open '%s'\n", path);
-        return 1;
-    }
-    AstNode *program = parser_parse_program(p);
+    char *modules_error = NULL;
+    AstNode *program = modules_load_program(path, &modules_error);
     if (!program) {
-        fprintf(stderr, "%s:%d:%d: error: %s\n",
-                path, parser_error_line(p), parser_error_column(p),
-                parser_error(p));
-        parser_close(p);
+        fprintf(stderr, "%s\n", modules_error ? modules_error : "module error");
+        modules_error_free(modules_error);
         return 1;
     }
-    parser_close(p);
+    modules_error_free(modules_error);
 
     SemAnalyzer *sa = sem_new(path);
     if (!sem_analyze(sa, program)) {
