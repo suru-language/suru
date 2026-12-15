@@ -201,7 +201,9 @@ weave node_child taking id as Int, index as Int gives Int
         when index at least 0 and index below n
             give kids at index
         otherwise
-            invoke parser_fail using text{invalid_child_index}, invoke node_line using id, invoke node_column using id
+            hold nline as invoke node_line using id
+            hold ncol as invoke node_column using id
+            invoke parser_fail using text{invalid_child_index}, nline, ncol
             give (0 minus 1)
     finish choose
 finish weave
