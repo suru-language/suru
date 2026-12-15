@@ -189,6 +189,8 @@ static char *resolve_ref(Loader *ld, Module *mod, Rewriter *rw, char *name,
         return check_dotted(ld, mod, name, line, column);
     }
     if (rw && locals_has(rw, name)) return name;
+    /* Reference to a declaration in the same (non-entry) module: it was
+     * qualified at declaration time. */
     if (!mod->is_entry && mod->stem &&
         name_in(mod->decls, mod->n_decls, name)) {
         size_t n = strlen(mod->stem) + 1 + strlen(name) + 1;
@@ -197,6 +199,20 @@ static char *resolve_ref(Loader *ld, Module *mod, Rewriter *rw, char *name,
         snprintf(q, n, "%s.%s", mod->stem, name);
         free(name);
         return q;
+    }
+    /* Reference to an import of another module. */
+    for (int i = 0; i < ld->n_order; i++) {
+        Module *t = ld->order[i];
+        if (t == mod) continue;
+        if (name_in(mod->imports, mod->n_imports, t->stem) &&
+            name_in(t->exports, t->n_exports, name)) {
+            size_t n = strlen(t->stem) + 1 + strlen(name) + 1;
+            char *q = (char *)malloc(n);
+            if (!q) return name;
+            snprintf(q, n, "%s.%s", t->stem, name);
+            free(name);
+            return q;
+        }
     }
     return name;
 }
