@@ -116,20 +116,14 @@ static int build_pipeline(const char *path, int dump_ir, int opt_level) {
 
 /* Parse + analyze only (no IR). */
 static int cmd_check(const char *path) {
-    Parser *p = parser_open(path);
-    if (!p) {
-        fprintf(stderr, "suru: cannot open '%s'\n", path);
-        return 1;
-    }
-    AstNode *program = parser_parse_program(p);
+    char *modules_error = NULL;
+    AstNode *program = modules_load_program(path, &modules_error);
     if (!program) {
-        fprintf(stderr, "%s:%d:%d: error: %s\n",
-                path, parser_error_line(p), parser_error_column(p),
-                parser_error(p));
-        parser_close(p);
+        fprintf(stderr, "%s\n", modules_error ? modules_error : "module error");
+        modules_error_free(modules_error);
         return 1;
     }
-    parser_close(p);
+    modules_error_free(modules_error);
 
     SemAnalyzer *sa = sem_new(path);
     int valid = sem_analyze(sa, program);

@@ -169,7 +169,31 @@ static char *take_call_name(Parser *p) {
         advance(p);
         return suru_strdup(b);
     }
-    return take_ident(p, "function name");
+    if (!at(p, TOK_IDENT)) {
+        perr(p, "expected function name, found '%s'",
+             token_type_to_string(p->cur.type));
+        return NULL;
+    }
+    char *first = suru_strdup(p->cur.value.str_val);
+    advance(p);
+    /* Dotted reference: module.name (0.8). */
+    if (at(p, TOK_DOT)) {
+        advance(p);
+        if (!at(p, TOK_IDENT)) {
+            perr(p, "expected a name after '.' in a module reference");
+            free(first);
+            return NULL;
+        }
+        const char *second = p->cur.value.str_val;
+        size_t n = strlen(first) + 1 + strlen(second) + 1;
+        char *qualified = (char *)malloc(n);
+        if (!qualified) { free(first); return NULL; }
+        snprintf(qualified, n, "%s.%s", first, second);
+        advance(p);
+        free(first);
+        return qualified;
+    }
+    return first;
 }
 
 /* ------------------------------------------------------------------ */
@@ -955,7 +979,7 @@ AstNode *parser_parse_program(Parser *p) {
             continue;
         }
         seen_code = 1;
-        if (at(p, TOK_WEAVE)) {
+        if (at(p, TOK_WEAVE) || at(p, TOK_SHARE)) {
             AstNode *fn = parse_function(p);
             if (!fn) {
                 ast_free(program);

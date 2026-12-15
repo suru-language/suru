@@ -19,6 +19,7 @@ typedef struct Module {
     int n_exports;
     char **imports;      /* imported module stems                     */
     int n_imports;
+    int is_entry;        /* 1 for the module named on the command line */
 } Module;
 
 typedef struct Loader {
@@ -188,7 +189,8 @@ static char *resolve_ref(Loader *ld, Module *mod, Rewriter *rw, char *name,
         return check_dotted(ld, mod, name, line, column);
     }
     if (rw && locals_has(rw, name)) return name;
-    if (mod->stem && name_in(mod->decls, mod->n_decls, name)) {
+    if (!mod->is_entry && mod->stem &&
+        name_in(mod->decls, mod->n_decls, name)) {
         size_t n = strlen(mod->stem) + 1 + strlen(name) + 1;
         char *q = (char *)malloc(n);
         if (!q) return name;
@@ -378,6 +380,7 @@ AstNode *modules_load_program(const char *entry_path, char **first_error) {
     Module *entry = load_module(&ld, stem, dir, entry_path, 1, 1, 0);
     free(stem);
     free(dir);
+    if (entry) entry->is_entry = 1;
     if (!entry) {
         *first_error = ld.error ? ld.error : xstrdup("module loading failed");
         for (int i = 0; i < ld.n_order; i++) {
