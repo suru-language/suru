@@ -995,14 +995,23 @@ AstNode *parser_parse_program(Parser *p) {
             ast_add_use(program, use);
             continue;
         }
-        seen_code = 1;
         if (at(p, TOK_WEAVE) || at(p, TOK_SHARE)) {
-            AstNode *fn = parse_function(p);
-            if (!fn) {
+            if (at(p, TOK_SHARE) && p->peek.type == TOK_WEAVE) {
+                AstNode *fn = parse_function(p);
+                if (!fn) {
+                    ast_free(program);
+                    return NULL;
+                }
+                ast_add_function(program, fn);
+                continue;
+            }
+            AstNode *stmt = parse_statement(p);
+            if (!stmt) {
                 ast_free(program);
                 return NULL;
             }
-            ast_add_function(program, fn);
+            ast_add_top_stmt(program, stmt);
+            seen_code = 1;
             continue;
         }
         AstNode *stmt = parse_statement(p);
@@ -1011,6 +1020,7 @@ AstNode *parser_parse_program(Parser *p) {
             return NULL;
         }
         ast_add_top_stmt(program, stmt);
+        seen_code = 1;
     }
     return program;
 }
