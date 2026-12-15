@@ -42,6 +42,8 @@ collection views, optimizer folding, and a compiled self-hosted lexer prototype.
 | Collection iteration | Implemented (List elements, Map keys, Set elements) |
 | Structural equality | Implemented (ordered lists; unordered maps/sets) |
 | Dynamic Text | Implemented (`join`, `text_of`, code-point `length`) |
+| Text iteration | Implemented (`repeat each` over Text, O(n)) |
+| Global storage | Implemented (shared program-wide slots, init trap) |
 | Text access/construction | Implemented (`at`, `gather`, `read_text`) |
 | Sorted collection views | Implemented (`sorted`, `sorted_keys`) |
 | Optimizer | Implemented (`-O0` default, `-O1` conservative passes) |
@@ -49,12 +51,13 @@ collection views, optimizer folding, and a compiled self-hosted lexer prototype.
 | Minimal runtime | Implemented (`show` primitives) |
 | CLI | Implemented (`version/tokens/check/ir/build/run`, `-O0/-O1`) |
 | Self-hosted lexer | Implemented (prototype, differential-tested) |
-| Self-hosted parser | Deferred |
+| Self-hosted parser | Implemented (full grammar, AST differential-tested) |
 | 0.2.0 release | Released (`v0.2.0`) |
 | 0.3.0 release | Released (`v0.3.0`) |
 | 0.4.0 release | Released (`v0.4.0`) |
 | 0.5.0 release | Released (`v0.5.0`) |
 | 0.6.0 release | Released (`v0.6.0`) |
+| 0.7.0 release | In development |
 
 ## Building
 
