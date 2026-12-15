@@ -190,6 +190,92 @@ weave node_children taking id as Int gives List of Int
     finish choose
 finish weave
 
+weave node_count taking id as Int gives Int
+    give invoke length using invoke node_children using id
+finish weave
+
+weave node_child taking id as Int, index as Int gives Int
+    hold kids as invoke node_children using id
+    hold n as invoke length using kids
+    choose
+        when index at least 0 and index below n
+            give kids at index
+        otherwise
+            invoke parser_fail using text{invalid_child_index}, invoke node_line using id, invoke node_column using id
+            give (0 minus 1)
+    finish choose
+finish weave
+
+weave node_count_total gives Int
+    give invoke length using ast_kind
+finish weave
+
+weave node_is_valid_kind taking kind as Text gives Bool
+    hold kinds as list{text{PROGRAM}, text{FUNC_DECL}, text{PARAM}, text{VAR_DECL}, text{ASSIGN}, text{SHOW}, text{GIVE}, text{INVOKE}, text{CALL}, text{CHOOSE}, text{WHEN}, text{OTHERWISE}, text{REPEAT}, text{EACH}, text{LEAVE}, text{SKIP}, text{LIST_LIT}, text{SET_LIT}, text{MAP_LIT}, text{MAP_ENTRY}, text{EMPTY_COLLECTION}, text{LIST_INDEX}, text{BINARY}, text{UNARY}, text{IDENT}, text{INT_LIT}, text{TEXT_LIT}, text{BOOL_LIT}}
+    vary i as 0
+    vary found as false
+    repeat while i below (invoke length using kinds)
+        choose
+            when (kinds at i) is kind
+                set found to true
+        finish choose
+        set i to i plus 1
+    finish repeat
+    give found
+finish weave
+
+weave node_validate taking id as Int gives Bool
+    hold total as invoke node_count_total
+    choose
+        when id below 0 or id at least total
+            give false
+    finish choose
+    choose
+        when not (invoke node_is_valid_kind using invoke node_kind using id)
+            give false
+    finish choose
+    hold kids as invoke node_children using id
+    vary i as 0
+    repeat while i below (invoke length using kids)
+        hold child as kids at i
+        choose
+            when child below 0 or child at least total
+                give false
+            when child is id
+                give false
+        finish choose
+        set i to i plus 1
+    finish repeat
+    give true
+finish weave
+
+weave ast_validate gives Bool
+    hold total as invoke node_count_total
+    choose
+        when (invoke length using ast_name) differs from total
+            give false
+        when (invoke length using ast_value) differs from total
+            give false
+        when (invoke length using ast_type) differs from total
+            give false
+        when (invoke length using ast_op) differs from total
+            give false
+        when (invoke length using ast_line) differs from total
+            give false
+        when (invoke length using ast_column) differs from total
+            give false
+    finish choose
+    vary i as 0
+    repeat while i below total
+        choose
+            when not (invoke node_validate using i)
+                give false
+        finish choose
+        set i to i plus 1
+    finish repeat
+    give true
+finish weave
+
 weave parser_fail_check_depth
     set ps_depth to ps_depth plus 1
     choose
