@@ -29,14 +29,23 @@ component on shared fixtures.
 
 ## Prerequisites added in 0.6
 
+## Prerequisites added in 0.6
+
 - `invoke at using text, index` for code-point access.
 - `invoke gather using list-of-text` for single-allocation assembly.
 - `invoke read_text using path` for source input.
-- A pure lexer design that avoids mutable cross-function global collections,
-  which are not reliable in 0.6 (see the final report's known limitations).
+
+## Prerequisites added in 0.7
+
+- Shared global storage across function calls, with a defined
+  init-before-use trap.
+- `repeat each` over Text with O(n) sequential traversal.
+- O(1) cached Text length.
+- Manifest-based, reproducible multi-file self-hosted builds.
 
 ## Next step
 
-The parser stage requires the minimum module/import subset described in
-`docs/language/modules-design-0.6.md`, or a documented concatenation strategy,
-before a larger SURU codebase is practical.
+Stage 3 (semantic analysis / type checking) is next. It needs the failed-parser
+diagnostics to stay stable and a decision on how semantic state is represented
+in SURU; modules remain design-only.
+
