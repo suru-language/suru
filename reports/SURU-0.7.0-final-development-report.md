@@ -2,11 +2,11 @@
 
 ## 1. Release identity
 
-- Version: **0.7.0-dev**
+- Version: **0.7.0**
 - Date: **2026-12-15**
 - Baseline for this cycle: `v0.6.0` (annotated tag at `09a2365`)
 - Current HEAD: `5a69857` (47 commits since v0.6.0)
-- Compiler reports: `suru 0.7.0-dev`
+- Compiler reports: `suru 0.7.0`
 
 ## 2. Executive summary
 
@@ -69,7 +69,7 @@ Recorded in `docs/decisions/2026-12-14_suru-0.6-baseline-audit.md`:
 | M10 Differential parser tests | Done; `selfhost_parser` CTest; byte-identical on 8 fixtures |
 | M12-M13 IR/runtime reliability | Done; full CTest green, sanitizers clean, equivalence green |
 | M14 Documentation | Done; spec/features/roadmap/selfhost updated |
-| M15 Release preparation | Prepared; version `0.7.0-dev` |
+| M15 Release preparation | Done; version `0.7.0`, annotated tag |
 
 ## 6. Final syntax and semantics (additions to 0.6)
 
@@ -182,7 +182,7 @@ Key new files:
 mkdir -p build && cd build && cmake -G Ninja .. && ninja
 ```
 → Clean build, **0 warnings, 0 errors** under `-Wall -Wextra -Wpedantic`.
-`./build/compiler/suru version` → `suru 0.7.0-dev`
+`./build/compiler/suru version` → `suru 0.7.0`
 
 ```
 ctest --test-dir build --output-on-failure
@@ -290,7 +290,7 @@ runtime.
 - [x] All examples compile and execute.
 - [x] Clean build without warnings/errors.
 - [x] Documentation matches implementation.
-- [ ] Version flip to `0.7.0` and annotated `v0.7.0` tag (pending approval).
+- [x] Version flip to `0.7.0` and annotated `v0.7.0` tag.
 
 ## 21. Recommendations for SURU 0.8.0
 

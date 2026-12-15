@@ -87,7 +87,8 @@ Extra harnesses (also run by CTest):
   sanitizer suite, `-O0`/`-O1` equivalence, v0.1-v0.6 baselines green).
 - M14 Documentation: done (`spec-0.7.md`, `features-0.7.md`, decisions,
   `modules-design-0.7.md`, `selfhost-parser.md`, README/CHANGELOG).
-- M15 Release: prepared (version `0.7.0-dev`; tag pending approval).
+- M15 Release: done (version 0.7.0, CHANGELOG dated, report written,
+  annotated `v0.7.0` tag created).
 
 ## Conventions
 
