@@ -736,7 +736,9 @@ static SuruType parse_type_name(Parser *p) {
 static AstNode *parse_statement(Parser *p) {
     int line = p->cur.line, col = p->cur.column;
 
-    if (at(p, TOK_HOLD) || at(p, TOK_VARY)) {
+    if (at(p, TOK_HOLD) || at(p, TOK_VARY) || at(p, TOK_SHARE)) {
+        int shared_ = at(p, TOK_SHARE);
+        if (shared_) advance(p);
         int mutable_ = at(p, TOK_VARY);
         advance(p);
         char *name = take_ident(p, "variable name");
@@ -749,7 +751,9 @@ static AstNode *parse_statement(Parser *p) {
             ast_free(init);
             return NULL;
         }
-        return ast_var_new(name, mutable_, init, line, col);
+        AstNode *node = ast_var_new(name, mutable_, init, line, col);
+        node->shared_ = shared_;
+        return node;
     }
 
     if (at(p, TOK_SET)) {
@@ -846,11 +850,17 @@ static AstNode *parse_statement(Parser *p) {
 /* ------------------------------------------------------------------ */
 static AstNode *parse_function(Parser *p) {
     int line = p->cur.line, col = p->cur.column;
+    int shared_ = 0;
+    if (at(p, TOK_SHARE)) {
+        shared_ = 1;
+        advance(p);
+    }
     expect(p, TOK_WEAVE, "'weave'");
     char *name = take_ident(p, "function name");
     if (!name) return NULL;
 
     AstNode *fn = ast_func_new(name, line, col);
+    fn->shared_ = shared_;
     free(name);
 
     /* optional taking clause */
