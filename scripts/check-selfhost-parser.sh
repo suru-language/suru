@@ -9,12 +9,15 @@ TMP="$(mktemp -d /tmp/kilo/suru-selfhost-parser.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 fail=0; checks=0
 
-FIXTURES="examples/hello.suru examples/arithmetic.suru examples/functions.suru tests/programs/valid/arithmetic.suru tests/programs/valid/conditional.suru tests/programs/valid/function.suru tests/programs/valid/expression.suru tests/programs/invalid/unterminated_text.suru"
+FIXTURES="$(grep -v '^[[:space:]]*$' tests/selfhost/parser_corpus.txt | tr '\n' ' ')"
 
 if ! SURU_BIN="$SURU" MANIFEST=compiler/selfhost/units.parser.manifest \
-        ./scripts/build-selfhost.sh "$TMP/frontend" > "$TMP/build.log" 2>&1; then    echo "FAIL: self-hosted frontend build"; cat "$TMP/build.log"; exit 1
+        ./scripts/build-selfhost.sh "$TMP/frontend" > "$TMP/build.log" 2>&1; then
+    echo "FAIL: self-hosted frontend build"; cat "$TMP/build.log"; exit 1
 fi
 
+# The SURU driver parses a fixed fixture list; regenerate it to match FIXTURES
+# by rebuilding the driver unit from the manifest entries.
 if ! "$TMP/frontend" > "$TMP/suru.out" 2> "$TMP/suru.err"; then
     echo "FAIL: self-hosted frontend run"; cat "$TMP/suru.err"; exit 1
 fi
@@ -29,7 +32,7 @@ fi
 checks=$((checks + 1))
 if ! cmp -s "$TMP/c.out" "$TMP/suru.out"; then
     echo "FAIL: self-hosted parser output differs from the C parser"
-    diff "$TMP/c.out" "$TMP/suru.out" | head -20
+    diff "$TMP/c.out" "$TMP/suru.out" | head -40
     fail=1
 fi
 
