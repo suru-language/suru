@@ -15,6 +15,7 @@
 
 typedef enum {
     AST_PROGRAM,
+    AST_USE,          /* use <module> */
     AST_FUNC_DECL,
     AST_PARAM,        /* function parameter (name + type) */
     AST_VAR_DECL,     /* hold / vary */
@@ -74,6 +75,13 @@ struct AstNode {
     AstNode **functions;        /* weave declarations (source order)      */
     int n_functions;
 
+    /* AST_PROGRAM: leading `use` declarations (AST_USE nodes) */
+    AstNode **uses;
+    int n_uses;
+
+    /* AST_FUNC_DECL / AST_VAR_DECL: declared with `share` */
+    int shared_;
+
     /* Statement lists: program top-level, function body,
        when/otherwise arm bodies, repeat body (per kind). */
     AstNode **body;
@@ -129,6 +137,7 @@ struct AstNode {
 
 /* Node constructors. All return heap-allocated nodes. */
 AstNode *ast_program_new(void);
+AstNode *ast_use_new(const char *module, int line, int column);
 AstNode *ast_func_new(const char *name, int line, int column);
 AstNode *ast_param_new(const char *name, SuruType type, int line, int column);
 AstNode *ast_var_new(const char *name, int mutable_, AstNode *init,
@@ -170,6 +179,7 @@ AstNode *ast_bool_new(int value, int line, int column);
 
 /* Child list management. */
 void ast_add_function(AstNode *program, AstNode *fn);
+void ast_add_use(AstNode *program, AstNode *use);
 void ast_add_body_stmt(AstNode *node, AstNode *stmt);
 void ast_add_top_stmt(AstNode *program, AstNode *stmt);
 void ast_add_arm(AstNode *choose, AstNode *arm);

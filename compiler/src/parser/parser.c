@@ -904,6 +904,7 @@ fail:
 /* ------------------------------------------------------------------ */
 AstNode *parser_parse_program(Parser *p) {
     AstNode *program = ast_program_new();
+    int seen_code = 0;
     while (!at(p, TOK_EOF)) {
         check_lexer_error(p);
         if (p->failed) {
@@ -914,6 +915,36 @@ AstNode *parser_parse_program(Parser *p) {
             advance(p);
             continue;
         }
+        if (at(p, TOK_USE)) {
+            int line = p->cur.line, col = p->cur.column;
+            if (seen_code) {
+                perr(p, "'use' declarations must appear before other statements");
+                ast_free(program);
+                return NULL;
+            }
+            advance(p);
+            if (!at(p, TOK_IDENT)) {
+                perr(p, "expected a module name after 'use'");
+                ast_free(program);
+                return NULL;
+            }
+            AstNode *use = ast_use_new(p->cur.value.str_val, line, col);
+            advance(p);
+            if (at(p, TOK_DOT)) {
+                perr(p, "module names are single file stems in SURU 0.8");
+                ast_free(use);
+                ast_free(program);
+                return NULL;
+            }
+            if (!expect(p, TOK_NEWLINE, "newline after 'use'")) {
+                ast_free(use);
+                ast_free(program);
+                return NULL;
+            }
+            ast_add_use(program, use);
+            continue;
+        }
+        seen_code = 1;
         if (at(p, TOK_WEAVE)) {
             AstNode *fn = parse_function(p);
             if (!fn) {

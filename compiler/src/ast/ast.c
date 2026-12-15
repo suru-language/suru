@@ -37,6 +37,12 @@ AstNode *ast_program_new(void) {
     return node_new(AST_PROGRAM, 0, 0);
 }
 
+AstNode *ast_use_new(const char *module, int line, int column) {
+    AstNode *n = node_new(AST_USE, line, column);
+    n->name = dup_str(module);
+    return n;
+}
+
 AstNode *ast_func_new(const char *name, int line, int column) {
     AstNode *n = node_new(AST_FUNC_DECL, line, column);
     n->name = dup_str(name);
@@ -237,10 +243,16 @@ AstNode *ast_bool_new(int value, int line, int column) {
 /* ------------------------------------------------------------------ */
 void ast_add_function(AstNode *program, AstNode *fn) {
     program->functions = (AstNode **)realloc(
-        program->functions, (size_t)(program->n_functions + 1) * sizeof(AstNode *));
+        program->functions,
+        (size_t)(program->n_functions + 1) * sizeof(AstNode *));
     program->functions[program->n_functions++] = fn;
 }
 
+void ast_add_use(AstNode *program, AstNode *use) {
+    program->uses = (AstNode **)realloc(
+        program->uses, (size_t)(program->n_uses + 1) * sizeof(AstNode *));
+    program->uses[program->n_uses++] = use;
+}
 void ast_add_body_stmt(AstNode *node, AstNode *stmt) {
     node->body = (AstNode **)realloc(
         node->body, (size_t)(node->n_body + 1) * sizeof(AstNode *));
@@ -284,6 +296,9 @@ void ast_free(AstNode *n) {
     for (int i = 0; i < n->n_functions; i++) ast_free(n->functions[i]);
     free(n->functions);
 
+    for (int i = 0; i < n->n_uses; i++) ast_free(n->uses[i]);
+    free(n->uses);
+
     for (int i = 0; i < n->n_params; i++) ast_free(n->params[i]);
     free(n->params);
 
@@ -312,6 +327,7 @@ void ast_free(AstNode *n) {
 const char *ast_kind_to_string(AstKind kind) {
     switch (kind) {
         case AST_PROGRAM:       return "PROGRAM";
+        case AST_USE:           return "USE";
         case AST_FUNC_DECL:     return "FUNC_DECL";
         case AST_PARAM:         return "PARAM";
         case AST_VAR_DECL:      return "VAR_DECL";

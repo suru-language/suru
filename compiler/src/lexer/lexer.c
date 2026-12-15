@@ -82,6 +82,8 @@ static const Keyword KEYWORDS[] = {
     {"replace",    TOK_REPLACE},
     {"contains",   TOK_CONTAINS},
     {"get",        TOK_GET},
+    {"use",        TOK_USE},
+    {"share",      TOK_SHARE},
     {NULL,         0}
 };
 
@@ -345,6 +347,7 @@ Token lexer_next(Lexer *l) {
         if (c == ',') { advance(l); return make(TOK_COMMA, line, col); }
         if (c == '{') { advance(l); return make(TOK_LBRACE, line, col); }
         if (c == '}') { advance(l); return make(TOK_RBRACE, line, col); }
+        if (c == '.') { advance(l); return make(TOK_DOT, line, col); }
 
         /* Unknown character */
         advance(l);
@@ -399,6 +402,9 @@ const char *token_type_to_string(TokenType type) {
         X(TOK_REPLACE)
         X(TOK_CONTAINS)
         X(TOK_GET)
+        X(TOK_USE)
+        X(TOK_SHARE)
+        X(TOK_DOT)
         X(TOK_INT_TYPE)
         X(TOK_TEXT_TYPE)
         X(TOK_BOOL_TYPE)
