@@ -144,6 +144,20 @@ add_test(NAME selfhost_lexer
 set_tests_properties(selfhost_lexer PROPERTIES
     ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru;C_LEXER_BIN=${CMAKE_BINARY_DIR}/tests/c_lexer_dump")
 
+# ---- 0.7 self-hosted parser differential harness ----------------------
+add_executable(c_parser_dump
+    selfhost/c_parser_dump.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/lexer/lexer.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/ast.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/types.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/parser/parser.c
+)
+target_compile_options(c_parser_dump PRIVATE -Wall -Wextra)
+add_test(NAME selfhost_parser
+         COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-selfhost-parser.sh)
+set_tests_properties(selfhost_parser PROPERTIES
+    ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru;C_PARSER_BIN=${CMAKE_BINARY_DIR}/tests/c_parser_dump")
+
 # ---- 0.4 runtime memory tests (sanitized where available) -----------
 include(CheckCSourceCompiles)
 check_c_source_compiles("int main(void){return 0;}" SURU_HAVE_SANITIZE)
