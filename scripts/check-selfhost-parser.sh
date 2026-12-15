@@ -13,8 +13,7 @@ FIXTURES="examples/hello.suru examples/arithmetic.suru examples/functions.suru t
 
 if ! "$SURU_BIN" >/dev/null 2>&1; then :; fi
 if ! SURU_BIN="$SURU" MANIFEST=compiler/selfhost/units.parser.manifest \
-        ./scripts/build-selfhost.sh "$TMP/frontend" > "$TMP/build.log" 2>&1; then
-    echo "FAIL: self-hosted frontend build"; cat "$TMP/build.log"; exit 1
+        ./scripts/build-selfhost.sh "$TMP/frontend" > "$TMP/build.log" 2>&1; then    echo "FAIL: self-hosted frontend build"; cat "$TMP/build.log"; exit 1
 fi
 
 if ! "$TMP/frontend" > "$TMP/suru.out" 2> "$TMP/suru.err"; then

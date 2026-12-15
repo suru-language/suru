@@ -67,6 +67,27 @@ Extra harnesses (also run by CTest):
 - M11 Docs: done (spec/features/router/optimizer/selfhost updated).
 - M12 Release: done (version 0.6.0, CHANGELOG dated, report written,
   annotated `v0.6.0` tag created).
+- v0.7.0 M0 Baseline audit: done (`2026-12-14_suru-0.6-baseline-audit.md`;
+  `scripts/test-v060-baseline.sh`).
+- M1 Global storage design/model: done (program-scope slots, init trap,
+  `2026-12-15_suru-0.7-decisions.md`).
+- M2 Global storage implementation: done (IR global table + ops, native LLVM
+  globals with initialized flags).
+- M3 Global regression suite: done (`tests/compiler/test_globals.c`, 85 checks
+  at `-O0` and `-O1`).
+- M4 Efficient Text traversal: done (`repeat each` over Text, O(n); O(1)
+  cached length; lexer migrated; scaling harness).
+- M5-M7 Parser design/state/AST: done (`selfhost-parser.md`).
+- M8 Multi-file organization: done (manifest build, duplicate checks,
+  reproducibility check).
+- M9-M11 Parser implementation/execution: done (`compiler/selfhost/parser`).
+- M10 Differential parser tests: done (`selfhost_parser` CTest; byte-identical
+  canonical AST records on the shared corpus).
+- M12-M13 IR/runtime reliability and testing: done (full CTest green,
+  sanitizer suite, `-O0`/`-O1` equivalence, v0.1-v0.6 baselines green).
+- M14 Documentation: done (`spec-0.7.md`, `features-0.7.md`, decisions,
+  `modules-design-0.7.md`, `selfhost-parser.md`, README/CHANGELOG).
+- M15 Release: prepared (version `0.7.0-dev`; tag pending approval).
 
 ## Conventions
 
