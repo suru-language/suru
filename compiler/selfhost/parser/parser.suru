@@ -168,14 +168,9 @@ weave parse_statement gives Int
                     give (0 minus 1)
             finish choose
             invoke expect_kind using text{TOK_NEWLINE}, text{newline}
-            choose
-                when mutable_
-                    hold result as invoke node_new using text{VAR_DECL}, name, text{vary}, text{}, text{}, line, column
-                    give result
-                otherwise
-                    hold result as invoke node_new using text{VAR_DECL}, name, text{hold}, text{}, text{}, line, column
-                    give result
-            finish choose
+            hold result as invoke node_new using text{VAR_DECL}, name, text{}, text{}, text{}, line, column
+            invoke node_add_child using result, init
+            give result
         when k is text{TOK_SET}
             invoke advance_token
             hold name as invoke take_ident
@@ -324,7 +319,7 @@ weave parse_function gives Int
 finish weave
 
 weave parse_program gives Int
-    hold id as invoke node_new using text{PROGRAM}, text{}, text{}, text{}, text{}, 1, 1
+    hold id as invoke node_new using text{PROGRAM}, text{}, text{}, text{}, text{}, 0, 0
     vary more as true
     repeat while more
         set more to false

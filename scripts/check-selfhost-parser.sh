@@ -12,7 +12,8 @@ fail=0; checks=0
 FIXTURES="examples/hello.suru examples/arithmetic.suru examples/functions.suru tests/programs/valid/arithmetic.suru tests/programs/valid/conditional.suru tests/programs/valid/function.suru tests/programs/valid/expression.suru tests/programs/invalid/unterminated_text.suru"
 
 if ! "$SURU_BIN" >/dev/null 2>&1; then :; fi
-if ! SURU_BIN="$SURU" ./scripts/build-selfhost.sh "$TMP/frontend" > "$TMP/build.log" 2>&1; then
+if ! SURU_BIN="$SURU" MANIFEST=compiler/selfhost/units.parser.manifest \
+        ./scripts/build-selfhost.sh "$TMP/frontend" > "$TMP/build.log" 2>&1; then
     echo "FAIL: self-hosted frontend build"; cat "$TMP/build.log"; exit 1
 fi
 

@@ -43,6 +43,11 @@ static void dump(const AstNode *n) {
     if (!n) { fputs("nil", stdout); return; }
     printf("(%s", ast_kind_to_string(n->kind));
     switch (n->kind) {
+        case AST_PROGRAM:
+            printf(" %d %d", n->line, n->column);
+            dump_children(n->functions, n->n_functions);
+            dump_children(n->body, n->n_body);
+            break;
         case AST_FUNC_DECL:
             if (n->name) dump_attr(n->name);
             printf(" %d %d", n->line, n->column);
@@ -68,7 +73,7 @@ static void dump(const AstNode *n) {
         case AST_ASSIGN:
             if (n->target) dump_attr(n->target);
             printf(" %d %d ", n->line, n->column);
-            dump(n->init);
+            dump(n->expr);
             break;
         case AST_SHOW:
         case AST_GIVE:

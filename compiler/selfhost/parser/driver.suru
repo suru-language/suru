@@ -63,8 +63,7 @@ weave parse_file taking path as Text
         when had_error
             hold line as invoke get using err_token, text{line}
             hold column as invoke get using err_token, text{column}
-            hold cls as invoke get using err_token, text{value}
-            show invoke join using text{ERROR }, cls, text{ }, line, text{ }, column
+            show invoke join using text{ERROR }, line, text{ }, column
         otherwise
             invoke parser_reset using tokens, path
             hold root as invoke parse_program

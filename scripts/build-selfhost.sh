@@ -11,7 +11,7 @@ set -e
 cd "$(dirname "$0")/.."
 
 SURU="${SURU_BIN:-./build/compiler/suru}"
-MANIFEST="compiler/selfhost/units.manifest"
+MANIFEST="${MANIFEST:-compiler/selfhost/units.manifest}"
 OUT="${1:-/tmp/kilo/selfhost_frontend}"
 WORK="$(mktemp -d /tmp/kilo/suru-selfhost.XXXXXX)"
 trap 'rm -rf "$WORK"' EXIT

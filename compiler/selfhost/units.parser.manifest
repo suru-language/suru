@@ -1,0 +1,10 @@
+# Self-hosted parser units in compilation order (parser differential harness).
+# Consumed by scripts/build-selfhost.sh with MANIFEST=...; paths relative to
+# the repo root.
+compiler/selfhost/lexer/token_model.suru
+compiler/selfhost/lexer/lexer.suru
+compiler/selfhost/parser/parser_model.suru
+compiler/selfhost/parser/parser_state.suru
+compiler/selfhost/parser/parser_expressions.suru
+compiler/selfhost/parser/parser.suru
+compiler/selfhost/parser/driver.suru

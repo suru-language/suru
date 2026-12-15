@@ -153,20 +153,20 @@ weave parse_primary gives Int
         when k is text{TOK_INT}
             hold v as invoke cur_text using text{value}
             invoke advance_token
-            hold result as invoke node_new using text{INT}, text{}, v, text{}, text{}, line, column
+            hold result as invoke node_new using text{INT_LIT}, text{}, v, text{}, text{}, line, column
             give result
         when k is text{TOK_TEXT}
             hold v as invoke cur_text using text{value}
             invoke advance_token
-            hold result as invoke node_new using text{TEXT}, text{}, v, text{}, text{}, line, column
+            hold result as invoke node_new using text{TEXT_LIT}, text{}, v, text{}, text{}, line, column
             give result
         when k is text{TOK_TRUE}
             invoke advance_token
-            hold result as invoke node_new using text{BOOL}, text{}, text{true}, text{}, text{}, line, column
+            hold result as invoke node_new using text{BOOL_LIT}, text{}, text{true}, text{}, text{}, line, column
             give result
         when k is text{TOK_FALSE}
             invoke advance_token
-            hold result as invoke node_new using text{BOOL}, text{}, text{false}, text{}, text{}, line, column
+            hold result as invoke node_new using text{BOOL_LIT}, text{}, text{false}, text{}, text{}, line, column
             give result
         when k is text{TOK_IDENT}
             hold name as invoke cur_text using text{value}
@@ -494,7 +494,7 @@ weave parse_list_literal gives Int
         finish choose
     finish repeat
     invoke expect_kind using text{TOK_RBRACE}, text{}
-    hold id as invoke node_new using text{LIST}, text{}, text{}, text{}, text{}, line, column
+    hold id as invoke node_new using text{LIST_LIT}, text{}, text{}, text{}, text{}, line, column
     invoke attach_children using id, elements
     give id
 finish weave
@@ -525,7 +525,7 @@ weave parse_map_literal gives Int
             when value below 0
                 give (0 minus 1)
         finish choose
-        hold entry as invoke node_new using text{ENTRY}, text{}, text{}, text{}, text{}, eline, ecol
+        hold entry as invoke node_new using text{MAP_ENTRY}, text{}, text{}, text{}, text{}, eline, ecol
         invoke node_add_child using entry, key
         invoke node_add_child using entry, value
         invoke append using entries, entry
@@ -537,7 +537,7 @@ weave parse_map_literal gives Int
         finish choose
     finish repeat
     invoke expect_kind using text{TOK_RBRACE}, text{}
-    hold id as invoke node_new using text{MAP}, text{}, text{}, text{}, text{}, line, column
+    hold id as invoke node_new using text{MAP_LIT}, text{}, text{}, text{}, text{}, line, column
     invoke attach_children using id, entries
     give id
 finish weave
@@ -570,7 +570,7 @@ weave parse_set_literal gives Int
         finish choose
     finish repeat
     invoke expect_kind using text{TOK_RBRACE}, text{}
-    hold id as invoke node_new using text{SET}, text{}, text{}, text{}, text{}, line, column
+    hold id as invoke node_new using text{SET_LIT}, text{}, text{}, text{}, text{}, line, column
     invoke attach_children using id, elements
     give id
 finish weave
@@ -586,7 +586,7 @@ weave parse_empty_collection gives Int
     finish choose
     choose
         when (invoke text_has using t, text{List of }) or (invoke text_has using t, text{Map of }) or (invoke text_has using t, text{Set of })
-            hold result as invoke node_new using text{EMPTY}, text{}, text{}, t, text{}, line, column
+            hold result as invoke node_new using text{EMPTY_COLLECTION}, text{}, text{}, t, text{}, line, column
             give result
         otherwise
             invoke parser_fail using text{empty_requires_collection}, line, column
