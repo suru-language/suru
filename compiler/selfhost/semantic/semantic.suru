@@ -84,7 +84,9 @@ weave check_var_decl taking id as Int
                 when (invoke scope_current) is 0
                     set global to 1
             finish choose
-            invoke sym_add using name, text{binding}, mutable_, global, t, invoke node_line using id, invoke node_column using id
+            hold sline as invoke node_line using id
+            hold scol as invoke node_column using id
+            invoke sym_add using name, text{binding}, mutable_, global, t, sline, scol
     finish choose
 finish weave
 
@@ -356,7 +358,9 @@ weave hoist_global taking id as Int
                 when mode is text{vary}
                     set mutable_ to 1
             finish choose
-            invoke sym_add using name, text{binding}, mutable_, 1, t, invoke node_line using id, invoke node_column using id
+            hold sline as invoke node_line using id
+            hold scol as invoke node_column using id
+            invoke sym_add using name, text{binding}, mutable_, 1, t, sline, scol
     finish choose
 finish weave
 
