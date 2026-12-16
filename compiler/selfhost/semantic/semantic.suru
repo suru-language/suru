@@ -151,7 +151,9 @@ weave check_choose taking id as Int
     repeat while i below (invoke length using kids)
         hold arm as kids at i
         hold kind as invoke node_kind using arm
-        hold suffix as invoke join using text{when}, invoke text_of using invoke node_line using arm, text{:}, invoke text_of using invoke node_column using arm
+        hold aline as invoke text_of using invoke node_line using arm
+        hold acol as invoke text_of using invoke node_column using arm
+        hold suffix as invoke join using text{when}, aline, text{:}, acol
         invoke scope_push using suffix
         choose
             when kind is text{WHEN}
@@ -172,10 +174,12 @@ finish weave
 
 weave check_loop taking id as Int
     hold kind as invoke node_kind using id
-    vary suffix as invoke join using text{repeat}, invoke text_of using invoke node_line using id, text{:}, invoke text_of using invoke node_column using id
+    hold iline as invoke text_of using invoke node_line using id
+    hold icol as invoke text_of using invoke node_column using id
+    vary suffix as invoke join using text{repeat}, iline, text{:}, icol
     choose
         when kind is text{EACH}
-            set suffix to invoke join using text{each}, invoke text_of using invoke node_line using id, text{:}, invoke text_of using invoke node_column using id
+            set suffix to invoke join using text{each}, iline, text{:}, icol
     finish choose
     invoke scope_push using suffix
     choose
@@ -193,7 +197,10 @@ weave check_loop taking id as Int
                 when not (invoke type_is_error using ct)
                     invoke sem_fail using text{collection_type}
             finish choose
-            invoke sym_add using invoke node_name using id, text{binding}, 0, 0, elem, invoke node_line using id, invoke node_column using id
+            hold lname as invoke node_name using id
+            hold sline as invoke node_line using id
+            hold scol as invoke node_column using id
+            invoke sym_add using lname, text{binding}, 0, 0, elem, sline, scol
         otherwise
             hold cond as invoke node_child using id, 0
             hold ct as invoke type_of_expr using cond
