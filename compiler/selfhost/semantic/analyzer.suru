@@ -134,7 +134,7 @@ finish weave
 weave require_mutable_target taking call as Int
     hold target as invoke node_child using call, 0
     choose
-        when not (invoke node_kind using target is text{IDENT})
+        when not ((invoke node_kind using target) is text{IDENT})
             invoke sem_fail using text{immutable_mutation}
             give
     finish choose
@@ -152,21 +152,21 @@ weave check_replace_remove taking call as Int, ct as Text, it as Text, vt as Tex
         when invoke type_is_list using ct
             invoke require_mutable_target using call
             choose
-                when it is not text{Int}
+                when not (it is text{Int})
                     invoke sem_fail using text{argument_type}
             finish choose
             choose
-                when has_value and vt is not (invoke type_element using ct)
+                when has_value and not (vt is (invoke type_element using ct))
                     invoke sem_fail using text{argument_type}
             finish choose
         when invoke type_is_map using ct
             invoke require_mutable_target using call
             choose
-                when it is not (invoke type_key using ct)
+                when not (it is (invoke type_key using ct))
                     invoke sem_fail using text{argument_type}
             finish choose
             choose
-                when has_value and vt is not (invoke type_value using ct)
+                when has_value and not (vt is (invoke type_value using ct))
                     invoke sem_fail using text{argument_type}
             finish choose
         when not (invoke type_is_error using ct)
@@ -456,7 +456,7 @@ finish weave
 
 weave type_of_expr taking id as Int gives Text
     hold kind as invoke node_kind using id
-    hold t as text{}
+    vary t as text{}
     choose
         when kind is text{INT_LIT}
             set t to text{Int}

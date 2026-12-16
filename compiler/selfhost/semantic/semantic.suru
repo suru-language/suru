@@ -49,7 +49,7 @@ weave sig_param_type taking fn as Int, index as Int gives Text
     repeat while i below (invoke length using kids)
         hold child as kids at i
         choose
-            when invoke node_kind using child is text{PARAM}
+            when (invoke node_kind using child) is text{PARAM}
                 set seen to seen plus 1
                 choose
                     when seen is index
@@ -192,7 +192,7 @@ weave check_loop taking id as Int
                     set elem to text{Text}
                 when invoke type_is_map using ct
                     set elem to invoke type_key using ct
-                when invoke type_is_list using ct or invoke type_is_set using ct
+                when (invoke type_is_list using ct) or (invoke type_is_set using ct)
                     set elem to invoke type_element using ct
                 when not (invoke type_is_error using ct)
                     invoke sem_fail using text{collection_type}
@@ -276,7 +276,7 @@ weave check_function taking id as Int
     repeat while i below (invoke length using kids)
         hold child as kids at i
         choose
-            when invoke node_kind using child is text{PARAM}
+            when (invoke node_kind using child) is text{PARAM}
                 hold pname as invoke node_name using child
                 choose
                     when invoke sym_declares_here using pname
@@ -351,7 +351,7 @@ weave param_count taking fn_id as Int gives Int
     vary count as 0
     repeat each child in kids
         choose
-            when invoke node_kind using child is text{PARAM}
+            when (invoke node_kind using child) is text{PARAM}
                 set count to count plus 1
         finish choose
     finish repeat
@@ -388,7 +388,7 @@ weave check_program taking root as Int
     repeat while i below (invoke length using kids)
         hold child as kids at i
         choose
-            when invoke node_kind using child is text{FUNC_DECL}
+            when (invoke node_kind using child) is text{FUNC_DECL}
                 hold sname as invoke node_name using child
                 hold sret as invoke node_type using child
                 hold nparams as invoke param_count using child
@@ -400,7 +400,7 @@ weave check_program taking root as Int
     repeat while i below (invoke length using kids)
         hold child as kids at i
         choose
-            when invoke node_kind using child is text{VAR_DECL}
+            when (invoke node_kind using child) is text{VAR_DECL}
                 invoke hoist_global using child
         finish choose
         set i to i plus 1
@@ -409,7 +409,7 @@ weave check_program taking root as Int
     repeat while i below (invoke length using kids)
         hold child as kids at i
         choose
-            when invoke node_kind using child is text{FUNC_DECL}
+            when (invoke node_kind using child) is text{FUNC_DECL}
                 invoke check_function using child
         finish choose
         set i to i plus 1
