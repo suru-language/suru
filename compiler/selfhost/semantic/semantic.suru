@@ -68,7 +68,9 @@ finish weave
 weave check_var_decl taking id as Int
     hold name as invoke node_name using id
     hold init as invoke node_child using id, 0
+    set sem_record to false
     hold t as invoke type_of_expr using init
+    set sem_record to true
     choose
         when invoke sym_declares_here using name
             invoke sem_fail using text{duplicate_declaration}
@@ -418,7 +420,10 @@ weave check_program taking root as Int
     repeat while i below (invoke length using kids)
         hold child as kids at i
         choose
-            when not (invoke node_kind using child is text{FUNC_DECL})
+            when invoke node_kind using child is text{VAR_DECL}
+                hold init as invoke node_child using child, 0
+                invoke check_expr using init
+            when not ((invoke node_kind using child) is text{FUNC_DECL})
                 invoke check_statement using child
         finish choose
         set i to i plus 1

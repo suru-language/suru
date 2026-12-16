@@ -558,17 +558,19 @@ weave type_of_call taking call as Int, want_value as Bool gives Text
         set i to i plus 1
     finish repeat
     hold ret as invoke sig_ret_type using fn
+    vary out as text{Nothing}
     choose
         when want_value
             choose
                 when ret is text{Nothing}
                     invoke sem_fail using text{nothing_value}
                 otherwise
-                    give ret
+                    set out to ret
             finish choose
         otherwise
-            give text{Nothing}
+            set out to text{Nothing}
     finish choose
+    give out
 finish weave
 
 weave type_of_list_lit taking id as Int gives Text
@@ -665,4 +667,36 @@ weave type_of_map_lit taking id as Int gives Text
         otherwise
             give invoke type_map using key, val
     finish choose
+finish weave
+
+weave trim_text taking s as Text gives Text
+    hold n as invoke length using s
+    vary start as 0
+    vary stop as n
+    repeat while start below stop
+        hold c as invoke at using s, start
+        choose
+            when (c is text{ }) or (c is text{	})
+                set start to start plus 1
+            otherwise
+                leave repeat
+        finish choose
+    finish repeat
+    repeat while stop above start
+        hold c as invoke at using s, stop minus 1
+        choose
+            when (c is text{ }) or (c is text{	})
+                set stop to stop minus 1
+            otherwise
+                leave repeat
+        finish choose
+    finish repeat
+    vary out as empty List of Text
+    vary i as start
+    repeat while i below stop
+        hold ch as invoke at using s, i
+        invoke append using out, ch
+        set i to i plus 1
+    finish repeat
+    give invoke gather using out
 finish weave

@@ -30,7 +30,7 @@ weave print_semantic_corpus taking path as Text
             when ch is text{
 }
                 hold joined as invoke gather using line
-                hold entry as invoke trim_line using joined
+                hold entry as invoke trim_text using joined
                 choose
                     when (invoke length using entry) above 0
                         invoke print_semantic_file using entry
@@ -41,7 +41,7 @@ weave print_semantic_corpus taking path as Text
         finish choose
     finish repeat
     hold joined as invoke gather using line
-    hold entry as invoke trim_line using joined
+    hold entry as invoke trim_text using joined
     choose
         when (invoke length using entry) above 0
             invoke print_semantic_file using entry
