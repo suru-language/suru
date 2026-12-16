@@ -389,7 +389,10 @@ weave check_program taking root as Int
         hold child as kids at i
         choose
             when invoke node_kind using child is text{FUNC_DECL}
-                invoke sig_add using invoke node_name using child, invoke node_type using child, invoke param_count using child, child
+                hold sname as invoke node_name using child
+                hold sret as invoke node_type using child
+                hold nparams as invoke param_count using child
+                invoke sig_add using sname, sret, nparams, child
         finish choose
         set i to i plus 1
     finish repeat
