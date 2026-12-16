@@ -120,3 +120,15 @@ finish weave
 weave sym_identity_at taking id as Int gives Text
     give sym_identity at id
 finish weave
+
+weave sym_count gives Int
+    give invoke length using sym_name
+finish weave
+
+weave scope_current gives Int
+    give scope_cur
+finish weave
+
+weave scope_path_current gives Text
+    give scope_path at scope_cur
+finish weave

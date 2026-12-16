@@ -1,0 +1,377 @@
+note{ SURU semantic driver: declarations, statements, functions, program. }
+
+vary fn_names as empty List of Text
+vary fn_ret as empty List of Text
+vary fn_param_counts as empty List of Int
+vary fn_nodes as empty List of Int
+
+weave sig_reset
+    set fn_names to empty List of Text
+    set fn_ret to empty List of Text
+    set fn_param_counts to empty List of Int
+    set fn_nodes to empty List of Int
+finish weave
+
+weave sig_add taking name as Text, ret as Text, params as Int, fn_node as Int
+    invoke append using fn_names, name
+    invoke append using fn_ret, ret
+    invoke append using fn_param_counts, params
+    invoke append using fn_nodes, fn_node
+finish weave
+
+weave sig_lookup taking name as Text gives Int
+    vary i as 0
+    vary found as 0 minus 1
+    repeat while i below (invoke length using fn_names)
+        choose
+            when (fn_names at i) is name and found below 0
+                set found to i
+        finish choose
+        set i to i plus 1
+    finish repeat
+    give found
+finish weave
+
+weave sig_param_count taking fn as Int gives Int
+    give fn_param_counts at fn
+finish weave
+
+weave sig_ret_type taking fn as Int gives Text
+    give fn_ret at fn
+finish weave
+
+weave sig_param_type taking fn as Int, index as Int gives Text
+    hold fn_node as fn_nodes at fn
+    hold kids as invoke node_children using fn_node
+    vary out as text{}
+    vary seen as 0 minus 1
+    vary i as 0
+    repeat while i below (invoke length using kids)
+        hold child as kids at i
+        choose
+            when invoke node_kind using child is text{PARAM}
+                set seen to seen plus 1
+                choose
+                    when seen is index
+                        set out to invoke node_type using child
+                finish choose
+        finish choose
+        set i to i plus 1
+    finish repeat
+    give out
+finish weave
+
+weave check_expr taking id as Int
+    hold t as invoke type_of_expr using id
+finish weave
+
+weave check_var_decl taking id as Int
+    hold name as invoke node_name using id
+    hold init as invoke node_child using id, 0
+    hold t as invoke type_of_expr using init
+    choose
+        when invoke sym_declares_here using name
+            invoke sem_fail using text{duplicate_declaration}
+        otherwise
+            hold mode as invoke node_op using id
+            vary mutable_ as 0
+            choose
+                when mode is text{vary}
+                    set mutable_ to 1
+            finish choose
+            vary global as 0
+            choose
+                when (invoke scope_cur) is 0
+                    set global to 1
+            finish choose
+            invoke sym_add using name, text{binding}, mutable_, global, t, invoke node_line using id, invoke node_column using id
+    finish choose
+finish weave
+
+weave check_assign taking id as Int
+    hold name as invoke node_name using id
+    hold value as invoke node_child using id, 0
+    hold t as invoke type_of_expr using value
+    hold sym as invoke sym_lookup using name
+    choose
+        when sym below 0
+            invoke sem_fail using text{undeclared_assignment}
+        when not (invoke sym_mutable_at using sym)
+            invoke sem_fail using text{immutable_assignment}
+        otherwise
+            hold want as invoke sym_type_at using sym
+            choose
+                when not (invoke type_is_error using t) and not (t is want)
+                    invoke sem_fail using text{assignment_type}
+            finish choose
+    finish choose
+finish weave
+
+weave check_give taking id as Int
+    choose
+        when not sem_in_function
+            invoke sem_fail using text{return_context}
+            give
+    finish choose
+    hold has_expr as (invoke node_count using id) above 0
+    choose
+        when sem_cur_ret is text{Nothing}
+            choose
+                when has_expr
+                    invoke check_expr using invoke node_child using id, 0
+                    invoke sem_fail using text{nothing_value}
+            finish choose
+        when not has_expr
+            invoke sem_fail using text{return_type}
+        otherwise
+            hold t as invoke type_of_expr using invoke node_child using id, 0
+            choose
+                when not (invoke type_is_error using t) and not (t is sem_cur_ret)
+                    invoke sem_fail using text{return_type}
+            finish choose
+    finish choose
+finish weave
+
+weave check_statements_from taking id as Int, first as Int
+    hold kids as invoke node_children using id
+    vary i as first
+    repeat while i below (invoke length using kids)
+        invoke check_statement using kids at i
+        set i to i plus 1
+    finish repeat
+finish weave
+
+weave check_choose taking id as Int
+    hold kids as invoke node_children using id
+    vary i as 0
+    repeat while i below (invoke length using kids)
+        hold arm as kids at i
+        hold kind as invoke node_kind using arm
+        hold suffix as invoke join using text{when}, invoke text_of using invoke node_line using arm, text{:}, invoke text_of using invoke node_column using arm
+        invoke scope_push using suffix
+        choose
+            when kind is text{WHEN}
+                hold cond as invoke node_child using arm, 0
+                hold ct as invoke type_of_expr using cond
+                choose
+                    when not (invoke type_is_error using ct) and not (ct is text{Bool})
+                        invoke sem_fail using text{condition_type}
+                finish choose
+                invoke check_statements_from using arm, 1
+            when kind is text{OTHERWISE}
+                invoke check_statements_from using arm, 0
+        finish choose
+        invoke scope_pop
+        set i to i plus 1
+    finish repeat
+finish weave
+
+weave check_loop taking id as Int
+    hold kind as invoke node_kind using id
+    vary suffix as invoke join using text{repeat}, invoke text_of using invoke node_line using id, text{:}, invoke text_of using invoke node_column using id
+    choose
+        when kind is text{EACH}
+            set suffix to invoke join using text{each}, invoke text_of using invoke node_line using id, text{:}, invoke text_of using invoke node_column using id
+    finish choose
+    invoke scope_push using suffix
+    choose
+        when kind is text{EACH}
+            hold coll as invoke node_child using id, 0
+            hold ct as invoke type_of_expr using coll
+            vary elem as invoke type_error
+            choose
+                when invoke type_is_text using ct
+                    set elem to text{Text}
+                when invoke type_is_map using ct
+                    set elem to invoke type_key using ct
+                when invoke type_is_list using ct or invoke type_is_set using ct
+                    set elem to invoke type_element using ct
+                when not (invoke type_is_error using ct)
+                    invoke sem_fail using text{collection_type}
+            finish choose
+            invoke sym_add using invoke node_name using id, text{binding}, 0, 0, elem, invoke node_line using id, invoke node_column using id
+        otherwise
+            hold cond as invoke node_child using id, 0
+            hold ct as invoke type_of_expr using cond
+            choose
+                when not (invoke type_is_error using ct) and not (ct is text{Bool})
+                    invoke sem_fail using text{condition_type}
+            finish choose
+    finish choose
+    set sem_loop_depth to sem_loop_depth plus 1
+    invoke check_statements_from using id, 1
+    set sem_loop_depth to sem_loop_depth minus 1
+    invoke scope_pop
+finish weave
+
+weave check_invoke taking id as Int
+    hold fake as invoke node_new using text{CALL}, invoke node_name using id, text{}, text{}, text{}, invoke node_line using id, invoke node_column using id
+    hold kids as invoke node_children using id
+    repeat each child in kids
+        invoke node_add_child using fake, child
+    finish repeat
+    hold t as invoke type_of_call using fake, false
+finish weave
+
+weave check_statement taking id as Int
+    hold kind as invoke node_kind using id
+    choose
+        when kind is text{VAR_DECL}
+            invoke check_var_decl using id
+        when kind is text{ASSIGN}
+            invoke check_assign using id
+        when kind is text{SHOW}
+            hold t as invoke type_of_expr using invoke node_child using id, 0
+            choose
+                when t is text{Nothing}
+                    invoke sem_fail using text{nothing_value}
+            finish choose
+        when kind is text{INVOKE}
+            invoke check_invoke using id
+        when kind is text{GIVE}
+            invoke check_give using id
+        when kind is text{CHOOSE}
+            invoke check_choose using id
+        when kind is text{REPEAT} or kind is text{EACH}
+            invoke check_loop using id
+        when kind is text{LEAVE} or kind is text{SKIP}
+            choose
+                when sem_loop_depth is 0
+                    invoke sem_fail using text{loop_control}
+            finish choose
+        otherwise
+            invoke sem_fail using text{unsupported_statement}
+    finish choose
+finish weave
+
+weave check_function taking id as Int
+    hold name as invoke node_name using id
+    hold ret as invoke node_type using id
+    vary effective as text{Nothing}
+    choose
+        when (invoke length using ret) above 0
+            set effective to ret
+    finish choose
+    set sem_cur_ret to effective
+    set sem_in_function to true
+    hold suffix as invoke join using text{f.}, name
+    invoke scope_push using suffix
+    hold kids as invoke node_children using id
+    vary i as 0
+    repeat while i below (invoke length using kids)
+        hold child as kids at i
+        choose
+            when invoke node_kind using child is text{PARAM}
+                hold pname as invoke node_name using child
+                choose
+                    when invoke sym_declares_here using pname
+                        invoke sem_fail using text{duplicate_declaration}
+                    otherwise
+                        invoke sym_add using pname, text{parameter}, 0, 0, invoke node_type using child, invoke node_line using child, invoke node_column using child
+                finish choose
+            otherwise
+                invoke check_statement using child
+        finish choose
+        set i to i plus 1
+    finish repeat
+    choose
+        when not ((invoke length using effective) is 0) and not (effective is text{Nothing})
+            invoke check_return_paths using id
+    finish choose
+    invoke scope_pop
+    set sem_in_function to false
+    set sem_cur_ret to text{Nothing}
+finish weave
+
+weave block_guarantees_return taking id as Int, first as Int gives Bool
+    hold kids as invoke node_children using id
+    vary i as first
+    vary found as false
+    repeat while i below (invoke length using kids)
+        hold child as kids at i
+        hold kind as invoke node_kind using child
+        choose
+            when kind is text{GIVE}
+                set found to true
+            when kind is text{CHOOSE} and invoke choose_guarantees_return using child
+                set found to true
+        finish choose
+        set i to i plus 1
+    finish repeat
+    give found
+finish weave
+
+weave choose_guarantees_return taking id as Int gives Bool
+    hold kids as invoke node_children using id
+    vary has_otherwise as false
+    vary all_return as true
+    repeat each arm in kids
+        hold kind as invoke node_kind using arm
+        choose
+            when kind is text{OTHERWISE}
+                set has_otherwise to true
+            otherwise
+                set all_return to all_return
+        finish choose
+        choose
+            when not (invoke block_guarantees_return using arm, 1)
+                set all_return to false
+        finish choose
+    finish repeat
+    give has_otherwise and all_return
+finish weave
+
+weave check_return_paths taking id as Int
+    choose
+        when not (invoke block_guarantees_return using id, 0)
+            invoke sem_fail using text{missing_return}
+    finish choose
+finish weave
+
+weave param_count taking fn_id as Int gives Int
+    hold kids as invoke node_children using fn_id
+    vary count as 0
+    repeat each child in kids
+        choose
+            when invoke node_kind using child is text{PARAM}
+                set count to count plus 1
+        finish choose
+    finish repeat
+    give count
+finish weave
+
+weave hoist_global taking id as Int
+    hold name as invoke node_name using id
+    hold init as invoke node_child using id, 0
+    set sem_record to false
+    hold t as invoke type_of_expr using init
+    set sem_record to true
+    choose
+        when invoke sym_declares_here using name
+            invoke sem_fail using text{duplicate_declaration}
+        otherwise
+            hold mode as invoke node_op using id
+            vary mutable_ as 0
+            choose
+                when mode is text{vary}
+                    set mutable_ to 1
+            finish choose
+            invoke sym_add using name, text{binding}, mutable_, 1, t, invoke node_line using id, invoke node_column using id
+    finish choose
+finish weave
+
+weave check_program taking root as Int
+    invoke sem_reset
+    invoke sig_reset
+    hold kids as invoke node_children using root
+    vary i as 0
+    repeat while i below (invoke length using kids)
+        hold child as kids at i
+        choose
+            when invoke node_kind using child is text{FUNC_DECL}
+                invoke sig_add using invoke node_name using child, invoke node_type using child, invoke param_count using child, child
+        finish choose
+        set i to i plus 1
+    finish repeat
+    i set to 0
+finish weave

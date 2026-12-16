@@ -9,6 +9,7 @@ vary sem_in_function as false
 vary sem_loop_depth as 0
 vary sem_cur_ret as text{Nothing}
 vary sem_refs as empty List of Text
+vary sem_record as true
 
 weave sem_reset_analysis
     set sem_failed to false
@@ -28,6 +29,10 @@ weave sem_fail taking class as Text
 finish weave
 
 weave sem_ref taking name as Text, id as Int, line as Int, column as Int
+    choose
+        when not sem_record
+            give
+    finish choose
     hold kind as invoke ref_kind using id
     hold ident as invoke sym_identity_at using id
     hold t as invoke sym_type_at using id
