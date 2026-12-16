@@ -28,4 +28,9 @@ int sem_error_count(const SemAnalyzer *sa);
 const char *sem_error(const SemAnalyzer *sa, int index); /* "file:L:C: msg" */
 int sem_ok(const SemAnalyzer *sa);
 
+/* Canonical semantic record: one "REF <kind> <name> <identity> <type>
+ * <line> <col>" string per resolved identifier reference, in source order.
+ * The caller owns the array and each string. */
+char **sem_reference_records(const SemAnalyzer *sa, int *out_count);
+
 #endif /* SURU_SEMANTIC_H */

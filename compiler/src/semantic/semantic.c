@@ -12,12 +12,15 @@ typedef struct Symbol {
     int mutable_;       /* 1 for 'vary', 0 for 'hold' (+ params) */
     int is_global;      /* 1 for module-level variables */
     SuruType type;
+    char *scope_path;   /* stable identity: scope path + name */
     struct Symbol *next;
 } Symbol;
 
 typedef struct Scope {
     Symbol *vars;
     struct Scope *parent;
+    int path_len;      /* number of names from the program root */
+    char *path;        /* canonical scope path, e.g. "$/f/$if1" */
 } Scope;
 
 typedef struct FnSig {
@@ -42,6 +45,12 @@ struct SemAnalyzer {
     int in_function;     /* 1 inside a function, 0 at top level */
     int loop_depth;      /* nested loop depth (for leave/skip legality) */
     int in_top_level;    /* 1 while checking top-level statements */
+
+    /* canonical semantic record: resolved identifier references */
+    struct SemRef *refs;
+    struct SemRef *refs_tail;
+    int scope_counter;   /* disambiguates nested scope identities */
+    int record_refs;     /* 0 while hoisting (avoids duplicate refs) */
 };
 
 /* ------------------------------------------------------------------ */
@@ -72,7 +81,25 @@ static Scope *scope_new(Scope *parent) {
     Scope *s = (Scope *)calloc(1, sizeof(Scope));
     s->parent = parent;
     s->vars = NULL;
+    if (parent) {
+        s->path_len = parent->path_len;
+        s->path = suru_strdup(parent->path);
+    } else {
+        s->path_len = 0;
+        s->path = suru_strdup("$");
+    }
     return s;
+}
+
+static void scope_set_path(Scope *s, const char *suffix) {
+    if (!s) return;
+    size_t n = strlen(s->path) + strlen(suffix) + 2;
+    char *next = (char *)malloc(n);
+    if (!next) return;
+    snprintf(next, n, "%s/%s", s->path, suffix);
+    free(s->path);
+    s->path = next;
+    s->path_len++;
 }
 
 static void scope_free(Scope *s) {
@@ -81,9 +108,11 @@ static void scope_free(Scope *s) {
     while (sym) {
         Symbol *next = sym->next;
         free(sym->name);
+        free(sym->scope_path);
         free(sym);
         sym = next;
     }
+    free(s->path);
     scope_free(s->parent);
     free(s);
 }
@@ -112,8 +141,61 @@ static void scope_add(Scope *s, const char *name, int mutable_, int is_global,
     sym->mutable_ = mutable_;
     sym->is_global = is_global;
     sym->type = type;
+    size_t n = strlen(s->path) + strlen(name) + 2;
+    sym->scope_path = (char *)malloc(n);
+    if (sym->scope_path) snprintf(sym->scope_path, n, "%s.%s", s->path, name);
     sym->next = s->vars;
     s->vars = sym;
+}
+
+/* Identity of a resolved symbol (stable across implementations). */
+
+/* Resolved identifier reference for the canonical semantic record. */
+typedef struct SemRef {
+    char *name;
+    char *identity;
+    char *type;
+    char *kind;
+    int line, column;
+    struct SemRef *next;
+} SemRef;
+
+static void sem_ref_add(SemAnalyzer *sa, const AstNode *expr, Symbol *sym) {
+    if (!sym || !sa->record_refs) return;
+    SemRef *ref = (SemRef *)calloc(1, sizeof(SemRef));
+    if (!ref) return;
+    ref->name = suru_strdup(expr->ident_name);
+    ref->identity = suru_strdup(sym->scope_path ? sym->scope_path
+                                                : expr->ident_name);
+    ref->type = suru_strdup(suru_type_to_string(sym->type));
+    ref->kind = suru_strdup(sym->is_global ? (sym->mutable_ ? "global-vary"
+                                                             : "global-hold")
+                             : sym->mutable_ ? "local-vary" : "local-hold");
+    ref->line = expr->line;
+    ref->column = expr->column;
+    if (sa->refs_tail) sa->refs_tail->next = ref;
+    else sa->refs = ref;
+    sa->refs_tail = ref;
+}
+
+/* Canonical semantic record lines, in source order. Caller frees each
+ * returned string; count is stored in *out_count. */
+char **sem_reference_records(const SemAnalyzer *sa, int *out_count) {
+    int n = 0;
+    for (const SemRef *r = sa->refs; r; r = r->next) n++;
+    char **out = (char **)calloc((size_t)(n ? n : 1), sizeof(char *));
+    if (out_count) *out_count = n;
+    int i = 0;
+    for (const SemRef *r = sa->refs; r; r = r->next) {
+        size_t len = strlen(r->name) + strlen(r->identity) + strlen(r->type) +
+                     strlen(r->kind) + 64;
+        char *line = (char *)malloc(len);
+        if (!line) continue;
+        snprintf(line, len, "REF %s %s %s %s %d %d", r->kind, r->name,
+                 r->identity, r->type, r->line, r->column);
+        out[i++] = line;
+    }
+    return out;
 }
 
 /* ------------------------------------------------------------------ */
@@ -144,6 +226,7 @@ SemAnalyzer *sem_new(const char *file_name) {
     sa->file = file_name ? file_name : "<input>";
     sa->global_scope = scope_new(NULL);
     sa->scope = sa->global_scope;
+    sa->record_refs = 1;
     return sa;
 }
 
@@ -153,6 +236,16 @@ void sem_free(SemAnalyzer *sa) {
     sig_free_table(sa->signatures);
     for (int i = 0; i < sa->n_errors; i++) free(sa->errors[i]);
     free(sa->errors);
+    SemRef *ref = sa->refs;
+    while (ref) {
+        SemRef *next = ref->next;
+        free(ref->name);
+        free(ref->identity);
+        free(ref->type);
+        free(ref->kind);
+        free(ref);
+        ref = next;
+    }
     free(sa);
 }
 
@@ -728,6 +821,7 @@ static SuruType type_of_expr(SemAnalyzer *sa, const AstNode *expr) {
                           "undefined identifier '%s'", expr->ident_name);
                 return TYPE_ERROR;
             }
+            sem_ref_add(sa, expr, sym);
             return sym->type;
         }
 
@@ -954,6 +1048,9 @@ static int stmt_guarantees_return(SemAnalyzer *sa, const AstNode *stmt) {
 static void check_arm(SemAnalyzer *sa, const AstNode *arm) {
     Scope *saved = sa->scope;
     sa->scope = scope_new(saved);
+    char suffix[64];
+    snprintf(suffix, sizeof(suffix), "when%d:%d", arm->line, arm->column);
+    scope_set_path(sa->scope, suffix);
 
     if (arm->kind == AST_WHEN_ARM) {
         SuruType ct = type_of_expr(sa, arm->cond);
@@ -1070,6 +1167,9 @@ static void check_stmt(SemAnalyzer *sa, const AstNode *stmt) {
             }
             Scope *saved = sa->scope;
             sa->scope = scope_new(saved);
+            char suffix[64];
+            snprintf(suffix, sizeof(suffix), "each%d:%d", stmt->line, stmt->column);
+            scope_set_path(sa->scope, suffix);
             if (ct != TYPE_ERROR && iterable) {
                 SuruType elem = is_text
                                     ? TYPE_TEXT
@@ -1097,6 +1197,9 @@ static void check_stmt(SemAnalyzer *sa, const AstNode *stmt) {
             }
             Scope *saved = sa->scope;
             sa->scope = scope_new(saved);
+            char suffix[64];
+            snprintf(suffix, sizeof(suffix), "repeat%d:%d", stmt->line, stmt->column);
+            scope_set_path(sa->scope, suffix);
             sa->loop_depth++;
             check_stmts(sa, stmt->body, stmt->n_body);
             sa->loop_depth--;
@@ -1196,7 +1299,9 @@ int sem_analyze(SemAnalyzer *sa, const AstNode *program) {
             /* Type the initializer with globals-so-far visible. */
             Scope *saved = sa->scope;
             sa->scope = sa->global_scope;
+            sa->record_refs = 0;
             SuruType t = type_of_expr(sa, stmt->init);
+            sa->record_refs = 1;
             sa->scope = saved;
             scope_add(sa->global_scope, stmt->name, stmt->mutable_, 1, t);
         }
@@ -1212,6 +1317,9 @@ int sem_analyze(SemAnalyzer *sa, const AstNode *program) {
 
         Scope *saved = sa->scope;
         sa->scope = scope_new(sa->global_scope);
+        char fn_suffix[256];
+        snprintf(fn_suffix, sizeof(fn_suffix), "f.%s", fn->name);
+        scope_set_path(sa->scope, fn_suffix);
 
         /* Parameters are immutable bindings. */
         for (int p = 0; p < fn->n_params; p++) {

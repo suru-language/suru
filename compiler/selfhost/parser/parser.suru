@@ -168,7 +168,12 @@ weave parse_statement gives Int
                     give (0 minus 1)
             finish choose
             invoke expect_kind using text{TOK_NEWLINE}, text{newline}
-            hold result as invoke node_new using text{VAR_DECL}, name, text{}, text{}, text{}, line, column
+            vary mode as text{hold}
+            choose
+                when mutable_
+                    set mode to text{vary}
+            finish choose
+            hold result as invoke node_new using text{VAR_DECL}, name, text{}, text{}, mode, line, column
             invoke node_add_child using result, init
             give result
         when k is text{TOK_SET}

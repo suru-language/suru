@@ -1,0 +1,492 @@
+note{ SURU semantic analyzer: expression typing and checks. }
+note{ Types are canonical spellings (see semantic/types.suru). }
+note{ Diagnostics record the first error class; a successful analysis emits }
+note{ canonical REF records for every resolved identifier reference. }
+
+vary sem_failed as false
+vary sem_error_class as text{}
+vary sem_in_function as false
+vary sem_loop_depth as 0
+vary sem_cur_ret as text{Nothing}
+vary sem_refs as empty List of Text
+
+weave sem_reset_analysis
+    set sem_failed to false
+    set sem_error_class to text{}
+    set sem_in_function to false
+    set sem_loop_depth to 0
+    set sem_cur_ret to text{Nothing}
+    set sem_refs to empty List of Text
+finish weave
+
+weave sem_fail taking class as Text
+    choose
+        when not sem_failed
+            set sem_failed to true
+            set sem_error_class to class
+    finish choose
+finish weave
+
+weave sem_ref taking kind as Text, name as Text, id as Int, line as Int, column as Int
+    hold ident as invoke sym_identity_at using id
+    hold t as invoke sym_type_at using id
+    hold l as invoke text_of using line
+    hold c as invoke text_of using column
+    hold record as invoke join using text{REF }, kind, text{ }, name, text{ }, ident, text{ }, t, text{ }, l, text{ }, c
+    invoke append using sem_refs, record
+finish weave
+
+weave ref_kind taking id as Int gives Text
+    hold global as invoke sym_global_at using id
+    hold mutable_ as invoke sym_mutable_at using id
+    vary kind as text{local-hold}
+    choose
+        when global and mutable_
+            set kind to text{global-vary}
+        when global
+            set kind to text{global-hold}
+        when mutable_
+            set kind to text{local-vary}
+    finish choose
+    give kind
+finish weave
+
+weave type_of_binary taking op as Text, lt as Text, rt as Text gives Text
+    choose
+        when (invoke type_is_error using lt) or (invoke type_is_error using rt)
+            give invoke type_error
+        when (invoke type_is_nothing using lt) or (invoke type_is_nothing using rt)
+            invoke sem_fail using text{operand_type}
+            give invoke type_error
+        when op is text{plus} or op is text{minus} or op is text{times} or op is text{divided by} or op is text{remainder of}
+            choose
+                when lt is text{Int} and rt is text{Int}
+                    give text{Int}
+                otherwise
+                    invoke sem_fail using text{operand_type}
+                    give invoke type_error
+            finish choose
+        when op is text{above} or op is text{below} or op is text{at least} or op is text{at most}
+            choose
+                when lt is text{Int} and rt is text{Int}
+                    give text{Bool}
+                otherwise
+                    invoke sem_fail using text{operand_type}
+                    give invoke type_error
+            finish choose
+        when op is text{is} or op is text{differs from}
+            choose
+                when lt is rt
+                    give text{Bool}
+                otherwise
+                    invoke sem_fail using text{operand_type}
+                    give invoke type_error
+            finish choose
+        when op is text{and} or op is text{or}
+            choose
+                when lt is text{Bool} and rt is text{Bool}
+                    give text{Bool}
+                otherwise
+                    invoke sem_fail using text{operand_type}
+                    give invoke type_error
+            finish choose
+        otherwise
+            give invoke type_error
+    finish choose
+finish weave
+
+weave type_of_unary taking op as Text, t as Text gives Text
+    choose
+        when invoke type_is_error using t
+            give invoke type_error
+        when op is text{not}
+            choose
+                when t is text{Bool}
+                    give text{Bool}
+                otherwise
+                    invoke sem_fail using text{operand_type}
+                    give invoke type_error
+            finish choose
+        when op is text{minus}
+            choose
+                when t is text{Int}
+                    give text{Int}
+                otherwise
+                    invoke sem_fail using text{operand_type}
+                    give invoke type_error
+            finish choose
+        otherwise
+            give invoke type_error
+    finish choose
+finish weave
+
+weave arg_type taking call as Int, index as Int gives Text
+    hold child as invoke node_child using call, index
+    give invoke type_of_expr using child
+finish weave
+
+weave require_mutable_target taking call as Int, name as Text gives Bool
+    hold target as invoke node_child using call, 0
+    choose
+        when not (invoke node_kind using target is text{IDENT})
+            invoke sem_fail using text{immutable_mutation}
+            give false
+    finish choose
+    hold id as invoke sym_lookup using invoke node_name using target
+    choose
+        when id below 0
+            invoke sem_fail using text{undefined_identifier}
+            give false
+        when not (invoke sym_mutable_at using id)
+            invoke sem_fail using text{immutable_mutation}
+            give false
+    finish choose
+    give true
+finish weave
+
+weave type_of_builtin taking call as Int, want_value as Bool gives Text
+    hold name as invoke node_name using call
+    hold n as invoke node_count using call
+    vary out as text{<none>}
+
+    choose
+        when name is text{length}
+            choose
+                when not (n is 1)
+                    invoke sem_fail using text{call_arity}
+                otherwise
+                    hold t as invoke arg_type using call, 0
+                    choose
+                        when (invoke type_is_collection using t) or (invoke type_is_text using t)
+                            set out to text{Int}
+                        when not (invoke type_is_error using t)
+                            invoke sem_fail using text{collection_type}
+                    finish choose
+            finish choose
+        when name is text{contains}
+            choose
+                when not (n is 2)
+                    invoke sem_fail using text{call_arity}
+                otherwise
+                    hold mt as invoke arg_type using call, 0
+                    hold kt as invoke arg_type using call, 1
+                    vary want as text{}
+                    choose
+                        when invoke type_is_map using mt
+                            set want to invoke type_key using mt
+                        when invoke type_is_set using mt
+                            set want to invoke type_element using mt
+                        when not (invoke type_is_error using mt)
+                            invoke sem_fail using text{collection_type}
+                    finish choose
+                    choose
+                        when (invoke length using want) above 0 and kt is not want
+                            invoke sem_fail using text{argument_type}
+                    finish choose
+                    set out to text{Bool}
+            finish choose
+        when name is text{get}
+            choose
+                when not (n is 2)
+                    invoke sem_fail using text{call_arity}
+                otherwise
+                    hold mt as invoke arg_type using call, 0
+                    hold kt as invoke arg_type using call, 1
+                    choose
+                        when invoke type_is_map using mt
+                            choose
+                                when kt is not (invoke type_key using mt)
+                                    invoke sem_fail using text{argument_type}
+                                otherwise
+                                    set out to invoke type_value using mt
+                            finish choose
+                        when not (invoke type_is_error using mt)
+                            invoke sem_fail using text{collection_type}
+                    finish choose
+            finish choose
+        when name is text{join}
+            choose
+                when n below 2
+                    invoke sem_fail using text{call_arity}
+                otherwise
+                    vary i as 0
+                    repeat while i below n
+                        hold t as invoke arg_type using call, i
+                        choose
+                            when not (invoke type_is_error using t) and not (invoke type_is_text using t)
+                                invoke sem_fail using text{argument_type}
+                        finish choose
+                        set i to i plus 1
+                    finish repeat
+                    set out to text{Text}
+            finish choose
+        when name is text{text_of}
+            choose
+                when not (n is 1)
+                    invoke sem_fail using text{call_arity}
+                otherwise
+                    hold t as invoke arg_type using call, 0
+                    choose
+                        when (invoke type_is_scalar using t) or (invoke type_is_text using t)
+                            set out to text{Text}
+                        when not (invoke type_is_error using t)
+                            invoke sem_fail using text{argument_type}
+                    finish choose
+            finish choose
+        when name is text{at}
+            choose
+                when not (n is 2)
+                    invoke sem_fail using text{call_arity}
+                otherwise
+                    hold tt as invoke arg_type using call, 0
+                    hold it as invoke arg_type using call, 1
+                    choose
+                        when not (invoke type_is_error using tt) and not (invoke type_is_text using tt)
+                            invoke sem_fail using text{argument_type}
+                        when not (invoke type_is_error using it) and not (it is text{Int})
+                            invoke sem_fail using text{argument_type}
+                    finish choose
+                    set out to text{Text}
+            finish choose
+        when name is text{gather}
+            choose
+                when not (n is 1)
+                    invoke sem_fail using text{call_arity}
+                otherwise
+                    hold lt as invoke arg_type using call, 0
+                    choose
+                        when invoke type_is_list using lt
+                            choose
+                                when not (invoke type_element using lt is text{Text})
+                                    invoke sem_fail using text{argument_type}
+                            finish choose
+                        when not (invoke type_is_error using lt)
+                            invoke sem_fail using text{argument_type}
+                    finish choose
+                    set out to text{Text}
+            finish choose
+        when name is text{read_text}
+            choose
+                when not (n is 1)
+                    invoke sem_fail using text{call_arity}
+                otherwise
+                    hold pt as invoke arg_type using call, 0
+                    choose
+                        when not (invoke type_is_error using pt) and not (invoke type_is_text using pt)
+                            invoke sem_fail using text{argument_type}
+                    finish choose
+                    set out to text{Text}
+            finish choose
+        when name is text{sorted}
+            choose
+                when not (n is 1)
+                    invoke sem_fail using text{call_arity}
+                otherwise
+                    hold ct as invoke arg_type using call, 0
+                    choose
+                        when invoke type_is_set using ct
+                            hold e as invoke type_element using ct
+                            choose
+                                when (invoke type_is_scalar using e) or (invoke type_is_text using e)
+                                    set out to invoke type_list using e
+                                otherwise
+                                    invoke sem_fail using text{argument_type}
+                            finish choose
+                        when not (invoke type_is_error using ct)
+                            invoke sem_fail using text{collection_type}
+                    finish choose
+            finish choose
+        when name is text{sorted_keys}
+            choose
+                when not (n is 1)
+                    invoke sem_fail using text{call_arity}
+                otherwise
+                    hold ct as invoke arg_type using call, 0
+                    choose
+                        when invoke type_is_map using ct
+                            hold k as invoke type_key using ct
+                            choose
+                                when (invoke type_is_scalar using k) or (invoke type_is_text using k)
+                                    set out to invoke type_list using k
+                                otherwise
+                                    invoke sem_fail using text{argument_type}
+                            finish choose
+                        when not (invoke type_is_error using ct)
+                            invoke sem_fail using text{collection_type}
+                    finish choose
+            finish choose
+        when name is text{union} or name is text{intersection} or name is text{difference}
+            choose
+                when not (n is 2)
+                    invoke sem_fail using text{call_arity}
+                otherwise
+                    hold at as invoke arg_type using call, 0
+                    hold bt as invoke arg_type using call, 1
+                    choose
+                        when not (invoke type_is_set using at) or not (invoke type_is_set using bt)
+                            choose
+                                when not (invoke type_is_error using at) and not (invoke type_is_error using bt)
+                                    invoke sem_fail using text{collection_type}
+                            finish choose
+                        when at is not bt
+                            invoke sem_fail using text{argument_type}
+                        otherwise
+                            set out to at
+                    finish choose
+            finish choose
+        when name is text{add} or name is text{discard}
+            choose
+                when not (n is 2)
+                    invoke sem_fail using text{call_arity}
+                otherwise
+                    hold st as invoke arg_type using call, 0
+                    hold vt as invoke arg_type using call, 1
+                    choose
+                        when invoke type_is_set using st
+                            invoke require_mutable_target using call, name
+                            choose
+                                when vt is not (invoke type_element using st)
+                                    invoke sem_fail using text{argument_type}
+                            finish choose
+                        when not (invoke type_is_error using st)
+                            invoke sem_fail using text{collection_type}
+                    finish choose
+            finish choose
+        when name is text{append}
+            choose
+                when not (n is 2)
+                    invoke sem_fail using text{call_arity}
+                otherwise
+                    hold lt as invoke arg_type using call, 0
+                    hold vt as invoke arg_type using call, 1
+                    choose
+                        when invoke type_is_list using lt
+                            invoke require_mutable_target using call, name
+                            choose
+                                when vt is not (invoke type_element using lt)
+                                    invoke sem_fail using text{argument_type}
+                            finish choose
+                        when not (invoke type_is_error using lt)
+                            invoke sem_fail using text{collection_type}
+                    finish choose
+            finish choose
+        when name is text{insert}
+            choose
+                when not (n is 3)
+                    invoke sem_fail using text{call_arity}
+                otherwise
+                    hold mt as invoke arg_type using call, 0
+                    hold kt as invoke arg_type using call, 1
+                    hold vt as invoke arg_type using call, 2
+                    choose
+                        when invoke type_is_map using mt
+                            invoke require_mutable_target using call, name
+                            choose
+                                when kt is not (invoke type_key using mt)
+                                    invoke sem_fail using text{argument_type}
+                            finish choose
+                            choose
+                                when vt is not (invoke type_value using mt)
+                                    invoke sem_fail using text{argument_type}
+                            finish choose
+                        when not (invoke type_is_error using mt)
+                            invoke sem_fail using text{collection_type}
+                    finish choose
+            finish choose
+        when name is text{replace}
+            choose
+                when not (n is 3)
+                    invoke sem_fail using text{call_arity}
+                otherwise
+                    hold ct as invoke arg_type using call, 0
+                    hold it as invoke arg_type using call, 1
+                    hold vt as invoke arg_type using call, 2
+                    invoke check_replace_remove using call, ct, it, vt, true
+            finish choose
+        when name is text{remove}
+            choose
+                when not (n is 2)
+                    invoke sem_fail using text{call_arity}
+                otherwise
+                    hold ct as invoke arg_type using call, 0
+                    hold it as invoke arg_type using call, 1
+                    invoke check_replace_remove using call, ct, it, text{<none>}, false
+            finish choose
+    finish choose
+
+    choose
+        when out is text{<none>}
+            give invoke type_none
+        when want_value
+            give out
+        otherwise
+            give invoke type_nothing
+    finish choose
+finish weave
+
+weave check_replace_remove taking call as Int, ct as Text, it as Text, vt as Text, has_value as Bool
+    choose
+        when invoke type_is_list using ct
+            invoke require_mutable_target using call, text{replace/remove}
+            choose
+                when it is not text{Int}
+                    invoke sem_fail using text{argument_type}
+            finish choose
+            choose
+                when has_value and vt is not (invoke type_element using ct)
+                    invoke sem_fail using text{argument_type}
+            finish choose
+        when invoke type_is_map using ct
+            invoke require_mutable_target using call, text{replace/remove}
+            choose
+                when it is not (invoke type_key using ct)
+                    invoke sem_fail using text{argument_type}
+            finish choose
+            choose
+                when has_value and vt is not (invoke type_value using ct)
+                    invoke sem_fail using text{argument_type}
+            finish choose
+        when not (invoke type_is_error using ct)
+            invoke sem_fail using text{collection_type}
+    finish choose
+finish weave
+
+weave signature_param_count taking fn_id as Int gives Int
+    vary count as 0
+    hold kids as invoke node_children using fn_id
+    vary i as 0
+    repeat while i below (invoke length using kids)
+        hold child as kids at i
+        choose
+            when invoke node_kind using child is text{PARAM}
+                set count to count plus 1
+        finish choose
+        set i to i plus 1
+    finish repeat
+    give count
+finish weave
+
+weave signature_param_type taking fn_id as Int, index as Int gives Text
+    hold kids as invoke node_children using fn_id
+    vary seen as 0 minus 1
+    vary out as text{}
+    vary i as 0
+    repeat while i below (invoke length using kids)
+        hold child as kids at i
+        choose
+            when invoke node_kind using child is text{PARAM}
+                set seen to seen plus 1
+                choose
+                    when seen is index
+                        set out to invoke node_type using child
+                finish choose
+        finish choose
+        set i to i plus 1
+    finish repeat
+    give out
+finish weave
+
+weave find_function giving Int
+    note{ current call's callee is looked up in fn_sig table (built in statements) }
+    give 0 minus 1
+finish weave

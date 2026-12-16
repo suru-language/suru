@@ -1,0 +1,122 @@
+note{ SURU semantic scopes and symbols. }
+note{ Symbols are stored in parallel arrays; each symbol records a stable }
+note{ identity of the form <scope-path>.<name>. }
+
+vary sym_name as empty List of Text
+vary sym_identity as empty List of Text
+vary sym_type as empty List of Text
+vary sym_kind as empty List of Text
+vary sym_mutable as empty List of Int
+vary sym_global as empty List of Int
+vary sym_scope as empty List of Int
+vary sym_line as empty List of Int
+vary sym_column as empty List of Int
+
+vary scope_parent as empty List of Int
+vary scope_path as empty List of Text
+vary scope_cur as 0
+
+weave sem_reset
+    set sym_name to empty List of Text
+    set sym_identity to empty List of Text
+    set sym_type to empty List of Text
+    set sym_kind to empty List of Text
+    set sym_mutable to empty List of Int
+    set sym_global to empty List of Int
+    set sym_scope to empty List of Int
+    set sym_line to empty List of Int
+    set sym_column to empty List of Int
+    set scope_parent to empty List of Int
+    set scope_path to empty List of Text
+    set scope_cur to 0
+    invoke scope_push_root
+finish weave
+
+weave scope_push taking suffix as Text
+    invoke append using scope_parent, scope_cur
+    hold parent_path as scope_path at scope_cur
+    hold path as invoke join using parent_path, text{/}, suffix
+    invoke append using scope_path, path
+    set scope_cur to (invoke length using scope_path) minus 1
+finish weave
+
+weave scope_push_root
+    invoke append using scope_parent, 0 minus 1
+    invoke append using scope_path, text{$}
+    set scope_cur to (invoke length using scope_path) minus 1
+finish weave
+
+weave scope_pop
+    hold parent as scope_parent at scope_cur
+    choose
+        when parent at least 0
+            set scope_cur to parent
+    finish choose
+finish weave
+
+weave sym_add taking name as Text, kind as Text, mutable_ as Int, global as Int, t as Text, line as Int, column as Int
+    hold here as scope_path at scope_cur
+    hold ident as invoke join using here, text{.}, name
+    invoke append using sym_name, name
+    invoke append using sym_identity, ident
+    invoke append using sym_type, t
+    invoke append using sym_kind, kind
+    invoke append using sym_mutable, mutable_
+    invoke append using sym_global, global
+    invoke append using sym_scope, scope_cur
+    invoke append using sym_line, line
+    invoke append using sym_column, column
+finish weave
+
+weave sym_declares_here taking name as Text gives Bool
+    vary i as (invoke length using sym_name) minus 1
+    vary found as false
+    repeat while i at least 0 and not found
+        choose
+            when (sym_scope at i) is scope_cur and (sym_name at i) is name
+                set found to true
+        finish choose
+        set i to i minus 1
+    finish repeat
+    give found
+finish weave
+
+weave sym_lookup taking name as Text gives Int
+    vary s as scope_cur
+    vary found as 0 minus 1
+    repeat while s at least 0 and found below 0
+        vary i as (invoke length using sym_name) minus 1
+        repeat while i at least 0 and found below 0
+            choose
+                when (sym_scope at i) is s and (sym_name at i) is name
+                    set found to i
+            finish choose
+            set i to i minus 1
+        finish repeat
+        choose
+            when found below 0
+                set s to scope_parent at s
+        finish choose
+    finish repeat
+    give found
+finish weave
+
+weave sym_type_at taking id as Int gives Text
+    give sym_type at id
+finish weave
+
+weave sym_kind_at taking id as Int gives Text
+    give sym_kind at id
+finish weave
+
+weave sym_mutable_at taking id as Int gives Bool
+    give (sym_mutable at id) is 1
+finish weave
+
+weave sym_global_at taking id as Int gives Bool
+    give (sym_global at id) is 1
+finish weave
+
+weave sym_identity_at taking id as Int gives Text
+    give sym_identity at id
+finish weave

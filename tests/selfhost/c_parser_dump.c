@@ -67,7 +67,8 @@ static void dump(const AstNode *n) {
             break;
         case AST_VAR_DECL:
             if (n->name) dump_attr(n->name);
-            printf(" %d %d ", n->line, n->column);
+            printf(" \"%s\" %d %d ", n->mutable_ ? "vary" : "hold",
+                   n->line, n->column);
             dump(n->init);
             break;
         case AST_ASSIGN:

@@ -1,0 +1,135 @@
+note{ SURU semantic types: canonical type spellings and queries. }
+note{ A type is represented by its canonical spelling: Int, Bool, Text, }
+note{ Nothing, <error>, List of T, Set of T, Map of K to V. }
+
+weave type_error gives Text
+    give text{<error>}
+finish weave
+
+weave type_none gives Text
+    give text{<none>}
+finish weave
+
+weave type_nothing gives Text
+    give text{Nothing}
+finish weave
+
+weave type_is_error taking t as Text gives Bool
+    give t is text{<error>}
+finish weave
+
+weave type_is_nothing taking t as Text gives Bool
+    give t is text{Nothing}
+finish weave
+
+weave type_is_scalar taking t as Text gives Bool
+    give t is text{Int} or t is text{Bool}
+finish weave
+
+weave type_is_text taking t as Text gives Bool
+    give t is text{Text}
+finish weave
+
+weave type_prefix taking t as Text gives Text
+    vary k as text{}
+    choose
+        when (invoke length using t) at least 7 and (invoke at using t, 0) is text{L}
+            set k to text{List}
+        when (invoke length using t) at least 6 and (invoke at using t, 0) is text{S}
+            set k to text{Set}
+        when (invoke length using t) at least 6 and (invoke at using t, 0) is text{M}
+            set k to text{Map}
+    finish choose
+    give k
+finish weave
+
+weave type_is_list taking t as Text gives Bool
+    give (invoke type_prefix using t) is text{List}
+finish weave
+
+weave type_is_set taking t as Text gives Bool
+    give (invoke type_prefix using t) is text{Set}
+finish weave
+
+weave type_is_map taking t as Text gives Bool
+    give (invoke type_prefix using t) is text{Map}
+finish weave
+
+weave type_is_collection taking t as Text gives Bool
+    give (invoke type_is_list using t) or (invoke type_is_set using t) or (invoke type_is_map using t)
+finish weave
+
+weave type_is_reference taking t as Text gives Bool
+    give (invoke type_is_collection using t) or (invoke type_is_text using t)
+finish weave
+
+weave type_substring taking t as Text, start as Int, count as Int gives Text
+    vary out as empty List of Text
+    vary i as start
+    hold stop as start plus count
+    repeat while i below stop and i below (invoke length using t)
+        hold c as invoke at using t, i
+        invoke append using out, c
+        set i to i plus 1
+    finish repeat
+    give invoke gather using out
+finish weave
+
+weave type_element taking t as Text gives Text
+    hold p as invoke type_prefix using t
+    choose
+        when p is text{List}
+            give invoke type_substring using t, 8, (invoke length using t) minus 8
+        when p is text{Set}
+            give invoke type_substring using t, 7, (invoke length using t) minus 7
+        otherwise
+            give invoke type_error
+    finish choose
+finish weave
+
+weave type_to_split taking t as Text gives Int
+    note{ index of the middle " to " in "Map of K to V" }
+    hold n as invoke length using t
+    vary i as 9
+    vary found as 0 minus 1
+    repeat while i below (n minus 4)
+        choose
+            when found below 0 and (invoke type_substring using t, i, 4) is text{ to }
+                set found to i
+        finish choose
+        set i to i plus 1
+    finish repeat
+    give found
+finish weave
+
+weave type_key taking t as Text gives Text
+    hold at_pos as invoke type_to_split using t
+    choose
+        when at_pos below 0
+            give invoke type_error
+        otherwise
+            give invoke type_substring using t, 9, at_pos minus 9
+    finish choose
+finish weave
+
+weave type_value taking t as Text gives Text
+    hold at_pos as invoke type_to_split using t
+    choose
+        when at_pos below 0
+            give invoke type_error
+        otherwise
+            give invoke type_substring using t, at_pos plus 4, (invoke length using t) minus (at_pos plus 4)
+    finish choose
+finish weave
+
+weave type_list taking elem as Text gives Text
+    give invoke join using text{List of }, elem
+finish weave
+
+weave type_set taking elem as Text gives Text
+    give invoke join using text{Set of }, elem
+finish weave
+
+weave type_map taking key as Text, value as Text gives Text
+    give invoke join using text{Map of }, key, text{ to }, value
+finish weave

@@ -158,6 +158,22 @@ add_test(NAME selfhost_parser
 set_tests_properties(selfhost_parser PROPERTIES
     ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru;C_PARSER_BIN=${CMAKE_BINARY_DIR}/tests/c_parser_dump")
 
+# ---- 0.8 C semantic reference dumper ---------------------------------
+add_executable(c_semantic_dump
+    selfhost/c_semantic_dump.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/lexer/lexer.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/ast.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/types.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/parser/parser.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/semantic/semantic.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/semantic/modules.c
+)
+target_compile_options(c_semantic_dump PRIVATE -Wall -Wextra)
+add_test(NAME selfhost_semantic
+         COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-selfhost-semantic.sh)
+set_tests_properties(selfhost_semantic PROPERTIES
+    ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru;C_SEMANTIC_BIN=${CMAKE_BINARY_DIR}/tests/c_semantic_dump")
+
 # ---- 0.4 runtime memory tests (sanitized where available) -----------
 include(CheckCSourceCompiles)
 check_c_source_compiles("int main(void){return 0;}" SURU_HAVE_SANITIZE)
