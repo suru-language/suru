@@ -282,7 +282,10 @@ weave check_function taking id as Int
                     when invoke sym_declares_here using pname
                         invoke sem_fail using text{duplicate_declaration}
                     otherwise
-                        invoke sym_add using pname, text{parameter}, 0, 0, invoke node_type using child, invoke node_line using child, invoke node_column using child
+                        hold ptype as invoke node_type using child
+                        hold pline as invoke node_line using child
+                        hold pcol as invoke node_column using child
+                        invoke sym_add using pname, text{parameter}, 0, 0, ptype, pline, pcol
                 finish choose
             otherwise
                 invoke check_statement using child
