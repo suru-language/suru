@@ -81,7 +81,7 @@ weave check_var_decl taking id as Int
             finish choose
             vary global as 0
             choose
-                when (invoke scope_cur) is 0
+                when (invoke scope_current) is 0
                     set global to 1
             finish choose
             invoke sym_add using name, text{binding}, mutable_, global, t, invoke node_line using id, invoke node_column using id
@@ -373,5 +373,31 @@ weave check_program taking root as Int
         finish choose
         set i to i plus 1
     finish repeat
-    i set to 0
+    set i to 0
+    repeat while i below (invoke length using kids)
+        hold child as kids at i
+        choose
+            when invoke node_kind using child is text{VAR_DECL}
+                invoke hoist_global using child
+        finish choose
+        set i to i plus 1
+    finish repeat
+    set i to 0
+    repeat while i below (invoke length using kids)
+        hold child as kids at i
+        choose
+            when invoke node_kind using child is text{FUNC_DECL}
+                invoke check_function using child
+        finish choose
+        set i to i plus 1
+    finish repeat
+    set i to 0
+    repeat while i below (invoke length using kids)
+        hold child as kids at i
+        choose
+            when not (invoke node_kind using child is text{FUNC_DECL})
+                invoke check_statement using child
+        finish choose
+        set i to i plus 1
+    finish repeat
 finish weave
