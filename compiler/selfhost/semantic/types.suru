@@ -90,7 +90,7 @@ finish weave
 weave type_to_split taking t as Text gives Int
     note{ index of the middle " to " in "Map of K to V" }
     hold n as invoke length using t
-    vary i as 9
+    vary i as 7
     vary found as 0 minus 1
     repeat while i below (n minus 4)
         choose
@@ -108,7 +108,7 @@ weave type_key taking t as Text gives Text
         when at_pos below 0
             give invoke type_error
         otherwise
-            give invoke type_substring using t, 9, at_pos minus 9
+            give invoke type_substring using t, 7, at_pos minus 7
     finish choose
 finish weave
 

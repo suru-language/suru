@@ -385,6 +385,7 @@ finish weave
 weave check_program taking root as Int
     invoke sem_reset
     invoke sig_reset
+    invoke sem_reset_analysis
     hold kids as invoke node_children using root
     vary i as 0
     repeat while i below (invoke length using kids)
