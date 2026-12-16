@@ -1,0 +1,51 @@
+note{ SURU semantic driver: analyze a corpus and print canonical records. }
+
+weave print_semantic_file taking path as Text
+    show invoke join using text{FILE }, path
+    hold source as invoke read_text using path
+    hold tokens as invoke lex_tokens_of using source
+    invoke parser_reset using tokens, path
+    hold root as invoke parse_program
+    choose
+        when ps_failed
+            show text{SEMERR parse}
+        otherwise
+            invoke check_program using root
+            choose
+                when sem_failed
+                    show invoke join using text{SEMERR }, sem_error_class
+                otherwise
+                    repeat each record in sem_refs
+                        show record
+                    finish repeat
+            finish choose
+    finish choose
+finish weave
+
+weave print_semantic_corpus taking path as Text
+    hold corpus as invoke read_text using path
+    vary line as empty List of Text
+    repeat each ch in corpus
+        choose
+            when ch is text{
+}
+                hold joined as invoke gather using line
+                hold entry as invoke trim_line using joined
+                choose
+                    when (invoke length using entry) above 0
+                        invoke print_semantic_file using entry
+                finish choose
+                set line to empty List of Text
+            otherwise
+                invoke append using line, ch
+        finish choose
+    finish repeat
+    hold joined as invoke gather using line
+    hold entry as invoke trim_line using joined
+    choose
+        when (invoke length using entry) above 0
+            invoke print_semantic_file using entry
+    finish choose
+finish weave
+
+invoke print_semantic_corpus using text{tests/selfhost/parser_corpus.txt}
