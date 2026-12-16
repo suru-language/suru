@@ -216,7 +216,10 @@ weave check_loop taking id as Int
 finish weave
 
 weave check_invoke taking id as Int
-    hold fake as invoke node_new using text{CALL}, invoke node_name using id, text{}, text{}, text{}, invoke node_line using id, invoke node_column using id
+    hold callee as invoke node_name using id
+    hold iline as invoke node_line using id
+    hold icol as invoke node_column using id
+    hold fake as invoke node_new using text{CALL}, callee, text{}, text{}, text{}, iline, icol
     hold kids as invoke node_children using id
     repeat each child in kids
         invoke node_add_child using fake, child
