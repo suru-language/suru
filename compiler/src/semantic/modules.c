@@ -307,7 +307,15 @@ static Module *load_module(Loader *ld, const char *stem, const char *dir,
         return NULL;
     }
     Module *existing = find_module(ld, stem);
-    if (existing) return existing;
+    if (existing) {
+        if (existing->visiting) {
+            loader_error(ld,
+                "%s:%d:%d: error: circular module import involving '%s'",
+                from_file, from_line, from_col, stem);
+            return NULL;
+        }
+        return existing;
+    }
 
     char *path;
     if (entry_path_exact) {
