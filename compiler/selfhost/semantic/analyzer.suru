@@ -639,8 +639,11 @@ weave type_of_map_lit taking id as Int gives Text
     vary i as 0
     repeat while i below n
         hold entry as invoke node_child using id, i
-        hold k as invoke type_of_expr using invoke node_child using entry, 0
-        hold v as invoke type_of_expr using invoke node_child using entry, 1
+        hold kchild as invoke node_child using entry, 0
+        hold vchild as invoke node_child using entry, 1
+        hold k as invoke type_of_expr using kchild
+        hold v as invoke type_of_expr using kchild
+        set v to invoke type_of_expr using vchild
         choose
             when i is 0
                 set key to k
