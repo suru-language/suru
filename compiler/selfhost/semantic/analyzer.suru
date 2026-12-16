@@ -480,13 +480,15 @@ weave type_of_expr taking id as Int gives Text
         when kind is text{UNARY}
             hold operand as invoke node_child using id, 0
             hold ot as invoke type_of_expr using operand
-            set t to invoke type_of_unary using invoke node_op using id, ot
+            hold uop as invoke node_op using id
+            set t to invoke type_of_unary using uop, ot
         when kind is text{BINARY}
             hold lhs as invoke node_child using id, 0
             hold rhs as invoke node_child using id, 1
             hold lt as invoke type_of_expr using lhs
             hold rt as invoke type_of_expr using rhs
-            set t to invoke type_of_binary using invoke node_op using id, lt, rt
+            hold bop as invoke node_op using id
+            set t to invoke type_of_binary using bop, lt, rt
         when kind is text{CALL}
             set t to invoke type_of_call using id, true
         when kind is text{LIST_LIT}
