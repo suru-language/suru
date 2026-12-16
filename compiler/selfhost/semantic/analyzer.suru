@@ -1,6 +1,6 @@
 note{ SURU semantic analyzer: expression typing and checks. }
 note{ Types are canonical spellings (see semantic/types.suru). }
-note{ Diagnostics record the first error class; a successful analysis emits }
+note{ The first error class is recorded; a successful analysis emits }
 note{ canonical REF records for every resolved identifier reference. }
 
 vary sem_failed as false
@@ -27,7 +27,8 @@ weave sem_fail taking class as Text
     finish choose
 finish weave
 
-weave sem_ref taking kind as Text, name as Text, id as Int, line as Int, column as Int
+weave sem_ref taking name as Text, id as Int, line as Int, column as Int
+    hold kind as invoke ref_kind using id
     hold ident as invoke sym_identity_at using id
     hold t as invoke sym_type_at using id
     hold l as invoke text_of using line
@@ -125,23 +126,47 @@ weave arg_type taking call as Int, index as Int gives Text
     give invoke type_of_expr using child
 finish weave
 
-weave require_mutable_target taking call as Int, name as Text gives Bool
+weave require_mutable_target taking call as Int
     hold target as invoke node_child using call, 0
     choose
         when not (invoke node_kind using target is text{IDENT})
             invoke sem_fail using text{immutable_mutation}
-            give false
+            give
     finish choose
     hold id as invoke sym_lookup using invoke node_name using target
     choose
         when id below 0
             invoke sem_fail using text{undefined_identifier}
-            give false
         when not (invoke sym_mutable_at using id)
             invoke sem_fail using text{immutable_mutation}
-            give false
     finish choose
-    give true
+finish weave
+
+weave check_replace_remove taking call as Int, ct as Text, it as Text, vt as Text, has_value as Bool
+    choose
+        when invoke type_is_list using ct
+            invoke require_mutable_target using call
+            choose
+                when it is not text{Int}
+                    invoke sem_fail using text{argument_type}
+            finish choose
+            choose
+                when has_value and vt is not (invoke type_element using ct)
+                    invoke sem_fail using text{argument_type}
+            finish choose
+        when invoke type_is_map using ct
+            invoke require_mutable_target using call
+            choose
+                when it is not (invoke type_key using ct)
+                    invoke sem_fail using text{argument_type}
+            finish choose
+            choose
+                when has_value and vt is not (invoke type_value using ct)
+                    invoke sem_fail using text{argument_type}
+            finish choose
+        when not (invoke type_is_error using ct)
+            invoke sem_fail using text{collection_type}
+    finish choose
 finish weave
 
 weave type_of_builtin taking call as Int, want_value as Bool gives Text
@@ -180,7 +205,7 @@ weave type_of_builtin taking call as Int, want_value as Bool gives Text
                             invoke sem_fail using text{collection_type}
                     finish choose
                     choose
-                        when (invoke length using want) above 0 and kt is not want
+                        when (invoke length using want) above 0 and not (kt is want)
                             invoke sem_fail using text{argument_type}
                     finish choose
                     set out to text{Bool}
@@ -195,7 +220,7 @@ weave type_of_builtin taking call as Int, want_value as Bool gives Text
                     choose
                         when invoke type_is_map using mt
                             choose
-                                when kt is not (invoke type_key using mt)
+                                when not (kt is (invoke type_key using mt))
                                     invoke sem_fail using text{argument_type}
                                 otherwise
                                     set out to invoke type_value using mt
@@ -257,7 +282,7 @@ weave type_of_builtin taking call as Int, want_value as Bool gives Text
                     choose
                         when invoke type_is_list using lt
                             choose
-                                when not (invoke type_element using lt is text{Text})
+                                when not ((invoke type_element using lt) is text{Text})
                                     invoke sem_fail using text{argument_type}
                             finish choose
                         when not (invoke type_is_error using lt)
@@ -328,7 +353,7 @@ weave type_of_builtin taking call as Int, want_value as Bool gives Text
                                 when not (invoke type_is_error using at) and not (invoke type_is_error using bt)
                                     invoke sem_fail using text{collection_type}
                             finish choose
-                        when at is not bt
+                        when not (at is bt)
                             invoke sem_fail using text{argument_type}
                         otherwise
                             set out to at
@@ -343,9 +368,9 @@ weave type_of_builtin taking call as Int, want_value as Bool gives Text
                     hold vt as invoke arg_type using call, 1
                     choose
                         when invoke type_is_set using st
-                            invoke require_mutable_target using call, name
+                            invoke require_mutable_target using call
                             choose
-                                when vt is not (invoke type_element using st)
+                                when not (vt is (invoke type_element using st))
                                     invoke sem_fail using text{argument_type}
                             finish choose
                         when not (invoke type_is_error using st)
@@ -361,9 +386,9 @@ weave type_of_builtin taking call as Int, want_value as Bool gives Text
                     hold vt as invoke arg_type using call, 1
                     choose
                         when invoke type_is_list using lt
-                            invoke require_mutable_target using call, name
+                            invoke require_mutable_target using call
                             choose
-                                when vt is not (invoke type_element using lt)
+                                when not (vt is (invoke type_element using lt))
                                     invoke sem_fail using text{argument_type}
                             finish choose
                         when not (invoke type_is_error using lt)
@@ -380,13 +405,13 @@ weave type_of_builtin taking call as Int, want_value as Bool gives Text
                     hold vt as invoke arg_type using call, 2
                     choose
                         when invoke type_is_map using mt
-                            invoke require_mutable_target using call, name
+                            invoke require_mutable_target using call
                             choose
-                                when kt is not (invoke type_key using mt)
+                                when not (kt is (invoke type_key using mt))
                                     invoke sem_fail using text{argument_type}
                             finish choose
                             choose
-                                when vt is not (invoke type_value using mt)
+                                when not (vt is (invoke type_value using mt))
                                     invoke sem_fail using text{argument_type}
                             finish choose
                         when not (invoke type_is_error using mt)
@@ -424,69 +449,209 @@ weave type_of_builtin taking call as Int, want_value as Bool gives Text
     finish choose
 finish weave
 
-weave check_replace_remove taking call as Int, ct as Text, it as Text, vt as Text, has_value as Bool
+weave type_of_expr taking id as Int gives Text
+    hold kind as invoke node_kind using id
+    hold t as text{}
     choose
-        when invoke type_is_list using ct
-            invoke require_mutable_target using call, text{replace/remove}
+        when kind is text{INT_LIT}
+            set t to text{Int}
+        when kind is text{TEXT_LIT}
+            set t to text{Text}
+        when kind is text{BOOL_LIT}
+            set t to text{Bool}
+        when kind is text{IDENT}
+            hold name as invoke node_name using id
+            hold sym as invoke sym_lookup using name
             choose
-                when it is not text{Int}
-                    invoke sem_fail using text{argument_type}
+                when sym below 0
+                    invoke sem_fail using text{undefined_identifier}
+                    set t to invoke type_error
+                otherwise
+                    invoke sem_ref using name, sym, invoke node_line using id, invoke node_column using id
+                    set t to invoke sym_type_at using sym
             finish choose
+        when kind is text{UNARY}
+            hold operand as invoke node_child using id, 0
+            hold ot as invoke type_of_expr using operand
+            set t to invoke type_of_unary using invoke node_op using id, ot
+        when kind is text{BINARY}
+            hold lhs as invoke node_child using id, 0
+            hold rhs as invoke node_child using id, 1
+            hold lt as invoke type_of_expr using lhs
+            hold rt as invoke type_of_expr using rhs
+            set t to invoke type_of_binary using invoke node_op using id, lt, rt
+        when kind is text{CALL}
+            set t to invoke type_of_call using id, true
+        when kind is text{LIST_LIT}
+            set t to invoke type_of_list_lit using id
+        when kind is text{SET_LIT}
+            set t to invoke type_of_set_lit using id
+        when kind is text{MAP_LIT}
+            set t to invoke type_of_map_lit using id
+        when kind is text{EMPTY_COLLECTION}
+            set t to invoke node_type using id
+        when kind is text{LIST_INDEX}
+            hold lhs as invoke node_child using id, 0
+            hold rhs as invoke node_child using id, 1
+            hold lt as invoke type_of_expr using lhs
+            hold it as invoke type_of_expr using rhs
             choose
-                when has_value and vt is not (invoke type_element using ct)
-                    invoke sem_fail using text{argument_type}
+                when invoke type_is_list using lt
+                    choose
+                        when not (it is text{Int})
+                            invoke sem_fail using text{argument_type}
+                    finish choose
+                    set t to invoke type_element using lt
+                otherwise
+                    choose
+                        when not (invoke type_is_error using lt)
+                            invoke sem_fail using text{collection_type}
+                    finish choose
+                    set t to invoke type_error
             finish choose
-        when invoke type_is_map using ct
-            invoke require_mutable_target using call, text{replace/remove}
-            choose
-                when it is not (invoke type_key using ct)
-                    invoke sem_fail using text{argument_type}
-            finish choose
-            choose
-                when has_value and vt is not (invoke type_value using ct)
-                    invoke sem_fail using text{argument_type}
-            finish choose
-        when not (invoke type_is_error using ct)
-            invoke sem_fail using text{collection_type}
+        otherwise
+            invoke sem_fail using text{unsupported_expression}
+            set t to invoke type_error
     finish choose
+    give t
 finish weave
 
-weave signature_param_count taking fn_id as Int gives Int
-    vary count as 0
-    hold kids as invoke node_children using fn_id
+weave type_of_call taking call as Int, want_value as Bool gives Text
+    hold name as invoke node_name using call
+    hold bt as invoke type_of_builtin using call, want_value
+    choose
+        when not (bt is (invoke type_none))
+            give bt
+    finish choose
+    hold fn as invoke sig_lookup using name
+    choose
+        when fn below 0
+            invoke sem_fail using text{undefined_function}
+            give invoke type_error
+    finish choose
+    hold expected as invoke sig_param_count using fn
+    hold got as invoke node_count using call
+    choose
+        when not (expected is got)
+            invoke sem_fail using text{call_arity}
+    finish choose
     vary i as 0
-    repeat while i below (invoke length using kids)
-        hold child as kids at i
+    repeat while i below got
+        hold at as invoke arg_type using call, i
         choose
-            when invoke node_kind using child is text{PARAM}
-                set count to count plus 1
-        finish choose
-        set i to i plus 1
-    finish repeat
-    give count
-finish weave
-
-weave signature_param_type taking fn_id as Int, index as Int gives Text
-    hold kids as invoke node_children using fn_id
-    vary seen as 0 minus 1
-    vary out as text{}
-    vary i as 0
-    repeat while i below (invoke length using kids)
-        hold child as kids at i
-        choose
-            when invoke node_kind using child is text{PARAM}
-                set seen to seen plus 1
+            when not (invoke type_is_error using at)
+                hold want as invoke sig_param_type using fn, i
                 choose
-                    when seen is index
-                        set out to invoke node_type using child
+                    when not (at is want)
+                        invoke sem_fail using text{argument_type}
                 finish choose
         finish choose
         set i to i plus 1
     finish repeat
-    give out
+    hold ret as invoke sig_ret_type using fn
+    choose
+        when want_value
+            choose
+                when ret is text{Nothing}
+                    invoke sem_fail using text{nothing_value}
+                otherwise
+                    give ret
+            finish choose
+        otherwise
+            give text{Nothing}
+    finish choose
 finish weave
 
-weave find_function giving Int
-    note{ current call's callee is looked up in fn_sig table (built in statements) }
-    give 0 minus 1
+weave type_of_list_lit taking id as Int gives Text
+    hold n as invoke node_count using id
+    choose
+        when n is 0
+            invoke sem_fail using text{empty_literal}
+            give invoke type_error
+    finish choose
+    vary elem as text{}
+    vary i as 0
+    repeat while i below n
+        hold child as invoke node_child using id, i
+        hold t as invoke type_of_expr using child
+        choose
+            when i is 0
+                set elem to t
+            when not (invoke type_is_error using t) and not (t is elem)
+                invoke sem_fail using text{heterogeneous_literal}
+        finish choose
+        set i to i plus 1
+    finish repeat
+    choose
+        when invoke type_is_error using elem
+            give invoke type_error
+        otherwise
+            give invoke type_list using elem
+    finish choose
+finish weave
+
+weave type_of_set_lit taking id as Int gives Text
+    hold n as invoke node_count using id
+    choose
+        when n is 0
+            invoke sem_fail using text{empty_literal}
+            give invoke type_error
+    finish choose
+    vary elem as text{}
+    vary i as 0
+    repeat while i below n
+        hold child as invoke node_child using id, i
+        hold t as invoke type_of_expr using child
+        choose
+            when i is 0
+                set elem to t
+            when not (invoke type_is_error using t) and not (t is elem)
+                invoke sem_fail using text{heterogeneous_literal}
+        finish choose
+        set i to i plus 1
+    finish repeat
+    choose
+        when invoke type_is_error using elem
+            give invoke type_error
+        otherwise
+            give invoke type_set using elem
+    finish choose
+finish weave
+
+weave type_of_map_lit taking id as Int gives Text
+    hold n as invoke node_count using id
+    choose
+        when n is 0
+            invoke sem_fail using text{empty_literal}
+            give invoke type_error
+    finish choose
+    vary key as text{}
+    vary val as text{}
+    vary i as 0
+    repeat while i below n
+        hold entry as invoke node_child using id, i
+        hold k as invoke type_of_expr using invoke node_child using entry, 0
+        hold v as invoke type_of_expr using invoke node_child using entry, 1
+        choose
+            when i is 0
+                set key to k
+                set val to v
+            otherwise
+                choose
+                    when not (invoke type_is_error using k) and not (k is key)
+                        invoke sem_fail using text{heterogeneous_literal}
+                finish choose
+                choose
+                    when not (invoke type_is_error using v) and not (v is val)
+                        invoke sem_fail using text{heterogeneous_literal}
+                finish choose
+        finish choose
+        set i to i plus 1
+    finish repeat
+    choose
+        when (invoke type_is_error using key) or (invoke type_is_error using val)
+            give invoke type_error
+        otherwise
+            give invoke type_map using key, val
+    finish choose
 finish weave
