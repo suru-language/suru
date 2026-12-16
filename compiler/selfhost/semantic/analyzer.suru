@@ -350,18 +350,18 @@ weave type_of_builtin taking call as Int, want_value as Bool gives Text
                 when not (n is 2)
                     invoke sem_fail using text{call_arity}
                 otherwise
-                    hold at as invoke arg_type using call, 0
+                    hold argt as invoke arg_type using call, 0
                     hold bt as invoke arg_type using call, 1
                     choose
-                        when not (invoke type_is_set using at) or not (invoke type_is_set using bt)
+                        when not (invoke type_is_set using argt) or not (invoke type_is_set using bt)
                             choose
-                                when not (invoke type_is_error using at) and not (invoke type_is_error using bt)
+                                when not (invoke type_is_error using argt) and not (invoke type_is_error using bt)
                                     invoke sem_fail using text{collection_type}
                             finish choose
-                        when not (at is bt)
+                        when not (argt is bt)
                             invoke sem_fail using text{argument_type}
                         otherwise
-                            set out to at
+                            set out to argt
                     finish choose
             finish choose
         when name is text{add} or name is text{discard}
@@ -472,7 +472,9 @@ weave type_of_expr taking id as Int gives Text
                     invoke sem_fail using text{undefined_identifier}
                     set t to invoke type_error
                 otherwise
-                    invoke sem_ref using name, sym, invoke node_line using id, invoke node_column using id
+                    hold sline as invoke node_line using id
+                    hold scol as invoke node_column using id
+                    invoke sem_ref using name, sym, sline, scol
                     set t to invoke sym_type_at using sym
             finish choose
         when kind is text{UNARY}
@@ -542,12 +544,12 @@ weave type_of_call taking call as Int, want_value as Bool gives Text
     finish choose
     vary i as 0
     repeat while i below got
-        hold at as invoke arg_type using call, i
+        hold argt as invoke arg_type using call, i
         choose
-            when not (invoke type_is_error using at)
+            when not (invoke type_is_error using argt)
                 hold want as invoke sig_param_type using fn, i
                 choose
-                    when not (at is want)
+                    when not (argt is want)
                         invoke sem_fail using text{argument_type}
                 finish choose
         finish choose
