@@ -120,13 +120,15 @@ weave check_give taking id as Int
         when sem_cur_ret is text{Nothing}
             choose
                 when has_expr
-                    invoke check_expr using invoke node_child using id, 0
+                    hold first_child as invoke node_child using id, 0
+                    invoke check_expr using first_child
                     invoke sem_fail using text{nothing_value}
             finish choose
         when not has_expr
             invoke sem_fail using text{return_type}
         otherwise
-            hold t as invoke type_of_expr using invoke node_child using id, 0
+            hold first_child as invoke node_child using id, 0
+            hold t as invoke type_of_expr using first_child
             choose
                 when not (invoke type_is_error using t) and not (t is sem_cur_ret)
                     invoke sem_fail using text{return_type}
@@ -223,7 +225,8 @@ weave check_statement taking id as Int
         when kind is text{ASSIGN}
             invoke check_assign using id
         when kind is text{SHOW}
-            hold t as invoke type_of_expr using invoke node_child using id, 0
+            hold shown as invoke node_child using id, 0
+            hold t as invoke type_of_expr using shown
             choose
                 when t is text{Nothing}
                     invoke sem_fail using text{nothing_value}
