@@ -420,7 +420,7 @@ weave check_program taking root as Int
     repeat while i below (invoke length using kids)
         hold child as kids at i
         choose
-            when invoke node_kind using child is text{VAR_DECL}
+            when (invoke node_kind using child) is text{VAR_DECL}
                 hold init as invoke node_child using child, 0
                 invoke check_expr using init
             when not ((invoke node_kind using child) is text{FUNC_DECL})
