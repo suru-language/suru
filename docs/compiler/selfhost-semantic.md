@@ -20,8 +20,9 @@ semantic units). It reuses the self-hosted lexer and parser to build ASTs.
 Modules are never discovered by enumerating the filesystem. The driver builds a
 registry (`stem -> path`) from the corpus it is about to analyze, then
 `resolve_modules` follows each file's `use` lines through that registry. A
-missing stem reports `unknown_module`; a cycle reports `import_cycle`; a parse
-failure inside an imported module reports `module_parse`.
+missing stem, an import cycle, or a parse failure inside an imported module all
+surface as `SEMERR parse` in the canonical output, matching the C analyzer,
+which prints the same class when `modules_load_program` returns NULL.
 
 Resolution then:
 
@@ -56,8 +57,9 @@ behavioral differences.
 `compiler/selfhost/units.semantic.manifest` and compares stdout byte-for-byte
 over `tests/selfhost/semantic_corpus.txt`. The corpus includes the examples, the
 valid and invalid program fixtures, the runtime-error fixtures, the dedicated
-selfhost fixtures, and the module fixture pair (`module_lib.suru` +
-`modules_use_share.suru`).
+selfhost fixtures, the module fixture pair (`module_lib.suru` +
+`modules_use_share.suru`), and module error cases (an import cycle and a missing
+module).
 
 Current result: byte-identical records for the whole corpus, including module
 resolution.

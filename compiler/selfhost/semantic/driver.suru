@@ -17,12 +17,7 @@ weave analyze_file taking path as Text
                     finish repeat
             finish choose
         otherwise
-            choose
-                when ps_failed
-                    show text{SEMERR parse}
-                otherwise
-                    show invoke join using text{SEMERR }, sem_error_class
-            finish choose
+            show text{SEMERR parse}
     finish choose
 finish weave
 
