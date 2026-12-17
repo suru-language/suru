@@ -262,8 +262,10 @@ finish weave
 weave parse_function gives Int
     hold line as invoke cur_line
     hold column as invoke cur_column
+    vary shared_ as false
     choose
         when invoke at_kind using text{TOK_SHARE}
+            set shared_ to true
             invoke advance_token
     finish choose
     invoke expect_kind using text{TOK_WEAVE}, text{weave}
@@ -273,6 +275,10 @@ weave parse_function gives Int
             give (0 minus 1)
     finish choose
     hold id as invoke node_new using text{FUNC_DECL}, name, text{}, text{}, text{}, line, column
+    choose
+        when shared_
+            invoke mark_shared using id
+    finish choose
     choose
         when invoke at_kind using text{TOK_TAKING}
             invoke advance_token
