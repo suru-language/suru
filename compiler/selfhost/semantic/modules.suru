@@ -12,6 +12,9 @@ vary mod_decls as empty Map of Text to List of Text
 vary mod_exports as empty Map of Text to List of Text
 vary mod_imports as empty Map of Text to List of Text
 vary mod_roots as empty List of Int
+vary mod_root_stems as empty List of Text
+vary mod_root_entry as empty List of Bool
+vary mod_entry_stem as text{}
 
 note{ mod_reset clears the registry (called once by the driver). }
 weave mod_reset
@@ -21,6 +24,9 @@ weave mod_reset
     set mod_visiting to empty List of Bool
     set mod_order to empty List of Text
     set mod_roots to empty List of Int
+    set mod_root_stems to empty List of Text
+    set mod_root_entry to empty List of Bool
+    set mod_entry_stem to text{}
     set mod_decls to empty Map of Text to List of Text
     set mod_exports to empty Map of Text to List of Text
     set mod_imports to empty Map of Text to List of Text
@@ -36,6 +42,9 @@ weave mod_load_reset
     finish repeat
     set mod_order to empty List of Text
     set mod_roots to empty List of Int
+    set mod_root_stems to empty List of Text
+    set mod_root_entry to empty List of Bool
+    set mod_entry_stem to text{}
     set mod_decls to empty Map of Text to List of Text
     set mod_exports to empty Map of Text to List of Text
     set mod_imports to empty Map of Text to List of Text
@@ -191,8 +200,32 @@ weave mod_error taking class as Text
     set sem_error_class to class
 finish weave
 
-note{ load_module: parse one module, register its declarations/exports/imports, }
-note{ then load its imports. Returns the module index or -1 on error. }
+note{ record_module: register one parsed root under `stem`, appending its }
+note{ declarations and shared exports. }
+weave record_module taking root as Int, stem as Text
+    hold uses as invoke module_uses
+    invoke insert using mod_imports, stem, uses
+    vary exports as empty List of Text
+    vary decls as empty List of Text
+    hold kids as invoke node_children using root
+    repeat each child in kids
+        hold kind as invoke node_kind using child
+        choose
+            when kind is text{FUNC_DECL} or kind is text{VAR_DECL}
+                hold name as invoke node_name using child
+                set decls to invoke name_push using decls, name
+                choose
+                    when invoke node_shared using child
+                        set exports to invoke name_push using exports, name
+                finish choose
+        finish choose
+    finish repeat
+    invoke insert using mod_decls, stem, decls
+    invoke insert using mod_exports, stem, exports
+finish weave
+
+note{ load_module: parse one module, register it, then load its imports. }
+note{ Returns the module index or -1 on error. }
 weave load_module taking stem as Text gives Int
     hold idx as invoke mod_index using stem
     choose
@@ -220,25 +253,10 @@ weave load_module taking stem as Text gives Int
             give 0 minus 1
     finish choose
     invoke append using mod_roots, root
+    invoke append using mod_root_stems, stem
+    invoke append using mod_root_entry, false
+    invoke record_module using root, stem
     hold uses as invoke module_uses
-    invoke insert using mod_imports, stem, uses
-    vary exports as empty List of Text
-    vary decls as empty List of Text
-    hold kids as invoke node_children using root
-    repeat each child in kids
-        hold kind as invoke node_kind using child
-        choose
-            when kind is text{FUNC_DECL} or kind is text{VAR_DECL}
-                hold name as invoke node_name using child
-                set decls to invoke name_push using decls, name
-                choose
-                    when invoke node_shared using child
-                        set exports to invoke name_push using exports, name
-                finish choose
-        finish choose
-    finish repeat
-    invoke insert using mod_decls, stem, decls
-    invoke insert using mod_exports, stem, exports
     repeat each dep in uses
         hold dep_idx as invoke load_module using dep
         choose
@@ -251,6 +269,29 @@ weave load_module taking stem as Text gives Int
     invoke set_loaded using idx, true
     invoke append using mod_order, stem
     give idx
+finish weave
+
+note{ mod_root_for: the AST root id parsed for module `stem`, or -1. }
+weave mod_root_for taking stem as Text gives Int
+    vary i as 0
+    vary found as 0 minus 1
+    repeat while i below (invoke length using mod_root_stems)
+        choose
+            when (mod_root_stems at i) is stem and found below 0
+                set found to i
+        finish choose
+        set i to i plus 1
+    finish repeat
+    choose
+        when found below 0
+            give 0 minus 1
+    finish choose
+    give mod_roots at found
+finish weave
+
+note{ mod_root_is_entry: whether module `stem` is the entry file. }
+weave mod_root_is_entry taking stem as Text gives Bool
+    give stem is mod_entry_stem
 finish weave
 
 note{ qualify_ref: resolve one reference name in module `mod`. Local names and }
@@ -285,7 +326,28 @@ weave qualify_ref taking mod as Text, is_entry as Bool, locals as List of Text, 
     give name
 finish weave
 
-note{ rewrite_tree: qualify identifier and call references in a parsed AST. }
+note{ qualify_decls: rename a non-entry module's top-level declarations to }
+note{ `stem.name`, matching reference qualification. Locals stay untouched. }
+weave qualify_decls taking root as Int, stem as Text, is_entry as Bool
+    choose
+        when not is_entry
+            hold kids as invoke node_children using root
+            repeat each child in kids
+                hold kind as invoke node_kind using child
+                choose
+                    when kind is text{FUNC_DECL} or kind is text{VAR_DECL}
+                        hold nm as invoke node_name using child
+                        choose
+                            when not (invoke has_dot using nm)
+                                hold q as invoke join using stem, text{.}, nm
+                                invoke replace using ast_name, child, q
+                        finish choose
+                finish choose
+            finish repeat
+    finish choose
+finish weave
+
+note{ rewrite_node: qualify identifier and call references in a parsed AST. }
 note{ Loop and arm bodies introduce locals; function params are locals. }
 weave rewrite_node taking mod as Text, is_entry as Bool, locals as List of Text, id as Int
     hold kind as invoke node_kind using id
@@ -325,11 +387,12 @@ weave rewrite_node taking mod as Text, is_entry as Bool, locals as List of Text,
     finish repeat
 finish weave
 
-note{ resolve_modules: load every use of the entry file (in order), then rewrite }
-note{ all module roots in place. Returns true when resolution succeeded. }
+note{ resolve_modules: load every use of the entry file, then rewrite every }
+note{ parsed root under its own module identity. Returns true on success. }
 weave resolve_modules taking entry_path as Text gives Bool
     invoke mod_load_reset
     hold entry_stem as invoke stem_of_path using entry_path
+    set mod_entry_stem to entry_stem
     hold entry_idx as invoke mod_index using entry_stem
     vary ok as true
     choose
@@ -343,25 +406,10 @@ weave resolve_modules taking entry_path as Text gives Bool
                     set ok to false
                 otherwise
                     invoke append using mod_roots, root
+                    invoke append using mod_root_stems, entry_stem
+                    invoke append using mod_root_entry, true
+                    invoke record_module using root, entry_stem
                     hold uses as invoke module_uses
-                    invoke insert using mod_imports, entry_stem, uses
-                    vary exports as empty List of Text
-                    vary decls as empty List of Text
-                    hold kids as invoke node_children using root
-                    repeat each child in kids
-                        hold kind as invoke node_kind using child
-                        choose
-                            when kind is text{FUNC_DECL} or kind is text{VAR_DECL}
-                                hold name as invoke node_name using child
-                                set decls to invoke name_push using decls, name
-                                choose
-                                    when invoke node_shared using child
-                                        set exports to invoke name_push using exports, name
-                                finish choose
-                        finish choose
-                    finish repeat
-                    invoke insert using mod_decls, entry_stem, decls
-                    invoke insert using mod_exports, entry_stem, exports
                     repeat each dep in uses
                         hold dep_idx as invoke load_module using dep
                         choose
@@ -369,11 +417,58 @@ weave resolve_modules taking entry_path as Text gives Bool
                                 set ok to false
                         finish choose
                     finish repeat
-                    choose
-                        when ok
-                            invoke rewrite_node using entry_stem, true, empty List of Text, root
-                    finish choose
             finish choose
     finish choose
+    choose
+        when ok
+            vary i as 0
+            repeat while i below (invoke length using mod_root_stems)
+                hold stem as mod_root_stems at i
+                invoke qualify_decls using mod_roots at i, stem, (stem is mod_entry_stem)
+                invoke rewrite_node using stem, (stem is mod_entry_stem), empty List of Text, mod_roots at i
+                set i to i plus 1
+            finish repeat
+    finish choose
     give ok
+finish weave
+
+note{ build_merged: assemble one PROGRAM node from every module root, }
+note{ dependencies first (functions then body), matching the C merge order. }
+weave build_merged gives Int
+    hold merged as invoke node_new using text{PROGRAM}, text{}, text{}, text{}, text{}, 0, 0
+    vary order as empty List of Text
+    repeat each stem in mod_order
+        invoke append using order, stem
+    finish repeat
+    choose
+        when not (invoke name_in using order, mod_entry_stem)
+            invoke append using order, mod_entry_stem
+    finish choose
+    repeat each stem2 in order
+        hold root as invoke mod_root_for using stem2
+        choose
+            when root at least 0
+                hold kids as invoke node_children using root
+                repeat each child in kids
+                    choose
+                        when (invoke node_kind using child) is text{FUNC_DECL}
+                            invoke node_add_child using merged, child
+                    finish choose
+                finish repeat
+        finish choose
+    finish repeat
+    repeat each stem3 in order
+        hold root2 as invoke mod_root_for using stem3
+        choose
+            when root2 at least 0
+                hold kids2 as invoke node_children using root2
+                repeat each child2 in kids2
+                    choose
+                        when not ((invoke node_kind using child2) is text{FUNC_DECL})
+                            invoke node_add_child using merged, child2
+                    finish choose
+                finish repeat
+        finish choose
+    finish repeat
+    give merged
 finish weave

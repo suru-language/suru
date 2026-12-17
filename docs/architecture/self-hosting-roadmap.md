@@ -9,7 +9,7 @@ component on shared fixtures.
 |-------|-----------|---------------|
 | 1 | Lexer | **Prototype complete.** `compiler/selfhost/lexer` matches the C lexer's canonical output, including `use`/`share` keywords and `.`. |
 | 2 | Parser | **Prototype complete.** `compiler/selfhost/parser` covers the 0.8 grammar (`use`, `share`, dotted module references) and matches the C parser's canonical AST records on the shared corpus. |
-| 3 | Type checker / semantic analysis | **Prototype complete.** `compiler/selfhost/semantic` matches the C analyzer's canonical semantic records on the shared corpus (single-file scope; no module resolution yet). |
+| 3 | Type checker / semantic analysis | **Prototype complete.** `compiler/selfhost/semantic` matches the C analyzer's canonical semantic records on the shared corpus, including `use`/`share` module resolution over a corpus-supplied registry. |
 | 4 | IR construction | Not started |
 | 5 | IR verification | Not started |
 | 6 | Optimization | Not started |

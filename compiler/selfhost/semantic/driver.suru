@@ -5,31 +5,23 @@ note{ corpus's own directory, so no filesystem enumeration is needed. }
 weave analyze_file taking path as Text
     vary ok as invoke resolve_modules using path
     choose
-        when not ok
+        when ok
+            hold root as invoke build_merged
+            invoke check_program using root
+            choose
+                when sem_failed
+                    show invoke join using text{SEMERR }, sem_error_class
+                otherwise
+                    repeat each record in sem_refs
+                        show record
+                    finish repeat
+            finish choose
+        otherwise
             choose
                 when ps_failed
                     show text{SEMERR parse}
                 otherwise
                     show invoke join using text{SEMERR }, sem_error_class
-            finish choose
-        otherwise
-            hold source as invoke read_text using path
-            hold tokens as invoke lex_tokens_of using source
-            invoke parser_reset using tokens, path
-            hold root as invoke parse_program
-            choose
-                when ps_failed
-                    show text{SEMERR parse}
-                otherwise
-                    invoke check_program using root
-                    choose
-                        when sem_failed
-                            show invoke join using text{SEMERR }, sem_error_class
-                        otherwise
-                            repeat each record in sem_refs
-                                show record
-                            finish repeat
-                    finish choose
             finish choose
     finish choose
 finish weave
@@ -39,14 +31,10 @@ weave print_semantic_file taking path as Text
     invoke analyze_file using path
 finish weave
 
-vary corpus_entries as empty List of Text
-
 weave register_corpus_modules taking corpus as List of Text
-    hold dir as invoke dir_of_path using corpus at 0
     repeat each entry in corpus
         hold stem as invoke stem_of_path using entry
-        hold module_path as invoke join using dir, text{/}, stem, text{.suru}
-        invoke mod_register using stem, module_path
+        invoke mod_register using stem, entry
     finish repeat
 finish weave
 
