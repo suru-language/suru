@@ -95,7 +95,7 @@ weave lower_stmt taking id as Int
             choose
                 when (invoke length using ir_exit_labels) above 0
                     hold ex as ir_exit_labels at ((invoke length using ir_exit_labels) minus 1)
-                    invoke emit using invoke join using text{  br }, (invoke label_text using ex)
+                    invoke emit using (invoke join using text{  br }, (invoke label_text using ex))
             finish choose
     finish choose
 finish weave
@@ -109,13 +109,13 @@ weave lower_repeat taking id as Int
     hold cond_l as invoke new_label
     hold body_l as invoke new_label
     hold exit_l as invoke new_label
-    invoke emit using invoke join using text{  br }, (invoke loop_name using text{loop_cond}, cond_l)
-    invoke emit using invoke join using loop_name using text{loop_cond}, cond_l, text{:}
+    invoke emit using (invoke join using text{  br }, (invoke loop_name using text{loop_cond}, cond_l))
+    invoke emit using (invoke join using (invoke loop_name using text{loop_cond}, cond_l), text{:})
     hold c as invoke node_child using id, 0
     invoke lower_expr using c
     hold ct as ir_rt
-    invoke emit using invoke join using text{  br }, (invoke temp_text using ct), text{, }, (invoke loop_name using text{loop_body}, body_l), text{, }, (invoke loop_name using text{loop_exit}, exit_l)
-    invoke emit using invoke join using loop_name using text{loop_body}, body_l, text{:}
+    invoke emit using (invoke join using text{  br }, (invoke temp_text using ct), text{, }, (invoke loop_name using text{loop_body}, body_l), text{, }, (invoke loop_name using text{loop_exit}, exit_l))
+    invoke emit using (invoke join using (invoke loop_name using text{loop_body}, body_l), text{:})
     invoke append using ir_exit_labels, exit_l
     hold kids as invoke node_children using id
     vary i as 1
@@ -124,8 +124,8 @@ weave lower_repeat taking id as Int
         set i to i plus 1
     finish repeat
     invoke remove using ir_exit_labels, (invoke length using ir_exit_labels) minus 1
-    invoke emit using invoke join using text{  br }, (invoke loop_name using text{loop_cond}, cond_l)
-    invoke emit using invoke join using loop_name using text{loop_exit}, exit_l, text{:}
+    invoke emit using (invoke join using text{  br }, (invoke loop_name using text{loop_cond}, cond_l))
+    invoke emit using (invoke join using (invoke loop_name using text{loop_exit}, exit_l), text{:})
 finish weave
 
 weave loop_name taking prefix as Text, l as Int gives Text
