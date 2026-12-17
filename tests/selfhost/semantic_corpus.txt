@@ -32,3 +32,5 @@ tests/selfhost/fixtures/module_lib.suru
 tests/selfhost/fixtures/modules_use_share.suru
 tests/selfhost/fixtures/cycle_a.suru
 tests/selfhost/fixtures/missing_module.suru
+tests/selfhost/fixtures/module_counter.suru
+tests/selfhost/fixtures/modules_counter.suru
