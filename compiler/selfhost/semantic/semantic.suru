@@ -398,6 +398,10 @@ weave check_program taking root as Int
                     when (invoke length using sret) is 0
                         set sret to text{Nothing}
                 finish choose
+                choose
+                    when (invoke sig_lookup using sname) at least 0
+                        invoke sem_fail using text{duplicate_function}
+                finish choose
                 hold nparams as invoke param_count using child
                 invoke sig_add using sname, sret, nparams, child
         finish choose
