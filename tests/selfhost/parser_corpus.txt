@@ -33,3 +33,5 @@ tests/selfhost/fixtures/cycle_a.suru
 tests/selfhost/fixtures/cycle_b.suru
 tests/selfhost/fixtures/missing_module.suru
 tests/selfhost/fixtures/modules_counter.suru
+tests/selfhost/fixtures/modules_badarg.suru
+tests/selfhost/fixtures/modules_arity.suru

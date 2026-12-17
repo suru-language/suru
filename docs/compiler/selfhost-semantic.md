@@ -57,9 +57,10 @@ behavioral differences.
 `compiler/selfhost/units.semantic.manifest` and compares stdout byte-for-byte
 over `tests/selfhost/semantic_corpus.txt`. The corpus includes the examples, the
 valid and invalid program fixtures, the runtime-error fixtures, the dedicated
-selfhost fixtures, the module fixture pair (`module_lib.suru` +
-`modules_use_share.suru`), and module error cases (an import cycle and a missing
-module).
+selfhost fixtures, the module fixture pairs (`module_lib.suru` + `modules_use_share.suru`,
+`module_counter.suru` + `modules_counter.suru`, `module_typed.suru` +
+`modules_badarg.suru`/`modules_arity.suru`), and module error cases (an import
+cycle and a missing module).
 
 Current result: byte-identical records for the whole corpus, including module
 resolution.

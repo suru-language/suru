@@ -35,8 +35,8 @@ static const char *error_class(const char *msg) {
     if (strstr(msg, "requires Int operands")) return "operand_type";
     if (strstr(msg, "requires Bool operands")) return "operand_type";
     if (strstr(msg, "same type")) return "operand_type";
-    if (strstr(msg, "argument")) return "argument_type";
     if (strstr(msg, "expects")) return "call_arity";
+    if (strstr(msg, "argument")) return "argument_type";
     if (strstr(msg, "requires a List")) return "collection_type";
     if (strstr(msg, "requires a Map")) return "collection_type";
     if (strstr(msg, "requires a Set")) return "collection_type";
