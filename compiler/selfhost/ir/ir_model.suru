@@ -41,6 +41,8 @@ weave ir_reset_temps
     set ir_params to empty Map of Text to Text
     set ir_locals to empty Map of Text to Int
     set ir_local_types to empty Map of Text to Text
+    set ir_fn_ret to empty Map of Text to Text
+    set ir_local_types to empty Map of Text to Text
     set ir_in_fn to false
     set ir_local_slot to 1000
     set ir_fn_header to text{}
