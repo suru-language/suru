@@ -48,7 +48,8 @@ weave register_corpus_modules taking corpus as List of Text
     hold dir as invoke dir_of_path using corpus at 0
     repeat each entry in corpus
         hold stem as invoke stem_of_path using entry
-        invoke mod_register using stem, invoke join using dir, text{/}, stem, text{.suru}
+        hold module_path as invoke join using dir, text{/}, stem, text{.suru}
+        invoke mod_register using stem, module_path
     finish repeat
 finish weave
 
