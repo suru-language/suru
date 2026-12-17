@@ -42,6 +42,20 @@ weave parser_reset taking tokens as List of Map of Text to Text, file as Text
     set ps_shared to empty Map of Text to Bool
 finish weave
 
+note{ parser_reset_keep_ast: start a new file without clearing the AST arena, }
+note{ so roots parsed earlier stay valid for merged analysis. }
+weave parser_reset_keep_ast taking tokens as List of Map of Text to Text, file as Text
+    set ps_tokens to tokens
+    set ps_pos to 0
+    set ps_file to file
+    set ps_failed to false
+    set ps_error_class to text{parse}
+    set ps_error_line to 0
+    set ps_error_column to 0
+    set ps_depth to 0
+    set ps_uses to empty List of Text
+finish weave
+
 weave parser_fail taking class as Text, line as Int, column as Int
     choose
         when not ps_failed
