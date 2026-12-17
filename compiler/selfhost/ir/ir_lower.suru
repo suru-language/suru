@@ -643,8 +643,11 @@ weave lower_builtin taking id as Int, name as Text
             vary i as 1
             repeat while i below (invoke length using kids)
                 invoke lower_expr using (kids at i)
-                hold bt as invoke materialize_expr
+                hold bk as ir_rkind
+                hold bt2 as ir_rt
+                hold bw as ir_rraw
                 hold at2 as invoke materialize_saved using ak, acc, aw
+                hold bt as invoke materialize_saved using bk, bt2, bw
                 hold t as invoke new_temp
                 invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = text.join }, (invoke temp_text using at2), text{, }, (invoke temp_text using bt))
                 set ak to text{temp}
