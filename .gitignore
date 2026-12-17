@@ -17,3 +17,6 @@ Testing/
 # Editor
 .DS_Store
 .kilo/
+
+# Reports
+reports/
