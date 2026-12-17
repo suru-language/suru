@@ -3,7 +3,8 @@ note{ Self-hosted parser driver: lex, parse, print a canonical S-expression. }
 weave node_sexpr taking id as Int gives Text
     vary parts as empty List of Text
     invoke append using parts, text{(} 
-    invoke append using parts, invoke node_kind using id
+    hold kind as invoke node_kind using id
+    invoke append using parts, kind
     hold name as invoke node_name using id
     choose
         when (invoke length using name) above 0
@@ -11,31 +12,46 @@ weave node_sexpr taking id as Int gives Text
             invoke append using parts, invoke escape_node_attr using name
             invoke append using parts, text{"}
     finish choose
-    hold value as invoke node_value using id
     choose
-        when (invoke length using value) above 0
-            invoke append using parts, text{ "}
-            invoke append using parts, invoke escape_node_attr using value
-            invoke append using parts, text{"}
+        when kind is text{FUNC_DECL}
+            invoke append using parts, text{ }
+            invoke append using parts, invoke text_of using invoke node_line using id
+            invoke append using parts, text{ }
+            invoke append using parts, invoke text_of using invoke node_column using id
+            hold ret as invoke node_type using id
+            choose
+                when (invoke length using ret) above 0
+                    invoke append using parts, text{ "}
+                    invoke append using parts, invoke escape_node_attr using ret
+                    invoke append using parts, text{"}
+            finish choose
+        otherwise
+            hold value as invoke node_value using id
+            choose
+                when (invoke length using value) above 0
+                    invoke append using parts, text{ "}
+                    invoke append using parts, invoke escape_node_attr using value
+                    invoke append using parts, text{"}
+            finish choose
+            hold node_type as invoke node_type using id
+            choose
+                when (invoke length using node_type) above 0
+                    invoke append using parts, text{ "}
+                    invoke append using parts, invoke escape_node_attr using node_type
+                    invoke append using parts, text{"}
+            finish choose
+            hold op as invoke node_op using id
+            choose
+                when (invoke length using op) above 0
+                    invoke append using parts, text{ "}
+                    invoke append using parts, invoke escape_node_attr using op
+                    invoke append using parts, text{"}
+            finish choose
+            invoke append using parts, text{ }
+            invoke append using parts, invoke text_of using invoke node_line using id
+            invoke append using parts, text{ }
+            invoke append using parts, invoke text_of using invoke node_column using id
     finish choose
-    hold node_type as invoke node_type using id
-    choose
-        when (invoke length using node_type) above 0
-            invoke append using parts, text{ "}
-            invoke append using parts, invoke escape_node_attr using node_type
-            invoke append using parts, text{"}
-    finish choose
-    hold op as invoke node_op using id
-    choose
-        when (invoke length using op) above 0
-            invoke append using parts, text{ "}
-            invoke append using parts, invoke escape_node_attr using op
-            invoke append using parts, text{"}
-    finish choose
-    invoke append using parts, text{ }
-    invoke append using parts, invoke text_of using invoke node_line using id
-    invoke append using parts, text{ }
-    invoke append using parts, invoke text_of using invoke node_column using id
     hold children as invoke node_children using id
     repeat each child in children
         invoke append using parts, text{ }
