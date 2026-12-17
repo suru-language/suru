@@ -1,8 +1,13 @@
-note{ SURU self-hosted IR model: canonical text emission state. }
-note{ Instructions are emitted as text lines; temps, labels, and global slots }
-note{ are numbered to match the C reference lowering exactly. }
+note{ SURU self-hosted IR model: basic-block emission state. }
+note{ Instructions are emitted into named blocks; blocks print in creation }
+note{ order, matching the C reference lowering. Temps, labels, and global }
+note{ slots use the same numbering. }
 
 vary ir_lines as empty List of Text
+vary ir_fn_header as text{}
+vary ir_block_names as empty List of Text
+vary ir_block_lines as empty Map of Text to List of Text
+vary ir_cur as text{}
 vary ir_temp as 0
 vary ir_slot as 0
 vary ir_label as 0
@@ -25,21 +30,41 @@ weave ir_reset_temps
     set ir_temp to 0
     set ir_label to 0
     set ir_exit_labels to empty List of Int
+    set ir_fn_header to text{}
+    set ir_block_names to empty List of Text
+    set ir_block_lines to empty Map of Text to List of Text
+    set ir_cur to text{}
 finish weave
 
 weave emit taking line as Text
-    invoke append using ir_lines, line
+    vary lines as invoke get using ir_block_lines, ir_cur
+    invoke append using lines, line
+    invoke replace using ir_block_lines, ir_cur, lines
+finish weave
+
+weave set_block taking name as Text
+    set ir_cur to name
+finish weave
+
+note{ start_entry: create the entry block. }
+weave start_entry
+    invoke append using ir_block_names, text{entry}
+    invoke insert using ir_block_lines, text{entry}, empty List of Text
+    set ir_cur to text{entry}
+finish weave
+
+weave new_block taking prefix as Text gives Text
+    set ir_label to ir_label plus 1
+    hold name as invoke join using prefix, (invoke text_of using ir_label)
+    invoke append using ir_block_names, name
+    invoke insert using ir_block_lines, name, empty List of Text
+    give name
 finish weave
 
 weave new_temp gives Int
     hold t as ir_temp
     set ir_temp to ir_temp plus 1
     give t
-finish weave
-
-weave new_label gives Int
-    set ir_label to ir_label plus 1
-    give ir_label
 finish weave
 
 weave new_slot taking name as Text, t as Text gives Int
@@ -98,7 +123,6 @@ weave ir_escape taking s as Text gives Text
     give invoke gather using out
 finish weave
 
-note{ binop_name: C IR mnemonic for a SURU operator, and result type. }
 weave binop_name taking op as Text gives Text
     choose
         when op is text{plus}
@@ -141,4 +165,17 @@ weave binop_result taking op as Text gives Text
             give text{Bool}
     finish choose
     give text{Int}
+finish weave
+
+note{ flush_fn: append the current function's header, blocks, and blank line }
+note{ to ir_lines in creation order. }
+weave flush_fn
+    invoke append using ir_lines, ir_fn_header
+    repeat each name in ir_block_names
+        invoke append using ir_lines, invoke join using name, text{:}
+        repeat each line in invoke get using ir_block_lines, name
+            invoke append using ir_lines, line
+        finish repeat
+    finish repeat
+    invoke append using ir_lines, text{}
 finish weave
