@@ -281,6 +281,130 @@ finish weave
 note{ lower_each: snapshot/index hidden slots, cond/body/step/exit blocks. }
 weave type_element_of taking t as Text gives Text
     hold n as invoke length using t
+    vary start as 0
+    vary stop as n
+    vary i as 0
+    repeat while i plus 3 below n
+        choose
+            when (invoke at using t, i) is text{ } and (invoke at using t, i plus 1) is text{o} and (invoke at using t, i plus 2) is text{f} and (invoke at using t, i plus 3) is text{ }
+                set start to i plus 4
+                leave repeat
+        finish choose
+        set i to i plus 1
+    finish repeat
+    vary j as start
+    repeat while j plus 3 below n
+        choose
+            when (invoke at using t, j) is text{ } and (invoke at using t, j plus 1) is text{t} and (invoke at using t, j plus 2) is text{o} and (invoke at using t, j plus 3) is text{ }
+                set stop to j
+                leave repeat
+        finish choose
+        set j to j plus 1
+    finish repeat
+    vary out as empty List of Text
+    vary k as start
+    repeat while k below stop
+        invoke append using out, (invoke at using t, k)
+        set k to k plus 1
+    finish repeat
+    give invoke gather using out
+finish weave
+
+weave lower_stmt taking id as Int
+    hold kind as invoke node_kind using id
+    choose
+        when kind is text{VAR_DECL}
+            hold name as invoke node_name using id
+            hold init as invoke node_child using id, 0
+            invoke lower_expr using init
+            hold t as invoke materialize_expr
+            hold ty as ir_rtype
+            choose
+                when ir_in_fn
+                    hold slot as ir_local_slot
+                    set ir_local_slot to ir_local_slot plus 1
+                    invoke insert using ir_locals, name, slot
+                    invoke insert using ir_local_types, name, ty
+                    invoke emit using (invoke join using text{  store }, (invoke slot_text using name, slot), text{, }, (invoke temp_text using t))
+                otherwise
+                    vary s as invoke slot_of using name
+                    choose
+                        when s below 0
+                            set s to invoke new_slot using name, ty
+                    finish choose
+                    invoke emit using (invoke join using text{  global.init }, (invoke slot_text using name, s), text{, }, (invoke temp_text using t))
+            finish choose
+        when kind is text{ASSIGN}
+            hold name as invoke node_name using id
+            hold expr as invoke node_child using id, 0
+            invoke lower_expr using expr
+            hold t as invoke materialize_expr
+            choose
+                when invoke contains using ir_locals, name
+                    invoke emit using (invoke join using text{  store }, (invoke slot_text using name, (invoke get using ir_locals, name)), text{, }, (invoke temp_text using t))
+                otherwise
+                    hold s as invoke slot_of using name
+                    invoke emit using (invoke join using text{  global.store }, (invoke slot_text using name, s), text{, }, (invoke temp_text using t))
+            finish choose
+        when kind is text{SHOW}
+            hold expr2 as invoke node_child using id, 0
+            invoke lower_expr using expr2
+            hold t2 as invoke materialize_expr
+            hold ty2 as ir_rtype
+            invoke emit using (invoke join using text{  show }, (invoke temp_text using t2), text{ (}, ty2, text{)})
+        when kind is text{GIVE}
+            hold n as invoke node_count using id
+            choose
+                when n above 0
+                    hold expr3 as invoke node_child using id, 0
+                    invoke lower_expr using expr3
+                    hold t3 as invoke materialize_expr
+                    invoke emit using (invoke join using text{  ret }, (invoke temp_text using t3))
+                otherwise
+                    invoke emit using text{  ret}
+            finish choose
+        when kind is text{INVOKE}
+            hold name2 as invoke node_name using id
+            hold args2 as invoke lower_args using id
+            invoke emit using (invoke join using text{  call }, name2, text{(}, args2, text{)})
+        when kind is text{REPEAT}
+            invoke lower_repeat using id
+        when kind is text{CHOOSE}
+            invoke lower_choose using id
+        when kind is text{LEAVE}
+            choose
+                when (invoke length using ir_exit_labels) above 0
+                    hold ex as ir_exit_labels at ((invoke length using ir_exit_labels) minus 1)
+                    invoke emit using (invoke join using text{  br }, ex)
+            finish choose
+        when kind is text{SKIP}
+            choose
+                when (invoke length using ir_continue_labels) above 0
+                    hold cont as ir_continue_labels at ((invoke length using ir_continue_labels) minus 1)
+                    invoke emit using (invoke join using text{  br }, cont)
+            finish choose
+        when kind is text{EACH}
+            invoke lower_each using id
+    finish choose
+finish weave
+
+weave type_prefix_text taking t as Text gives Text
+    hold n as invoke length using t
+    vary k as text{}
+    choose
+        when n at least 7 and (invoke at using t, 0) is text{L}
+            set k to text{List}
+        when n at least 6 and (invoke at using t, 0) is text{S}
+            set k to text{Set}
+        when n at least 6 and (invoke at using t, 0) is text{M}
+            set k to text{Map}
+    finish choose
+    give k
+finish weave
+
+note{ lower_each: snapshot/index hidden slots, cond/body/step/exit blocks. }
+weave type_element_of taking t as Text gives Text
+    hold n as invoke length using t
     vary cut as 0 minus 1
     vary i as 0
     repeat while i below n
