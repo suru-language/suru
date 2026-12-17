@@ -284,7 +284,19 @@ weave lower_each taking id as Int
     invoke lower_expr using iter
     hold t_iter as invoke materialize_expr
     hold ty as ir_rtype
+    hold vname as invoke node_name using id
+    hold vtype as invoke infer_type using id
+    hold prefix as invoke type_prefix_text using ty
+    vary at_op as text{list.at}
+    choose
+        when prefix is text{Set}
+            set at_op to text{set.at}
+        when prefix is text{Map}
+            set at_op to text{map.key_at}
+    finish choose
     hold snap as invoke hidden_slot using text{$each_snapshot}
+    hold vslot as invoke user_var using vname, vtype
+    hold idx as invoke hidden_slot using text{$each_index}
     invoke emit using (invoke join using text{  store }, snap, text{, }, (invoke temp_text using t_iter))
     hold t_snap as invoke new_temp
     invoke emit using (invoke join using text{  }, (invoke temp_text using t_snap), text{ = load }, snap)
@@ -310,19 +322,7 @@ weave lower_each taking id as Int
     hold t_b as invoke new_temp
     invoke emit using (invoke join using text{  }, (invoke temp_text using t_b), text{ = load }, snap)
     hold elem_t as invoke new_temp
-    hold prefix as invoke type_prefix_text using ty
-    hold vname as invoke node_name using id
-    hold vtype as invoke infer_type using id
-    vary at_op as text{list.at}
-    choose
-        when prefix is text{Set}
-            set at_op to text{set.at}
-        when prefix is text{Map}
-            set at_op to text{map.key_at}
-    finish choose
     invoke emit using (invoke join using text{  }, (invoke temp_text using elem_t), text{ = }, at_op, text{ }, (invoke temp_text using t_b), text{, }, (invoke temp_text using t_a))
-    hold vslot as invoke user_var using vname, vtype
-    hold idx as invoke hidden_slot using text{$each_index}
     invoke emit using (invoke join using text{  store }, (invoke slot_text using vname, vslot), text{, }, (invoke temp_text using elem_t))
     invoke append using ir_continue_labels, step_b
     invoke append using ir_exit_labels, exit_b
