@@ -36,3 +36,9 @@ kinds, values, line/column positions, and error classes for that corpus.
 `invoke at using text, index` is O(n) in code points, so the prototype is
 quadratic on large inputs. This is acceptable for a prototype; a shared cursor
 or slicing primitive is a future optimization.
+
+## See also
+
+The self-hosted parser is documented in `selfhost-parser.md` and the
+self-hosted semantic analyzer (including `use`/`share` module resolution) in
+`selfhost-semantic.md`.
