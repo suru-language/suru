@@ -60,3 +60,8 @@ tests/selfhost/fixtures/bi_read_text_bad.suru
 tests/selfhost/fixtures/bi_union_nonset.suru
 tests/selfhost/fixtures/bi_replace_bad.suru
 tests/selfhost/fixtures/semi_dup_fn.suru
+tests/selfhost/fixtures/semi_give_in_nothing.suru
+tests/selfhost/fixtures/semi_give_missing.suru
+tests/selfhost/fixtures/nested_invoke_args.suru
+tests/selfhost/fixtures/global_in_fn.suru
+tests/selfhost/fixtures/unicode_text.suru

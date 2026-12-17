@@ -1,0 +1,7 @@
+vary count as 0
+weave bump
+    set count to count plus 1
+finish weave
+invoke bump
+invoke bump
+show count

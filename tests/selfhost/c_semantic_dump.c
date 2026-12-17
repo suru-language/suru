@@ -49,6 +49,8 @@ static const char *error_class(const char *msg) {
     if (strstr(msg, "requires a Set")) return "collection_type";
     if (strstr(msg, "cannot mutate")) return "immutable_mutation";
     if (strstr(msg, "returns Nothing")) return "nothing_value";
+    if (strstr(msg, "Nothing function")) return "nothing_value";
+    if (strstr(msg, "bare 'give'")) return "return_type";
     if (strstr(msg, "cannot display")) return "nothing_value";
     if (strstr(msg, "outside a loop")) return "loop_control";
     if (strstr(msg, "outside a function")) return "return_context";

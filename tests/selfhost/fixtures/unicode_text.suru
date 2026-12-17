@@ -1,0 +1,3 @@
+hold t as text{naïve ☃ 日本}
+show invoke length using t
+show invoke at using t, 5

@@ -1,0 +1,7 @@
+weave g taking n as Int gives Int
+    give n plus 1
+finish weave
+weave f taking n as Int gives Int
+    give n times 2
+finish weave
+show invoke f using (invoke g using 3)
