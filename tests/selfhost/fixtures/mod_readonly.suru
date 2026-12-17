@@ -1,0 +1,4 @@
+share hold base as 10
+share weave plusbase taking n as Int gives Int
+    give n plus base
+finish weave

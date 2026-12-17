@@ -1,0 +1,4 @@
+use m_leaf
+share weave mid taking n as Int gives Int
+    give invoke m_leaf.leaf using n
+finish weave

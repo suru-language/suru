@@ -1,0 +1,3 @@
+hold a as list{1}
+hold b as list{1}
+show a is b

@@ -1,0 +1,4 @@
+weave sum taking xs as List of Int gives Int
+    give invoke length using xs
+finish weave
+show invoke sum using set{1}

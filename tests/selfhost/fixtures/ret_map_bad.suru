@@ -1,0 +1,3 @@
+weave f gives Map of Int to Text
+    give list{1}
+finish weave

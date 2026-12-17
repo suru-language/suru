@@ -1,0 +1,2 @@
+use m_mid
+show invoke m_mid.mid using 2

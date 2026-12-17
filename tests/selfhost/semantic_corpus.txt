@@ -65,3 +65,13 @@ tests/selfhost/fixtures/semi_give_missing.suru
 tests/selfhost/fixtures/nested_invoke_args.suru
 tests/selfhost/fixtures/global_in_fn.suru
 tests/selfhost/fixtures/unicode_text.suru
+tests/selfhost/fixtures/mod_privlib.suru
+tests/selfhost/fixtures/mod_use_privlib.suru
+tests/selfhost/fixtures/mod_leaf.suru
+tests/selfhost/fixtures/mod_mid.suru
+tests/selfhost/fixtures/mod_use_mid.suru
+tests/selfhost/fixtures/mod_readonly.suru
+tests/selfhost/fixtures/mod_use_readonly.suru
+tests/selfhost/fixtures/ret_map_bad.suru
+tests/selfhost/fixtures/arg_collection_bad.suru
+tests/selfhost/fixtures/coll_equality.suru
