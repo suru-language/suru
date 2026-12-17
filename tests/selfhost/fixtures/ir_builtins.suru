@@ -1,0 +1,15 @@
+hold xs as list{1, 2}
+show invoke length using xs
+hold m as map{1 to text{a}}
+show invoke get using m, 1
+show invoke join using text{a}, text{b}
+show invoke text_of using 3
+hold t as text{abc}
+show invoke at using t, 1
+show invoke gather using list{text{a}, text{b}}
+hold s as set{3,1}
+show invoke sorted using s
+show invoke union using s, set{2}
+show invoke intersection using s, set{2}
+show invoke difference using s, set{2}
+show invoke contains using m, 1

@@ -14,3 +14,5 @@ tests/selfhost/fixtures/ir_each_text.suru
 tests/selfhost/fixtures/ir_skip_repeat.suru
 tests/selfhost/fixtures/ir_mutations.suru
 tests/selfhost/fixtures/ir_mutations_local.suru
+tests/selfhost/fixtures/ir_builtins.suru
+tests/selfhost/fixtures/ir_builtins_text.suru

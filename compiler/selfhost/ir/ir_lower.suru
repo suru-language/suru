@@ -82,6 +82,31 @@ weave infer_type taking id as Int gives Text
     give text{<error>}
 finish weave
 
+weave type_value_of taking t as Text gives Text
+    hold n as invoke length using t
+    vary cut as 0 minus 1
+    vary i as 0
+    repeat while i plus 3 below n
+        choose
+            when (invoke at using t, i) is text{ } and (invoke at using t, i plus 1) is text{t} and (invoke at using t, i plus 2) is text{o} and (invoke at using t, i plus 3) is text{ }
+                set cut to i plus 4
+                leave repeat
+        finish choose
+        set i to i plus 1
+    finish repeat
+    choose
+        when cut below 0
+            give text{}
+    finish choose
+    vary out as empty List of Text
+    vary k as cut
+    repeat while k below n
+        invoke append using out, (invoke at using t, k)
+        set k to k plus 1
+    finish repeat
+    give invoke gather using out
+finish weave
+
 weave lower_expr taking id as Int
     set ir_rt to 0 minus 1
     set ir_rtype to text{}
@@ -154,16 +179,21 @@ weave lower_expr taking id as Int
             set ir_rtype to invoke binop_result using bop
         when kind is text{CALL}
             hold name as invoke node_name using id
-            hold args as invoke lower_args using id
-            hold t as invoke new_temp
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = call }, name, text{(}, args, text{)})
-            set ir_rt to t
-            set ir_rkind to text{temp}
             choose
-                when invoke contains using ir_fn_ret, name
-                    set ir_rtype to invoke get using ir_fn_ret, name
+                when (invoke is_builtin using name) and (name is text{get}) or (invoke is_builtin using name) and (name is text{length}) or (invoke is_builtin using name) and (name is text{join}) or (invoke is_builtin using name) and (name is text{text_of}) or (invoke is_builtin using name) and (name is text{at}) or (invoke is_builtin using name) and (name is text{gather}) or (invoke is_builtin using name) and (name is text{sorted}) or (invoke is_builtin using name) and (name is text{sorted_keys}) or (invoke is_builtin using name) and (name is text{union}) or (invoke is_builtin using name) and (name is text{intersection}) or (invoke is_builtin using name) and (name is text{difference}) or (invoke is_builtin using name) and (name is text{contains})
+                    invoke lower_builtin using id, name
                 otherwise
-                    set ir_rtype to text{Nothing}
+                    hold args as invoke lower_args using id
+                    hold t as invoke new_temp
+                    invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = call }, name, text{(}, args, text{)})
+                    set ir_rt to t
+                    set ir_rkind to text{temp}
+                    choose
+                        when invoke contains using ir_fn_ret, name
+                            set ir_rtype to invoke get using ir_fn_ret, name
+                        otherwise
+                            set ir_rtype to text{Nothing}
+                    finish choose
             finish choose
         when kind is text{LIST_LIT}
             hold parts as invoke lower_lit_parts using id
@@ -527,6 +557,127 @@ weave lower_mutation taking id as Int, op as Text
         set i to i plus 1
     finish repeat
     invoke emit using (invoke join using text{  }, (invoke mutation_op using op, prefix), text{ }, slot, text{, }, (invoke join_list using vals))
+finish weave
+
+
+weave is_builtin taking name as Text gives Bool
+    give name is text{length} or name is text{get} or name is text{join} or name is text{text_of} or name is text{at} or name is text{gather} or name is text{sorted} or name is text{sorted_keys} or name is text{union} or name is text{intersection} or name is text{difference} or name is text{contains}
+finish weave
+
+note{ lower_builtin: emit the canonical op for a builtin call expression. }
+weave lower_builtin taking id as Int, name as Text
+    hold kids as invoke node_children using id
+    choose
+        when name is text{length}
+            invoke lower_expr using (kids at 0)
+            hold a as invoke materialize_expr
+            hold t as invoke new_temp
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = collection.len }, (invoke temp_text using a))
+            set ir_rt to t
+            set ir_rkind to text{temp}
+            set ir_rtype to text{Int}
+        when name is text{get}
+            invoke lower_expr using (kids at 0)
+            hold c as invoke materialize_expr
+            hold cty as ir_rtype
+            invoke lower_expr using (kids at 1)
+            hold k as invoke materialize_expr
+            hold t as invoke new_temp
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = map.get }, (invoke temp_text using c), text{, }, (invoke temp_text using k))
+            set ir_rt to t
+            set ir_rkind to text{temp}
+            set ir_rtype to invoke type_value_of using cty
+        when name is text{join}
+            vary parts as empty List of Text
+            repeat each kid in kids
+                invoke lower_expr using kid
+                hold a as invoke materialize_expr
+                invoke append using parts, (invoke temp_text using a)
+            finish repeat
+            hold t as invoke new_temp
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = text.join }, (invoke join_list using parts))
+            set ir_rt to t
+            set ir_rkind to text{temp}
+            set ir_rtype to text{Text}
+        when name is text{text_of}
+            invoke lower_expr using (kids at 0)
+            hold a as invoke materialize_expr
+            hold aty as ir_rtype
+            hold t as invoke new_temp
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = text.of }, (invoke temp_text using a), text{ (}, aty, text{)})
+            set ir_rt to t
+            set ir_rkind to text{temp}
+            set ir_rtype to text{Text}
+        when name is text{at}
+            invoke lower_expr using (kids at 0)
+            hold c as invoke materialize_expr
+            hold cty as ir_rtype
+            invoke lower_expr using (kids at 1)
+            hold k as invoke materialize_expr
+            hold t as invoke new_temp
+            vary at_op as text{list.at}
+            choose
+                when cty is text{Text}
+                    set at_op to text{text.at}
+            finish choose
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = }, at_op, text{ }, (invoke temp_text using c), text{, }, (invoke temp_text using k))
+            set ir_rt to t
+            set ir_rkind to text{temp}
+            set ir_rtype to invoke type_element_of using cty
+        when name is text{gather}
+            invoke lower_expr using (kids at 0)
+            hold a as invoke materialize_expr
+            hold t as invoke new_temp
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = text.gather }, (invoke temp_text using a))
+            set ir_rt to t
+            set ir_rkind to text{temp}
+            set ir_rtype to text{Text}
+        when name is text{sorted}
+            invoke lower_expr using (kids at 0)
+            hold a as invoke materialize_expr
+            hold cty as ir_rtype
+            hold t as invoke new_temp
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = set.sorted }, (invoke temp_text using a))
+            set ir_rt to t
+            set ir_rkind to text{temp}
+            set ir_rtype to invoke join using text{List of }, (invoke type_element_of using cty)
+        when name is text{sorted_keys}
+            invoke lower_expr using (kids at 0)
+            hold a as invoke materialize_expr
+            hold cty as ir_rtype
+            hold t as invoke new_temp
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = map.sorted_keys }, (invoke temp_text using a))
+            set ir_rt to t
+            set ir_rkind to text{temp}
+            set ir_rtype to invoke join using text{List of }, (invoke type_element_of using cty)
+        when name is text{union} or name is text{intersection} or name is text{difference}
+            invoke lower_expr using (kids at 0)
+            hold a as invoke materialize_expr
+            hold aty as ir_rtype
+            invoke lower_expr using (kids at 1)
+            hold b as invoke materialize_expr
+            hold t as invoke new_temp
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = set.}, name, text{ }, (invoke temp_text using a), text{, }, (invoke temp_text using b))
+            set ir_rt to t
+            set ir_rkind to text{temp}
+            set ir_rtype to aty
+        when name is text{contains}
+            invoke lower_expr using (kids at 0)
+            hold c as invoke materialize_expr
+            hold cty as ir_rtype
+            invoke lower_expr using (kids at 1)
+            hold k as invoke materialize_expr
+            hold t as invoke new_temp
+            vary op as text{set.contains}
+            choose
+                when (invoke type_prefix_text using cty) is text{Map}
+                    set op to text{map.contains}
+            finish choose
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = }, op, text{ }, (invoke temp_text using c), text{, }, (invoke temp_text using k))
+            set ir_rt to t
+            set ir_rkind to text{temp}
+            set ir_rtype to text{Bool}
+    finish choose
 finish weave
 
 note{ lower_repeat: pre-test loop with cond/body/exit blocks, matching C. }
