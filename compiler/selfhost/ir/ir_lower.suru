@@ -220,6 +220,49 @@ weave lower_expr taking id as Int
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to mty
+        when kind is text{UNARY}
+            hold operand as invoke node_child using id, 0
+            invoke lower_expr using operand
+            hold opt as invoke materialize_expr
+            hold t as invoke new_temp
+            hold op as invoke node_op using id
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = unop }, op, text{, }, (invoke temp_text using opt))
+            set ir_rt to t
+            set ir_rkind to text{temp}
+            choose
+                when op is text{not}
+                    set ir_rtype to text{Bool}
+                otherwise
+                    set ir_rtype to text{Int}
+            finish choose
+        when kind is text{LIST_INDEX}
+            hold coll as invoke node_child using id, 0
+            hold idx as invoke node_child using id, 1
+            invoke lower_expr using coll
+            hold ct as ir_rtype
+            invoke lower_expr using idx
+            hold it as invoke materialize_expr
+            hold ctemp as invoke materialize_saved using ir_rkind, ir_rt, ir_rraw
+            hold t as invoke new_temp
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = list.at }, (invoke temp_text using ctemp), text{, }, (invoke temp_text using it))
+            set ir_rt to t
+            set ir_rkind to text{temp}
+            set ir_rtype to invoke type_element_of using ct
+        when kind is text{EMPTY_COLLECTION}
+            hold t as invoke new_temp
+            hold ty as invoke node_type using id
+            hold pf as invoke type_prefix_text using ty
+            choose
+                when pf is text{Set}
+                    invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = set.make }, ty, text{()})
+                when pf is text{Map}
+                    invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = map.make }, ty, text{()})
+                otherwise
+                    invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = list.make }, ty, text{()})
+            finish choose
+            set ir_rt to t
+            set ir_rkind to text{temp}
+            set ir_rtype to ty
     finish choose
 finish weave
 
