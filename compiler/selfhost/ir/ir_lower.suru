@@ -551,7 +551,7 @@ weave lower_each taking id as Int
     invoke emit using (invoke join using text{  br }, cond_b)
     invoke set_block using exit_b
     choose
-        when is_text
+        when vtype is text{Text}
             invoke emit using (invoke join using text{  collection.release }, (invoke slot_text using vname, vslot), text{ (}, vtype, text{)})
     finish choose
     invoke emit using (invoke join using text{  collection.release }, snap, text{ (}, ty, text{)})
@@ -636,15 +636,23 @@ weave lower_builtin taking id as Int, name as Text
             set ir_rkind to text{temp}
             set ir_rtype to invoke type_value_of using cty
         when name is text{join}
-            vary parts as empty List of Text
-            repeat each kid in kids
-                invoke lower_expr using kid
-                hold a as invoke materialize_expr
-                invoke append using parts, (invoke temp_text using a)
+            invoke lower_expr using (kids at 0)
+            vary ak as ir_rkind
+            vary at as ir_rt
+            vary aw as ir_rraw
+            vary i as 1
+            repeat while i below (invoke length using kids)
+                invoke lower_expr using (kids at i)
+                hold bt as invoke materialize_expr
+                hold at2 as invoke materialize_saved using ak, at, aw
+                hold t as invoke new_temp
+                invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = text.join }, (invoke temp_text using at2), text{, }, (invoke temp_text using bt))
+                set ak to text{temp}
+                set at to t
+                set aw to text{}
+                set i to i plus 1
             finish repeat
-            hold t as invoke new_temp
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = text.join }, (invoke join_list using parts))
-            set ir_rt to t
+            set ir_rt to at
             set ir_rkind to text{temp}
             set ir_rtype to text{Text}
         when name is text{text_of}
