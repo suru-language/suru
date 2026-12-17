@@ -40,3 +40,4 @@ tests/selfhost/fixtures/modules_arity.suru
 tests/selfhost/fixtures/modules_use_after_fn.suru
 tests/selfhost/fixtures/modules_late_use.suru
 tests/selfhost/fixtures/types_nested.suru
+tests/selfhost/fixtures/text_control_chars.suru
