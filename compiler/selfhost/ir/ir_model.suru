@@ -34,6 +34,12 @@ weave new_temp gives Int
     give t
 finish weave
 
+weave new_label gives Int
+    hold l as ir_label
+    set ir_label to ir_label plus 1
+    give l
+finish weave
+
 weave new_slot taking name as Text, t as Text gives Int
     hold s as ir_slot
     set ir_slot to ir_slot plus 1
