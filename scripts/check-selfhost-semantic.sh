@@ -9,7 +9,7 @@ TMP="$(mktemp -d /tmp/kilo/suru-selfhost-semantic.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 fail=0; checks=0
 
-FIXTURES="$(grep -v '^[[:space:]]*$' tests/selfhost/parser_corpus.txt | tr '\n' ' ')"
+FIXTURES="$(grep -v '^[[:space:]]*$' tests/selfhost/semantic_corpus.txt | tr '\n' ' ')"
 
 if ! SURU_BIN="$SURU" MANIFEST=compiler/selfhost/units.semantic.manifest \
         ./scripts/build-selfhost.sh "$TMP/frontend" > "$TMP/build.log" 2>&1; then

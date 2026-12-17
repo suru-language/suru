@@ -48,4 +48,4 @@ weave print_semantic_corpus taking path as Text
     finish choose
 finish weave
 
-invoke print_semantic_corpus using text{tests/selfhost/parser_corpus.txt}
+invoke print_semantic_corpus using text{tests/selfhost/semantic_corpus.txt}
