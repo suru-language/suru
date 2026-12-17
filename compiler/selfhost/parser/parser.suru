@@ -154,8 +154,10 @@ weave parse_statement gives Int
     hold k as invoke cur_kind
     choose
         when k is text{TOK_HOLD} or k is text{TOK_VARY} or k is text{TOK_SHARE}
+            vary shared_ as false
             choose
                 when invoke at_kind using text{TOK_SHARE}
+                    set shared_ to true
                     invoke advance_token
             finish choose
             hold mutable_ as invoke at_kind using text{TOK_VARY}
@@ -178,6 +180,10 @@ weave parse_statement gives Int
                     set mode to text{vary}
             finish choose
             hold result as invoke node_new using text{VAR_DECL}, name, text{}, text{}, mode, line, column
+            choose
+                when shared_
+                    invoke mark_shared using result
+            finish choose
             invoke node_add_child using result, init
             give result
         when k is text{TOK_SET}
