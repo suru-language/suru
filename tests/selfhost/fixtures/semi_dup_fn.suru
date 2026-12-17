@@ -1,0 +1,6 @@
+weave f gives Int
+    give 1
+finish weave
+weave f gives Int
+    give 2
+finish weave

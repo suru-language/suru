@@ -59,3 +59,4 @@ tests/selfhost/fixtures/bi_at_index.suru
 tests/selfhost/fixtures/bi_read_text_bad.suru
 tests/selfhost/fixtures/bi_union_nonset.suru
 tests/selfhost/fixtures/bi_replace_bad.suru
+tests/selfhost/fixtures/semi_dup_fn.suru
