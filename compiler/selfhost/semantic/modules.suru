@@ -52,8 +52,14 @@ weave mod_path_of taking stem as Text gives Text
     give mod_paths at idx
 finish weave
 
-weave mod_set_at taking items as List of Bool, index as Int, value as Bool
-    invoke replace using items, index, value
+note{ mod_visiting and mod_loaded are module globals; these helpers update }
+note{ them (they cannot be passed by reference, so no parameters). }
+weave set_visiting taking index as Int, value as Bool
+    invoke replace using mod_visiting, index, value
+finish weave
+
+weave set_loaded taking index as Int, value as Bool
+    invoke replace using mod_loaded, index, value
 finish weave
 
 weave has_dot taking s as Text gives Bool
@@ -178,7 +184,7 @@ weave load_module taking stem as Text gives Int
         when mod_loaded at idx
             give idx
     finish choose
-    invoke mod_set_at using mod_visiting, idx, true
+    invoke set_visiting using idx, true
     hold path as mod_paths at idx
     hold source as invoke read_text using path
     hold tokens as invoke lex_tokens_of using source
@@ -187,7 +193,7 @@ weave load_module taking stem as Text gives Int
     choose
         when ps_failed
             invoke mod_error using text{module_parse}
-            invoke mod_set_at using mod_visiting, idx, false
+            invoke set_visiting using idx, false
             give 0 minus 1
     finish choose
     hold uses as invoke module_uses
@@ -213,12 +219,12 @@ weave load_module taking stem as Text gives Int
         hold dep_idx as invoke load_module using dep
         choose
             when dep_idx below 0
-                invoke mod_set_at using mod_visiting, idx, false
+                invoke set_visiting using idx, false
                 give 0 minus 1
         finish choose
     finish repeat
-    invoke mod_set_at using mod_visiting, idx, false
-    invoke mod_set_at using mod_loaded, idx, true
+    invoke set_visiting using idx, false
+    invoke set_loaded using idx, true
     invoke append using mod_order, stem
     give idx
 finish weave
