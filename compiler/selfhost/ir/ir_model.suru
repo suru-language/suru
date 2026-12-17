@@ -16,6 +16,10 @@ vary ir_slot_types as empty Map of Text to Text
 vary ir_rt as 0 minus 1
 vary ir_rtype as text{}
 vary ir_exit_labels as empty List of Text
+vary ir_params as empty List of Text
+vary ir_param_types as empty List of Text
+vary ir_in_fn as false
+vary ir_local_slot as 1000
 
 weave ir_reset
     set ir_lines to empty List of Text
@@ -30,6 +34,10 @@ weave ir_reset_temps
     set ir_temp to 0
     set ir_label to 0
     set ir_exit_labels to empty List of Text
+    set ir_params to empty List of Text
+    set ir_param_types to empty List of Text
+    set ir_in_fn to false
+    set ir_local_slot to 1000
     set ir_fn_header to text{}
     set ir_block_names to empty List of Text
     set ir_block_lines to empty Map of Text to List of Text
