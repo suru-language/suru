@@ -16,3 +16,15 @@ tests/selfhost/fixtures/ir_mutations.suru
 tests/selfhost/fixtures/ir_mutations_local.suru
 tests/selfhost/fixtures/ir_builtins.suru
 tests/selfhost/fixtures/ir_builtins_text.suru
+examples/conditional.suru
+examples/iteration.suru
+examples/lists.suru
+examples/loops.suru
+examples/maps.suru
+examples/mutable.suru
+examples/nested.suru
+examples/set_algebra.suru
+examples/sets.suru
+examples/sorted_views.suru
+examples/text_builder.suru
+examples/text.suru

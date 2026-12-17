@@ -233,7 +233,13 @@ finish weave
 
 weave user_var taking name as Text, t as Text gives Int
     hold s as invoke alloc_slot
-    invoke insert using ir_locals, name, s
-    invoke insert using ir_local_types, name, t
+    choose
+        when invoke contains using ir_locals, name
+            invoke replace using ir_locals, name, s
+            invoke replace using ir_local_types, name, t
+        otherwise
+            invoke insert using ir_locals, name, s
+            invoke insert using ir_local_types, name, t
+    finish choose
     give s
 finish weave
