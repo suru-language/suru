@@ -41,3 +41,11 @@ tests/selfhost/fixtures/modules_use_after_fn.suru
 tests/selfhost/fixtures/modules_late_use.suru
 tests/selfhost/fixtures/types_nested.suru
 tests/selfhost/fixtures/text_control_chars.suru
+tests/selfhost/fixtures/semi_skip_toplevel.suru
+tests/selfhost/fixtures/semi_give_toplevel.suru
+tests/selfhost/fixtures/semi_condition_int.suru
+tests/selfhost/fixtures/semi_missing_return.suru
+tests/selfhost/fixtures/semi_dup_param.suru
+tests/selfhost/fixtures/semi_hetero_list.suru
+tests/selfhost/fixtures/semi_immutable_assign.suru
+tests/selfhost/fixtures/semi_nothing_value.suru

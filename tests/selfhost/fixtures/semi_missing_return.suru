@@ -1,0 +1,3 @@
+weave f gives Int
+    show 1
+finish weave

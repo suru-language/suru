@@ -1,0 +1,4 @@
+choose
+    when 1
+        show 2
+finish choose

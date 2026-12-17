@@ -1,0 +1,3 @@
+weave f taking a as Int, a as Int
+    give a
+finish weave
