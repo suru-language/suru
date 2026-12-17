@@ -388,7 +388,6 @@ weave parse_program gives Int
                         give (0 minus 1)
                     otherwise
                         invoke append using fns, fn
-                        set seen_code to true
                         set more to true
                 finish choose
             when (invoke at_kind using text{TOK_SHARE}) and ((invoke peek_kind) is text{TOK_WEAVE})
@@ -398,7 +397,6 @@ weave parse_program gives Int
                         give (0 minus 1)
                     otherwise
                         invoke append using fns, fn
-                        set seen_code to true
                         set more to true
                 finish choose
             otherwise
