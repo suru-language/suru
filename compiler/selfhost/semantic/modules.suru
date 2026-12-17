@@ -356,7 +356,7 @@ weave rewrite_node taking mod as Text, is_entry as Bool, locals as List of Text,
             hold nm as invoke node_name using id
             hold q as invoke qualify_ref using mod, is_entry, locals, nm
             invoke replace using ast_name, id, q
-        when kind is text{CALL} or kind is text{INVOKE}
+        when kind is text{CALL} or kind is text{INVOKE} or kind is text{ASSIGN}
             hold nm as invoke node_name using id
             hold q as invoke qualify_ref using mod, is_entry, locals, nm
             invoke replace using ast_name, id, q
