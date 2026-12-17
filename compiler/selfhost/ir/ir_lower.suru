@@ -130,13 +130,33 @@ weave lower_expr taking id as Int
             hold t as invoke new_temp
             invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = call }, name, text{(}, args, text{)})
             set ir_rt to t
+            set ir_rkind to text{temp}
             choose
                 when invoke contains using ir_fn_ret, name
                     set ir_rtype to invoke get using ir_fn_ret, name
                 otherwise
                     set ir_rtype to text{Nothing}
             finish choose
+        when kind is text{LIST_LIT}
+            hold parts as invoke lower_lit_parts using id
+            hold t as invoke new_temp
+            hold ty as invoke join using text{List of }, (invoke infer_type using (invoke node_child using id, 0))
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = list.make }, ty, text{(}, parts, text{)})
+            set ir_rt to t
+            set ir_rkind to text{temp}
+            set ir_rtype to ty
     finish choose
+finish weave
+
+weave lower_lit_parts taking id as Int gives Text
+    vary parts as empty List of Text
+    hold kids as invoke node_children using id
+    repeat each child in kids
+        invoke lower_expr using child
+        hold t as invoke materialize_expr
+        invoke append using parts, (invoke temp_text using t)
+    finish repeat
+    give invoke join_list using parts
 finish weave
 
 note{ lower_args: lower each child, materialize, and join as "(%a, %b)". }
@@ -264,13 +284,12 @@ weave lower_each taking id as Int
     invoke lower_expr using iter
     hold t_iter as invoke materialize_expr
     hold ty as ir_rtype
-    hold snap as invoke hidden_slot using text{$each_snapshot$}
+    hold snap as invoke hidden_slot using text{$each_snapshot}
     invoke emit using (invoke join using text{  store }, snap, text{, }, (invoke temp_text using t_iter))
     hold t_snap as invoke new_temp
     invoke emit using (invoke join using text{  }, (invoke temp_text using t_snap), text{ = load }, snap)
     hold t_len as invoke new_temp
     invoke emit using (invoke join using text{  }, (invoke temp_text using t_len), text{ = collection.len }, (invoke temp_text using t_snap))
-    hold idx as invoke hidden_slot using text{$each_index$}
     hold t_zero as invoke new_temp
     invoke emit using (invoke join using text{  }, (invoke temp_text using t_zero), text{ = const.i64 0})
     invoke emit using (invoke join using text{  store }, idx, text{, }, (invoke temp_text using t_zero))
@@ -294,7 +313,7 @@ weave lower_each taking id as Int
     hold prefix as invoke type_prefix_text using ty
     hold vname as invoke node_name using id
     hold vtype as invoke infer_type using id
-    hold at_op as text{list.at}
+    vary at_op as text{list.at}
     choose
         when prefix is text{Set}
             set at_op to text{set.at}
@@ -303,6 +322,7 @@ weave lower_each taking id as Int
     finish choose
     invoke emit using (invoke join using text{  }, (invoke temp_text using elem_t), text{ = }, at_op, text{ }, (invoke temp_text using t_b), text{, }, (invoke temp_text using t_a))
     hold vslot as invoke user_var using vname, vtype
+    hold idx as invoke hidden_slot using text{$each_index}
     invoke emit using (invoke join using text{  store }, (invoke slot_text using vname, vslot), text{, }, (invoke temp_text using elem_t))
     invoke append using ir_continue_labels, step_b
     invoke append using ir_exit_labels, exit_b
