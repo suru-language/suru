@@ -445,16 +445,18 @@ weave lower_each taking id as Int
     invoke emit using (invoke join using text{  }, (invoke temp_text using t_c), text{ = load }, idx)
     hold t_one as invoke new_temp
     invoke emit using (invoke join using text{  }, (invoke temp_text using t_one), text{ = const.i64 1})
-    hold t_inc as invoke new_temp
     choose
         when is_text
             hold t_l as invoke new_temp
             invoke emit using (invoke join using text{  }, (invoke temp_text using t_l), text{ = load }, snap)
+            hold t_inc as invoke new_temp
             invoke emit using (invoke join using text{  }, (invoke temp_text using t_inc), text{ = text.advance }, (invoke temp_text using t_l), text{, }, (invoke temp_text using t_c))
+            invoke emit using (invoke join using text{  store }, idx, text{, }, (invoke temp_text using t_inc))
         otherwise
+            hold t_inc as invoke new_temp
             invoke emit using (invoke join using text{  }, (invoke temp_text using t_inc), text{ = binop add, }, (invoke temp_text using t_c), text{, }, (invoke temp_text using t_one))
+            invoke emit using (invoke join using text{  store }, idx, text{, }, (invoke temp_text using t_inc))
     finish choose
-    invoke emit using (invoke join using text{  store }, idx, text{, }, (invoke temp_text using t_inc))
     invoke emit using (invoke join using text{  br }, cond_b)
     invoke set_block using exit_b
     choose

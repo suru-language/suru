@@ -1,0 +1,9 @@
+hold xs as list{1, 2}
+repeat each v in xs
+    skip repeat
+finish repeat
+vary i as 0
+repeat while i below 3
+    set i to i plus 1
+    skip repeat
+finish repeat
