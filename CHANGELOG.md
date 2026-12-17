@@ -2,6 +2,30 @@
 
 All notable changes to SURU will be documented in this file.
 
+## [Unreleased] - 0.8.0-dev
+
+### Added
+
+- Modules and imports: `use <stem>`, `share` on top-level `weave`/`hold`/`vary`,
+  qualified `module.name` references, dependency-ordered loading with
+  import-once semantics, cycle detection, and private-by-default visibility
+  (`modules-spec-0.8.md`).
+- Entry files are opened exactly as given on the command line; module
+  resolution is relative to the importing file.
+- Self-hosted semantic analyzer prototype (`compiler/selfhost/semantic`) with
+  a differential harness against the C analyzer
+  (`scripts/check-selfhost-semantic.sh`).
+- The self-hosted lexer and parser cover the 0.8 module grammar (`use`,
+  `share`, `.`), with module fixture coverage in the differential corpora.
+
+### Fixed
+
+- Dotted module references in the self-hosted parser now match the C
+  reference AST ordering (functions before body statements).
+- Self-hosted analyzer no longer reports `undefined_function` for the
+  mutating collection builtins (`append`, `insert`, `replace`, `remove`,
+  `add`, `discard`).
+
 ## [0.7.0] - 2026-12-15
 
 ### Added

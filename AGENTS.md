@@ -89,6 +89,13 @@ Extra harnesses (also run by CTest):
   `modules-design-0.7.md`, `selfhost-parser.md`, README/CHANGELOG).
 - M15 Release: done (version 0.7.0, CHANGELOG dated, report written,
   annotated `v0.7.0` tag created).
+- 0.8 Modules/imports: done (`use`/`share` grammar, scope-aware loader with
+  cycle detection, duplicate/visibility checks, `modules-spec-0.8.md`,
+  `features-0.8.md`, `tests/modules/test_modules.c`, 24 checks).
+- 0.8 Self-hosted semantic analyzer: done (`compiler/selfhost/semantic`,
+  `selfhost_semantic` CTest, byte-identical canonical records).
+- 0.8 Self-hosted lexer/parser: done (lexer `use`/`share`/`.`; parser `use`,
+  `share`, dotted references; module fixture corpus coverage).
 
 ## Conventions
 
