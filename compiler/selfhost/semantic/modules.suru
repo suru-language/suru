@@ -326,7 +326,7 @@ weave rewrite_node taking mod as Text, is_entry as Bool, locals as List of Text,
 finish weave
 
 note{ resolve_modules: load every use of the entry file (in order), then rewrite }
-note{ the entry AST. Returns true when module resolution succeeded. }
+note{ all module roots in place. Returns true when resolution succeeded. }
 weave resolve_modules taking entry_path as Text gives Bool
     invoke mod_load_reset
     hold entry_stem as invoke stem_of_path using entry_path
@@ -336,12 +336,13 @@ weave resolve_modules taking entry_path as Text gives Bool
         when entry_idx at least 0
             hold source as invoke read_text using entry_path
             hold tokens as invoke lex_tokens_of using source
-            invoke parser_reset using tokens, entry_path
+            invoke parser_reset_keep_ast using tokens, entry_path
             hold root as invoke parse_program
             choose
                 when ps_failed
                     set ok to false
                 otherwise
+                    invoke append using mod_roots, root
                     hold uses as invoke module_uses
                     invoke insert using mod_imports, entry_stem, uses
                     vary exports as empty List of Text
