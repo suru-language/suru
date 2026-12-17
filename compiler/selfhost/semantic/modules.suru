@@ -324,6 +324,7 @@ finish weave
 note{ resolve_modules: load every use of the entry file (in order), then rewrite }
 note{ the entry AST. Returns true when module resolution succeeded. }
 weave resolve_modules taking entry_path as Text gives Bool
+    invoke mod_load_reset
     hold entry_stem as invoke stem_of_path using entry_path
     hold entry_idx as invoke mod_index using entry_stem
     vary ok as true
