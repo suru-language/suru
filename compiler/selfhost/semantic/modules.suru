@@ -11,6 +11,7 @@ vary mod_order as empty List of Text
 vary mod_decls as empty Map of Text to List of Text
 vary mod_exports as empty Map of Text to List of Text
 vary mod_imports as empty Map of Text to List of Text
+vary mod_roots as empty List of Int
 
 note{ mod_reset clears the registry (called once by the driver). }
 weave mod_reset
@@ -19,6 +20,7 @@ weave mod_reset
     set mod_loaded to empty List of Bool
     set mod_visiting to empty List of Bool
     set mod_order to empty List of Text
+    set mod_roots to empty List of Int
     set mod_decls to empty Map of Text to List of Text
     set mod_exports to empty Map of Text to List of Text
     set mod_imports to empty Map of Text to List of Text
@@ -33,6 +35,7 @@ weave mod_load_reset
         set i to i plus 1
     finish repeat
     set mod_order to empty List of Text
+    set mod_roots to empty List of Int
     set mod_decls to empty Map of Text to List of Text
     set mod_exports to empty Map of Text to List of Text
     set mod_imports to empty Map of Text to List of Text
@@ -208,7 +211,7 @@ weave load_module taking stem as Text gives Int
     hold path as mod_paths at idx
     hold source as invoke read_text using path
     hold tokens as invoke lex_tokens_of using source
-    invoke parser_reset using tokens, path
+    invoke parser_reset_keep_ast using tokens, path
     hold root as invoke parse_program
     choose
         when ps_failed
@@ -216,6 +219,7 @@ weave load_module taking stem as Text gives Int
             invoke set_visiting using idx, false
             give 0 minus 1
     finish choose
+    invoke append using mod_roots, root
     hold uses as invoke module_uses
     invoke insert using mod_imports, stem, uses
     vary exports as empty List of Text
