@@ -8,3 +8,4 @@ tests/selfhost/fixtures/ir_typed_fn.suru
 tests/selfhost/fixtures/ir_global_in_fn.suru
 tests/selfhost/fixtures/ir_fn_locals.suru
 tests/selfhost/fixtures/ir_simple_return.suru
+tests/selfhost/fixtures/ir_each_list.suru

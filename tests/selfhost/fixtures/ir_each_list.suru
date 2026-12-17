@@ -1,0 +1,4 @@
+hold xs as list{1, 2}
+repeat each v in xs
+    show v
+finish repeat
