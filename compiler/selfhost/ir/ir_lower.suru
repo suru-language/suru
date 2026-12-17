@@ -1,52 +1,168 @@
 note{ SURU self-hosted IR lowering: expressions, statements (stage 4 slice). }
-note{ Emits canonical text matching the C reference IR dump. }
+note{ Emits canonical text matching the C reference IR dump. Values are }
+note{ tracked by kind: "temp" (already emitted), "imm" (a literal not yet }
+note{ emitted), or "var" (a param/local load not yet emitted). Materialization }
+note{ at the binop reproduces the C reference's emission order. }
+
+weave materialize_saved taking kind as Text, temp as Int, raw as Text gives Int
+    choose
+        when kind is text{temp}
+            give temp
+    finish choose
+    hold t as invoke new_temp
+    choose
+        when kind is text{imm}
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = }, raw)
+        otherwise
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = load }, raw)
+    finish choose
+    give t
+finish weave
+
+weave materialize_expr gives Int
+    hold t as invoke materialize_saved using ir_rkind, ir_rt, ir_rraw
+    set ir_rkind to text{temp}
+    set ir_rt to t
+    give t
+finish weave
+
+note{ infer_type: type of an init expression without emitting instructions. }
+weave infer_type taking id as Int gives Text
+    hold kind as invoke node_kind using id
+    choose
+        when kind is text{INT_LIT}
+            give text{Int}
+        when kind is text{TEXT_LIT}
+            give text{Text}
+        when kind is text{BOOL_LIT}
+            give text{Bool}
+        when kind is text{IDENT}
+            hold nm as invoke node_name using id
+            choose
+                when invoke contains using ir_params, nm
+                    give invoke get using ir_params, nm
+                when invoke contains using ir_local_types, nm
+                    give invoke get using ir_local_types, nm
+            finish choose
+            give invoke slot_type using nm
+        when kind is text{BINARY}
+            give invoke binop_result using (invoke node_op using id)
+        when kind is text{EMPTY_COLLECTION}
+            give invoke node_type using id
+        when kind is text{CALL}
+            hold nm2 as invoke node_name using id
+            choose
+                when invoke contains using ir_fn_ret, nm2
+                    give invoke get using ir_fn_ret, nm2
+            finish choose
+            give text{Nothing}
+        when kind is text{LIST_LIT}
+            hold n as invoke node_count using id
+            choose
+                when n above 0
+                    give invoke join using text{List of }, (invoke infer_type using (invoke node_child using id, 0))
+            finish choose
+            give text{List of <error>}
+    finish choose
+    give text{<error>}
+finish weave
 
 weave lower_expr taking id as Int
     set ir_rt to 0 minus 1
     set ir_rtype to text{}
+    set ir_rkind to text{temp}
+    set ir_rraw to text{}
     hold kind as invoke node_kind using id
     choose
         when kind is text{INT_LIT}
-            hold t as invoke new_temp
-            hold line as invoke join using text{  }, (invoke temp_text using t), text{ = const.i64 }, (invoke node_value using id)
-            invoke emit using line
-            set ir_rt to t
+            set ir_rkind to text{imm}
+            set ir_rraw to invoke join using text{const.i64 }, (invoke node_value using id)
             set ir_rtype to text{Int}
         when kind is text{TEXT_LIT}
-            hold t as invoke new_temp
-            hold line as invoke join using text{  }, (invoke temp_text using t), text{ = const.text "}, (invoke ir_escape using (invoke node_value using id)), text{"}
-            invoke emit using line
-            set ir_rt to t
+            set ir_rkind to text{imm}
+            set ir_rraw to invoke join using text{const.text "}, (invoke ir_escape using (invoke node_value using id)), text{"}
             set ir_rtype to text{Text}
         when kind is text{BOOL_LIT}
-            hold t as invoke new_temp
-            hold line as invoke join using text{  }, (invoke temp_text using t), text{ = const.bool }, (invoke node_value using id)
-            invoke emit using line
-            set ir_rt to t
+            set ir_rkind to text{imm}
+            set ir_rraw to invoke join using text{const.bool }, (invoke node_value using id)
             set ir_rtype to text{Bool}
         when kind is text{IDENT}
             hold name as invoke node_name using id
-            hold s as invoke slot_of using name
-            hold t as invoke new_temp
-            hold ty as invoke slot_type using name
-            hold line as invoke join using text{  }, (invoke temp_text using t), text{ = global.load }, (invoke slot_text using name, s), text{ (}, ty, text{)}
-            invoke emit using line
-            set ir_rt to t
-            set ir_rtype to ty
+            choose
+                when invoke contains using ir_params, name
+                    set ir_rkind to text{var}
+                    set ir_rraw to name
+                    set ir_rtype to invoke get using ir_params, name
+                when invoke contains using ir_locals, name
+                    set ir_rkind to text{var}
+                    set ir_rraw to invoke slot_text using name, (invoke get using ir_locals, name)
+                    set ir_rtype to invoke get using ir_local_types, name
+                otherwise
+                    hold s as invoke slot_of using name
+                    hold ty as invoke slot_type using name
+                    hold t as invoke new_temp
+                    invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = global.load }, (invoke slot_text using name, s), text{ (}, ty, text{)})
+                    set ir_rt to t
+                    set ir_rtype to ty
+            finish choose
         when kind is text{BINARY}
             hold lhs as invoke node_child using id, 0
             hold rhs as invoke node_child using id, 1
             invoke lower_expr using lhs
-            hold lt as ir_rt
+            hold lk as ir_rkind
+            hold lrt as ir_rt
+            hold lraw as ir_rraw
             invoke lower_expr using rhs
-            hold rt as ir_rt
+            hold rk as ir_rkind
+            hold rrt as ir_rt
+            hold rraw as ir_rraw
+            hold lt as invoke materialize_saved using lk, lrt, lraw
+            hold rt as invoke materialize_saved using rk, rrt, rraw
             hold t as invoke new_temp
             hold bop as invoke node_op using id
-            hold line as invoke join using text{  }, (invoke temp_text using t), text{ = binop }, (invoke binop_name using bop), text{, }, (invoke temp_text using lt), text{, }, (invoke temp_text using rt)
-            invoke emit using line
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = binop }, (invoke binop_name using bop), text{, }, (invoke temp_text using lt), text{, }, (invoke temp_text using rt))
             set ir_rt to t
             set ir_rtype to invoke binop_result using bop
+        when kind is text{CALL}
+            hold name as invoke node_name using id
+            hold args as invoke lower_args using id
+            hold t as invoke new_temp
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = call }, name, text{(}, args, text{)})
+            set ir_rt to t
+            choose
+                when invoke contains using ir_fn_ret, name
+                    set ir_rtype to invoke get using ir_fn_ret, name
+                otherwise
+                    set ir_rtype to text{Nothing}
+            finish choose
     finish choose
+finish weave
+
+note{ lower_args: lower each child, materialize, and join as "(%a, %b)". }
+weave lower_args taking id as Int gives Text
+    vary parts as empty List of Text
+    hold kids as invoke node_children using id
+    repeat each child in kids
+        invoke lower_expr using child
+        hold t as invoke materialize_expr
+        invoke append using parts, (invoke temp_text using t)
+    finish repeat
+    give invoke join_list using parts
+finish weave
+
+weave join_list taking parts as List of Text gives Text
+    vary out as empty List of Text
+    vary first as true
+    repeat each p in parts
+        choose
+            when first
+                set first to false
+            otherwise
+                invoke append using out, text{, }
+        finish choose
+        invoke append using out, p
+    finish repeat
+    give invoke gather using out
 finish weave
 
 weave lower_stmt taking id as Int
@@ -56,37 +172,56 @@ weave lower_stmt taking id as Int
             hold name as invoke node_name using id
             hold init as invoke node_child using id, 0
             invoke lower_expr using init
-            hold t as ir_rt
+            hold t as invoke materialize_expr
             hold ty as ir_rtype
-            hold s as invoke new_slot using name, ty
-            hold line as invoke join using text{  global.init }, (invoke slot_text using name, s), text{, }, (invoke temp_text using t)
-            invoke emit using line
+            choose
+                when ir_in_fn
+                    hold slot as ir_local_slot
+                    set ir_local_slot to ir_local_slot plus 1
+                    invoke insert using ir_locals, name, slot
+                    invoke insert using ir_local_types, name, ty
+                    invoke emit using (invoke join using text{  store }, (invoke slot_text using name, slot), text{, }, (invoke temp_text using t))
+                otherwise
+                    vary s as invoke slot_of using name
+                    choose
+                        when s below 0
+                            set s to invoke new_slot using name, ty
+                    finish choose
+                    invoke emit using (invoke join using text{  global.init }, (invoke slot_text using name, s), text{, }, (invoke temp_text using t))
+            finish choose
         when kind is text{ASSIGN}
             hold name as invoke node_name using id
             hold expr as invoke node_child using id, 0
             invoke lower_expr using expr
-            hold t as ir_rt
-            hold s as invoke slot_of using name
-            hold line as invoke join using text{  global.store }, (invoke slot_text using name, s), text{, }, (invoke temp_text using t)
-            invoke emit using line
+            hold t as invoke materialize_expr
+            choose
+                when invoke contains using ir_locals, name
+                    invoke emit using (invoke join using text{  store }, (invoke slot_text using name, (invoke get using ir_locals, name)), text{, }, (invoke temp_text using t))
+                otherwise
+                    hold s as invoke slot_of using name
+                    invoke emit using (invoke join using text{  global.store }, (invoke slot_text using name, s), text{, }, (invoke temp_text using t))
+            finish choose
         when kind is text{SHOW}
             hold expr2 as invoke node_child using id, 0
             invoke lower_expr using expr2
-            hold t2 as ir_rt
+            hold t2 as invoke materialize_expr
             hold ty2 as ir_rtype
-            hold line as invoke join using text{  show }, (invoke temp_text using t2), text{ (}, ty2, text{)}
-            invoke emit using line
+            invoke emit using (invoke join using text{  show }, (invoke temp_text using t2), text{ (}, ty2, text{)})
+        when kind is text{GIVE}
+            hold n as invoke node_count using id
+            choose
+                when n above 0
+                    hold expr3 as invoke node_child using id, 0
+                    invoke lower_expr using expr3
+                    hold t3 as invoke materialize_expr
+                    invoke emit using (invoke join using text{  ret }, (invoke temp_text using t3))
+                otherwise
+                    invoke emit using text{  ret}
+            finish choose
         when kind is text{INVOKE}
             hold name2 as invoke node_name using id
-            hold line as invoke join using text{  call }, name2, text{()}
-            invoke emit using line
-        when kind is text{CALL}
-            hold name3 as invoke node_name using id
-            hold t3 as invoke new_temp
-            hold line as invoke join using text{  }, (invoke temp_text using t3), text{ = call }, name3, text{()}
-            invoke emit using line
-            set ir_rt to t3
-            set ir_rtype to text{Int}
+            hold args2 as invoke lower_args using id
+            invoke emit using (invoke join using text{  call }, name2, text{(}, args2, text{)})
         when kind is text{REPEAT}
             invoke lower_repeat using id
         when kind is text{CHOOSE}
@@ -100,10 +235,6 @@ weave lower_stmt taking id as Int
     finish choose
 finish weave
 
-weave block_name taking l as Int gives Text
-    give invoke join using text{L}, (invoke text_of using l)
-finish weave
-
 note{ lower_repeat: pre-test loop with cond/body/exit blocks, matching C. }
 weave lower_repeat taking id as Int
     hold cond_b as invoke new_block using text{loop_cond}
@@ -113,7 +244,7 @@ weave lower_repeat taking id as Int
     invoke set_block using cond_b
     hold c as invoke node_child using id, 0
     invoke lower_expr using c
-    hold ct as ir_rt
+    hold ct as invoke materialize_expr
     invoke emit using (invoke join using text{  br }, (invoke temp_text using ct), text{, }, body_b, text{, }, exit_b)
     invoke set_block using body_b
     invoke append using ir_exit_labels, exit_b
@@ -147,7 +278,7 @@ weave lower_choose taking id as Int
                 finish choose
                 hold cond as invoke node_child using arm, 0
                 invoke lower_expr using cond
-                hold ct as ir_rt
+                hold ct as invoke materialize_expr
                 choose
                     when (invoke length using test_b) is 0
                         invoke emit using (invoke join using text{  br }, (invoke temp_text using ct), text{, }, when_b, text{, }, end_b)
@@ -177,25 +308,78 @@ weave lower_arm_body taking arm as Int
     finish repeat
 finish weave
 
-weave lower_fn taking id as Int
-    invoke ir_reset_temps
-    hold name as invoke node_name using id
-    set ir_fn_header to invoke join using text{fn }, name, text{()}
-    invoke start_entry
+weave param_list taking id as Int gives Text
+    vary parts as empty List of Text
     hold kids as invoke node_children using id
     repeat each child in kids
         choose
-            when not ((invoke node_kind using child) is text{PARAM})
-                invoke lower_stmt using child
+            when (invoke node_kind using child) is text{PARAM}
+                invoke append using parts, (invoke join using (invoke node_name using child), text{: }, (invoke node_type using child))
         finish choose
     finish repeat
-    invoke emit using text{  ret}
+    give invoke join_list using parts
+finish weave
+
+weave lower_fn taking id as Int
+    invoke ir_reset_temps
+    hold name as invoke node_name using id
+    hold params as invoke param_list using id
+    vary header as invoke join using text{fn }, name, text{(}, params, text{)}
+    hold ret as invoke node_type using id
+    choose
+        when (invoke length using ret) above 0
+            set header to invoke join using header, text{ -> }, ret
+    finish choose
+    set ir_fn_header to header
+    hold kids as invoke node_children using id
+    repeat each child in kids
+        choose
+            when (invoke node_kind using child) is text{PARAM}
+                invoke insert using ir_params, (invoke node_name using child), (invoke node_type using child)
+        finish choose
+    finish repeat
+    invoke start_entry
+    set ir_in_fn to true
+    repeat each child2 in kids
+        choose
+            when not ((invoke node_kind using child2) is text{PARAM})
+                invoke lower_stmt using child2
+        finish choose
+    finish repeat
+    choose
+        when (invoke length using ret) is 0
+            invoke emit using text{  ret}
+    finish choose
     invoke flush_fn
+finish weave
+
+note{ pre_pass: register global slots, local types, and function signatures }
+note{ before lowering, so functions can see globals declared later. }
+weave pre_pass taking root as Int
+    hold kids as invoke node_children using root
+    repeat each child in kids
+        hold kind as invoke node_kind using child
+        choose
+            when kind is text{VAR_DECL}
+                hold name as invoke node_name using child
+                hold init as invoke node_child using child, 0
+                invoke new_slot using name, (invoke infer_type using init)
+            when kind is text{FUNC_DECL}
+                hold fname as invoke node_name using child
+                vary fret as invoke node_type using child
+                choose
+                    when (invoke length using fret) is 0
+                        set fret to text{Nothing}
+                finish choose
+                invoke insert using ir_fn_ret, fname, fret
+        finish choose
+    finish repeat
 finish weave
 
 note{ lower_program: functions first (declaration order), then the entry body. }
 weave lower_program taking root as Int
     invoke ir_reset
+    invoke pre_pass using root
     hold kids as invoke node_children using root
     repeat each child in kids
         choose
