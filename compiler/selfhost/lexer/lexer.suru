@@ -192,6 +192,10 @@ weave lex_tokens_of taking source as Text gives List of Map of Text to Text
                                     hold tok as invoke token_new using text{TOK_RBRACE}, text{}, line, column
                                     invoke append using tokens, tok
                                     set column to column plus 1
+                                when c is text{.}
+                                    hold tok as invoke token_new using text{TOK_DOT}, text{}, line, column
+                                    invoke append using tokens, tok
+                                    set column to column plus 1
                                 otherwise
                                     hold et as invoke error_token using text{unexpected_char}, line, column
                                     invoke append using tokens, et
