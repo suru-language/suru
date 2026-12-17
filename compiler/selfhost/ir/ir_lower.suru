@@ -240,9 +240,9 @@ weave lower_expr taking id as Int
             hold idx as invoke node_child using id, 1
             invoke lower_expr using coll
             hold ct as ir_rtype
+            hold ctemp as invoke materialize_expr
             invoke lower_expr using idx
             hold it as invoke materialize_expr
-            hold ctemp as invoke materialize_saved using ir_rkind, ir_rt, ir_rraw
             hold t as invoke new_temp
             invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = list.at }, (invoke temp_text using ctemp), text{, }, (invoke temp_text using it))
             set ir_rt to t
