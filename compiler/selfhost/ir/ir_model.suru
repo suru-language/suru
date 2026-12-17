@@ -59,11 +59,11 @@ weave slot_type taking name as Text gives Text
 finish weave
 
 weave temp_text taking t as Int gives Text
-    give invoke join using text{%t}, invoke text_of using t
+    give invoke join using text{%t}, (invoke text_of using t)
 finish weave
 
 weave slot_text taking name as Text, s as Int gives Text
-    give invoke join using name, text{$}, invoke text_of using s
+    give invoke join using name, text{$}, (invoke text_of using s)
 finish weave
 
 weave ir_escape taking s as Text gives Text

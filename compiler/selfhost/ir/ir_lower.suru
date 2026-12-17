@@ -8,19 +8,19 @@ weave lower_expr taking id as Int
     choose
         when kind is text{INT_LIT}
             hold t as invoke new_temp
-            hold line as invoke join using text{  }, invoke temp_text using t, text{ = const.i64 }, invoke node_value using id
+            hold line as invoke join using text{  }, (invoke temp_text using t), text{ = const.i64 }, (invoke node_value using id)
             invoke emit using line
             set ir_rt to t
             set ir_rtype to text{Int}
         when kind is text{TEXT_LIT}
             hold t as invoke new_temp
-            hold line as invoke join using text{  }, invoke temp_text using t, text{ = const.text "}, invoke ir_escape using invoke node_value using id, text{"}
+            hold line as invoke join using text{  }, (invoke temp_text using t), text{ = const.text "}, (invoke ir_escape using (invoke node_value using id)), text{"}
             invoke emit using line
             set ir_rt to t
             set ir_rtype to text{Text}
         when kind is text{BOOL_LIT}
             hold t as invoke new_temp
-            hold line as invoke join using text{  }, invoke temp_text using t, text{ = const.bool }, invoke node_value using id
+            hold line as invoke join using text{  }, (invoke temp_text using t), text{ = const.bool }, (invoke node_value using id)
             invoke emit using line
             set ir_rt to t
             set ir_rtype to text{Bool}
@@ -29,7 +29,7 @@ weave lower_expr taking id as Int
             hold s as invoke slot_of using name
             hold t as invoke new_temp
             hold ty as invoke slot_type using name
-            hold line as invoke join using text{  }, invoke temp_text using t, text{ = global.load }, invoke slot_text using name, s, text{ (}, ty, text{)}
+            hold line as invoke join using text{  }, (invoke temp_text using t), text{ = global.load }, (invoke slot_text using name, s), text{ (}, ty, text{)}
             invoke emit using line
             set ir_rt to t
             set ir_rtype to ty
@@ -44,7 +44,7 @@ weave lower_expr taking id as Int
             hold rty as ir_rtype
             hold t as invoke new_temp
             hold bop as invoke node_op using id
-            hold line as invoke join using text{  }, invoke temp_text using t, text{ = binop }, invoke binop_name using bop, text{, }, invoke temp_text using lt, text{, }, invoke temp_text using rt
+            hold line as invoke join using text{  }, (invoke temp_text using t), text{ = binop }, (invoke binop_name using bop), text{, }, (invoke temp_text using lt), text{, }, (invoke temp_text using rt)
             invoke emit using line
             set ir_rt to t
             set ir_rtype to invoke binop_result using bop
@@ -61,7 +61,7 @@ weave lower_stmt taking id as Int
             hold t as ir_rt
             hold ty as ir_rtype
             hold s as invoke new_slot using name, ty
-            hold line as invoke join using text{  global.init }, invoke slot_text using name, s, text{, }, invoke temp_text using t
+            hold line as invoke join using text{  global.init }, (invoke slot_text using name, s), text{, }, (invoke temp_text using t)
             invoke emit using line
         when kind is text{ASSIGN}
             hold name as invoke node_name using id
@@ -69,14 +69,14 @@ weave lower_stmt taking id as Int
             invoke lower_expr using expr
             hold t as ir_rt
             hold s as invoke slot_of using name
-            hold line as invoke join using text{  global.store }, invoke slot_text using name, s, text{, }, invoke temp_text using t
+            hold line as invoke join using text{  global.store }, (invoke slot_text using name, s), text{, }, (invoke temp_text using t)
             invoke emit using line
         when kind is text{SHOW}
             hold expr2 as invoke node_child using id, 0
             invoke lower_expr using expr2
             hold t2 as ir_rt
             hold ty2 as ir_rtype
-            hold line as invoke join using text{  show }, invoke temp_text using t2, text{ (}, ty2, text{)}
+            hold line as invoke join using text{  show }, (invoke temp_text using t2), text{ (}, ty2, text{)}
             invoke emit using line
         when kind is text{INVOKE}
             hold name2 as invoke node_name using id
@@ -85,7 +85,7 @@ weave lower_stmt taking id as Int
         when kind is text{CALL}
             hold name3 as invoke node_name using id
             hold t3 as invoke new_temp
-            hold line as invoke join using text{  }, invoke temp_text using t3, text{ = call }, name3, text{()}
+            hold line as invoke join using text{  }, (invoke temp_text using t3), text{ = call }, name3, text{()}
             invoke emit using line
             set ir_rt to t3
             set ir_rtype to text{Int}
@@ -95,7 +95,7 @@ finish weave
 weave lower_fn taking id as Int
     invoke ir_reset_temps
     hold name as invoke node_name using id
-    invoke emit using invoke join using text{fn }, name, text{()}
+    invoke emit using (invoke join using text{fn }, name, text{()})
     invoke emit using text{entry:}
     hold kids as invoke node_children using id
     repeat each child in kids
