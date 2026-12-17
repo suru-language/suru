@@ -384,12 +384,20 @@ weave lower_each taking id as Int
     hold vname as invoke node_name using id
     hold vtype as invoke type_element_of using ty
     hold prefix as invoke type_prefix_text using ty
+    hold is_text as ty is text{Text}
     vary at_op as text{list.at}
     choose
         when prefix is text{Set}
             set at_op to text{set.at}
         when prefix is text{Map}
             set at_op to text{map.key_at}
+        when is_text
+            set at_op to text{text.char_at_byte}
+    finish choose
+    vary len_op as text{collection.len}
+    choose
+        when is_text
+            set len_op to text{text.byte_len}
     finish choose
     hold snap as invoke hidden_slot using text{$each_snapshot}
     hold vslot as invoke user_var using vname, vtype
@@ -398,7 +406,7 @@ weave lower_each taking id as Int
     hold t_snap as invoke new_temp
     invoke emit using (invoke join using text{  }, (invoke temp_text using t_snap), text{ = load }, snap)
     hold t_len as invoke new_temp
-    invoke emit using (invoke join using text{  }, (invoke temp_text using t_len), text{ = collection.len }, (invoke temp_text using t_snap))
+    invoke emit using (invoke join using text{  }, (invoke temp_text using t_len), text{ = }, len_op, text{ }, (invoke temp_text using t_snap))
     hold t_zero as invoke new_temp
     invoke emit using (invoke join using text{  }, (invoke temp_text using t_zero), text{ = const.i64 0})
     invoke emit using (invoke join using text{  store }, idx, text{, }, (invoke temp_text using t_zero))
@@ -438,10 +446,21 @@ weave lower_each taking id as Int
     hold t_one as invoke new_temp
     invoke emit using (invoke join using text{  }, (invoke temp_text using t_one), text{ = const.i64 1})
     hold t_inc as invoke new_temp
-    invoke emit using (invoke join using text{  }, (invoke temp_text using t_inc), text{ = binop add, }, (invoke temp_text using t_c), text{, }, (invoke temp_text using t_one))
+    choose
+        when is_text
+            hold t_l as invoke new_temp
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t_l), text{ = load }, snap)
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t_inc), text{ = text.advance }, (invoke temp_text using t_l), text{, }, (invoke temp_text using t_c))
+        otherwise
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t_inc), text{ = binop add, }, (invoke temp_text using t_c), text{, }, (invoke temp_text using t_one))
+    finish choose
     invoke emit using (invoke join using text{  store }, idx, text{, }, (invoke temp_text using t_inc))
     invoke emit using (invoke join using text{  br }, cond_b)
     invoke set_block using exit_b
+    choose
+        when is_text
+            invoke emit using (invoke join using text{  collection.release }, (invoke slot_text using vname, vslot), text{ (}, vtype, text{)})
+    finish choose
     invoke emit using (invoke join using text{  collection.release }, snap, text{ (}, ty, text{)})
 finish weave
 

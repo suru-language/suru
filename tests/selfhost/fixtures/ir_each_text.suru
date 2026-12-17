@@ -1,0 +1,4 @@
+hold t as text{ab}
+repeat each c in t
+    show c
+finish repeat
