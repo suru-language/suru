@@ -18,6 +18,8 @@ vary ast_op as empty List of Text
 vary ast_line as empty List of Int
 vary ast_column as empty List of Int
 vary ast_children as empty Map of Text to List of Int
+vary ps_uses as empty List of Text
+vary ps_shared as empty Map of Text to Bool
 
 weave parser_reset taking tokens as List of Map of Text to Text, file as Text
     set ps_tokens to tokens
@@ -36,6 +38,8 @@ weave parser_reset taking tokens as List of Map of Text to Text, file as Text
     set ast_line to empty List of Int
     set ast_column to empty List of Int
     set ast_children to empty Map of Text to List of Int
+    set ps_uses to empty List of Text
+    set ps_shared to empty Map of Text to Bool
 finish weave
 
 weave parser_fail taking class as Text, line as Int, column as Int
@@ -97,6 +101,23 @@ finish weave
 
 weave advance_token
     set ps_pos to ps_pos plus 1
+finish weave
+
+weave module_uses gives List of Text
+    give ps_uses
+finish weave
+
+weave mark_shared taking id as Int
+    invoke insert using ps_shared, invoke text_of using id, true
+finish weave
+
+weave node_shared taking id as Int gives Bool
+    hold key as invoke text_of using id
+    choose
+        when invoke contains using ps_shared, key
+            give true
+    finish choose
+    give false
 finish weave
 
 weave at_kind taking kind as Text gives Bool

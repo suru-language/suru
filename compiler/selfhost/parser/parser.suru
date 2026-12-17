@@ -359,6 +359,8 @@ weave parse_program gives Int
                         invoke parser_fail using text{expected_module_name}, line, column
                         give (0 minus 1)
                 finish choose
+                hold mname as invoke cur_text using text{value}
+                invoke append using ps_uses, mname
                 invoke advance_token
                 choose
                     when invoke at_kind using text{TOK_DOT}
