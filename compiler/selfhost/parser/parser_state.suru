@@ -108,7 +108,8 @@ weave module_uses gives List of Text
 finish weave
 
 weave mark_shared taking id as Int
-    invoke insert using ps_shared, invoke text_of using id, true
+    hold key as invoke text_of using id
+    invoke insert using ps_shared, key, true
 finish weave
 
 weave node_shared taking id as Int gives Bool
