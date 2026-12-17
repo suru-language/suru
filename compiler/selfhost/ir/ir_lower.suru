@@ -122,6 +122,7 @@ weave lower_expr taking id as Int
             hold bop as invoke node_op using id
             invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = binop }, (invoke binop_name using bop), text{, }, (invoke temp_text using lt), text{, }, (invoke temp_text using rt))
             set ir_rt to t
+            set ir_rkind to text{temp}
             set ir_rtype to invoke binop_result using bop
         when kind is text{CALL}
             hold name as invoke node_name using id
