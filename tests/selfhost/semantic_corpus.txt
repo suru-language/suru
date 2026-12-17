@@ -28,3 +28,4 @@ tests/selfhost/fixtures/invalid_escape.suru
 tests/selfhost/fixtures/invalid_unexpected_char.suru
 tests/selfhost/fixtures/invalid_unterminated_text.suru
 tests/selfhost/fixtures/valid_braces.suru
+tests/selfhost/fixtures/modules_use_share.suru
