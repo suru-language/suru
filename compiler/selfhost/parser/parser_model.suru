@@ -54,6 +54,16 @@ weave escape_node_attr taking s as Text gives Text
             when c is text{"}   
                 hold e as invoke join using text{\\}, text{"}
                 invoke append using out, e
+            when c is text{
+}
+                hold e as invoke join using text{\\}, text{n}
+                invoke append using out, e
+            when c is text{	}
+                hold e as invoke join using text{\\}, text{t}
+                invoke append using out, e
+            when c is text{ 15}
+                hold e as invoke join using text{\\}, text{r}
+                invoke append using out, e
             otherwise
                 invoke append using out, c
         finish choose
