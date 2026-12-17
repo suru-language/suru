@@ -15,7 +15,7 @@ vary ir_slots as empty Map of Text to Int
 vary ir_slot_types as empty Map of Text to Text
 vary ir_rt as 0 minus 1
 vary ir_rtype as text{}
-vary ir_exit_labels as empty List of Int
+vary ir_exit_labels as empty List of Text
 
 weave ir_reset
     set ir_lines to empty List of Text
@@ -29,7 +29,7 @@ finish weave
 weave ir_reset_temps
     set ir_temp to 0
     set ir_label to 0
-    set ir_exit_labels to empty List of Int
+    set ir_exit_labels to empty List of Text
     set ir_fn_header to text{}
     set ir_block_names to empty List of Text
     set ir_block_lines to empty Map of Text to List of Text
@@ -172,7 +172,7 @@ note{ to ir_lines in creation order. }
 weave flush_fn
     invoke append using ir_lines, ir_fn_header
     repeat each name in ir_block_names
-        invoke append using ir_lines, invoke join using name, text{:}
+        invoke append using ir_lines, (invoke join using name, text{:})
         repeat each line in invoke get using ir_block_lines, name
             invoke append using ir_lines, line
         finish repeat

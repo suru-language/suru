@@ -95,7 +95,7 @@ weave lower_stmt taking id as Int
             choose
                 when (invoke length using ir_exit_labels) above 0
                     hold ex as ir_exit_labels at ((invoke length using ir_exit_labels) minus 1)
-                    invoke emit using (invoke join using text{  br }, (invoke block_name using ex))
+                    invoke emit using (invoke join using text{  br }, ex)
             finish choose
     finish choose
 finish weave
