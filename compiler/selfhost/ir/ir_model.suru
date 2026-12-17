@@ -80,6 +80,7 @@ weave start_entry
     invoke append using ir_block_names, text{entry}
     invoke insert using ir_block_lines, text{entry}, empty List of Text
     set ir_cur to text{entry}
+    set ir_terminated to false
 finish weave
 
 weave new_block taking prefix as Text gives Text

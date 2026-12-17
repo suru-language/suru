@@ -439,7 +439,10 @@ weave lower_each taking id as Int
     finish repeat
     invoke remove using ir_exit_labels, (invoke length using ir_exit_labels) minus 1
     invoke remove using ir_continue_labels, (invoke length using ir_continue_labels) minus 1
-    invoke emit using (invoke join using text{  br }, step_b)
+    choose
+        when not ir_terminated
+            invoke emit using (invoke join using text{  br }, step_b)
+    finish choose
     invoke set_block using step_b
     hold t_c as invoke new_temp
     invoke emit using (invoke join using text{  }, (invoke temp_text using t_c), text{ = load }, idx)
@@ -489,7 +492,10 @@ weave lower_repeat taking id as Int
     finish repeat
     invoke remove using ir_exit_labels, (invoke length using ir_exit_labels) minus 1
     invoke remove using ir_continue_labels, (invoke length using ir_continue_labels) minus 1
-    invoke emit using (invoke join using text{  br }, cond_b)
+    choose
+        when not ir_terminated
+            invoke emit using (invoke join using text{  br }, cond_b)
+    finish choose
     invoke set_block using exit_b
 finish weave
 
@@ -521,14 +527,20 @@ weave lower_choose taking id as Int
                 finish choose
                 invoke set_block using when_b
                 invoke lower_arm_body using arm
-                invoke emit using (invoke join using text{  br }, end_b)
+                choose
+                    when not ir_terminated
+                        invoke emit using (invoke join using text{  br }, end_b)
+                finish choose
                 choose
                     when (invoke length using test_b) above 0
                         invoke set_block using test_b
                 finish choose
             when arm_kind is text{OTHERWISE}
                 invoke lower_arm_body using arm
-                invoke emit using (invoke join using text{  br }, end_b)
+                choose
+                    when not ir_terminated
+                        invoke emit using (invoke join using text{  br }, end_b)
+                finish choose
         finish choose
         set i to i plus 1
     finish repeat
