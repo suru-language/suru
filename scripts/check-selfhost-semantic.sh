@@ -26,7 +26,7 @@ if [ -s "$TMP/suru.err" ]; then
     fail=1
 fi
 
-"$C_SEMANTIC" $FIXTURES > "$TMP/c.out" 2>&1
+"$C_SEMANTIC" $FIXTURES > "$TMP/c.out" 2>/dev/null
 checks=$((checks + 1))
 if ! cmp -s "$TMP/c.out" "$TMP/suru.out"; then
     echo "FAIL: self-hosted semantic output differs from the C analyzer"

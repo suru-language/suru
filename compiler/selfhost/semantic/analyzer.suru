@@ -381,6 +381,7 @@ weave type_of_builtin taking call as Int, want_value as Bool gives Text
                         when not (invoke type_is_error using st)
                             invoke sem_fail using text{collection_type}
                     finish choose
+                    set out to text{Nothing}
             finish choose
         when name is text{append}
             choose
@@ -399,6 +400,7 @@ weave type_of_builtin taking call as Int, want_value as Bool gives Text
                         when not (invoke type_is_error using lt)
                             invoke sem_fail using text{collection_type}
                     finish choose
+                    set out to text{Nothing}
             finish choose
         when name is text{insert}
             choose
@@ -422,6 +424,7 @@ weave type_of_builtin taking call as Int, want_value as Bool gives Text
                         when not (invoke type_is_error using mt)
                             invoke sem_fail using text{collection_type}
                     finish choose
+                    set out to text{Nothing}
             finish choose
         when name is text{replace}
             choose
@@ -432,6 +435,7 @@ weave type_of_builtin taking call as Int, want_value as Bool gives Text
                     hold it as invoke arg_type using call, 1
                     hold vt as invoke arg_type using call, 2
                     invoke check_replace_remove using call, ct, it, vt, true
+                    set out to text{Nothing}
             finish choose
         when name is text{remove}
             choose
@@ -441,6 +445,7 @@ weave type_of_builtin taking call as Int, want_value as Bool gives Text
                     hold ct as invoke arg_type using call, 0
                     hold it as invoke arg_type using call, 1
                     invoke check_replace_remove using call, ct, it, text{<none>}, false
+                    set out to text{Nothing}
             finish choose
     finish choose
 
