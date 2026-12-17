@@ -197,3 +197,29 @@ weave flush_fn
     finish repeat
     invoke append using ir_lines, text{}
 finish weave
+
+note{ alloc: user vars and hidden slots share the active slot counter. }
+weave alloc_slot gives Int
+    choose
+        when ir_in_fn
+            hold s as ir_local_slot
+            set ir_local_slot to ir_local_slot plus 1
+            give s
+        otherwise
+            hold s as ir_slot
+            set ir_slot to ir_slot plus 1
+            give s
+    finish choose
+finish weave
+
+weave hidden_slot taking prefix as Text gives Text
+    hold s as invoke alloc_slot
+    give invoke join using prefix, text{$}, (invoke text_of using s)
+finish weave
+
+weave user_var taking name as Text, t as Text gives Int
+    hold s as invoke alloc_slot
+    invoke insert using ir_locals, name, s
+    invoke insert using ir_local_types, name, t
+    give s
+finish weave
