@@ -279,13 +279,47 @@ weave type_prefix_text taking t as Text gives Text
 finish weave
 
 note{ lower_each: snapshot/index hidden slots, cond/body/step/exit blocks. }
+weave type_element_of taking t as Text gives Text
+    hold n as invoke length using t
+    vary cut as 0 minus 1
+    vary i as 0
+    repeat while i below n
+        choose
+            when (invoke at using t, i) is text{ }
+                set cut to i
+        finish choose
+        set i to i plus 1
+    finish repeat
+    choose
+        when cut below 0
+            give t
+    finish choose
+    vary start as cut plus 1
+    vary stop as n
+    vary j as start
+    repeat while j below n
+        choose
+            when (invoke at using t, j) is text{ t} and j plus 2 below n and (invoke at using t, j plus 2) is text{ o}
+                set stop to j
+        finish choose
+        set j to j plus 1
+    finish repeat
+    vary out as empty List of Text
+    vary k as start
+    repeat while k below stop
+        invoke append using out, (invoke at using t, k)
+        set k to k plus 1
+    finish repeat
+    give invoke gather using out
+finish weave
+
 weave lower_each taking id as Int
     hold iter as invoke node_child using id, 0
     invoke lower_expr using iter
     hold t_iter as invoke materialize_expr
     hold ty as ir_rtype
     hold vname as invoke node_name using id
-    hold vtype as invoke infer_type using id
+    hold vtype as invoke type_element_of using ty
     hold prefix as invoke type_prefix_text using ty
     vary at_op as text{list.at}
     choose
