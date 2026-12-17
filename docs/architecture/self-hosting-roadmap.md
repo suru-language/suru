@@ -52,7 +52,7 @@ component on shared fixtures.
 
 ## Next step
 
-Stage 4 (IR construction) is next. The semantic prototype does not yet resolve
-module imports (`use`); that keeps it on single-file fixtures until the module
-loader is ported to SURU.
+Stage 4 (IR construction) is next. The semantic prototype resolves modules
+against a fixed registry of corpus files rather than enumerating the
+filesystem; porting the real directory-relative loader is part of that stage.
 
