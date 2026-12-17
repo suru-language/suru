@@ -148,11 +148,13 @@ weave name_in taking names as List of Text, name as Text gives Bool
     give found
 finish weave
 
-weave name_push taking names as List of Text, name as Text
+weave name_push taking names as List of Text, name as Text gives List of Text
+    vary out as names
     choose
         when not (invoke name_in using names, name)
-            invoke append using names, name
+            invoke append using out, name
     finish choose
+    give out
 finish weave
 
 weave mod_list taking table as Map of Text to List of Text, key as Text gives List of Text
@@ -206,10 +208,10 @@ weave load_module taking stem as Text gives Int
         choose
             when kind is text{FUNC_DECL} or kind is text{VAR_DECL}
                 hold name as invoke node_name using child
-                invoke name_push using decls, name
+                set decls to invoke name_push using decls, name
                 choose
                     when invoke node_shared using child
-                        invoke name_push using exports, name
+                        set exports to invoke name_push using exports, name
                 finish choose
         finish choose
     finish repeat
@@ -327,10 +329,10 @@ weave resolve_modules taking entry_path as Text gives Bool
                         choose
                             when kind is text{FUNC_DECL} or kind is text{VAR_DECL}
                                 hold name as invoke node_name using child
-                                invoke name_push using decls, name
+                                set decls to invoke name_push using decls, name
                                 choose
                                     when invoke node_shared using child
-                                        invoke name_push using exports, name
+                                        set exports to invoke name_push using exports, name
                                 finish choose
                         finish choose
                     finish repeat
