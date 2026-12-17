@@ -10,6 +10,7 @@ vary ir_slots as empty Map of Text to Int
 vary ir_slot_types as empty Map of Text to Text
 vary ir_rt as 0 minus 1
 vary ir_rtype as text{}
+vary ir_exit_labels as empty List of Int
 
 weave ir_reset
     set ir_lines to empty List of Text
@@ -22,6 +23,8 @@ finish weave
 
 weave ir_reset_temps
     set ir_temp to 0
+    set ir_label to 0
+    set ir_exit_labels to empty List of Int
 finish weave
 
 weave emit taking line as Text
