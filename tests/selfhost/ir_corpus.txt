@@ -4,3 +4,7 @@ examples/functions.suru
 tests/selfhost/fixtures/ir_repeat_while.suru
 tests/selfhost/fixtures/ir_choose.suru
 tests/selfhost/fixtures/ir_choose_nested.suru
+tests/selfhost/fixtures/ir_typed_fn.suru
+tests/selfhost/fixtures/ir_global_in_fn.suru
+tests/selfhost/fixtures/ir_fn_locals.suru
+tests/selfhost/fixtures/ir_simple_return.suru

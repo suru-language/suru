@@ -1,0 +1,11 @@
+vary g as 5
+weave f1 taking a as Int gives Int
+    hold x as a plus g
+    give x
+finish weave
+weave f2 taking b as Int gives Int
+    hold y as b times 2
+    give y
+finish weave
+show invoke f1 using 1
+show invoke f2 using 2

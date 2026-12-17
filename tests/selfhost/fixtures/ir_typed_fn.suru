@@ -1,0 +1,5 @@
+weave sum2 taking a as Int, b as Int gives Int
+    hold s as a plus b
+    give s
+finish weave
+show invoke sum2 using 1, 2

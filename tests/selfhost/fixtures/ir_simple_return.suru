@@ -1,0 +1,4 @@
+weave one gives Int
+    give 1
+finish weave
+show invoke one

@@ -1,0 +1,9 @@
+vary g as 5
+vary g2 as 7
+weave f taking a as Int gives Int
+    hold x as 1 plus g
+    hold y as a plus g2
+    hold z as g2 plus a
+    give x plus y plus z
+finish weave
+show invoke f using 1
