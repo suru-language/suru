@@ -1,0 +1,5 @@
+vary i as 0
+repeat while i below 3
+    show i
+    set i to i plus 1
+finish repeat

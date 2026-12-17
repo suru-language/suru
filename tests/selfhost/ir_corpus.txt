@@ -1,3 +1,4 @@
 examples/hello.suru
 examples/arithmetic.suru
 examples/functions.suru
+tests/selfhost/fixtures/ir_repeat_while.suru
