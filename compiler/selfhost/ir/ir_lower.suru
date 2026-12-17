@@ -113,8 +113,21 @@ weave lower_expr taking id as Int
                     set ir_rraw to invoke slot_text using name, (invoke get using ir_locals, name)
                     set ir_rtype to invoke get using ir_local_types, name
                 otherwise
-                    hold s as invoke slot_of using name
-                    hold ty as invoke slot_type using name
+                    vary s as invoke slot_of using name
+                    vary ty as invoke slot_type using name
+                    choose
+                        when s below 0
+                            choose
+                                when invoke contains using ir_global_types, name
+                                    set ty to invoke get using ir_global_types, name
+                            finish choose
+                            set s to invoke new_slot using name, ty
+                            hold pf as invoke type_prefix_text using ty
+                            choose
+                                when (invoke length using pf) above 0 or ty is text{Text}
+                                    invoke append using ir_global_releases, (invoke join using text{  collection.release }, (invoke slot_text using name, s), text{ (}, ty, text{)})
+                            finish choose
+                    finish choose
                     hold t as invoke new_temp
                     invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = global.load }, (invoke slot_text using name, s), text{ (}, ty, text{)})
                     set ir_rt to t
@@ -250,12 +263,18 @@ weave lower_stmt taking id as Int
                     invoke insert using ir_local_types, name, ty
                     invoke emit using (invoke join using text{  store }, (invoke slot_text using name, slot), text{, }, (invoke temp_text using t))
                 otherwise
+                    invoke replace using ir_global_types, name, ty
                     vary s as invoke slot_of using name
                     choose
                         when s below 0
                             set s to invoke new_slot using name, ty
                     finish choose
                     invoke emit using (invoke join using text{  global.init }, (invoke slot_text using name, s), text{, }, (invoke temp_text using t))
+                    hold pf as invoke type_prefix_text using ty
+                    choose
+                        when (invoke length using pf) above 0 or ty is text{Text}
+                            invoke append using ir_global_releases, (invoke join using text{  collection.release }, (invoke slot_text using name, s), text{ (}, ty, text{)})
+                    finish choose
             finish choose
         when kind is text{ASSIGN}
             hold name as invoke node_name using id
@@ -557,13 +576,7 @@ weave pre_pass taking root as Int
             when kind is text{VAR_DECL}
                 hold name as invoke node_name using child
                 hold init as invoke node_child using child, 0
-                hold vty as invoke infer_type using init
-                hold vs as invoke new_slot using name, vty
-                hold pf as invoke type_prefix_text using vty
-                choose
-                    when (invoke length using pf) above 0 or vty is text{Text}
-                        invoke append using ir_global_releases, (invoke join using text{  collection.release }, (invoke slot_text using name, vs), text{ (}, vty, text{)})
-                finish choose
+                invoke insert using ir_global_types, name, (invoke infer_type using init)
             when kind is text{FUNC_DECL}
                 hold fname as invoke node_name using child
                 vary fret as invoke node_type using child

@@ -13,6 +13,7 @@ vary ir_slot as 0
 vary ir_label as 0
 vary ir_slots as empty Map of Text to Int
 vary ir_slot_types as empty Map of Text to Text
+vary ir_global_types as empty Map of Text to Text
 vary ir_rt as 0 minus 1
 vary ir_rtype as text{}
 vary ir_rkind as text{temp}
@@ -30,6 +31,7 @@ vary ir_local_slot as 1000
 weave ir_reset
     set ir_lines to empty List of Text
     set ir_global_releases to empty List of Text
+    set ir_global_types to empty Map of Text to Text
     set ir_fn_ret to empty Map of Text to Text
     set ir_temp to 0
     set ir_slot to 0
