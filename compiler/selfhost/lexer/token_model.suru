@@ -82,6 +82,8 @@ weave make_keywords gives Map of Text to Text
     invoke insert using m, text{replace}, text{TOK_REPLACE}
     invoke insert using m, text{contains}, text{TOK_CONTAINS}
     invoke insert using m, text{get}, text{TOK_GET}
+    invoke insert using m, text{use}, text{TOK_USE}
+    invoke insert using m, text{share}, text{TOK_SHARE}
     give m
 finish weave
 
