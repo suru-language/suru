@@ -170,7 +170,7 @@ weave check_replace_remove taking call as Int, ct as Text, it as Text, vt as Tex
                     invoke sem_fail using text{argument_type}
             finish choose
         when not (invoke type_is_error using ct)
-            invoke sem_fail using text{collection_type}
+            invoke sem_fail using text{argument_type}
     finish choose
 finish weave
 
@@ -190,7 +190,7 @@ weave type_of_builtin taking call as Int, want_value as Bool gives Text
                         when (invoke type_is_collection using t) or (invoke type_is_text using t)
                             set out to text{Int}
                         when not (invoke type_is_error using t)
-                            invoke sem_fail using text{collection_type}
+                            invoke sem_fail using text{argument_type}
                     finish choose
             finish choose
         when name is text{contains}
@@ -288,10 +288,10 @@ weave type_of_builtin taking call as Int, want_value as Bool gives Text
                         when invoke type_is_list using lt
                             choose
                                 when not ((invoke type_element using lt) is text{Text})
-                                    invoke sem_fail using text{argument_type}
+                                    invoke sem_fail using text{collection_type}
                             finish choose
                         when not (invoke type_is_error using lt)
-                            invoke sem_fail using text{argument_type}
+                            invoke sem_fail using text{collection_type}
                     finish choose
                     set out to text{Text}
             finish choose
@@ -356,7 +356,7 @@ weave type_of_builtin taking call as Int, want_value as Bool gives Text
                         when not (invoke type_is_set using argt) or not (invoke type_is_set using bt)
                             choose
                                 when not (invoke type_is_error using argt) and not (invoke type_is_error using bt)
-                                    invoke sem_fail using text{collection_type}
+                                    invoke sem_fail using text{argument_type}
                             finish choose
                         when not (argt is bt)
                             invoke sem_fail using text{argument_type}
