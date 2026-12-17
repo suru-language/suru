@@ -1,0 +1,3 @@
+share weave negate taking flag as Bool gives Bool
+    give flag
+finish weave

@@ -1,0 +1,2 @@
+use module_typed
+show invoke module_typed.negate using 1
