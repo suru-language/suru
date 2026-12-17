@@ -71,7 +71,7 @@ weave parse_file taking path as Text
                 when ps_failed
                     hold eline as invoke text_of using ps_error_line
                     hold ecol as invoke text_of using ps_error_column
-                    show invoke join using text{ERROR }, ps_error_class, text{ }, eline, text{ }, ecol
+                    show invoke join using text{ERROR }, eline, text{ }, ecol
                 otherwise
                     show invoke join using text{OK }, invoke node_sexpr using root
             finish choose
