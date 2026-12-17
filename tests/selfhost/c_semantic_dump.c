@@ -37,6 +37,12 @@ static const char *error_class(const char *msg) {
     if (strstr(msg, "must all have the same type")) return "heterogeneous_literal";
     if (strstr(msg, "same type")) return "operand_type";
     if (strstr(msg, "expects")) return "call_arity";
+    if (strstr(msg, "operand type is")) return "argument_type";
+    if (strstr(msg, "has type")) return "argument_type";
+    if (strstr(msg, "requires a Text")) return "argument_type";
+    if (strstr(msg, "text index must be Int")) return "argument_type";
+    if (strstr(msg, "accepts Int, Bool, or Text")) return "argument_type";
+    if (strstr(msg, "requires Int, Bool, or Text")) return "argument_type";
     if (strstr(msg, "argument")) return "argument_type";
     if (strstr(msg, "requires a List")) return "collection_type";
     if (strstr(msg, "requires a Map")) return "collection_type";
