@@ -178,6 +178,79 @@ static void test_single_file_compat(void) {
     CHECK(strcmp(out, "9\n") == 0, "single-file output unchanged");
 }
 
+static void test_use_after_function(void) {
+    write_src("fnfirst_mod.suru",
+        "share weave one gives Int\n    give 1\nfinish weave\n");
+    char out[4096] = {0};
+    int rc = build_run("m_fn_first",
+        write_src("m_fn_first.suru",
+            "weave local_fn gives Int\n    give 7\nfinish weave\n"
+            "use fnfirst_mod\n"
+            "show invoke fnfirst_mod.one\n"),
+        out, sizeof(out));
+    CHECK(rc == 0, "use after a function declaration builds+runs");
+    CHECK(strcmp(out, "1\n") == 0, "use after function output");
+}
+
+static void test_subdirectory_resolution(void) {
+    mkdir("/tmp/kilo/suru_modules/sub", 0755);
+    FILE *f = fopen("/tmp/kilo/suru_modules/sub/deep.suru", "w");
+    if (!f) { perror("src"); exit(1); }
+    fputs("share weave answer gives Int\n    give 42\nfinish weave\n", f);
+    fclose(f);
+    f = fopen("/tmp/kilo/suru_modules/sub/submain.suru", "w");
+    if (!f) { perror("src"); exit(1); }
+    fputs("use deep\nshow invoke deep.answer\n", f);
+    fclose(f);
+    char exe[1024], cmd[2048], out[4096] = {0};
+    snprintf(exe, sizeof(exe), "%s/sub_main.exe", tmpdir);
+    snprintf(cmd, sizeof(cmd), "%s build '%s/sub/submain.suru' -o '%s' 2>/dev/null",
+             suru_bin, tmpdir, exe);
+    int rc = capture(cmd, NULL, 0) == 0;
+    if (rc) {
+        snprintf(cmd, sizeof(cmd), "'%s' 2>&1", exe);
+        capture(cmd, out, sizeof(out));
+    }
+    CHECK(rc, "module resolves from importing file's directory");
+    CHECK(strcmp(out, "42\n") == 0, "subdirectory module output");
+    CHECK(check_error(write_src("m_sub_slash.suru", "use sub/deep\n"),
+            "expected newline after 'use'"),
+        "slash in module name rejected");
+}
+
+static void test_import_once(void) {
+    /* Diamond: main -> left, right; both -> shared_leaf. */
+    write_src("leaf_mod.suru",
+        "share vary count as 0\n"
+        "share weave inc\n    set count to count plus 1\nfinish weave\n"
+        "invoke inc\n");
+    write_src("left_mod.suru", "use leaf_mod\ninvoke leaf_mod.inc\n");
+    write_src("right_mod.suru", "use leaf_mod\ninvoke leaf_mod.inc\n");
+    char out[4096] = {0};
+    int rc = build_run("m_diamond",
+        write_src("m_diamond.suru",
+            "use left_mod\nuse right_mod\nuse leaf_mod\nshow leaf_mod.count\n"),
+        out, sizeof(out));
+    CHECK(rc == 0, "diamond import builds+runs");
+    CHECK(strcmp(out, "3\n") == 0, "module top-level runs once");
+}
+
+static void test_local_shadows_module(void) {
+    write_src("shadow_mod.suru",
+        "share weave value gives Int\n    give 1\nfinish weave\n");
+    char out[4096] = {0};
+    int rc = build_run("m_shadow",
+        write_src("m_shadow.suru",
+            "use shadow_mod\n"
+            "vary x as 5\n"
+            "repeat each x in list{9}\n"
+            "    show x\n"
+            "finish repeat\n"),
+        out, sizeof(out));
+    CHECK(rc == 0, "local shadowing builds+runs");
+    CHECK(strcmp(out, "9\n") == 0, "loop variable shadows outer binding");
+}
+
 int main(void) {
     make_env();
     test_shared_functions();
@@ -187,6 +260,10 @@ int main(void) {
     test_import_cycle();
     test_initialization_order();
     test_single_file_compat();
+    test_use_after_function();
+    test_subdirectory_resolution();
+    test_import_once();
+    test_local_shadows_module();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
