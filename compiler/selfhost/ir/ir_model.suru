@@ -8,6 +8,7 @@ vary ir_fn_header as text{}
 vary ir_block_names as empty List of Text
 vary ir_block_lines as empty Map of Text to List of Text
 vary ir_cur as text{}
+vary ir_terminated as false
 vary ir_temp as 0
 vary ir_slot as 0
 vary ir_label as 0
@@ -64,6 +65,20 @@ finish weave
 
 weave set_block taking name as Text
     set ir_cur to name
+    set ir_terminated to false
+finish weave
+
+note{ emit marks the current block terminated when a terminator is emitted. }
+weave emit taking line as Text
+    vary lines as invoke get using ir_block_lines, ir_cur
+    invoke append using lines, line
+    invoke replace using ir_block_lines, ir_cur, lines
+    choose
+        when (invoke length using line) at least 2 and (invoke at using line, 2) is text{b}
+            set ir_terminated to true
+        when (invoke length using line) at least 2 and (invoke at using line, 2) is text{r}
+            set ir_terminated to true
+    finish choose
 finish weave
 
 note{ start_entry: create the entry block. }
