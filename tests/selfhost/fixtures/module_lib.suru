@@ -1,0 +1,3 @@
+share weave double taking n as Int gives Int
+    give n times 2
+finish weave

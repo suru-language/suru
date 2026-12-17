@@ -153,7 +153,11 @@ weave parse_statement gives Int
     hold column as invoke cur_column
     hold k as invoke cur_kind
     choose
-        when k is text{TOK_HOLD} or k is text{TOK_VARY}
+        when k is text{TOK_HOLD} or k is text{TOK_VARY} or k is text{TOK_SHARE}
+            choose
+                when invoke at_kind using text{TOK_SHARE}
+                    invoke advance_token
+            finish choose
             hold mutable_ as invoke at_kind using text{TOK_VARY}
             invoke advance_token
             hold name as invoke take_ident
@@ -258,7 +262,11 @@ finish weave
 weave parse_function gives Int
     hold line as invoke cur_line
     hold column as invoke cur_column
-    invoke advance_token
+    choose
+        when invoke at_kind using text{TOK_SHARE}
+            invoke advance_token
+    finish choose
+    invoke expect_kind using text{TOK_WEAVE}, text{weave}
     hold name as invoke take_ident
     choose
         when (invoke length using name) is 0
@@ -325,7 +333,10 @@ finish weave
 
 weave parse_program gives Int
     hold id as invoke node_new using text{PROGRAM}, text{}, text{}, text{}, text{}, 0, 0
+    vary fns as empty List of Int
+    vary body as empty List of Int
     vary more as true
+    vary seen_code as false
     repeat while more
         set more to false
         choose
@@ -334,13 +345,46 @@ weave parse_program gives Int
             when invoke at_kind using text{TOK_NEWLINE}
                 invoke advance_token
                 set more to true
+            when invoke at_kind using text{TOK_USE}
+                hold line as invoke cur_line
+                hold column as invoke cur_column
+                choose
+                    when seen_code
+                        invoke parser_fail using text{late_use}, line, column
+                        give (0 minus 1)
+                finish choose
+                invoke advance_token
+                choose
+                    when not (invoke at_kind using text{TOK_IDENT})
+                        invoke parser_fail using text{expected_module_name}, line, column
+                        give (0 minus 1)
+                finish choose
+                invoke advance_token
+                choose
+                    when invoke at_kind using text{TOK_DOT}
+                        invoke parser_fail using text{dotted_module_name}, line, column
+                        give (0 minus 1)
+                finish choose
+                invoke expect_kind using text{TOK_NEWLINE}, text{newline}
+                set more to true
             when invoke at_kind using text{TOK_WEAVE}
                 hold fn as invoke parse_function
                 choose
                     when fn below 0
                         give (0 minus 1)
                     otherwise
-                        invoke node_add_child using id, fn
+                        invoke append using fns, fn
+                        set seen_code to true
+                        set more to true
+                finish choose
+            when (invoke at_kind using text{TOK_SHARE}) and ((invoke peek_kind) is text{TOK_WEAVE})
+                hold fn as invoke parse_function
+                choose
+                    when fn below 0
+                        give (0 minus 1)
+                    otherwise
+                        invoke append using fns, fn
+                        set seen_code to true
                         set more to true
                 finish choose
             otherwise
@@ -349,10 +393,17 @@ weave parse_program gives Int
                     when stmt below 0
                         give (0 minus 1)
                     otherwise
-                        invoke node_add_child using id, stmt
+                        invoke append using body, stmt
+                        set seen_code to true
                         set more to true
                 finish choose
         finish choose
+    finish repeat
+    repeat each fn in fns
+        invoke node_add_child using id, fn
+    finish repeat
+    repeat each stmt in body
+        invoke node_add_child using id, stmt
     finish repeat
     give id
 finish weave

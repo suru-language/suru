@@ -92,7 +92,24 @@ weave take_call_name gives Text
             invoke advance_token
             give b
         otherwise
-            give invoke take_ident
+            hold first as invoke take_ident
+            choose
+                when (invoke length using first) is 0
+                    give first
+            finish choose
+            choose
+                when invoke at_kind using text{TOK_DOT}
+                    invoke advance_token
+                    choose
+                        when not (invoke at_kind using text{TOK_IDENT})
+                            invoke parser_fail using text{expected_ident}, invoke cur_line, invoke cur_column
+                            give text{}
+                    finish choose
+                    hold second as invoke cur_text using text{value}
+                    invoke advance_token
+                    give invoke join using first, text{.}, second
+            finish choose
+            give first
     finish choose
 finish weave
 
@@ -169,8 +186,21 @@ weave parse_primary gives Int
             hold result as invoke node_new using text{BOOL_LIT}, text{}, text{false}, text{}, text{}, line, column
             give result
         when k is text{TOK_IDENT}
-            hold name as invoke cur_text using text{value}
+            vary name as invoke cur_text using text{value}
             invoke advance_token
+            choose
+                when invoke at_kind using text{TOK_DOT}
+                    invoke advance_token
+                    choose
+                        when not (invoke at_kind using text{TOK_IDENT})
+                            invoke parser_fail using text{expected_ident}, line, column
+                            give (0 minus 1)
+                    finish choose
+                    hold second as invoke cur_text using text{value}
+                    invoke advance_token
+                    hold qualified as invoke join using name, text{.}, second
+                    set name to qualified
+            finish choose
             hold result as invoke node_new using text{IDENT}, name, text{}, text{}, text{}, line, column
             give result
         when k is text{TOK_LPAREN}

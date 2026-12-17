@@ -1,0 +1,6 @@
+use module_lib
+share vary hits as 0
+share weave bump
+    set hits to hits plus 1
+finish weave
+show invoke module_lib.double using hits
