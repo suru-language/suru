@@ -12,29 +12,26 @@ weave analyze_file taking path as Text
                 otherwise
                     show invoke join using text{SEMERR }, sem_error_class
             finish choose
-            give false
-    finish choose
-    hold source as invoke read_text using path
-    hold tokens as invoke lex_tokens_of using source
-    invoke parser_reset using tokens, path
-    hold root as invoke parse_program
-    choose
-        when ps_failed
-            show text{SEMERR parse}
-            give false
         otherwise
-            invoke check_program using root
+            hold source as invoke read_text using path
+            hold tokens as invoke lex_tokens_of using source
+            invoke parser_reset using tokens, path
+            hold root as invoke parse_program
             choose
-                when sem_failed
-                    show invoke join using text{SEMERR }, sem_error_class
-                    give false
+                when ps_failed
+                    show text{SEMERR parse}
                 otherwise
-                    repeat each record in sem_refs
-                        show record
-                    finish repeat
+                    invoke check_program using root
+                    choose
+                        when sem_failed
+                            show invoke join using text{SEMERR }, sem_error_class
+                        otherwise
+                            repeat each record in sem_refs
+                                show record
+                            finish repeat
+                    finish choose
             finish choose
     finish choose
-    give true
 finish weave
 
 weave print_semantic_file taking path as Text
