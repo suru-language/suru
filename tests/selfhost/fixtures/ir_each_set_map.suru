@@ -1,0 +1,8 @@
+hold s as set{1}
+repeat each v in s
+    show v
+finish repeat
+hold m as map{1 to text{a}}
+repeat each k in m
+    show k
+finish repeat
