@@ -1,0 +1,10 @@
+vary x as 1
+choose
+    when x is 1
+        show text{one}
+    when x is 2
+        show text{two}
+    otherwise
+        show text{many}
+finish choose
+show x

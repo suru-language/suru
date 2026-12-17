@@ -2,3 +2,5 @@ examples/hello.suru
 examples/arithmetic.suru
 examples/functions.suru
 tests/selfhost/fixtures/ir_repeat_while.suru
+tests/selfhost/fixtures/ir_choose.suru
+tests/selfhost/fixtures/ir_choose_nested.suru

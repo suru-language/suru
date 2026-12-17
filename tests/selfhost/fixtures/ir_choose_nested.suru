@@ -1,0 +1,12 @@
+vary x as 1
+choose
+    when x is 1
+        choose
+            when x above 0
+                show 1
+            otherwise
+                show 2
+        finish choose
+    otherwise
+        show 3
+finish choose
