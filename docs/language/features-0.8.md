@@ -19,7 +19,7 @@ Labels: **Implemented** - **Partial** - **Designed** - **Deferred**
 
 | Feature | Status |
 |---------|--------|
-| Self-hosted semantic analysis | Prototype matches the C analyzer on single-file fixtures; module resolution (`use`) not yet ported |
+| Self-hosted semantic analysis | Prototype matches the C analyzer, including `use`/`share` module resolution over a corpus-supplied registry (no filesystem enumeration) |
 | Self-hosted parser | 0.8 grammar (`use`, `share`, dotted names) covered; stops at first error |
 
 ## Deferred

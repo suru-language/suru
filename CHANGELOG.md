@@ -14,7 +14,8 @@ All notable changes to SURU will be documented in this file.
   resolution is relative to the importing file.
 - Self-hosted semantic analyzer prototype (`compiler/selfhost/semantic`) with
   a differential harness against the C analyzer
-  (`scripts/check-selfhost-semantic.sh`).
+  (`scripts/check-selfhost-semantic.sh`); it resolves `use`/`share` modules
+  over a corpus-supplied registry and matches the C analyzer's records.
 - The self-hosted lexer and parser cover the 0.8 module grammar (`use`,
   `share`, `.`), with module fixture coverage in the differential corpora.
 

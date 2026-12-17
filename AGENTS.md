@@ -93,7 +93,8 @@ Extra harnesses (also run by CTest):
   cycle detection, duplicate/visibility checks, `modules-spec-0.8.md`,
   `features-0.8.md`, `tests/modules/test_modules.c`, 24 checks).
 - 0.8 Self-hosted semantic analyzer: done (`compiler/selfhost/semantic`,
-  `selfhost_semantic` CTest, byte-identical canonical records).
+  `selfhost_semantic` CTest, byte-identical canonical records, including
+  `use`/`share` module resolution over a corpus-supplied registry).
 - 0.8 Self-hosted lexer/parser: done (lexer `use`/`share`/`.`; parser `use`,
   `share`, dotted references; module fixture corpus coverage).
 
