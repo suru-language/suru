@@ -1,0 +1,7 @@
+vary m as map{1 to text{a}}
+invoke replace using m, 1, text{z}
+weave f
+    vary xs as list{1}
+    invoke append using xs, 2
+finish weave
+invoke f

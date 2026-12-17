@@ -1,0 +1,13 @@
+vary xs as list{1}
+invoke append using xs, 2
+invoke replace using xs, 0, 5
+invoke remove using xs, 0
+vary m as map{1 to text{a}}
+invoke insert using m, 2, text{b}
+invoke remove using m, 1
+vary s as set{1}
+invoke add using s, 2
+invoke discard using s, 1
+show xs
+show m
+show s

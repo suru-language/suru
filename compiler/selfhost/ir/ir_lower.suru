@@ -262,6 +262,11 @@ weave lower_stmt taking id as Int
                     invoke insert using ir_locals, name, slot
                     invoke insert using ir_local_types, name, ty
                     invoke emit using (invoke join using text{  store }, (invoke slot_text using name, slot), text{, }, (invoke temp_text using t))
+                    hold pf as invoke type_prefix_text using ty
+                    choose
+                        when (invoke length using pf) above 0 or ty is text{Text}
+                            invoke append using ir_local_releases, (invoke join using text{  collection.release }, (invoke slot_text using name, slot), text{ (}, ty, text{)})
+                    finish choose
                 otherwise
                     invoke replace using ir_global_types, name, ty
                     vary s as invoke slot_of using name
@@ -307,8 +312,13 @@ weave lower_stmt taking id as Int
             finish choose
         when kind is text{INVOKE}
             hold name2 as invoke node_name using id
-            hold args2 as invoke lower_args using id
-            invoke emit using (invoke join using text{  call }, name2, text{(}, args2, text{)})
+            choose
+                when name2 is text{append} or name2 is text{replace} or name2 is text{remove} or name2 is text{insert} or name2 is text{add} or name2 is text{discard}
+                    invoke lower_mutation using id, name2
+                otherwise
+                    hold args2 as invoke lower_args using id
+                    invoke emit using (invoke join using text{  call }, name2, text{(}, args2, text{)})
+            finish choose
         when kind is text{REPEAT}
             invoke lower_repeat using id
         when kind is text{CHOOSE}
@@ -470,6 +480,55 @@ weave lower_each taking id as Int
 finish weave
 
 
+weave mutation_op taking op as Text, prefix as Text gives Text
+    give invoke join using prefix, text{.}, op
+finish weave
+
+note{ lower_mutation: collection.detach then the mutation op on the slot. }
+weave lower_mutation taking id as Int, op as Text
+    hold kids as invoke node_children using id
+    hold target as invoke node_name using (kids at 0)
+    vary slot as text{}
+    vary ty as text{}
+    choose
+        when invoke contains using ir_locals, target
+            set slot to invoke slot_text using target, (invoke get using ir_locals, target)
+            set ty to invoke get using ir_local_types, target
+        otherwise
+            vary s2 as invoke slot_of using target
+            choose
+                when s2 below 0
+                    set s2 to invoke new_slot using target, text{}
+                finish choose
+            choose
+                when invoke contains using ir_global_types, target
+                    set ty to invoke get using ir_global_types, target
+            finish choose
+            set slot to invoke slot_text using target, s2
+    finish choose
+    invoke emit using (invoke join using text{  collection.detach }, slot, text{ (}, ty, text{)})
+    vary prefix as invoke type_prefix_text using ty
+    choose
+        when prefix is text{List}
+            set prefix to text{list}
+        when prefix is text{Set}
+            set prefix to text{set}
+        when prefix is text{Map}
+            set prefix to text{map}
+        otherwise
+            set prefix to text{list}
+    finish choose
+    vary vals as empty List of Text
+    vary i as 1
+    repeat while i below (invoke length using kids)
+        invoke lower_expr using (kids at i)
+        hold vt as invoke materialize_expr
+        invoke append using vals, (invoke temp_text using vt)
+        set i to i plus 1
+    finish repeat
+    invoke emit using (invoke join using text{  }, (invoke mutation_op using op, prefix), text{ }, slot, text{, }, (invoke join_list using vals))
+finish weave
+
 note{ lower_repeat: pre-test loop with cond/body/exit blocks, matching C. }
 weave lower_repeat taking id as Int
     hold cond_b as invoke new_block using text{loop_cond}
@@ -594,6 +653,11 @@ weave lower_fn taking id as Int
     finish repeat
     choose
         when (invoke length using ret) is 0
+            vary ri as (invoke length using ir_local_releases) minus 1
+            repeat while ri at least 0
+                invoke emit using (ir_local_releases at ri)
+                set ri to ri minus 1
+            finish repeat
             invoke emit using text{  ret}
     finish choose
     invoke flush_fn

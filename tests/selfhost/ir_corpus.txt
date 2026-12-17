@@ -12,3 +12,5 @@ tests/selfhost/fixtures/ir_each_list.suru
 tests/selfhost/fixtures/ir_each_set_map.suru
 tests/selfhost/fixtures/ir_each_text.suru
 tests/selfhost/fixtures/ir_skip_repeat.suru
+tests/selfhost/fixtures/ir_mutations.suru
+tests/selfhost/fixtures/ir_mutations_local.suru

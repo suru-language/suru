@@ -22,6 +22,7 @@ vary ir_rraw as text{}
 vary ir_exit_labels as empty List of Text
 vary ir_continue_labels as empty List of Text
 vary ir_global_releases as empty List of Text
+vary ir_local_releases as empty List of Text
 vary ir_params as empty Map of Text to Text
 vary ir_locals as empty Map of Text to Int
 vary ir_local_types as empty Map of Text to Text
@@ -49,6 +50,7 @@ weave ir_reset_temps
     set ir_params to empty Map of Text to Text
     set ir_locals to empty Map of Text to Int
     set ir_local_types to empty Map of Text to Text
+    set ir_local_releases to empty List of Text
     set ir_in_fn to false
     set ir_local_slot to 1000
     set ir_fn_header to text{}
