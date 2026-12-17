@@ -57,12 +57,6 @@ weave ir_reset_temps
     set ir_cur to text{}
 finish weave
 
-weave emit taking line as Text
-    vary lines as invoke get using ir_block_lines, ir_cur
-    invoke append using lines, line
-    invoke replace using ir_block_lines, ir_cur, lines
-finish weave
-
 weave set_block taking name as Text
     set ir_cur to name
     set ir_terminated to false
