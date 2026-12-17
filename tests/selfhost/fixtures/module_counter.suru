@@ -1,0 +1,7 @@
+share vary hits as 0
+share weave bump
+    set hits to hits plus 1
+finish weave
+share weave current gives Int
+    give hits
+finish weave
