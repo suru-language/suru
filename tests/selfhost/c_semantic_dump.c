@@ -34,6 +34,7 @@ static const char *error_class(const char *msg) {
     if (strstr(msg, "must be Bool")) return "condition_type";
     if (strstr(msg, "requires Int operands")) return "operand_type";
     if (strstr(msg, "requires Bool operands")) return "operand_type";
+    if (strstr(msg, "must all have the same type")) return "heterogeneous_literal";
     if (strstr(msg, "same type")) return "operand_type";
     if (strstr(msg, "expects")) return "call_arity";
     if (strstr(msg, "argument")) return "argument_type";
@@ -46,7 +47,6 @@ static const char *error_class(const char *msg) {
     if (strstr(msg, "outside a loop")) return "loop_control";
     if (strstr(msg, "outside a function")) return "return_context";
     if (strstr(msg, "cannot infer")) return "empty_literal";
-    if (strstr(msg, "must all have the same type")) return "heterogeneous_literal";
     return "semantic";
 }
 
