@@ -12,6 +12,7 @@ vary mod_decls as empty Map of Text to List of Text
 vary mod_exports as empty Map of Text to List of Text
 vary mod_imports as empty Map of Text to List of Text
 
+note{ mod_reset clears the registry (called once by the driver). }
 weave mod_reset
     set mod_stems to empty List of Text
     set mod_paths to empty List of Text
@@ -23,11 +24,28 @@ weave mod_reset
     set mod_imports to empty Map of Text to List of Text
 finish weave
 
+note{ mod_load_reset clears per-file load state, keeping the registry. }
+weave mod_load_reset
+    vary i as 0
+    repeat while i below (invoke length using mod_loaded)
+        invoke replace using mod_loaded, i, false
+        invoke replace using mod_visiting, i, false
+        set i to i plus 1
+    finish repeat
+    set mod_order to empty List of Text
+    set mod_decls to empty Map of Text to List of Text
+    set mod_exports to empty Map of Text to List of Text
+    set mod_imports to empty Map of Text to List of Text
+finish weave
+
 weave mod_register taking stem as Text, path as Text
-    invoke append using mod_stems, stem
-    invoke append using mod_paths, path
-    invoke append using mod_loaded, false
-    invoke append using mod_visiting, false
+    choose
+        when (invoke mod_index using stem) below 0
+            invoke append using mod_stems, stem
+            invoke append using mod_paths, path
+            invoke append using mod_loaded, false
+            invoke append using mod_visiting, false
+    finish choose
 finish weave
 
 weave mod_index taking stem as Text gives Int
