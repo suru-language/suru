@@ -49,3 +49,13 @@ tests/selfhost/fixtures/semi_dup_param.suru
 tests/selfhost/fixtures/semi_hetero_list.suru
 tests/selfhost/fixtures/semi_immutable_assign.suru
 tests/selfhost/fixtures/semi_nothing_value.suru
+tests/selfhost/fixtures/bi_length_bad.suru
+tests/selfhost/fixtures/bi_at_bad.suru
+tests/selfhost/fixtures/bi_get_key.suru
+tests/selfhost/fixtures/bi_text_of_bad.suru
+tests/selfhost/fixtures/bi_gather_bad.suru
+tests/selfhost/fixtures/bi_union_type.suru
+tests/selfhost/fixtures/bi_at_index.suru
+tests/selfhost/fixtures/bi_read_text_bad.suru
+tests/selfhost/fixtures/bi_union_nonset.suru
+tests/selfhost/fixtures/bi_replace_bad.suru

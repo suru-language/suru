@@ -1,0 +1,2 @@
+hold xs as list{1}
+show invoke at using xs, text{a}

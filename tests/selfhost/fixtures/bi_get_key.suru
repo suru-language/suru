@@ -1,0 +1,2 @@
+hold m as map{1 to text{a}}
+show invoke get using m, text{b}

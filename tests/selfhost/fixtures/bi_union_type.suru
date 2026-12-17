@@ -1,0 +1,2 @@
+hold s as set{1}
+show invoke union using s, set{text{a}}
