@@ -409,6 +409,7 @@ weave resolve_modules taking entry_path as Text gives Bool
                     invoke append using mod_root_stems, entry_stem
                     invoke append using mod_root_entry, true
                     invoke record_module using root, entry_stem
+                    invoke set_visiting using entry_idx, true
                     hold uses as invoke module_uses
                     repeat each dep in uses
                         hold dep_idx as invoke load_module using dep
@@ -417,6 +418,8 @@ weave resolve_modules taking entry_path as Text gives Bool
                                 set ok to false
                         finish choose
                     finish repeat
+                    invoke set_visiting using entry_idx, false
+                    invoke set_loaded using entry_idx, true
             finish choose
     finish choose
     choose
