@@ -1,0 +1,136 @@
+note{ SURU self-hosted IR model: canonical text emission state. }
+note{ Instructions are emitted as text lines; temps, labels, and global slots }
+note{ are numbered to match the C reference lowering exactly. }
+
+vary ir_lines as empty List of Text
+vary ir_temp as 0
+vary ir_slot as 0
+vary ir_label as 0
+vary ir_slots as empty Map of Text to Int
+vary ir_slot_types as empty Map of Text to Text
+vary ir_rt as 0 minus 1
+vary ir_rtype as text{}
+
+weave ir_reset
+    set ir_lines to empty List of Text
+    set ir_temp to 0
+    set ir_slot to 0
+    set ir_label to 0
+    set ir_slots to empty Map of Text to Int
+    set ir_slot_types to empty Map of Text to Text
+finish weave
+
+weave ir_reset_temps
+    set ir_temp to 0
+finish weave
+
+weave emit taking line as Text
+    invoke append using ir_lines, line
+finish weave
+
+weave new_temp gives Int
+    hold t as ir_temp
+    set ir_temp to ir_temp plus 1
+    give t
+finish weave
+
+weave new_slot taking name as Text, t as Text gives Int
+    hold s as ir_slot
+    set ir_slot to ir_slot plus 1
+    invoke insert using ir_slots, name, s
+    invoke insert using ir_slot_types, name, t
+    give s
+finish weave
+
+weave slot_of taking name as Text gives Int
+    choose
+        when invoke contains using ir_slots, name
+            give invoke get using ir_slots, name
+    finish choose
+    give 0 minus 1
+finish weave
+
+weave slot_type taking name as Text gives Text
+    choose
+        when invoke contains using ir_slot_types, name
+            give invoke get using ir_slot_types, name
+    finish choose
+    give text{}
+finish weave
+
+weave temp_text taking t as Int gives Text
+    give invoke join using text{%t}, invoke text_of using t
+finish weave
+
+weave slot_text taking name as Text, s as Int gives Text
+    give invoke join using name, text{$}, invoke text_of using s
+finish weave
+
+weave ir_escape taking s as Text gives Text
+    vary out as empty List of Text
+    repeat each c in s
+        choose
+            when c is text{\\}
+                hold e as invoke join using text{\\}, text{\\}
+                invoke append using out, e
+            when c is text{"}
+                hold e as invoke join using text{\\}, text{"}
+                invoke append using out, e
+            when c is text{
+}
+                hold e as invoke join using text{\\}, text{n}
+                invoke append using out, e
+            when c is text{	}
+                hold e as invoke join using text{\\}, text{t}
+                invoke append using out, e
+            otherwise
+                invoke append using out, c
+        finish choose
+    finish repeat
+    give invoke gather using out
+finish weave
+
+note{ binop_name: C IR mnemonic for a SURU operator, and result type. }
+weave binop_name taking op as Text gives Text
+    choose
+        when op is text{plus}
+            give text{add}
+        when op is text{minus}
+            give text{sub}
+        when op is text{times}
+            give text{mul}
+        when op is text{divided by}
+            give text{div}
+        when op is text{remainder of}
+            give text{mod}
+        when op is text{above}
+            give text{gt}
+        when op is text{below}
+            give text{lt}
+        when op is text{at least}
+            give text{ge}
+        when op is text{at most}
+            give text{le}
+        when op is text{is}
+            give text{eq}
+        when op is text{differs from}
+            give text{ne}
+        when op is text{and}
+            give text{and}
+        when op is text{or}
+            give text{or}
+    finish choose
+    give op
+finish weave
+
+weave binop_result taking op as Text gives Text
+    choose
+        when op is text{above} or op is text{below} or op is text{at least} or op is text{at most}
+            give text{Bool}
+        when op is text{is} or op is text{differs from}
+            give text{Bool}
+        when op is text{and} or op is text{or}
+            give text{Bool}
+    finish choose
+    give text{Int}
+finish weave

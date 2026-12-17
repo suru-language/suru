@@ -1,0 +1,3 @@
+examples/hello.suru
+examples/arithmetic.suru
+examples/functions.suru

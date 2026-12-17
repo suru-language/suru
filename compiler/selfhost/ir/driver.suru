@@ -1,0 +1,80 @@
+note{ SURU self-hosted IR driver: lower each corpus file and print its IR. }
+
+weave ir_trim taking s as Text gives Text
+    hold n as invoke length using s
+    vary start as 0
+    vary stop as n
+    repeat while start below stop
+        hold c as invoke at using s, start
+        choose
+            when c is text{ }
+                set start to start plus 1
+            when c is text{	}
+                set start to start plus 1
+            otherwise
+                leave repeat
+        finish choose
+    finish repeat
+    repeat while stop above start
+        hold c as invoke at using s, stop minus 1
+        choose
+            when c is text{ }
+                set stop to stop minus 1
+            when c is text{	}
+                set stop to stop minus 1
+            otherwise
+                leave repeat
+        finish choose
+    finish repeat
+    vary out as empty List of Text
+    vary i as start
+    repeat while i below stop
+        invoke append using out, invoke at using s, i
+        set i to i plus 1
+    finish repeat
+    give invoke gather using out
+finish weave
+
+weave print_ir_file taking path as Text
+    hold source as invoke read_text using path
+    hold tokens as invoke lex_tokens_of using source
+    invoke parser_reset using tokens, path
+    hold root as invoke parse_program
+    choose
+        when ps_failed
+            show text{ERROR parse}
+        otherwise
+            invoke lower_program using root
+            repeat each line in ir_lines
+                show line
+            finish repeat
+    finish choose
+finish weave
+
+weave print_ir_corpus taking path as Text
+    hold corpus as invoke read_text using path
+    vary line as empty List of Text
+    repeat each ch in corpus
+        choose
+            when ch is text{
+}
+                hold joined as invoke gather using line
+                hold entry as invoke ir_trim using joined
+                choose
+                    when (invoke length using entry) above 0
+                        invoke print_ir_file using entry
+                finish choose
+                set line to empty List of Text
+            otherwise
+                invoke append using line, ch
+        finish choose
+    finish repeat
+    hold joined as invoke gather using line
+    hold entry as invoke ir_trim using joined
+    choose
+        when (invoke length using entry) above 0
+            invoke print_ir_file using entry
+    finish choose
+finish weave
+
+invoke print_ir_corpus using text{tests/selfhost/ir_corpus.txt}
