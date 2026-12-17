@@ -66,3 +66,5 @@ invoke print_tokens using text{tests/selfhost/fixtures/invalid_unterminated_text
 invoke print_tokens using text{tests/selfhost/fixtures/invalid_unexpected_char.suru}
 invoke print_tokens using text{tests/selfhost/fixtures/invalid_escape.suru}
 invoke print_tokens using text{tests/selfhost/fixtures/valid_braces.suru}
+
+invoke print_tokens using text{tests/selfhost/fixtures/modules_use_share.suru}

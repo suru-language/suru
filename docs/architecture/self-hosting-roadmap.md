@@ -5,11 +5,11 @@ compiler written in SURU. It is directional; a stage is complete only when its
 implementation is compiled by SURU, tested, and shown equivalent to the C
 component on shared fixtures.
 
-| Stage | Component | Status in 0.7 |
+| Stage | Component | Status in 0.8 |
 |-------|-----------|---------------|
-| 1 | Lexer | **Prototype complete.** `compiler/selfhost/lexer` uses sequential Text iteration and matches the C lexer's canonical output. |
-| 2 | Parser | **Prototype complete.** `compiler/selfhost/parser` covers the full 0.6 grammar and matches the C parser's canonical AST records on the shared corpus. |
-| 3 | Type checker / semantic analysis | Not started |
+| 1 | Lexer | **Prototype complete.** `compiler/selfhost/lexer` matches the C lexer's canonical output, including `use`/`share` keywords and `.`. |
+| 2 | Parser | **Prototype complete.** `compiler/selfhost/parser` covers the 0.8 grammar (`use`, `share`, dotted module references) and matches the C parser's canonical AST records on the shared corpus. |
+| 3 | Type checker / semantic analysis | **Prototype complete.** `compiler/selfhost/semantic` matches the C analyzer's canonical semantic records on the shared corpus (single-file scope; no module resolution yet). |
 | 4 | IR construction | Not started |
 | 5 | IR verification | Not started |
 | 6 | Optimization | Not started |
@@ -43,9 +43,16 @@ component on shared fixtures.
 - O(1) cached Text length.
 - Manifest-based, reproducible multi-file self-hosted builds.
 
+## Prerequisites added in 0.8
+
+- Modules: `use`, `share`, dotted references, and the module loader in the C
+  reference compiler (`modules-spec-0.8.md`).
+- `compiler/selfhost/semantic` prototype with a differential harness against
+  the C analyzer (`scripts/check-selfhost-semantic.sh`).
+
 ## Next step
 
-Stage 3 (semantic analysis / type checking) is next. It needs the failed-parser
-diagnostics to stay stable and a decision on how semantic state is represented
-in SURU; modules remain design-only.
+Stage 4 (IR construction) is next. The semantic prototype does not yet resolve
+module imports (`use`); that keeps it on single-file fixtures until the module
+loader is ported to SURU.
 

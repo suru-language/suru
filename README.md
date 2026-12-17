@@ -52,6 +52,8 @@ collection views, optimizer folding, and a compiled self-hosted lexer prototype.
 | CLI | Implemented (`version/tokens/check/ir/build/run`, `-O0/-O1`) |
 | Self-hosted lexer | Implemented (prototype, differential-tested) |
 | Self-hosted parser | Implemented (full grammar, AST differential-tested) |
+| Self-hosted semantic analyzer | Implemented (prototype, differential-tested) |
+| Modules (`use`/`share`) | Implemented (`modules-spec-0.8.md`) |
 | 0.2.0 release | Released (`v0.2.0`) |
 | 0.3.0 release | Released (`v0.3.0`) |
 | 0.4.0 release | Released (`v0.4.0`) |
