@@ -1,7 +1,19 @@
 note{ SURU semantic driver: analyze a corpus and print canonical records. }
+note{ Modules are discovered from `use` lines over a registry built from the }
+note{ corpus's own directory, so no filesystem enumeration is needed. }
 
-weave print_semantic_file taking path as Text
-    show invoke join using text{FILE }, path
+weave analyze_file taking path as Text
+    vary ok as invoke resolve_modules using path
+    choose
+        when not ok
+            choose
+                when ps_failed
+                    show text{SEMERR parse}
+                otherwise
+                    show invoke join using text{SEMERR }, sem_error_class
+            finish choose
+            give false
+    finish choose
     hold source as invoke read_text using path
     hold tokens as invoke lex_tokens_of using source
     invoke parser_reset using tokens, path
@@ -9,22 +21,41 @@ weave print_semantic_file taking path as Text
     choose
         when ps_failed
             show text{SEMERR parse}
+            give false
         otherwise
             invoke check_program using root
             choose
                 when sem_failed
                     show invoke join using text{SEMERR }, sem_error_class
+                    give false
                 otherwise
                     repeat each record in sem_refs
                         show record
                     finish repeat
             finish choose
     finish choose
+    give true
+finish weave
+
+weave print_semantic_file taking path as Text
+    show invoke join using text{FILE }, path
+    invoke analyze_file using path
+finish weave
+
+vary corpus_entries as empty List of Text
+
+weave register_corpus_modules taking corpus as List of Text
+    hold dir as invoke dir_of_path using corpus at 0
+    repeat each entry in corpus
+        hold stem as invoke stem_of_path using entry
+        invoke mod_register using stem, invoke join using dir, text{/}, stem, text{.suru}
+    finish repeat
 finish weave
 
 weave print_semantic_corpus taking path as Text
     hold corpus as invoke read_text using path
     vary line as empty List of Text
+    vary entries as empty List of Text
     repeat each ch in corpus
         choose
             when ch is text{
@@ -33,7 +64,7 @@ weave print_semantic_corpus taking path as Text
                 hold entry as invoke trim_text using joined
                 choose
                     when (invoke length using entry) above 0
-                        invoke print_semantic_file using entry
+                        invoke append using entries, entry
                 finish choose
                 set line to empty List of Text
             otherwise
@@ -44,8 +75,16 @@ weave print_semantic_corpus taking path as Text
     hold entry as invoke trim_text using joined
     choose
         when (invoke length using entry) above 0
-            invoke print_semantic_file using entry
+            invoke append using entries, entry
     finish choose
+    choose
+        when (invoke length using entries) above 0
+            invoke register_corpus_modules using entries
+    finish choose
+    repeat each item in entries
+        invoke print_semantic_file using item
+    finish repeat
 finish weave
 
+invoke mod_reset
 invoke print_semantic_corpus using text{tests/selfhost/semantic_corpus.txt}

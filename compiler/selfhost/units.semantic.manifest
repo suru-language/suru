@@ -8,6 +8,7 @@ compiler/selfhost/parser/parser_state.suru
 compiler/selfhost/parser/parser_expressions.suru
 compiler/selfhost/parser/parser.suru
 compiler/selfhost/semantic/types.suru
+compiler/selfhost/semantic/modules.suru
 compiler/selfhost/semantic/scopes.suru
 compiler/selfhost/semantic/semantic.suru
 compiler/selfhost/semantic/analyzer.suru
