@@ -174,6 +174,12 @@ add_test(NAME selfhost_semantic
 set_tests_properties(selfhost_semantic PROPERTIES
     ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru;C_SEMANTIC_BIN=${CMAKE_BINARY_DIR}/tests/c_semantic_dump")
 
+# ---- 0.8 self-hosted IR differential harness -------------------------
+add_test(NAME selfhost_ir
+         COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-selfhost-ir.sh)
+set_tests_properties(selfhost_ir PROPERTIES
+    ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru")
+
 # ---- 0.4 runtime memory tests (sanitized where available) -----------
 include(CheckCSourceCompiles)
 check_c_source_compiles("int main(void){return 0;}" SURU_HAVE_SANITIZE)
