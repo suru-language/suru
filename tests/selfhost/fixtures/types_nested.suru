@@ -1,0 +1,8 @@
+weave total taking xs as List of Int gives Int
+    give invoke length using xs
+finish weave
+weave lookup taking m as Map of Text to Int gives Int
+    give invoke get using m, text{a}
+finish weave
+hold nested as empty List of List of Int
+hold mm as empty Map of Text to List of Bool
