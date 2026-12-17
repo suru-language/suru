@@ -374,12 +374,18 @@ weave type_prefix_text taking t as Text gives Text
     hold n as invoke length using t
     vary k as text{}
     choose
-        when n at least 7 and (invoke at using t, 0) is text{L}
-            set k to text{List}
-        when n at least 6 and (invoke at using t, 0) is text{S}
-            set k to text{Set}
-        when n at least 6 and (invoke at using t, 0) is text{M}
-            set k to text{Map}
+        when n at least 7
+            choose
+                when (invoke at using t, 0) is text{L}
+                    set k to text{List}
+            finish choose
+        when n at least 6
+            choose
+                when (invoke at using t, 0) is text{S}
+                    set k to text{Set}
+                when (invoke at using t, 0) is text{M}
+                    set k to text{Map}
+            finish choose
     finish choose
     give k
 finish weave
