@@ -1,0 +1,131 @@
+# SURU 0.9 Self-Hosted Pipeline
+
+Status: in progress (M1 complete). This document defines the stage contracts
+for the integrated self-hosted compiler. Stages that are still prototypes are
+marked as such; nothing here claims full self-hosting.
+
+## 1. Pipeline
+
+```
+source files
+   |
+   v
+[modules]  resolve `use`/`share`, build the merged AST in dependency order
+   |
+   v
+[lexer]    source text -> token list
+   |
+   v
+[parser]   tokens -> AST
+   |
+   v
+[semantic] AST -> typed references, semantic error state
+   |
+   v
+[ir]       AST + semantic results -> structured IR
+   |
+   v
+[verify]   IR -> accept / reject with a canonical error class
+   |
+   v
+[optimize] IR -> optimized IR (O1 only)
+   |
+   v
+[verify]   optimized IR -> accept / reject
+   |
+   v
+[sir]      IR -> SIR 1 text interchange
+   |
+   v
+backend    SIR 1 (or in-process IR) -> LLVM -> native object
+```
+
+The C compiler remains the reference implementation for every stage. Each SURU
+stage is differentially tested against the C stage on a shared corpus.
+
+## 2. Stage inputs and outputs
+
+| Stage | Input | Output | Trust |
+|---|---|---|---|
+| modules | entry path (+ filesystem or corpus registry) | merged AST, module order | only on success |
+| lexer | source text | tokens | only on success |
+| parser | tokens | AST | only on success |
+| semantic | AST | reference records, semantic state | only on success |
+| ir | AST + semantic results | IR module | only on success |
+| verify | IR module | `ok` or error class | read-only |
+| optimize | IR module | IR module | only on success |
+| sir | IR module | SIR 1 text | only on success |
+| backend | SIR 1 / IR | object file, executable | only on success |
+
+## 3. Status contract
+
+Every stage reports a status class and an exit code. The shared state lives in
+`compiler/selfhost/semantic/error_state.suru`:
+
+```
+stage_status     one of the classes below
+stage_name       the stage that last set the status
+stage_exit_code  0 for success, nonzero for a failed stage
+```
+
+Classes:
+
+| Class | Meaning | Exit |
+|---|---|---|
+| `ok` | stage succeeded | 0 |
+| `ok_warnings` | succeeded with non-fatal diagnostics | 0 |
+| `invalid_source` | lex/parse/module failure | 1 |
+| `semantic_failure` | semantic analysis rejected the program | 1 |
+| `ir_failure` | IR construction failed | 3 |
+| `verify_failure` | the verifier rejected the IR | 3 |
+| `optimize_failure` | an optimizer pass failed | 4 |
+| `backend_failure` | backend or SIR handoff failed | 5 |
+| `resource_failure` | allocation or I/O failure | 5 |
+
+`stage_ok` is true only for `ok` and `ok_warnings`.
+
+## 4. Failure semantics
+
+- **A failed stage's output is not trusted.** No later stage may read it. The
+  driver stops at the first failure and reports that stage's class and exit
+  code.
+- Stage functions return normally with a failed status; they do not call
+  `fail_with` themselves. The driver converts a failed status into a
+  `fail_with` call so that every failure has one exit path.
+- The C reference stages use the same classes through the differential
+  harnesses (`SEMERR <class>`, verifier error strings).
+- Canonical output (AST records, semantic records, IR text, SIR text) is
+  deterministic: maps are never iterated for output; only `List` order is used.
+
+## 5. What is implemented in 0.9.0 so far
+
+- The four process builtins (arguments, exit, file test) end to end: runtime,
+  backend entry, IR ops, verifier rules, optimizer effect classification, C and
+  SURU semantic checks, C and SURU tests.
+- The stage status contract above, in `error_state.suru`.
+- Self-hosted lexer, parser, semantic analyzer, and IR prototype remain
+  byte-identical to the C reference over their corpora, now including the
+  process builtins.
+
+Deferred to later 0.9.0 milestones: directory-relative module loading in the
+driver, the semantic-to-IR handoff, the structured IR model, the SURU verifier
+and optimizer, SIR 1, the C SIR adapter, and the integrated driver CLI.
+
+## 6. Ownership (compiler structures)
+
+Stage data is owned by the stage that creates it and released at the end of
+that stage or handed to the next stage with a clear owner:
+
+| Structure | Owner | Released |
+|---|---|---|
+| source buffers | modules stage | after the merged AST is built |
+| module records | modules stage | at driver shutdown |
+| token list | lexer | after parsing |
+| AST arena | parser | after IR construction |
+| semantic store | semantic | after IR construction |
+| IR module | ir | after SIR/backend handoff |
+| optimizer worklists | optimize | at the end of the pass |
+| SIR buffer | sir | after the backend consumes it |
+
+The runtime's `SURU_RUNTIME_LEAK_CHECK` and the sanitizer suite are the
+authority for ownership errors; see `docs/decisions/2026-12-12_memory-management.md`.

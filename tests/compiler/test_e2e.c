@@ -551,6 +551,83 @@ static void test_collection06_native(void) {
     CHECK(strstr(out, "out of range") != NULL, "text at range message");
 }
 
+static void test_process_builtins_native(void) {
+    char out[4096];
+    int rc;
+
+    /* argument_count excludes the program path; argument is 0-based */
+    rc = build_and_run("p_count0",
+        "show invoke argument_count using\n", out, sizeof(out));
+    CHECK(rc == 0, "argument_count with no argv builds+runs");
+    CHECK(strcmp(out, "0\n") == 0, "argument_count is 0 with no user args");
+
+    /* file_exists: existing and missing paths (absolute temp path) */
+    write_fixture("p_marker", "x\n");
+    char marker_path[768];
+    snprintf(marker_path, sizeof(marker_path), "%s/p_marker", tmpdir);
+    char missing_path[768];
+    snprintf(missing_path, sizeof(missing_path), "%s/no_such_marker", tmpdir);
+    char exists_src[2048];
+    snprintf(exists_src, sizeof(exists_src),
+        "show invoke file_exists using text{%s}\n"
+        "show invoke file_exists using text{%s}\n",
+        marker_path, missing_path);
+    rc = build_and_run("p_exists", exists_src, out, sizeof(out));
+    CHECK(rc == 0, "file_exists builds+runs");
+    CHECK(strcmp(out, "true\nfalse\n") == 0, "file_exists true/false");
+
+    /* fail_with: exit code, stderr message, stdout flushed before exit */
+    const char *src = write_fixture("p_fail.suru",
+        "show text{before}\n"
+        "invoke fail_with using 7, text{boom}\n"
+        "show text{after}\n");
+    char exe[1024];
+    snprintf(exe, sizeof(exe), "%s/p_fail.exe", tmpdir);
+    remove(exe);
+    char cmd[4096];
+    snprintf(cmd, sizeof(cmd), "%s build '%s' -o '%s' 2>/dev/null",
+             suru_bin, src, exe);
+    CHECK(run_cmd(cmd, NULL, 0) == 0, "fail_with program builds");
+    snprintf(cmd, sizeof(cmd), "'%s' > '%s/p_fail.out' 2> '%s/p_fail.err'",
+             exe, tmpdir, tmpdir);
+    int status = system(cmd);
+    CHECK(status != -1, "fail_with program runs");
+    int code = (status != -1) ? (int)((status >> 8) & 0xff) : -1;
+    CHECK(code == 7, "fail_with exits with the given code");
+
+    char stdout_buf[256] = {0}, stderr_buf[256] = {0};
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/p_fail.out", tmpdir);
+    FILE *f = fopen(path, "rb");
+    if (f) { size_t n = fread(stdout_buf, 1, sizeof(stdout_buf) - 1, f); stdout_buf[n] = '\0'; fclose(f); }
+    snprintf(path, sizeof(path), "%s/p_fail.err", tmpdir);
+    f = fopen(path, "rb");
+    if (f) { size_t n = fread(stderr_buf, 1, sizeof(stderr_buf) - 1, f); stderr_buf[n] = '\0'; fclose(f); }
+    CHECK(strcmp(stdout_buf, "before\n") == 0, "stdout flushed before fail_with exit");
+    CHECK(strcmp(stderr_buf, "boom\n") == 0, "fail_with writes message + newline to stderr");
+
+    /* argument out of range is a defined runtime error */
+    rc = build_and_run_status("p_arg_oob",
+        "show invoke argument using 0\n", out, sizeof(out));
+    CHECK(rc != 0, "argument out of range exits nonzero");
+    CHECK(strstr(out, "out of range") != NULL, "argument out of range message");
+
+    /* user arguments are passed through to main */
+    src = write_fixture("p_arg1.suru",
+        "show invoke argument_count using\n"
+        "show invoke argument using 0\n");
+    snprintf(exe, sizeof(exe), "%s/p_arg1.exe", tmpdir);
+    remove(exe);
+    snprintf(cmd, sizeof(cmd), "%s build '%s' -o '%s' 2>/dev/null",
+             suru_bin, src, exe);
+    CHECK(run_cmd(cmd, NULL, 0) == 0, "argv program builds");
+    snprintf(cmd, sizeof(cmd), "'%s' hello 'two words'", exe);
+    out[0] = '\0';
+    rc = run_cmd(cmd, out, sizeof(out));
+    CHECK(rc != -1, "argv program runs");
+    CHECK(strcmp(out, "2\nhello\n") == 0, "argument_count and argument see user args");
+}
+
 int main(void) {
     make_env();
     test_valid_programs();
@@ -560,6 +637,7 @@ int main(void) {
     test_collection_native();
     test_collection05_native();
     test_collection06_native();
+    test_process_builtins_native();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

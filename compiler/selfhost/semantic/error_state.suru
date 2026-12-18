@@ -4,3 +4,34 @@ note{ full analyzer (e.g. the IR prototype). }
 
 vary sem_failed as false
 vary sem_error_class as text{}
+
+note{ 0.9 stage status contract. Every stage returns one status class; }
+note{ only "ok" (and "ok_warnings") is a trusted output. A failed stage's }
+note{ output must never be consumed by a later stage. }
+vary stage_status as text{ok}
+vary stage_name as text{}
+vary stage_exit_code as 0
+
+note{ stage_set: record the status of the named stage and its exit code. }
+weave stage_set taking name as Text, status as Text, code as Int
+    set stage_name to name
+    set stage_status to status
+    set stage_exit_code to code
+finish weave
+
+note{ stage_ok: true only for the trusted success classes. }
+weave stage_ok gives Bool
+    give stage_status is text{ok} or stage_status is text{ok_warnings}
+finish weave
+
+note{ stage_fail: mark the named stage failed with a class and exit code. }
+weave stage_fail taking name as Text, status as Text, code as Int
+    invoke stage_set using name, status, code
+finish weave
+
+note{ Exit-code table (see docs/compiler/selfhost-pipeline-0.9.md): }
+note{   0 ok, 2 usage/argument, 1 source or semantic failure, }
+note{   3 IR/verification failure, 4 optimize failure, 5 backend/SIR failure. }
+note{ Status classes: ok, ok_warnings, invalid_source, semantic_failure, }
+note{   ir_failure, verify_failure, optimize_failure, backend_failure, }
+note{   resource_failure. }
