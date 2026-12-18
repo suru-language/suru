@@ -28,3 +28,4 @@ examples/sets.suru
 examples/sorted_views.suru
 examples/text_builder.suru
 examples/text.suru
+tests/selfhost/fixtures/ir_read_text.suru

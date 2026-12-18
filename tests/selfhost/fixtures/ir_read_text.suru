@@ -1,0 +1,2 @@
+hold body as invoke read_text using text{tests/selfhost/ir_corpus.txt}
+show body
