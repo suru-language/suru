@@ -78,6 +78,14 @@ weave builtin_call_name gives Text
             give text{sorted}
         when k is text{TOK_SORTED_KEYS}
             give text{sorted_keys}
+        when k is text{TOK_ARGUMENT_COUNT}
+            give text{argument_count}
+        when k is text{TOK_ARGUMENT}
+            give text{argument}
+        when k is text{TOK_FAIL_WITH}
+            give text{fail_with}
+        when k is text{TOK_FILE_EXISTS}
+            give text{file_exists}
         when k is text{TOK_AT}
             give text{at}
         otherwise

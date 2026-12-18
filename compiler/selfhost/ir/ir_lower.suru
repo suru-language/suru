@@ -26,6 +26,19 @@ weave materialize_expr gives Int
     give t
 finish weave
 
+note{ builtin_type: static result type of value-returning process builtins. }
+weave builtin_type taking name as Text gives Text
+    choose
+        when name is text{argument_count}
+            give text{Int}
+        when name is text{argument}
+            give text{Text}
+        when name is text{file_exists}
+            give text{Bool}
+    finish choose
+    give text{}
+finish weave
+
 note{ infer_type: type of an init expression without emitting instructions. }
 weave infer_type taking id as Int gives Text
     hold kind as invoke node_kind using id
@@ -51,6 +64,11 @@ weave infer_type taking id as Int gives Text
             give invoke node_type using id
         when kind is text{CALL}
             hold nm2 as invoke node_name using id
+            hold bty as invoke builtin_type using nm2
+            choose
+                when (invoke length using bty) above 0
+                    give bty
+            finish choose
             choose
                 when invoke contains using ir_fn_ret, nm2
                     give invoke get using ir_fn_ret, nm2

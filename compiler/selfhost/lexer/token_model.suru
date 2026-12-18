@@ -76,6 +76,10 @@ weave make_keywords gives Map of Text to Text
     invoke insert using m, text{read_text}, text{TOK_READ_TEXT}
     invoke insert using m, text{sorted}, text{TOK_SORTED}
     invoke insert using m, text{sorted_keys}, text{TOK_SORTED_KEYS}
+    invoke insert using m, text{argument_count}, text{TOK_ARGUMENT_COUNT}
+    invoke insert using m, text{argument}, text{TOK_ARGUMENT}
+    invoke insert using m, text{fail_with}, text{TOK_FAIL_WITH}
+    invoke insert using m, text{file_exists}, text{TOK_FILE_EXISTS}
     invoke insert using m, text{append}, text{TOK_APPEND}
     invoke insert using m, text{insert}, text{TOK_INSERT}
     invoke insert using m, text{remove}, text{TOK_REMOVE}

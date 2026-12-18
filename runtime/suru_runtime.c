@@ -21,10 +21,6 @@ static long long alloc_counter = 0;
 static long long alloc_fail_after = -1;
 static int runtime_initialized = 0;
 
-/* Defined later in this file; used by the process-argument helpers. */
-static SuruObject *text_new(const char *bytes, size_t len);
-static int text_is_valid_utf8(const char *bytes, size_t len);
-
 void suru_test_alloc_fail_after(long long n) {
     alloc_fail_after = n;
     alloc_counter = 0;
@@ -77,55 +73,6 @@ void suru_runtime_shutdown(void) {
 }
 
 long long suru_runtime_live_allocations(void) { return live_allocations; }
-
-/* ------------------------------------------------------------------ */
-/*  Process arguments and exit (0.9)                                  */
-/* ------------------------------------------------------------------ */
-/* argv[0] is the program path and is not a user argument: user argument
- * i (0-based) is argv[i + 1]. The pointers stay valid for the process
- * lifetime, so no copies are made. */
-static int saved_argc = 0;
-static char **saved_argv = NULL;
-
-void suru_runtime_set_args(int argc, char **argv) {
-    saved_argc = argc;
-    saved_argv = argv;
-}
-
-long long suru_args_count(void) {
-    return saved_argc > 1 ? (long long)saved_argc - 1 : 0;
-}
-
-SuruText *suru_arg_text(long long index, const char *file, long long line) {
-    long long count = suru_args_count();
-    if (index < 0 || index >= count)
-        runtime_error(file, line,
-                      "argument index %lld out of range for %lld argument(s)",
-                      index, count);
-    const char *bytes = saved_argv[index + 1];
-    size_t len = strlen(bytes);
-    if (!text_is_valid_utf8(bytes, len))
-        runtime_error(file, line, "argument %lld is not valid UTF-8", index);
-    return text_new(bytes, len);
-}
-
-void suru_fail_with(long long code, const SuruText *message) {
-    fflush(stdout);
-    if (message) fwrite(message->u.text.bytes, 1, message->u.text.len, stderr);
-    fputc('\n', stderr);
-    fflush(stderr);
-    exit((int)code);
-}
-
-long long suru_file_exists(const SuruText *path) {
-    if (!path) return 0;
-    const char *bytes = path->u.text.bytes;
-    if (strlen(bytes) != path->u.text.len) return 0;
-    FILE *fp = fopen(bytes, "rb");
-    if (!fp) return 0;
-    fclose(fp);
-    return 1;
-}
 
 /* ------------------------------------------------------------------ */
 /*  Value and object model                                            */
@@ -473,6 +420,55 @@ static int text_is_valid_utf8(const char *bytes, size_t len) {
         if (n == 0) return 0;
         i += n;
     }
+    return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Process arguments and exit (0.9)                                  */
+/* ------------------------------------------------------------------ */
+/* argv[0] is the program path and is not a user argument: user argument
+ * i (0-based) is argv[i + 1]. The pointers stay valid for the process
+ * lifetime, so no copies are made. */
+static int saved_argc = 0;
+static char **saved_argv = NULL;
+
+void suru_runtime_set_args(int argc, char **argv) {
+    saved_argc = argc;
+    saved_argv = argv;
+}
+
+long long suru_args_count(void) {
+    return saved_argc > 1 ? (long long)saved_argc - 1 : 0;
+}
+
+SuruText *suru_arg_text(long long index, const char *file, long long line) {
+    long long count = suru_args_count();
+    if (index < 0 || index >= count)
+        runtime_error(file, line,
+                      "argument index %lld out of range for %lld argument(s)",
+                      index, count);
+    const char *bytes = saved_argv[index + 1];
+    size_t len = strlen(bytes);
+    if (!text_is_valid_utf8(bytes, len))
+        runtime_error(file, line, "argument %lld is not valid UTF-8", index);
+    return text_new(bytes, len);
+}
+
+void suru_fail_with(long long code, const SuruText *message) {
+    fflush(stdout);
+    if (message) fwrite(message->u.text.bytes, 1, message->u.text.len, stderr);
+    fputc('\n', stderr);
+    fflush(stderr);
+    exit((int)code);
+}
+
+long long suru_file_exists(const SuruText *path) {
+    if (!path) return 0;
+    const char *bytes = path->u.text.bytes;
+    if (strlen(bytes) != path->u.text.len) return 0;
+    FILE *fp = fopen(bytes, "rb");
+    if (!fp) return 0;
+    fclose(fp);
     return 1;
 }
 
