@@ -107,6 +107,13 @@ Extra harnesses (also run by CTest):
   corpus and the semantic-to-IR handoff.
 - 0.8.0 Release: done (version 0.8.0, CHANGELOG dated, final report written,
   annotated `v0.8.0` tag created).
+- v0.9.0 M0 Baseline audit: done
+  (`docs/decisions/2026-12-18_suru-0.8-baseline-audit.md`).
+- v0.9.0 M1 Process builtins + stage contracts: done (`argument_count`,
+  `argument`, `fail_with`, `file_exists` end to end in C and the self-hosted
+  stages; `docs/language/spec-0.9.md`, `features-0.9.md`,
+  `docs/decisions/2026-12-18_suru-0.9-argument-builtins.md`,
+  `docs/compiler/selfhost-pipeline-0.9.md`).
 
 ## Conventions
 
