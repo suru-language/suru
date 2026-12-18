@@ -912,6 +912,41 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             temp_set(g, in->dest, r);
             return 0;
         }
+        case IR_ARGS_COUNT: {
+            LLVMValueRef r = rt_call(be, "suru_args_count", NULL, 0, "argc");
+            if (!r) return 1;
+            temp_set(g, in->dest, r);
+            return 0;
+        }
+        case IR_ARG: {
+            LLVMValueRef a = temp_get(g, in->a_temp);
+            if (!a) return 1;
+            LLVMValueRef args[3] = { a, src_file_ptr(g), line_const(g, in->line) };
+            LLVMValueRef r = rt_call(be, "suru_arg_text", args, 3, "arg");
+            if (!r) return 1;
+            temp_set(g, in->dest, r);
+            return 0;
+        }
+        case IR_FAIL_WITH: {
+            LLVMValueRef code = temp_get(g, in->a_temp);
+            LLVMValueRef msg = temp_get(g, in->b_temp);
+            if (!code || !msg) return 1;
+            LLVMValueRef args[2] = { code, msg };
+            if (!rt_call(be, "suru_fail_with", args, 2, "")) return 1;
+            rt_release(be, msg);
+            return 0;
+        }
+        case IR_FILE_EXISTS: {
+            LLVMValueRef a = temp_get(g, in->a_temp);
+            if (!a) return 1;
+            LLVMValueRef args[1] = { a };
+            LLVMValueRef r = rt_call(be, "suru_file_exists", args, 1, "exists");
+            if (!r) return 1;
+            rt_release(be, a);
+            temp_set(g, in->dest,
+                     LLVMBuildTrunc(be->builder, r, be->ty_i1, "existsb"));
+            return 0;
+        }
         case IR_GLOBAL_LOAD: {
             LLVMValueRef flag = NULL;
             const char *gname = NULL;
@@ -1251,6 +1286,10 @@ static int gen_function(Backend *be, IrFunction *fn,
         if (bi == 0) {
             if (is_main_entry) {
                 (void)rt_call(be, "suru_runtime_init", NULL, 0, "");
+                LLVMValueRef margs[2] = {
+                    LLVMGetParam(llvm_fn, 0), LLVMGetParam(llvm_fn, 1)
+                };
+                (void)rt_call(be, "suru_runtime_set_args", margs, 2, "");
             }
             for (int p = 0; p < fn->n_params; p++) {
                 LLVMValueRef slot = vmap_get(&g.vars, fn->params[p].name);
@@ -1387,6 +1426,28 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         LLVMAddFunction(be.module, "suru_runtime_init", ty_void0);
         fn_type_put(&be, "suru_runtime_shutdown", ty_void0);
         LLVMAddFunction(be.module, "suru_runtime_shutdown", ty_void0);
+        /* Process arguments and fail_with (0.9). */
+        {
+            LLVMTypeRef p_setargs[2] = { be.ty_i32, be.ty_ptr };
+            LLVMTypeRef ty_setargs = LLVMFunctionType(be.ty_void, p_setargs, 2, 0);
+            fn_type_put(&be, "suru_runtime_set_args", ty_setargs);
+            LLVMAddFunction(be.module, "suru_runtime_set_args", ty_setargs);
+            LLVMTypeRef ty_argcount = LLVMFunctionType(be.ty_i64, NULL, 0, 0);
+            fn_type_put(&be, "suru_args_count", ty_argcount);
+            LLVMAddFunction(be.module, "suru_args_count", ty_argcount);
+            LLVMTypeRef p_argtext[3] = { be.ty_i64, be.ty_ptr, be.ty_i64 };
+            LLVMTypeRef ty_argtext = LLVMFunctionType(be.ty_ptr, p_argtext, 3, 0);
+            fn_type_put(&be, "suru_arg_text", ty_argtext);
+            LLVMAddFunction(be.module, "suru_arg_text", ty_argtext);
+            LLVMTypeRef p_fail[2] = { be.ty_i64, be.ty_ptr };
+            LLVMTypeRef ty_fail = LLVMFunctionType(be.ty_void, p_fail, 2, 0);
+            fn_type_put(&be, "suru_fail_with", ty_fail);
+            LLVMAddFunction(be.module, "suru_fail_with", ty_fail);
+            LLVMTypeRef p_exists[1] = { be.ty_ptr };
+            LLVMTypeRef ty_exists = LLVMFunctionType(be.ty_i64, p_exists, 1, 0);
+            fn_type_put(&be, "suru_file_exists", ty_exists);
+            LLVMAddFunction(be.module, "suru_file_exists", ty_exists);
+        }
         /* map length / show map */
         LLVMTypeRef ty_len = LLVMFunctionType(be.ty_i64, p1, 1, 0);
         fn_type_put(&be, "suru_map_length", ty_len);
@@ -1602,7 +1663,8 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         IrFunction *fn = &m->functions[i];
         if (strcmp(fn->name, SURU_IR_ENTRY) == 0) {
             is_main[i] = 1;
-            LLVMTypeRef ty = LLVMFunctionType(be.ty_i32, NULL, 0, 0);
+            LLVMTypeRef main_params[2] = { be.ty_i32, be.ty_ptr };
+            LLVMTypeRef ty = LLVMFunctionType(be.ty_i32, main_params, 2, 0);
             llvm_fns[i] = LLVMAddFunction(be.module, "main", ty);
             fn_type_put(&be, fn->name, ty);
         } else {
