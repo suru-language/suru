@@ -22,9 +22,9 @@ vary ir_rraw as text{}
 vary ir_exit_labels as empty List of Text
 vary ir_continue_labels as empty List of Text
 vary ir_global_releases as empty List of Text
-vary ir_local_releases as empty List of Text
-vary ir_param_order as empty List of Text
-vary ir_loop_releases as empty List of Text
+vary ir_release_lines as empty List of Text
+vary ir_scope_marks as empty List of Int
+vary ir_loop_marks as empty List of Int
 vary ir_params as empty Map of Text to Text
 vary ir_locals as empty Map of Text to Int
 vary ir_local_types as empty Map of Text to Text
@@ -52,7 +52,9 @@ weave ir_reset_temps
     set ir_params to empty Map of Text to Text
     set ir_locals to empty Map of Text to Int
     set ir_local_types to empty Map of Text to Text
-    set ir_local_releases to empty List of Text
+    set ir_release_lines to empty List of Text
+    set ir_scope_marks to empty List of Int
+    set ir_loop_marks to empty List of Int
     set ir_in_fn to false
     set ir_local_slot to 1000
     set ir_fn_header to text{}
@@ -71,12 +73,181 @@ weave emit taking line as Text
     vary lines as invoke get using ir_block_lines, ir_cur
     invoke append using lines, line
     invoke replace using ir_block_lines, ir_cur, lines
+    vary c as text{}
     choose
-        when (invoke length using line) at least 2 and (invoke at using line, 2) is text{b}
+        when (invoke length using line) above 2
+            set c to invoke at using line, 2
+    finish choose
+    choose
+        when c is text{b}
             set ir_terminated to true
-        when (invoke length using line) at least 2 and (invoke at using line, 2) is text{r}
+        when c is text{r}
+            set ir_terminated to true
+        when c is text{u}
             set ir_terminated to true
     finish choose
+finish weave
+
+note{ block_terminated: whether a named block's last line is a terminator. }
+weave block_terminated taking name as Text gives Bool
+    hold lines as invoke get using ir_block_lines, name
+    hold n as invoke length using lines
+    choose
+        when n is 0
+            give false
+    finish choose
+    hold last as lines at (n minus 1)
+    vary c as text{}
+    choose
+        when (invoke length using last) above 2
+            set c to invoke at using last, 2
+    finish choose
+    choose
+        when c is text{b}
+            give true
+        when c is text{r}
+            give true
+        when c is text{u}
+            give true
+    finish choose
+    give false
+finish weave
+
+note{ Scope stack for owned-slot releases. Each scope remembers where its }
+note{ release entries begin in ir_release_lines (a flat, declaration-order }
+note{ list); leaving a scope emits its entries in reverse order. }
+weave enter_scope
+    invoke append using ir_scope_marks, (invoke length using ir_release_lines)
+finish weave
+
+weave declare_release taking line as Text
+    invoke append using ir_release_lines, line
+finish weave
+
+weave drop_releases taking mark as Int
+    repeat while (invoke length using ir_release_lines) above mark
+        invoke remove using ir_release_lines, (invoke length using ir_release_lines) minus 1
+    finish repeat
+finish weave
+
+weave emit_releases_from taking mark as Int
+    vary i as (invoke length using ir_release_lines) minus 1
+    repeat while i at least mark
+        invoke emit using (ir_release_lines at i)
+        set i to i minus 1
+    finish repeat
+finish weave
+
+note{ leave_scope: emit the current scope's releases (unless the block is }
+note{ already terminated), then drop them and pop the scope. }
+weave leave_scope
+    choose
+        when (invoke length using ir_scope_marks) above 0
+            hold mark as ir_scope_marks at ((invoke length using ir_scope_marks) minus 1)
+            invoke remove using ir_scope_marks, (invoke length using ir_scope_marks) minus 1
+            choose
+                when not ir_terminated
+                    invoke emit_releases_from using mark
+            finish choose
+            invoke drop_releases using mark
+    finish choose
+finish weave
+
+note{ release_all_scopes: emit every open scope's releases (used by give). }
+weave release_all_scopes
+    choose
+        when not ir_terminated
+            invoke emit_releases_from using 0
+    finish choose
+finish weave
+
+note{ release_until_marker: emit releases above a loop body marker (leave/skip). }
+weave release_until_marker taking mark as Int
+    choose
+        when not ir_terminated
+            invoke emit_releases_from using mark
+    finish choose
+finish weave
+
+weave push_loop_mark
+    invoke append using ir_loop_marks, (invoke length using ir_release_lines)
+finish weave
+
+weave pop_loop_mark
+    choose
+        when (invoke length using ir_loop_marks) above 0
+            invoke remove using ir_loop_marks, (invoke length using ir_loop_marks) minus 1
+    finish choose
+finish weave
+
+note{ release_to_loop: emit body-scope releases for leave/skip. }
+weave release_to_loop
+    choose
+        when (invoke length using ir_loop_marks) above 0
+            hold m as ir_loop_marks at ((invoke length using ir_loop_marks) minus 1)
+            invoke release_until_marker using m
+    finish choose
+finish weave
+
+weave type_is_reference taking t as Text gives Bool
+    choose
+        when t is text{Text}
+            give true
+    finish choose
+    hold n as invoke length using t
+    vary c as text{}
+    choose
+        when n above 0
+            set c to invoke at using t, 0
+    finish choose
+    choose
+        when n at least 7 and c is text{L}
+            give true
+        when n at least 6 and c is text{S}
+            give true
+        when n at least 6 and c is text{M}
+            give true
+    finish choose
+    give false
+finish weave
+
+weave release_line taking slot as Text, t as Text gives Text
+    give invoke join using text{  collection.release }, slot, text{ (}, t, text{)}
+finish weave
+
+note{ terminate_fn_blocks: C terminates every unterminated function block }
+note{ with all-scope releases plus ret/unreachable. }
+weave terminate_fn_blocks taking has_ret as Bool
+    repeat each bn in ir_block_names
+        choose
+            when not (invoke block_terminated using bn)
+                invoke set_block using bn
+                invoke release_all_scopes
+                choose
+                    when has_ret
+                        invoke emit using text{  unreachable}
+                    otherwise
+                        invoke emit using text{  ret}
+                finish choose
+        finish choose
+    finish repeat
+finish weave
+
+note{ terminate_entry_blocks: same, plus module-global releases. }
+weave terminate_entry_blocks
+    repeat each bn in ir_block_names
+        choose
+            when not (invoke block_terminated using bn)
+                invoke set_block using bn
+                invoke release_all_scopes
+                vary gi as (invoke length using ir_global_releases) minus 1
+                repeat while gi at least 0
+                    invoke emit using (ir_global_releases at gi)
+                    set gi to gi minus 1
+                finish repeat
+                invoke emit using text{  ret}
+        finish choose
+    finish repeat
 finish weave
 
 note{ start_entry: create the entry block. }

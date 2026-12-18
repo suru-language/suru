@@ -97,6 +97,12 @@ Extra harnesses (also run by CTest):
   `use`/`share` module resolution over a corpus-supplied registry).
 - 0.8 Self-hosted lexer/parser: done (lexer `use`/`share`/`.`; parser `use`,
   `share`, dotted references; module fixture corpus coverage).
+- 0.8 Self-hosted IR construction: prototype complete for the shared corpus
+  (`compiler/selfhost/ir`, `selfhost_ir` CTest,
+  `scripts/check-selfhost-ir.sh`; byte-identical canonical IR, including
+  scope-exact releases for `give`/`leave`/`skip`, function/entry end, hidden
+  loop slots, and reference parameters). Remaining stage-4 work: IR slices for
+  constructs not yet in the corpus and the semantic-to-IR handoff.
 
 ## Conventions
 

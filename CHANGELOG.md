@@ -18,6 +18,13 @@ All notable changes to SURU will be documented in this file.
   over a corpus-supplied registry and matches the C analyzer's records.
 - The self-hosted lexer and parser cover the 0.8 module grammar (`use`,
   `share`, `.`), with module fixture coverage in the differential corpora.
+- Self-hosted IR construction prototype (`compiler/selfhost/ir`) with a
+  differential harness against `suru ir` (`scripts/check-selfhost-ir.sh`,
+  `selfhost_ir` CTest). It emits canonical IR byte-identical to the C
+  reference over the shared corpus, including typed functions, globals,
+  `repeat while`/`repeat each`, `choose`, builtins, collection mutation, and
+  scope-exact ownership releases for `give`, `leave`/`skip`, function end,
+  entry end, hidden loop slots, and reference parameters.
 
 ### Fixed
 

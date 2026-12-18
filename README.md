@@ -53,6 +53,7 @@ collection views, optimizer folding, and a compiled self-hosted lexer prototype.
 | Self-hosted lexer | Implemented (prototype, differential-tested) |
 | Self-hosted parser | Implemented (full grammar, AST differential-tested) |
 | Self-hosted semantic analyzer | Implemented (prototype, differential-tested) |
+| Self-hosted IR construction | Implemented (prototype, differential-tested) |
 | Modules (`use`/`share`) | Implemented (`modules-spec-0.8.md`) |
 | 0.2.0 release | Released (`v0.2.0`) |
 | 0.3.0 release | Released (`v0.3.0`) |

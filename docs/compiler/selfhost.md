@@ -39,6 +39,6 @@ or slicing primitive is a future optimization.
 
 ## See also
 
-The self-hosted parser is documented in `selfhost-parser.md` and the
+The self-hosted parser is documented in `selfhost-parser.md`, the
 self-hosted semantic analyzer (including `use`/`share` module resolution) in
-`selfhost-semantic.md`.
+`selfhost-semantic.md`, and self-hosted IR construction in `selfhost-ir.md`.

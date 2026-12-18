@@ -1,0 +1,20 @@
+weave pick taking xs as List of List of Int, note as Text gives Int
+    hold outer as list{9}
+    repeat each row in xs
+        hold mid as list{8}
+        repeat each v in row
+            hold inner as list{v}
+            choose
+                when v is 2
+                    give invoke length using inner
+            finish choose
+        finish repeat
+        choose
+            when (invoke length using mid) above 0
+                skip repeat
+        finish choose
+        show outer
+    finish repeat
+    give 0
+finish weave
+show invoke pick using list{list{1, 2}, list{3}}, text{probe}

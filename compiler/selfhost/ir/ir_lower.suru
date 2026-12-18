@@ -147,10 +147,9 @@ weave lower_expr taking id as Int
                                     set ty to invoke get using ir_global_types, name
                             finish choose
                             set s to invoke new_slot using name, ty
-                            hold pf as invoke type_prefix_text using ty
                             choose
-                                when (invoke length using pf) above 0 or ty is text{Text}
-                                    invoke append using ir_global_releases, (invoke join using text{  collection.release }, (invoke slot_text using name, s), text{ (}, ty, text{)})
+                                when invoke type_is_reference using ty
+                                    invoke append using ir_global_releases, (invoke release_line using (invoke slot_text using name, s), ty)
                             finish choose
                     finish choose
                     hold t as invoke new_temp
@@ -180,7 +179,7 @@ weave lower_expr taking id as Int
         when kind is text{CALL}
             hold name as invoke node_name using id
             choose
-                when (invoke is_builtin using name) and (name is text{get}) or (invoke is_builtin using name) and (name is text{length}) or (invoke is_builtin using name) and (name is text{join}) or (invoke is_builtin using name) and (name is text{text_of}) or (invoke is_builtin using name) and (name is text{at}) or (invoke is_builtin using name) and (name is text{gather}) or (invoke is_builtin using name) and (name is text{sorted}) or (invoke is_builtin using name) and (name is text{sorted_keys}) or (invoke is_builtin using name) and (name is text{union}) or (invoke is_builtin using name) and (name is text{intersection}) or (invoke is_builtin using name) and (name is text{difference}) or (invoke is_builtin using name) and (name is text{contains})
+                when invoke is_builtin using name
                     invoke lower_builtin using id, name
                 otherwise
                     hold args as invoke lower_args using id
@@ -335,23 +334,26 @@ weave lower_stmt taking id as Int
                     invoke insert using ir_locals, name, slot
                     invoke insert using ir_local_types, name, ty
                     invoke emit using (invoke join using text{  store }, (invoke slot_text using name, slot), text{, }, (invoke temp_text using t))
-                    hold pf as invoke type_prefix_text using ty
                     choose
-                        when (invoke length using pf) above 0 or ty is text{Text}
-                            invoke append using ir_local_releases, (invoke join using text{  collection.release }, (invoke slot_text using name, slot), text{ (}, ty, text{)})
+                        when invoke type_is_reference using ty
+                            invoke declare_release using (invoke release_line using (invoke slot_text using name, slot), ty)
                     finish choose
                 otherwise
-                    invoke replace using ir_global_types, name, ty
+                    choose
+                        when invoke contains using ir_global_types, name
+                            invoke replace using ir_global_types, name, ty
+                        otherwise
+                            invoke insert using ir_global_types, name, ty
+                    finish choose
                     vary s as invoke slot_of using name
                     choose
                         when s below 0
                             set s to invoke new_slot using name, ty
                     finish choose
                     invoke emit using (invoke join using text{  global.init }, (invoke slot_text using name, s), text{, }, (invoke temp_text using t))
-                    hold pf as invoke type_prefix_text using ty
                     choose
-                        when (invoke length using pf) above 0 or ty is text{Text}
-                            invoke append using ir_global_releases, (invoke join using text{  collection.release }, (invoke slot_text using name, s), text{ (}, ty, text{)})
+                        when invoke type_is_reference using ty
+                            invoke append using ir_global_releases, (invoke release_line using (invoke slot_text using name, s), ty)
                     finish choose
             finish choose
         when kind is text{ASSIGN}
@@ -379,8 +381,10 @@ weave lower_stmt taking id as Int
                     hold expr3 as invoke node_child using id, 0
                     invoke lower_expr using expr3
                     hold t3 as invoke materialize_expr
+                    invoke release_all_scopes
                     invoke emit using (invoke join using text{  ret }, (invoke temp_text using t3))
                 otherwise
+                    invoke release_all_scopes
                     invoke emit using text{  ret}
             finish choose
         when kind is text{INVOKE}
@@ -397,12 +401,14 @@ weave lower_stmt taking id as Int
         when kind is text{CHOOSE}
             invoke lower_choose using id
         when kind is text{LEAVE}
+            invoke release_to_loop
             choose
                 when (invoke length using ir_exit_labels) above 0
                     hold ex as ir_exit_labels at ((invoke length using ir_exit_labels) minus 1)
                     invoke emit using (invoke join using text{  br }, ex)
             finish choose
         when kind is text{SKIP}
+            invoke release_to_loop
             choose
                 when (invoke length using ir_continue_labels) above 0
                     hold cont as ir_continue_labels at ((invoke length using ir_continue_labels) minus 1)
@@ -465,6 +471,7 @@ weave type_element_of taking t as Text gives Text
 finish weave
 
 weave lower_each taking id as Int
+    invoke enter_scope
     hold iter as invoke node_child using id, 0
     invoke lower_expr using iter
     hold t_iter as invoke materialize_expr
@@ -488,7 +495,15 @@ weave lower_each taking id as Int
             set len_op to text{text.byte_len}
     finish choose
     hold snap as invoke hidden_slot using text{$each_snapshot}
+    choose
+        when invoke type_is_reference using ty
+            invoke declare_release using (invoke release_line using snap, ty)
+    finish choose
     hold vslot as invoke user_var using vname, vtype
+    choose
+        when invoke type_is_reference using vtype
+            invoke declare_release using (invoke release_line using (invoke slot_text using vname, vslot), vtype)
+    finish choose
     hold idx as invoke hidden_slot using text{$each_index}
     invoke emit using (invoke join using text{  store }, snap, text{, }, (invoke temp_text using t_iter))
     hold t_snap as invoke new_temp
@@ -510,6 +525,8 @@ weave lower_each taking id as Int
     invoke emit using (invoke join using text{  }, (invoke temp_text using t_cmp), text{ = binop lt, }, (invoke temp_text using t_idx), text{, }, (invoke temp_text using t_len))
     invoke emit using (invoke join using text{  br }, (invoke temp_text using t_cmp), text{, }, body_b, text{, }, exit_b)
     invoke set_block using body_b
+    invoke enter_scope
+    invoke push_loop_mark
     hold t_a as invoke new_temp
     invoke emit using (invoke join using text{  }, (invoke temp_text using t_a), text{ = load }, idx)
     hold t_b as invoke new_temp
@@ -522,9 +539,14 @@ weave lower_each taking id as Int
     hold kids as invoke node_children using id
     vary i as 1
     repeat while i below (invoke length using kids)
-        invoke lower_stmt using (kids at i)
+        choose
+            when not ir_terminated
+                invoke lower_stmt using (kids at i)
+        finish choose
         set i to i plus 1
     finish repeat
+    invoke pop_loop_mark
+    invoke leave_scope
     invoke remove using ir_exit_labels, (invoke length using ir_exit_labels) minus 1
     invoke remove using ir_continue_labels, (invoke length using ir_continue_labels) minus 1
     choose
@@ -550,11 +572,7 @@ weave lower_each taking id as Int
     finish choose
     invoke emit using (invoke join using text{  br }, cond_b)
     invoke set_block using exit_b
-    choose
-        when vtype is text{Text}
-            invoke emit using (invoke join using text{  collection.release }, (invoke slot_text using vname, vslot), text{ (}, vtype, text{)})
-    finish choose
-    invoke emit using (invoke join using text{  collection.release }, snap, text{ (}, ty, text{)})
+    invoke leave_scope
 finish weave
 
 
@@ -749,6 +767,7 @@ finish weave
 
 note{ lower_repeat: pre-test loop with cond/body/exit blocks, matching C. }
 weave lower_repeat taking id as Int
+    invoke enter_scope
     hold cond_b as invoke new_block using text{loop_cond}
     hold body_b as invoke new_block using text{loop_body}
     hold exit_b as invoke new_block using text{loop_exit}
@@ -760,13 +779,20 @@ weave lower_repeat taking id as Int
     hold ct as invoke materialize_expr
     invoke emit using (invoke join using text{  br }, (invoke temp_text using ct), text{, }, body_b, text{, }, exit_b)
     invoke set_block using body_b
+    invoke enter_scope
+    invoke push_loop_mark
     invoke append using ir_exit_labels, exit_b
     hold kids as invoke node_children using id
     vary i as 1
     repeat while i below (invoke length using kids)
-        invoke lower_stmt using (kids at i)
+        choose
+            when not ir_terminated
+                invoke lower_stmt using (kids at i)
+        finish choose
         set i to i plus 1
     finish repeat
+    invoke pop_loop_mark
+    invoke leave_scope
     invoke remove using ir_exit_labels, (invoke length using ir_exit_labels) minus 1
     invoke remove using ir_continue_labels, (invoke length using ir_continue_labels) minus 1
     choose
@@ -774,6 +800,7 @@ weave lower_repeat taking id as Int
             invoke emit using (invoke join using text{  br }, cond_b)
     finish choose
     invoke set_block using exit_b
+    invoke leave_scope
 finish weave
 
 note{ lower_choose: end/when/test blocks allocated in C order. The arm body }
@@ -803,7 +830,9 @@ weave lower_choose taking id as Int
                         invoke emit using (invoke join using text{  br }, (invoke temp_text using ct), text{, }, when_b, text{, }, test_b)
                 finish choose
                 invoke set_block using when_b
+                invoke enter_scope
                 invoke lower_arm_body using arm
+                invoke leave_scope
                 choose
                     when not ir_terminated
                         invoke emit using (invoke join using text{  br }, end_b)
@@ -813,7 +842,9 @@ weave lower_choose taking id as Int
                         invoke set_block using test_b
                 finish choose
             when arm_kind is text{OTHERWISE}
+                invoke enter_scope
                 invoke lower_arm_body using arm
+                invoke leave_scope
                 choose
                     when not ir_terminated
                         invoke emit using (invoke join using text{  br }, end_b)
@@ -827,7 +858,10 @@ finish weave
 weave lower_arm_body taking arm as Int
     hold kids as invoke node_children using arm
     repeat each child in kids
-        invoke lower_stmt using child
+        choose
+            when not ir_terminated
+                invoke lower_stmt using child
+        finish choose
     finish repeat
 finish weave
 
@@ -855,29 +889,33 @@ weave lower_fn taking id as Int
     finish choose
     set ir_fn_header to header
     hold kids as invoke node_children using id
+    invoke start_entry
+    invoke enter_scope
+    set ir_in_fn to true
     repeat each child in kids
         choose
             when (invoke node_kind using child) is text{PARAM}
-                invoke insert using ir_params, (invoke node_name using child), (invoke node_type using child)
+                hold pname as invoke node_name using child
+                hold ptype as invoke node_type using child
+                invoke insert using ir_params, pname, ptype
+                choose
+                    when invoke type_is_reference using ptype
+                        invoke declare_release using (invoke release_line using pname, ptype)
+                finish choose
         finish choose
     finish repeat
-    invoke start_entry
-    set ir_in_fn to true
     repeat each child2 in kids
         choose
             when not ((invoke node_kind using child2) is text{PARAM})
-                invoke lower_stmt using child2
+                choose
+                    when not ir_terminated
+                        invoke lower_stmt using child2
+                finish choose
         finish choose
     finish repeat
-    choose
-        when (invoke length using ret) is 0
-            vary ri as (invoke length using ir_local_releases) minus 1
-            repeat while ri at least 0
-                invoke emit using (ir_local_releases at ri)
-                set ri to ri minus 1
-            finish repeat
-            invoke emit using text{  ret}
-    finish choose
+    hold has_ret as (invoke length using ret) above 0
+    invoke terminate_fn_blocks using has_ret
+    invoke leave_scope
     invoke flush_fn
 finish weave
 
@@ -918,17 +956,17 @@ weave lower_program taking root as Int
     invoke ir_reset_temps
     set ir_fn_header to text{fn _suru_entry()}
     invoke start_entry
+    invoke enter_scope
     repeat each child2 in kids
         choose
             when not ((invoke node_kind using child2) is text{FUNC_DECL})
-                invoke lower_stmt using child2
+                choose
+                    when not ir_terminated
+                        invoke lower_stmt using child2
+                finish choose
         finish choose
     finish repeat
-    vary ri as (invoke length using ir_global_releases) minus 1
-    repeat while ri at least 0
-        invoke emit using (ir_global_releases at ri)
-        set ri to ri minus 1
-    finish repeat
-    invoke emit using text{  ret}
+    invoke terminate_entry_blocks
+    invoke leave_scope
     invoke flush_fn
 finish weave

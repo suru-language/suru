@@ -10,7 +10,7 @@ component on shared fixtures.
 | 1 | Lexer | **Prototype complete.** `compiler/selfhost/lexer` matches the C lexer's canonical output, including `use`/`share` keywords and `.`. |
 | 2 | Parser | **Prototype complete.** `compiler/selfhost/parser` covers the 0.8 grammar (`use`, `share`, dotted module references) and matches the C parser's canonical AST records on the shared corpus. |
 | 3 | Type checker / semantic analysis | **Prototype complete.** `compiler/selfhost/semantic` matches the C analyzer's canonical semantic records on the shared corpus, including `use`/`share` module resolution over a corpus-supplied registry. |
-| 4 | IR construction | Not started |
+| 4 | IR construction | **Prototype in progress.** `compiler/selfhost/ir` emits canonical IR text that is byte-identical to `suru ir` over the shared corpus: expressions, typed functions, globals, `repeat while`/`repeat each`, `choose`, builtins, collection mutation, and scope-exact ownership releases (`give`, `leave`/`skip`, function end, entry end, hidden loop slots, parameter releases). |
 | 5 | IR verification | Not started |
 | 6 | Optimization | Not started |
 | 7 | Backend interface | Not started |
@@ -26,8 +26,6 @@ component on shared fixtures.
 - A prototype must be compiled by the current compiler and tested against the C
   implementation. Source files existing is not completion.
 - Implementing a lexer or parser in SURU is not self-hosting.
-
-## Prerequisites added in 0.6
 
 ## Prerequisites added in 0.6
 
@@ -49,10 +47,14 @@ component on shared fixtures.
   reference compiler (`modules-spec-0.8.md`).
 - `compiler/selfhost/semantic` prototype with a differential harness against
   the C analyzer (`scripts/check-selfhost-semantic.sh`).
+- `compiler/selfhost/ir` prototype with a differential harness against
+  `suru ir` (`scripts/check-selfhost-ir.sh`, `selfhost_ir` CTest).
 
 ## Next step
 
-Stage 4 (IR construction) is next. The semantic prototype resolves modules
-against a fixed registry of corpus files rather than enumerating the
-filesystem; porting the real directory-relative loader is part of that stage.
+Stage 4 continues. The prototype covers the IR the current corpus exercises
+(including full scope-aware release ordering); the remaining work is the IR
+slices for constructs not yet in the corpus and the semantic-to-IR handoff, so
+the IR prototype consumes the self-hosted parser/analyzer rather than the
+shared AST node store. Stage 5 (IR verification) follows.
 
