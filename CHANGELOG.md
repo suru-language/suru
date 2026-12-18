@@ -35,6 +35,9 @@ All notable changes to SURU will be documented in this file.
 - Self-hosted analyzer no longer reports `undefined_function` for the
   mutating collection builtins (`append`, `insert`, `replace`, `remove`,
   `add`, `discard`).
+- Self-hosted IR prototype matches the C reference's entry-first global slot
+  allocation, raw (unescaped) `const.text` dumping, and scope-exact release
+  ordering (including `give` from nested loops and reference parameters).
 
 ## [0.7.0] - 2026-12-15
 
