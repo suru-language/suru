@@ -189,7 +189,7 @@ weave release_to_loop
     finish choose
 finish weave
 
-weave type_is_reference taking t as Text gives Bool
+weave ir_type_is_ref taking t as Text gives Bool
     choose
         when t is text{Text}
             give true
@@ -302,30 +302,6 @@ finish weave
 
 weave slot_text taking name as Text, s as Int gives Text
     give invoke join using name, text{$}, (invoke text_of using s)
-finish weave
-
-weave ir_escape taking s as Text gives Text
-    vary out as empty List of Text
-    repeat each c in s
-        choose
-            when c is text{\\}
-                hold e as invoke join using text{\\}, text{\\}
-                invoke append using out, e
-            when c is text{"}
-                hold e as invoke join using text{\\}, text{"}
-                invoke append using out, e
-            when c is text{
-}
-                hold e as invoke join using text{\\}, text{n}
-                invoke append using out, e
-            when c is text{	}
-                hold e as invoke join using text{\\}, text{t}
-                invoke append using out, e
-            otherwise
-                invoke append using out, c
-        finish choose
-    finish repeat
-    give invoke gather using out
 finish weave
 
 weave binop_name taking op as Text gives Text
