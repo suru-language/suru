@@ -51,3 +51,4 @@ tests/selfhost/fixtures/mod_readonly.suru
 tests/selfhost/fixtures/nested_invoke_args.suru
 tests/selfhost/fixtures/types_nested.suru
 tests/selfhost/fixtures/unicode_text.suru
+tests/selfhost/fixtures/ir_process_builtins.suru

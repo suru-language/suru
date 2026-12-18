@@ -140,6 +140,54 @@ static void test_valid_programs(void) {
         "invoke main using\n", NULL, 0), "weave main is ordinary");
 }
 
+static void test_process_builtins(void) {
+    CHECK(analyze("v_args.suru",
+        "show invoke argument_count using\n"
+        "show invoke argument using 0\n"
+        "show invoke file_exists using text{x}\n", NULL, 0),
+        "process builtins valid in value position");
+
+    CHECK(analyze("v_fail.suru",
+        "invoke fail_with using 1, text{stop}\n", NULL, 0),
+        "fail_with valid as a statement");
+
+    CHECK(rejected_with("e_fail_value.suru",
+        "show invoke fail_with using 1, text{stop}\n",
+        "does not return a value"), "fail_with in value position rejected");
+
+    CHECK(rejected_with("e_arg_type.suru",
+        "show invoke argument using text{0}\n", "must be Int"),
+        "argument index must be Int");
+
+    CHECK(rejected_with("e_arg_arity.suru",
+        "show invoke argument using\n", "expects 1 argument"),
+        "argument arity rejected");
+
+    CHECK(rejected_with("e_count_arity.suru",
+        "show invoke argument_count using 1\n", "expects no arguments"),
+        "argument_count arity rejected");
+
+    CHECK(rejected_with("e_fail_code.suru",
+        "invoke fail_with using text{1}, text{stop}\n", "code must be Int"),
+        "fail_with code must be Int");
+
+    CHECK(rejected_with("e_fail_msg.suru",
+        "invoke fail_with using 1, 2\n", "message must be Text"),
+        "fail_with message must be Text");
+
+    CHECK(rejected_with("e_fail_arity.suru",
+        "invoke fail_with using 1\n", "expects 2 arguments"),
+        "fail_with arity rejected");
+
+    CHECK(rejected_with("e_exists_type.suru",
+        "show invoke file_exists using 5\n", "requires a Text path"),
+        "file_exists path must be Text");
+
+    CHECK(rejected_with("e_exists_arity.suru",
+        "show invoke file_exists using\n", "expects 1 argument"),
+        "file_exists arity rejected");
+}
+
 static void test_immutability(void) {
     CHECK(rejected_with("e_imm.suru",
         "hold x as 1\n"
@@ -233,6 +281,7 @@ static void test_function_errors(void) {
 int main(void) {
     make_tmpdir();
     test_valid_programs();
+    test_process_builtins();
     test_immutability();
     test_undefined();
     test_redeclaration();

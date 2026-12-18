@@ -75,3 +75,7 @@ tests/selfhost/fixtures/mod_use_readonly.suru
 tests/selfhost/fixtures/ret_map_bad.suru
 tests/selfhost/fixtures/arg_collection_bad.suru
 tests/selfhost/fixtures/coll_equality.suru
+tests/selfhost/fixtures/bi_argument_bad.suru
+tests/selfhost/fixtures/bi_fail_with_value.suru
+tests/selfhost/fixtures/bi_file_exists_bad.suru
+tests/selfhost/fixtures/bi_argument_count_arity.suru

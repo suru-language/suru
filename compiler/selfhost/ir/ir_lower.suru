@@ -784,7 +784,7 @@ weave lower_builtin taking id as Int, name as Text
             set ir_rtype to text{Bool}
         when name is text{argument_count}
             hold t as invoke new_temp
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = args.count })
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = args.count})
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to text{Int}
