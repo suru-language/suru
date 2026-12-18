@@ -25,8 +25,11 @@ collection views, optimizer folding, and a compiled self-hosted lexer prototype.
 O(1) Text length, and a self-hosted parser prototype.
 **SURU 0.8.0** adds modules (`use`/`share`), self-hosted semantic analysis, and
 a self-hosted IR construction prototype.
+**SURU 0.9.0 (in development)** adds process builtins (`argument_count`,
+`argument`, `fail_with`, `file_exists`) and the self-hosted pipeline stage
+contracts.
 
-## Status (0.8.0)
+## Status (0.9.0-dev; last release 0.8.0)
 
 | Area | Status |
 |------|--------|
