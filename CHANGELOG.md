@@ -21,8 +21,10 @@ All notable changes to SURU will be documented in this file.
 - Self-hosted IR construction prototype (`compiler/selfhost/ir`) with a
   differential harness against `suru ir` (`scripts/check-selfhost-ir.sh`,
   `selfhost_ir` CTest). It emits canonical IR byte-identical to the C
-  reference over the shared corpus, including typed functions, globals,
-  `repeat while`/`repeat each`, `choose`, builtins, collection mutation, and
+  reference over all 53 valid corpus programs (every `examples/` program,
+  every valid `tests/programs/valid/` program, and the IR/module fixtures),
+  including typed functions, globals, `repeat while`/`repeat each`, `choose`,
+  builtins, collection mutation, module resolution (`use`/`share`), and
   scope-exact ownership releases for `give`, `leave`/`skip`, function end,
   entry end, hidden loop slots, and reference parameters.
 

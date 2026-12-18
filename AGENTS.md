@@ -99,10 +99,12 @@ Extra harnesses (also run by CTest):
   `share`, dotted references; module fixture corpus coverage).
 - 0.8 Self-hosted IR construction: prototype complete for the shared corpus
   (`compiler/selfhost/ir`, `selfhost_ir` CTest,
-  `scripts/check-selfhost-ir.sh`; byte-identical canonical IR, including
-  scope-exact releases for `give`/`leave`/`skip`, function/entry end, hidden
-  loop slots, and reference parameters). Remaining stage-4 work: IR slices for
-  constructs not yet in the corpus and the semantic-to-IR handoff.
+  `scripts/check-selfhost-ir.sh`; byte-identical canonical IR for all 53 valid
+  corpus programs, including module resolution via the self-hosted loader,
+  entry-first global slot allocation, and scope-exact releases for
+  `give`/`leave`/`skip`, function/entry end, hidden loop slots, and reference
+  parameters). Remaining stage-4 work: IR slices for constructs not yet in the
+  corpus and the semantic-to-IR handoff.
 
 ## Conventions
 
