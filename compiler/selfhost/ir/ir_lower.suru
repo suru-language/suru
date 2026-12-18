@@ -120,7 +120,7 @@ weave lower_expr taking id as Int
             set ir_rtype to text{Int}
         when kind is text{TEXT_LIT}
             set ir_rkind to text{imm}
-            set ir_rraw to invoke join using text{const.text "}, (invoke ir_escape using (invoke node_value using id)), text{"}
+            set ir_rraw to invoke join using text{const.text "}, (invoke node_value using id), text{"}
             set ir_rtype to text{Text}
         when kind is text{BOOL_LIT}
             set ir_rkind to text{imm}
@@ -148,7 +148,7 @@ weave lower_expr taking id as Int
                             finish choose
                             set s to invoke new_slot using name, ty
                             choose
-                                when invoke type_is_reference using ty
+                                when invoke ir_type_is_ref using ty
                                     invoke append using ir_global_releases, (invoke release_line using (invoke slot_text using name, s), ty)
                             finish choose
                     finish choose
@@ -335,7 +335,7 @@ weave lower_stmt taking id as Int
                     invoke insert using ir_local_types, name, ty
                     invoke emit using (invoke join using text{  store }, (invoke slot_text using name, slot), text{, }, (invoke temp_text using t))
                     choose
-                        when invoke type_is_reference using ty
+                        when invoke ir_type_is_ref using ty
                             invoke declare_release using (invoke release_line using (invoke slot_text using name, slot), ty)
                     finish choose
                 otherwise
@@ -352,7 +352,7 @@ weave lower_stmt taking id as Int
                     finish choose
                     invoke emit using (invoke join using text{  global.init }, (invoke slot_text using name, s), text{, }, (invoke temp_text using t))
                     choose
-                        when invoke type_is_reference using ty
+                        when invoke ir_type_is_ref using ty
                             invoke append using ir_global_releases, (invoke release_line using (invoke slot_text using name, s), ty)
                     finish choose
             finish choose
@@ -496,12 +496,12 @@ weave lower_each taking id as Int
     finish choose
     hold snap as invoke hidden_slot using text{$each_snapshot}
     choose
-        when invoke type_is_reference using ty
+        when invoke ir_type_is_ref using ty
             invoke declare_release using (invoke release_line using snap, ty)
     finish choose
     hold vslot as invoke user_var using vname, vtype
     choose
-        when invoke type_is_reference using vtype
+        when invoke ir_type_is_ref using vtype
             invoke declare_release using (invoke release_line using (invoke slot_text using vname, vslot), vtype)
     finish choose
     hold idx as invoke hidden_slot using text{$each_index}
@@ -899,7 +899,7 @@ weave lower_fn taking id as Int
                 hold ptype as invoke node_type using child
                 invoke insert using ir_params, pname, ptype
                 choose
-                    when invoke type_is_reference using ptype
+                    when invoke ir_type_is_ref using ptype
                         invoke declare_release using (invoke release_line using pname, ptype)
                 finish choose
         finish choose
