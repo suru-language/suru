@@ -21,8 +21,12 @@ lists/maps/sets, structural collection equality, and dynamic Text
 (`join`, `text_of`, code-point `length`).
 **SURU 0.6.0** adds set algebra, efficient text construction and access, sorted
 collection views, optimizer folding, and a compiled self-hosted lexer prototype.
+**SURU 0.7.0** adds shared global storage, sequential Text iteration, cached
+O(1) Text length, and a self-hosted parser prototype.
+**SURU 0.8.0** adds modules (`use`/`share`), self-hosted semantic analysis, and
+a self-hosted IR construction prototype.
 
-## Status (0.8.0-dev)
+## Status (0.8.0)
 
 | Area | Status |
 |------|--------|
@@ -61,6 +65,7 @@ collection views, optimizer folding, and a compiled self-hosted lexer prototype.
 | 0.5.0 release | Released (`v0.5.0`) |
 | 0.6.0 release | Released (`v0.6.0`) |
 | 0.7.0 release | Released (`v0.7.0`) |
+| 0.8.0 release | Released (`v0.8.0`) |
 
 ## Building
 
