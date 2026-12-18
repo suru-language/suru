@@ -5,6 +5,7 @@ Location: `compiler/selfhost/semantic/`
 | File | Role |
 |------|------|
 | `types.suru` | Canonical type spellings (`Int`, `List of T`, `Map of K to V`, ...) and type queries |
+| `error_state.suru` | Shared first-error state used by the module loader and the analyzer (`sem_failed`, `sem_error_class`) |
 | `modules.suru` | `use`/`share` module registry, dependency loading, reference qualification, merged-program assembly |
 | `scopes.suru` | Scope stack, symbol table, global hoisting |
 | `semantic.suru` | Declaration/statement/function checks, signature table, return-path analysis |
@@ -12,8 +13,11 @@ Location: `compiler/selfhost/semantic/`
 | `driver.suru` | Reads the corpus, registers modules, prints canonical semantic records |
 
 The prototype is compiled by the current SURU compiler from
-`compiler/selfhost/units.semantic.manifest` (lexer + parser library + the six
-semantic units). It reuses the self-hosted lexer and parser to build ASTs.
+`compiler/selfhost/units.semantic.manifest` (lexer + parser library + the
+shared error state and six semantic units). It reuses the self-hosted lexer
+and parser to build ASTs. `modules.suru` is also compiled on its own by the
+IR prototype (see `selfhost-ir.md`), which is why the error state lives in
+its own unit.
 
 ## Module model
 
