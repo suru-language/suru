@@ -645,7 +645,7 @@ finish weave
 
 
 weave is_builtin taking name as Text gives Bool
-    give name is text{length} or name is text{get} or name is text{join} or name is text{text_of} or name is text{at} or name is text{gather} or name is text{sorted} or name is text{sorted_keys} or name is text{union} or name is text{intersection} or name is text{difference} or name is text{contains} or name is text{read_text}
+    give name is text{length} or name is text{get} or name is text{join} or name is text{text_of} or name is text{at} or name is text{gather} or name is text{sorted} or name is text{sorted_keys} or name is text{union} or name is text{intersection} or name is text{difference} or name is text{contains} or name is text{read_text} or name is text{argument_count} or name is text{argument} or name is text{fail_with} or name is text{file_exists}
 finish weave
 
 note{ lower_builtin: emit the canonical op for a builtin call expression. }
