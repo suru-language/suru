@@ -23,6 +23,8 @@ vary ir_exit_labels as empty List of Text
 vary ir_continue_labels as empty List of Text
 vary ir_global_releases as empty List of Text
 vary ir_local_releases as empty List of Text
+vary ir_param_order as empty List of Text
+vary ir_loop_releases as empty List of Text
 vary ir_params as empty Map of Text to Text
 vary ir_locals as empty Map of Text to Int
 vary ir_local_types as empty Map of Text to Text
