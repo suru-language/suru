@@ -2,6 +2,26 @@
 
 All notable changes to SURU will be documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- Process builtins: `argument_count`, `argument i`, `fail_with code, message`,
+  and `file_exists path` (`spec-0.9.md`). The runtime records `argc`/`argv` at
+  startup, the native entry wrapper becomes `int main(int argc, char **argv)`,
+  and the canonical IR gains `args.count`, `args.arg`, `fail_with`, and
+  `file.exists` ops with verifier rules and effectful optimizer classification.
+- Self-hosted lexer/parser/semantic/IR support for the process builtins,
+  with differential fixtures on the shared corpora.
+- Self-hosted pipeline stage status contract and exit-code table
+  (`compiler/selfhost/semantic/error_state.suru`,
+  `docs/compiler/selfhost-pipeline-0.9.md`).
+
+### Changed
+
+- `fail_with` in a value position is classified as `nothing_value` (C semantic
+  diagnostic text `fail_with does not return a value`).
+
 ## [0.8.0] - 2026-12-18
 
 ### Added
