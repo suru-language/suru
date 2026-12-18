@@ -42,10 +42,16 @@ weave print_ir_file taking path as Text
     choose
         when ok
             hold merged as invoke build_merged
-            invoke lower_program using merged
-            repeat each line in ir_lines
-                show line
-            finish repeat
+            invoke check_program using merged
+            choose
+                when sem_failed
+                    show invoke join using text{ERROR }, sem_error_class
+                otherwise
+                    invoke lower_program using merged
+                    repeat each line in ir_lines
+                        show line
+                    finish repeat
+            finish choose
         otherwise
             show text{ERROR parse}
     finish choose
@@ -97,10 +103,16 @@ weave print_ir_file_real taking path as Text
     choose
         when ok
             hold merged as invoke build_merged
-            invoke lower_program using merged
-            repeat each line in ir_lines
-                show line
-            finish repeat
+            invoke check_program using merged
+            choose
+                when sem_failed
+                    show invoke join using text{ERROR }, sem_error_class
+                otherwise
+                    invoke lower_program using merged
+                    repeat each line in ir_lines
+                        show line
+                    finish repeat
+            finish choose
         otherwise
             show text{ERROR parse}
     finish choose

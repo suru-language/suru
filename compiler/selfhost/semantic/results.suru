@@ -1,0 +1,160 @@
+note{ SURU semantic results store: the handoff from analysis to IR lowering. }
+note{ Every record is keyed by text_of(node_id), except function signatures }
+note{ (keyed by qualified function name) and the module global table (keyed }
+note{ by qualified global name, with declaration order kept in a List). }
+note{ Lowering reads these records instead of re-deriving types and storage. }
+note{ A node may be analyzed more than once, so every setter replaces an }
+note{ existing entry instead of inserting a duplicate key. }
+
+vary semr_expr_type as empty Map of Text to Text
+vary semr_ident_storage as empty Map of Text to Text
+vary semr_ident_mutable as empty Map of Text to Bool
+vary semr_ident_identity as empty Map of Text to Text
+vary semr_fn_ret as empty Map of Text to Text
+vary semr_global_types as empty Map of Text to Text
+vary semr_global_mutable as empty Map of Text to Bool
+vary semr_global_order as empty List of Text
+
+weave semr_reset
+    set semr_expr_type to empty Map of Text to Text
+    set semr_ident_storage to empty Map of Text to Text
+    set semr_ident_mutable to empty Map of Text to Bool
+    set semr_ident_identity to empty Map of Text to Text
+    set semr_fn_ret to empty Map of Text to Text
+    set semr_global_types to empty Map of Text to Text
+    set semr_global_mutable to empty Map of Text to Bool
+    set semr_global_order to empty List of Text
+finish weave
+
+note{ semr_key: map key for an AST node id. }
+weave semr_key taking id as Int gives Text
+    give invoke text_of using id
+finish weave
+
+note{ semr_set_expr_type: record the analyzed type of one expression node. }
+weave semr_set_expr_type taking id as Int, t as Text
+    hold k as invoke semr_key using id
+    choose
+        when invoke contains using semr_expr_type, k
+            invoke replace using semr_expr_type, k, t
+        otherwise
+            invoke insert using semr_expr_type, k, t
+    finish choose
+finish weave
+
+note{ semr_expr_type_of: analyzed type of a node, or "" when not recorded. }
+weave semr_expr_type_of taking id as Int gives Text
+    hold k as invoke semr_key using id
+    choose
+        when invoke contains using semr_expr_type, k
+            give invoke get using semr_expr_type, k
+    finish choose
+    give text{}
+finish weave
+
+note{ semr_set_ident: storage kind (param|each|local|global), mutability, }
+note{ and stable identity of one resolved identifier reference. }
+weave semr_set_ident taking id as Int, storage as Text, mutable_ as Bool, identity as Text
+    hold k as invoke semr_key using id
+    choose
+        when invoke contains using semr_ident_storage, k
+            invoke replace using semr_ident_storage, k, storage
+        otherwise
+            invoke insert using semr_ident_storage, k, storage
+    finish choose
+    choose
+        when invoke contains using semr_ident_mutable, k
+            invoke replace using semr_ident_mutable, k, mutable_
+        otherwise
+            invoke insert using semr_ident_mutable, k, mutable_
+    finish choose
+    choose
+        when invoke contains using semr_ident_identity, k
+            invoke replace using semr_ident_identity, k, identity
+        otherwise
+            invoke insert using semr_ident_identity, k, identity
+    finish choose
+finish weave
+
+weave semr_ident_storage_of taking id as Int gives Text
+    hold k as invoke semr_key using id
+    choose
+        when invoke contains using semr_ident_storage, k
+            give invoke get using semr_ident_storage, k
+    finish choose
+    give text{}
+finish weave
+
+weave semr_ident_mutable_of taking id as Int gives Bool
+    hold k as invoke semr_key using id
+    choose
+        when invoke contains using semr_ident_mutable, k
+            give invoke get using semr_ident_mutable, k
+    finish choose
+    give false
+finish weave
+
+weave semr_ident_identity_of taking id as Int gives Text
+    hold k as invoke semr_key using id
+    choose
+        when invoke contains using semr_ident_identity, k
+            give invoke get using semr_ident_identity, k
+    finish choose
+    give text{}
+finish weave
+
+note{ semr_set_fn: declared return type of a function (Nothing when bare). }
+weave semr_set_fn taking name as Text, ret as Text
+    choose
+        when invoke contains using semr_fn_ret, name
+            invoke replace using semr_fn_ret, name, ret
+        otherwise
+            invoke insert using semr_fn_ret, name, ret
+    finish choose
+finish weave
+
+weave semr_fn_ret_of taking name as Text gives Text
+    choose
+        when invoke contains using semr_fn_ret, name
+            give invoke get using semr_fn_ret, name
+    finish choose
+    give text{}
+finish weave
+
+note{ semr_add_global: register one program-scope slot in declaration order, }
+note{ with its declared mutability (vary = mutable, hold = immutable). }
+weave semr_add_global taking name as Text, t as Text, mutable_ as Bool
+    choose
+        when invoke contains using semr_global_types, name
+            invoke replace using semr_global_types, name, t
+            invoke replace using semr_global_mutable, name, mutable_
+        otherwise
+            invoke append using semr_global_order, name
+            invoke insert using semr_global_types, name, t
+            invoke insert using semr_global_mutable, name, mutable_
+    finish choose
+finish weave
+
+weave semr_global_type_of taking name as Text gives Text
+    choose
+        when invoke contains using semr_global_types, name
+            give invoke get using semr_global_types, name
+    finish choose
+    give text{}
+finish weave
+
+weave semr_global_mutable_of taking name as Text gives Bool
+    choose
+        when invoke contains using semr_global_mutable, name
+            give invoke get using semr_global_mutable, name
+    finish choose
+    give false
+finish weave
+
+weave semr_global_count gives Int
+    give invoke length using semr_global_order
+finish weave
+
+weave semr_global_name_at taking index as Int gives Text
+    give semr_global_order at index
+finish weave

@@ -202,7 +202,7 @@ weave check_loop taking id as Int
             hold lname as invoke node_name using id
             hold sline as invoke node_line using id
             hold scol as invoke node_column using id
-            invoke sym_add using lname, text{binding}, 0, 0, elem, sline, scol
+            invoke sym_add using lname, text{each}, 0, 0, elem, sline, scol
         otherwise
             hold cond as invoke node_child using id, 0
             hold ct as invoke type_of_expr using cond
@@ -379,6 +379,7 @@ weave hoist_global taking id as Int
             hold sline as invoke node_line using id
             hold scol as invoke node_column using id
             invoke sym_add using name, text{binding}, mutable_, 1, t, sline, scol
+            invoke semr_add_global using name, t, (mutable_ is 1)
     finish choose
 finish weave
 
@@ -386,6 +387,7 @@ weave check_program taking root as Int
     invoke sem_reset
     invoke sig_reset
     invoke sem_reset_analysis
+    invoke semr_reset
     hold kids as invoke node_children using root
     vary i as 0
     repeat while i below (invoke length using kids)
@@ -404,6 +406,7 @@ weave check_program taking root as Int
                 finish choose
                 hold nparams as invoke param_count using child
                 invoke sig_add using sname, sret, nparams, child
+                invoke semr_set_fn using sname, sret
         finish choose
         set i to i plus 1
     finish repeat

@@ -40,7 +40,14 @@ weave builtin_type taking name as Text gives Text
 finish weave
 
 note{ infer_type: type of an init expression without emitting instructions. }
+note{ The semantic results store is authoritative; the syntactic fallback }
+note{ only covers nodes the analyzer did not record (defensive). }
 weave infer_type taking id as Int gives Text
+    hold stored as invoke semr_expr_type_of using id
+    choose
+        when (invoke length using stored) above 0
+            give stored
+    finish choose
     hold kind as invoke node_kind using id
     choose
         when kind is text{INT_LIT}
@@ -146,18 +153,35 @@ weave lower_expr taking id as Int
             set ir_rtype to text{Bool}
         when kind is text{IDENT}
             hold name as invoke node_name using id
+            vary storage as invoke semr_ident_storage_of using id
+            hold stored as invoke semr_expr_type_of using id
             choose
-                when invoke contains using ir_params, name
+                when storage is text{local} or storage is text{each}
+                    choose
+                        when not (invoke contains using ir_locals, name)
+                            set storage to text{}
+                    finish choose
+                when storage is text{param}
+                    choose
+                        when not (invoke contains using ir_params, name)
+                            set storage to text{}
+                    finish choose
+            finish choose
+            choose
+                when storage is text{param}
                     set ir_rkind to text{var}
                     set ir_rraw to name
-                    set ir_rtype to invoke get using ir_params, name
-                when invoke contains using ir_locals, name
-                    set ir_rkind to text{var}
-                    set ir_rraw to invoke slot_text using name, (invoke get using ir_locals, name)
-                    set ir_rtype to invoke get using ir_local_types, name
-                otherwise
+                    set ir_rtype to stored
+                when storage is text{local} or storage is text{each}
+                    choose
+                        when invoke contains using ir_locals, name
+                            set ir_rkind to text{var}
+                            set ir_rraw to invoke slot_text using name, (invoke get using ir_locals, name)
+                            set ir_rtype to invoke get using ir_local_types, name
+                    finish choose
+                when storage is text{global}
                     vary s as invoke slot_of using name
-                    vary ty as invoke slot_type using name
+                    vary ty as stored
                     choose
                         when s below 0
                             choose
@@ -174,6 +198,37 @@ weave lower_expr taking id as Int
                     invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = global.load }, (invoke slot_text using name, s), text{ (}, ty, text{)})
                     set ir_rt to t
                     set ir_rtype to ty
+                otherwise
+                    note{ no semantic record: fall back to the lowering tables }
+                    choose
+                        when invoke contains using ir_params, name
+                            set ir_rkind to text{var}
+                            set ir_rraw to name
+                            set ir_rtype to invoke get using ir_params, name
+                        when invoke contains using ir_locals, name
+                            set ir_rkind to text{var}
+                            set ir_rraw to invoke slot_text using name, (invoke get using ir_locals, name)
+                            set ir_rtype to invoke get using ir_local_types, name
+                        otherwise
+                            vary s2 as invoke slot_of using name
+                            vary ty2 as invoke slot_type using name
+                            choose
+                                when s2 below 0
+                                    choose
+                                        when invoke contains using ir_global_types, name
+                                            set ty2 to invoke get using ir_global_types, name
+                                    finish choose
+                                    set s2 to invoke new_slot using name, ty2
+                                    choose
+                                        when invoke ir_type_is_ref using ty2
+                                            invoke append using ir_global_releases, (invoke release_line using (invoke slot_text using name, s2), ty2)
+                                    finish choose
+                            finish choose
+                            hold t2 as invoke new_temp
+                            invoke emit using (invoke join using text{  }, (invoke temp_text using t2), text{ = global.load }, (invoke slot_text using name, s2), text{ (}, ty2, text{)})
+                            set ir_rt to t2
+                            set ir_rtype to ty2
+                    finish choose
             finish choose
         when kind is text{BINARY}
             hold lhs as invoke node_child using id, 0
@@ -970,20 +1025,22 @@ weave lower_fn taking id as Int
     invoke flush_fn
 finish weave
 
-note{ pre_pass: register global slots, local types, and function signatures }
-note{ before lowering, so functions can see globals declared later. }
+note{ pre_pass: seed the lowering tables from the semantic results store }
+note{ (global types in declaration order, function return types), so }
+note{ functions can see globals declared later. }
 weave pre_pass taking root as Int
+    vary gi as 0
+    repeat while gi below (invoke semr_global_count)
+        hold gname as invoke semr_global_name_at using gi
+        invoke insert using ir_global_types, gname, (invoke semr_global_type_of using gname)
+        set gi to gi plus 1
+    finish repeat
     hold kids as invoke node_children using root
     repeat each child in kids
-        hold kind as invoke node_kind using child
         choose
-            when kind is text{VAR_DECL}
-                hold name as invoke node_name using child
-                hold init as invoke node_child using child, 0
-                invoke insert using ir_global_types, name, (invoke infer_type using init)
-            when kind is text{FUNC_DECL}
+            when (invoke node_kind using child) is text{FUNC_DECL}
                 hold fname as invoke node_name using child
-                vary fret as invoke node_type using child
+                vary fret as invoke semr_fn_ret_of using fname
                 choose
                     when (invoke length using fret) is 0
                         set fret to text{Nothing}

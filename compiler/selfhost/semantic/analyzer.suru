@@ -40,6 +40,25 @@ weave sem_ref taking name as Text, id as Int, line as Int, column as Int
     invoke append using sem_refs, record
 finish weave
 
+note{ semr_record_ident: store the resolved storage/mutability/identity of one }
+note{ identifier reference for the semantic-to-IR handoff (M3). Storage is }
+note{ derived from the symbol's kind and global flag. }
+weave semr_record_ident taking id as Int, sym as Int
+    hold kind as invoke sym_kind_at using sym
+    hold global as invoke sym_global_at using sym
+    hold mutable_ as invoke sym_mutable_at using sym
+    vary storage as text{local}
+    choose
+        when global
+            set storage to text{global}
+        when kind is text{parameter}
+            set storage to text{param}
+        when kind is text{each}
+            set storage to text{each}
+    finish choose
+    invoke semr_set_ident using id, storage, mutable_, (invoke sym_identity_at using sym)
+finish weave
+
 weave ref_kind taking id as Int gives Text
     hold global as invoke sym_global_at using id
     hold mutable_ as invoke sym_mutable_at using id
@@ -529,6 +548,7 @@ weave type_of_expr taking id as Int gives Text
                     hold scol as invoke node_column using id
                     invoke sem_ref using name, sym, sline, scol
                     set t to invoke sym_type_at using sym
+                    invoke semr_record_ident using id, sym
             finish choose
         when kind is text{UNARY}
             hold operand as invoke node_child using id, 0
@@ -575,6 +595,7 @@ weave type_of_expr taking id as Int gives Text
             invoke sem_fail using text{unsupported_expression}
             set t to invoke type_error
     finish choose
+    invoke semr_set_expr_type using id, t
     give t
 finish weave
 

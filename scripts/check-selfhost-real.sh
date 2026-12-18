@@ -90,6 +90,32 @@ for f in $LOADER_ERRORS; do
     fi
 done
 
+# --- semantic failures surface with their own class in real-mode IR ----
+SEM_FAILS="tests/selfhost/fixtures/bi_argument_bad.suru \
+tests/selfhost/fixtures/bi_fail_with_value.suru \
+tests/selfhost/fixtures/bi_file_exists_bad.suru"
+
+for f in $SEM_FAILS; do
+    checks=$((checks + 1))
+    "$TMP/ir" --real "$f" > "$TMP/ir-sem.out" 2>/dev/null
+    if "$SURU" ir "$f" > /dev/null 2> "$TMP/c-sem.err"; then
+        echo "FAIL: C reference should reject $f"; fail=1
+    fi
+    case "$(cat "$TMP/c-sem.err")" in
+        *"does not return a value"*)
+            want="nothing_value" ;;
+        *"argument"*|*"requires a Text"*)
+            want="argument_type" ;;
+        *)
+            want="nothing_value" ;;
+    esac
+    if ! grep -q "^ERROR $want$" "$TMP/ir-sem.out"; then
+        echo "FAIL: real-mode IR should print ERROR $want for $f"
+        cat "$TMP/ir-sem.out"
+        fail=1
+    fi
+done
+
 # --- determinism: run the semantic frontend twice ---------------------
 "$TMP/semantic" --real $FIXTURES > "$TMP/sem-suru2.out" 2>/dev/null
 checks=$((checks + 1))
