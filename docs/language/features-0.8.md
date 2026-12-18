@@ -21,6 +21,7 @@ Labels: **Implemented** - **Partial** - **Designed** - **Deferred**
 |---------|--------|
 | Self-hosted semantic analysis | Prototype matches the C analyzer, including `use`/`share` module resolution over a corpus-supplied registry (no filesystem enumeration) |
 | Self-hosted parser | 0.8 grammar (`use`, `share`, dotted names) covered; stops at first error |
+| Self-hosted IR construction | Prototype emits byte-identical canonical IR to `suru ir` over all 53 valid corpus programs, including module resolution, entry-first global slots, and scope-exact ownership releases |
 
 ## Deferred
 
@@ -28,7 +29,7 @@ Labels: **Implemented** - **Partial** - **Designed** - **Deferred**
 - Cyclic imports
 - Explicit `private` visibility
 - Dotted path module names (`use a.b`)
-- Self-hosted IR, optimization, driver
+- Self-hosted IR verification, optimization, and the semantic-to-IR handoff
 
 ## Rules summary
 
