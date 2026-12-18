@@ -180,6 +180,12 @@ add_test(NAME selfhost_ir
 set_tests_properties(selfhost_ir PROPERTIES
     ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru")
 
+# ---- 0.9 self-hosted filesystem module-mode harness ------------------
+add_test(NAME selfhost_real
+         COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-selfhost-real.sh)
+set_tests_properties(selfhost_real PROPERTIES
+    ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru;C_SEMANTIC_BIN=${CMAKE_BINARY_DIR}/tests/c_semantic_dump")
+
 # ---- 0.4 runtime memory tests (sanitized where available) -----------
 include(CheckCSourceCompiles)
 check_c_source_compiles("int main(void){return 0;}" SURU_HAVE_SANITIZE)

@@ -6,6 +6,7 @@ note{ trap in the runtime). }
 vary mod_stems as empty List of Text
 vary mod_paths as empty List of Text
 vary mod_real_mode as false
+vary mod_failed as false
 vary mod_loaded as empty List of Bool
 vary mod_visiting as empty List of Bool
 vary mod_order as empty List of Text
@@ -22,6 +23,7 @@ weave mod_reset
     set mod_stems to empty List of Text
     set mod_paths to empty List of Text
     set mod_real_mode to false
+    set mod_failed to false
     set mod_loaded to empty List of Bool
     set mod_visiting to empty List of Bool
     set mod_order to empty List of Text
@@ -42,6 +44,7 @@ weave mod_load_reset
         invoke replace using mod_visiting, i, false
         set i to i plus 1
     finish repeat
+    set mod_failed to false
     set mod_order to empty List of Text
     set mod_roots to empty List of Int
     set mod_root_stems to empty List of Text
@@ -222,6 +225,7 @@ finish weave
 weave mod_error taking class as Text
     set sem_failed to true
     set sem_error_class to class
+    set mod_failed to true
 finish weave
 
 note{ record_module: register one parsed root under `stem`, appending its }
@@ -339,6 +343,67 @@ weave mod_root_is_entry taking stem as Text gives Bool
     give stem is mod_entry_stem
 finish weave
 
+note{ split_first_dot: the stem before the first '.' and the rest after it. }
+note{ Callers must check has_dot first. }
+weave dot_stem taking name as Text gives Text
+    hold n as invoke length using name
+    vary cut as n
+    vary i as 0
+    repeat while i below n
+        choose
+            when (invoke at using name, i) is text{.} and cut is n
+                set cut to i
+        finish choose
+        set i to i plus 1
+    finish repeat
+    give invoke slice_text using name, 0, cut
+finish weave
+
+weave dot_rest taking name as Text gives Text
+    hold n as invoke length using name
+    vary cut as n
+    vary i as 0
+    repeat while i below n
+        choose
+            when (invoke at using name, i) is text{.} and cut is n
+                set cut to i
+        finish choose
+        set i to i plus 1
+    finish repeat
+    choose
+        when cut at least n
+            give text{}
+    finish choose
+    give invoke slice_text using name, cut plus 1, n minus cut minus 1
+finish weave
+
+note{ check_dotted_ref: validate `stem.name` from module `mod`, mirroring the }
+note{ C loader: the target module must exist, be imported by `mod`, and share }
+note{ the referenced name. Records the first failure class. }
+weave check_dotted_ref taking mod as Text, name as Text gives Bool
+    hold stem as invoke dot_stem using name
+    hold rest as invoke dot_rest using name
+    hold idx as invoke mod_index using stem
+    choose
+        when idx below 0
+            invoke mod_error using text{unknown_module}
+            give false
+    finish choose
+    hold imports as invoke mod_list using mod_imports, mod
+    choose
+        when not (invoke name_in using imports, stem)
+            invoke mod_error using text{unimported_module}
+            give false
+    finish choose
+    hold exports as invoke mod_list using mod_exports, stem
+    choose
+        when not (invoke name_in using exports, rest)
+            invoke mod_error using text{private_access}
+            give false
+    finish choose
+    give true
+finish weave
+
 note{ qualify_ref: resolve one reference name in module `mod`. Local names and }
 note{ already-dotted names are returned unchanged. Own declarations of the }
 note{ entry module stay bare; other modules' declarations are stem-qualified, }
@@ -348,6 +413,7 @@ weave qualify_ref taking mod as Text, is_entry as Bool, locals as List of Text, 
         when (invoke length using name) is 0
             give name
         when invoke has_dot using name
+            hold valid as invoke check_dotted_ref using mod, name
             give name
         when invoke name_in using locals, name
             give name
@@ -484,6 +550,10 @@ weave resolve_modules taking entry_path as Text gives Bool
                 invoke rewrite_node using stem, (stem is mod_entry_stem), empty List of Text, mod_roots at i
                 set i to i plus 1
             finish repeat
+    finish choose
+    choose
+        when mod_failed
+            set ok to false
     finish choose
     give ok
 finish weave

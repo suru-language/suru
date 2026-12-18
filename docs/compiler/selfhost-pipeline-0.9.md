@@ -1,8 +1,8 @@
 # SURU 0.9 Self-Hosted Pipeline
 
-Status: in progress (M1 complete). This document defines the stage contracts
-for the integrated self-hosted compiler. Stages that are still prototypes are
-marked as such; nothing here claims full self-hosting.
+Status: in progress (M1 and M2 complete). This document defines the stage
+contracts for the integrated self-hosted compiler. Stages that are still
+prototypes are marked as such; nothing here claims full self-hosting.
 
 ## 1. Pipeline
 
@@ -97,21 +97,53 @@ Classes:
 - Canonical output (AST records, semantic records, IR text, SIR text) is
   deterministic: maps are never iterated for output; only `List` order is used.
 
-## 5. What is implemented in 0.9.0 so far
+## 5. Module loading modes
+
+`compiler/selfhost/semantic/modules.suru` supports two resolution modes with
+identical qualification, privacy, import-once, dependency post-order, and
+single-file semantics:
+
+| Mode | Registry | Path rule | Used by |
+|---|---|---|---|
+| corpus | harness-supplied stem → path | registry lookup only | `check-selfhost-{semantic,ir}.sh` |
+| real (`--real`) | registered on demand | `<dir>/<stem>.suru`, `file_exists` first | `--real` driver mode, `check-selfhost-real.sh` |
+
+Real mode details:
+
+- `mod_register_dir` builds the path from the importing file's directory
+  (`""`/`"."` both mean the current directory) plus the `use` stem plus
+  `.suru`. The entry file is registered under its own stem before loading.
+- `file_exists` runs before `read_text`, so a missing module is a defined
+  class instead of a `read_text` trap.
+- Loader failures set `mod_failed` in addition to `sem_failed`; `mod_failed`
+  is per-file state cleared by `mod_load_reset`. This keeps one file's loader
+  error from being reported as `SEMERR parse` for later corpus files.
+- Loader classes (all reported as `SEMERR parse` by the semantic driver and
+  `ERROR parse` by the IR driver, matching the C reference stream contract):
+  `missing_module`, `module_parse`, `import_cycle`, `duplicate_import`,
+  `unknown_module`, `unimported_module`, `private_access`.
+- Real-mode fixtures must have a file stem equal to the `use` stem; registry
+  fixtures that intentionally differ (for example `mod_mid.suru` with
+  `use m_mid`) do not resolve on disk.
+
+## 6. What is implemented in 0.9.0 so far
 
 - The four process builtins (arguments, exit, file test) end to end: runtime,
   backend entry, IR ops, verifier rules, optimizer effect classification, C and
   SURU semantic checks, C and SURU tests.
 - The stage status contract above, in `error_state.suru`.
+- Directory-relative (`--real`) module loading in the self-hosted semantic and
+  IR frontends, with defined classes for missing modules, cycles, duplicate
+  imports, unknown modules, unimported modules, and private access.
 - Self-hosted lexer, parser, semantic analyzer, and IR prototype remain
   byte-identical to the C reference over their corpora, now including the
-  process builtins.
+  process builtins and real-mode module graphs.
 
-Deferred to later 0.9.0 milestones: directory-relative module loading in the
-driver, the semantic-to-IR handoff, the structured IR model, the SURU verifier
-and optimizer, SIR 1, the C SIR adapter, and the integrated driver CLI.
+Deferred to later 0.9.0 milestones: the semantic-to-IR handoff, the structured
+IR model, the SURU verifier and optimizer, SIR 1, the C SIR adapter, and the
+integrated driver CLI.
 
-## 6. Ownership (compiler structures)
+## 7. Ownership (compiler structures)
 
 Stage data is owned by the stage that creates it and released at the end of
 that stage or handed to the next stage with a clear owner:

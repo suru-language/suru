@@ -17,7 +17,9 @@ FIXTURES="tests/selfhost/fixtures/real_use_lib.suru \
 tests/selfhost/fixtures/real_use_mid.suru \
 tests/selfhost/fixtures/real_missing.suru \
 tests/selfhost/fixtures/real_cycle_a.suru \
-tests/selfhost/fixtures/real_dup_use.suru"
+tests/selfhost/fixtures/real_dup_use.suru \
+tests/selfhost/fixtures/real_use_privlib.suru \
+tests/selfhost/fixtures/real_unimported.suru"
 
 if ! SURU_BIN="$SURU" MANIFEST=compiler/selfhost/units.semantic.manifest \
         ./scripts/build-selfhost.sh "$TMP/semantic" > "$TMP/sem-build.log" 2>&1; then
@@ -45,12 +47,15 @@ if ! cmp -s "$TMP/sem-c.out" "$TMP/sem-suru.out"; then
     fail=1
 fi
 
-# --- IR: real mode vs `suru ir` ---------------------------------------
+# --- IR: real mode vs `suru ir` (valid module graphs) ------------------
+IR_FIXTURES="tests/selfhost/fixtures/real_use_lib.suru \
+tests/selfhost/fixtures/real_use_mid.suru"
+
 : > "$TMP/ir-c.out"
-for f in $FIXTURES; do
+for f in $IR_FIXTURES; do
     "$SURU" ir "$f" >> "$TMP/ir-c.out" 2>&1
 done
-"$TMP/ir" --real $FIXTURES > "$TMP/ir-suru.out" 2> "$TMP/ir-suru.err"
+"$TMP/ir" --real $IR_FIXTURES > "$TMP/ir-suru.out" 2> "$TMP/ir-suru.err"
 checks=$((checks + 1))
 if [ -s "$TMP/ir-suru.err" ]; then
     echo "FAIL: self-hosted IR real-mode diagnostics:"; cat "$TMP/ir-suru.err"; fail=1
@@ -61,6 +66,29 @@ if ! cmp -s "$TMP/ir-c.out" "$TMP/ir-suru.out"; then
     diff "$TMP/ir-c.out" "$TMP/ir-suru.out" | head -40
     fail=1
 fi
+
+# --- loader errors: real mode reports the defined classes. The corpus
+# driver keeps the stream contract (ERROR parse / SEMERR parse, exit 0) --
+LOADER_ERRORS="tests/selfhost/fixtures/real_missing.suru \
+tests/selfhost/fixtures/real_cycle_a.suru \
+tests/selfhost/fixtures/real_dup_use.suru \
+tests/selfhost/fixtures/real_use_privlib.suru \
+tests/selfhost/fixtures/real_unimported.suru"
+
+for f in $LOADER_ERRORS; do
+    checks=$((checks + 1))
+    "$TMP/ir" --real "$f" > "$TMP/ir-err.out" 2>/dev/null
+    if ! grep -q "^ERROR parse$" "$TMP/ir-err.out"; then
+        echo "FAIL: real-mode IR should print ERROR parse for $f"
+        fail=1
+    fi
+    checks=$((checks + 1))
+    "$TMP/semantic" --real "$f" > "$TMP/sem-err.out" 2>/dev/null
+    if ! grep -q "^SEMERR parse$" "$TMP/sem-err.out"; then
+        echo "FAIL: real-mode semantic should print SEMERR parse for $f"
+        fail=1
+    fi
+done
 
 # --- determinism: run the semantic frontend twice ---------------------
 "$TMP/semantic" --real $FIXTURES > "$TMP/sem-suru2.out" 2>/dev/null

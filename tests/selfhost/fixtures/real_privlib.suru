@@ -1,0 +1,6 @@
+weave helper taking n as Int gives Int
+    give n plus 1
+finish weave
+share weave pub taking n as Int gives Int
+    give invoke helper using n
+finish weave

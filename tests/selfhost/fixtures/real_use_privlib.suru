@@ -1,0 +1,3 @@
+use real_privlib
+show invoke real_privlib.pub using 4
+show invoke real_privlib.helper using 4
