@@ -181,6 +181,29 @@ static void test_constructs_lower_and_verify(void) {
     }
     ir_free(m);
 
+    m = full_pipeline("c_process_builtins.suru",
+        "show invoke argument_count using\n"
+        "show invoke argument using 0\n"
+        "show invoke file_exists using text{x}\n"
+        "invoke fail_with using 1, text{stop}\n");
+    CHECK(m != NULL, "process builtins lower+verify");
+    if (m) {
+        IrFunction *entry = find_fn(m, "_suru_entry");
+        int ops[4] = {0, 0, 0, 0};
+        if (entry) {
+            for (int k = 0; k < entry->blocks[0].n_instrs; k++) {
+                IrOp op = entry->blocks[0].instrs[k].op;
+                if (op == IR_ARGS_COUNT) ops[0] = 1;
+                if (op == IR_ARG) ops[1] = 1;
+                if (op == IR_FILE_EXISTS) ops[2] = 1;
+                if (op == IR_FAIL_WITH) ops[3] = 1;
+            }
+        }
+        CHECK(ops[0] && ops[1] && ops[2] && ops[3],
+              "all four process builtin ops present");
+    }
+    ir_free(m);
+
     m = full_pipeline("c_loop.suru",
         "vary n as 0\n"
         "repeat while n below 3\n"
@@ -477,6 +500,62 @@ static void test_verifier_rejections(void) {
     b = add_block(fn, "entry");
     add_instr(b, IR_RET);
     CHECK(ir_verify(m, &err) == 1, "minimal valid module accepted");
+    free(err); err = NULL;
+    ir_free(m);
+
+    /* args.count with a result type other than Int */
+    m = empty_module();
+    fn = add_fn(m, "main");
+    b = add_block(fn, "entry");
+    {
+        IrInstr *c = add_instr(b, IR_ARGS_COUNT);
+        c->dest = 0; c->dest_type = TYPE_TEXT;
+    }
+    add_instr(b, IR_RET);
+    CHECK(ir_verify(m, &err) == 0, "args.count wrong result type rejected");
+    free(err); err = NULL;
+    ir_free(m);
+
+    /* args.arg with a non-Int index */
+    m = empty_module();
+    fn = add_fn(m, "main");
+    b = add_block(fn, "entry");
+    {
+        IrInstr *c0 = add_instr(b, IR_CONST_TEXT); c0->dest = 0; c0->dest_type = TYPE_TEXT;
+        IrInstr *a = add_instr(b, IR_ARG);
+        a->dest = 1; a->dest_type = TYPE_TEXT; a->a_temp = 0; a->a_type = TYPE_TEXT;
+    }
+    add_instr(b, IR_RET);
+    CHECK(ir_verify(m, &err) == 0, "args.arg non-Int index rejected");
+    free(err); err = NULL;
+    ir_free(m);
+
+    /* fail_with with a Text code */
+    m = empty_module();
+    fn = add_fn(m, "main");
+    b = add_block(fn, "entry");
+    {
+        IrInstr *c0 = add_instr(b, IR_CONST_TEXT); c0->dest = 0; c0->dest_type = TYPE_TEXT;
+        IrInstr *c1 = add_instr(b, IR_CONST_TEXT); c1->dest = 1; c1->dest_type = TYPE_TEXT;
+        IrInstr *f = add_instr(b, IR_FAIL_WITH);
+        f->a_temp = 0; f->a_type = TYPE_TEXT; f->b_temp = 1; f->b_type = TYPE_TEXT;
+    }
+    add_instr(b, IR_RET);
+    CHECK(ir_verify(m, &err) == 0, "fail_with non-Int code rejected");
+    free(err); err = NULL;
+    ir_free(m);
+
+    /* file.exists with an Int path */
+    m = empty_module();
+    fn = add_fn(m, "main");
+    b = add_block(fn, "entry");
+    {
+        IrInstr *c0 = add_instr(b, IR_CONST_I64); c0->dest = 0; c0->dest_type = TYPE_INT;
+        IrInstr *f = add_instr(b, IR_FILE_EXISTS);
+        f->dest = 1; f->dest_type = TYPE_BOOL; f->a_temp = 0; f->a_type = TYPE_INT;
+    }
+    add_instr(b, IR_RET);
+    CHECK(ir_verify(m, &err) == 0, "file.exists non-Text path rejected");
     free(err); err = NULL;
     ir_free(m);
 }

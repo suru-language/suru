@@ -97,8 +97,7 @@ static int build_and_run_status(const char *name, const char *content,
 }
 
 /* Expect a program to FAIL to build (invalid). */
-static int expect_build_failure(const char *name, const char *content) {
-    const char *src = write_fixture(name, content);
+static int expect_build_failure(const char *name, const char *content) {    const char *src = write_fixture(name, content);
     char exe[1024];
     snprintf(exe, sizeof(exe), "%s/%s.exe", tmpdir, name);
     remove(exe);
