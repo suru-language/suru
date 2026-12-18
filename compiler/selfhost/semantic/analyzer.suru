@@ -3,8 +3,6 @@ note{ Types are canonical spellings (see semantic/types.suru). }
 note{ The first error class is recorded; a successful analysis emits }
 note{ canonical REF records for every resolved identifier reference. }
 
-vary sem_failed as false
-vary sem_error_class as text{}
 vary sem_in_function as false
 vary sem_loop_depth as 0
 vary sem_cur_ret as text{Nothing}

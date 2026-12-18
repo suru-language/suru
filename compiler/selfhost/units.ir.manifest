@@ -7,6 +7,9 @@ compiler/selfhost/parser/parser_model.suru
 compiler/selfhost/parser/parser_state.suru
 compiler/selfhost/parser/parser_expressions.suru
 compiler/selfhost/parser/parser.suru
+compiler/selfhost/semantic/types.suru
+compiler/selfhost/semantic/error_state.suru
+compiler/selfhost/semantic/modules.suru
 compiler/selfhost/ir/ir_model.suru
 compiler/selfhost/ir/ir_lower.suru
 compiler/selfhost/ir/driver.suru

@@ -4,6 +4,7 @@ note{ order, matching the C reference lowering. Temps, labels, and global }
 note{ slots use the same numbering. }
 
 vary ir_lines as empty List of Text
+vary ir_entry_lines as empty List of Text
 vary ir_fn_header as text{}
 vary ir_block_names as empty List of Text
 vary ir_block_lines as empty Map of Text to List of Text

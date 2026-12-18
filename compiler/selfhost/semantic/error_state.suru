@@ -1,0 +1,6 @@
+note{ SURU shared error state for the module loader and the semantic analyzer. }
+note{ Declared in its own unit so the loader can be compiled without the }
+note{ full analyzer (e.g. the IR prototype). }
+
+vary sem_failed as false
+vary sem_error_class as text{}

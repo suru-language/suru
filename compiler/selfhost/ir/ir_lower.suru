@@ -942,17 +942,12 @@ weave pre_pass taking root as Int
     finish repeat
 finish weave
 
-note{ lower_program: functions first (declaration order), then the entry body. }
+note{ lower_program: entry body first (it creates the shared global table in }
+note{ declaration order), then functions; the dump prints functions first. }
 weave lower_program taking root as Int
     invoke ir_reset
     invoke pre_pass using root
     hold kids as invoke node_children using root
-    repeat each child in kids
-        choose
-            when (invoke node_kind using child) is text{FUNC_DECL}
-                invoke lower_fn using child
-        finish choose
-    finish repeat
     invoke ir_reset_temps
     set ir_fn_header to text{fn _suru_entry()}
     invoke start_entry
@@ -969,4 +964,15 @@ weave lower_program taking root as Int
     invoke terminate_entry_blocks
     invoke leave_scope
     invoke flush_fn
+    set ir_entry_lines to ir_lines
+    set ir_lines to empty List of Text
+    repeat each child in kids
+        choose
+            when (invoke node_kind using child) is text{FUNC_DECL}
+                invoke lower_fn using child
+        finish choose
+    finish repeat
+    repeat each line in ir_entry_lines
+        invoke append using ir_lines, line
+    finish repeat
 finish weave

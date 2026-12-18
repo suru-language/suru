@@ -1,4 +1,6 @@
 note{ SURU self-hosted IR driver: lower each corpus file and print its IR. }
+note{ Modules are resolved over a registry built from the corpus's own }
+note{ directory, mirroring the semantic prototype's loader. }
 
 weave ir_trim taking s as Text gives Text
     hold n as invoke length using s
@@ -16,11 +18,11 @@ weave ir_trim taking s as Text gives Text
         finish choose
     finish repeat
     repeat while stop above start
-        hold c as invoke at using s, stop minus 1
+        hold c2 as invoke at using s, stop minus 1
         choose
-            when c is text{ }
+            when c2 is text{ }
                 set stop to stop minus 1
-            when c is text{	}
+            when c2 is text{	}
                 set stop to stop minus 1
             otherwise
                 leave repeat
@@ -36,24 +38,30 @@ weave ir_trim taking s as Text gives Text
 finish weave
 
 weave print_ir_file taking path as Text
-    hold source as invoke read_text using path
-    hold tokens as invoke lex_tokens_of using source
-    invoke parser_reset using tokens, path
-    hold root as invoke parse_program
+    vary ok as invoke resolve_modules using path
     choose
-        when ps_failed
-            show text{ERROR parse}
-        otherwise
-            invoke lower_program using root
+        when ok
+            hold merged as invoke build_merged
+            invoke lower_program using merged
             repeat each line in ir_lines
                 show line
             finish repeat
+        otherwise
+            show text{ERROR parse}
     finish choose
+finish weave
+
+weave register_ir_modules taking corpus as List of Text
+    repeat each entry in corpus
+        hold stem as invoke stem_of_path using entry
+        invoke mod_register using stem, entry
+    finish repeat
 finish weave
 
 weave print_ir_corpus taking path as Text
     hold corpus as invoke read_text using path
     vary line as empty List of Text
+    vary entries as empty List of Text
     repeat each ch in corpus
         choose
             when ch is text{
@@ -62,7 +70,7 @@ weave print_ir_corpus taking path as Text
                 hold entry as invoke ir_trim using joined
                 choose
                     when (invoke length using entry) above 0
-                        invoke print_ir_file using entry
+                        invoke append using entries, entry
                 finish choose
                 set line to empty List of Text
             otherwise
@@ -73,8 +81,16 @@ weave print_ir_corpus taking path as Text
     hold entry as invoke ir_trim using joined
     choose
         when (invoke length using entry) above 0
-            invoke print_ir_file using entry
+            invoke append using entries, entry
     finish choose
+    choose
+        when (invoke length using entries) above 0
+            invoke register_ir_modules using entries
+    finish choose
+    repeat each item in entries
+        invoke print_ir_file using item
+    finish repeat
 finish weave
 
+invoke mod_reset
 invoke print_ir_corpus using text{tests/selfhost/ir_corpus.txt}
