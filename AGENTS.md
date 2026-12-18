@@ -105,6 +105,8 @@ Extra harnesses (also run by CTest):
   `give`/`leave`/`skip`, function/entry end, hidden loop slots, and reference
   parameters). Remaining stage-4 work: IR slices for constructs not yet in the
   corpus and the semantic-to-IR handoff.
+- 0.8.0 Release: done (version 0.8.0, CHANGELOG dated, final report written,
+  annotated `v0.8.0` tag created).
 
 ## Conventions
 
