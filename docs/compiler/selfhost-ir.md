@@ -57,11 +57,14 @@ every exit path releases exactly the slots the C reference does:
 
 `scripts/check-selfhost-ir.sh` builds the prototype from
 `compiler/selfhost/units.ir.manifest` and compares its stdout byte-for-byte with
-`suru ir` over `tests/selfhost/ir_corpus.txt` (the examples plus dedicated IR
-fixtures, including parameter and nested-scope release cases). The `selfhost_ir`
-CTest runs the same harness.
+`suru ir` over `tests/selfhost/ir_corpus.txt`: every `examples/` program, every
+valid `tests/programs/valid/` program, and the dedicated IR fixtures (loops,
+`choose`, builtins, mutations, globals, module programs, parameter and
+nested-scope release cases, control characters). The `selfhost_ir` CTest runs
+the same harness.
 
-Current result: byte-identical IR for the whole corpus.
+Current result: byte-identical IR for all 53 corpus programs, including the
+module fixtures.
 
 ## Limitations
 
