@@ -445,6 +445,56 @@ weave type_of_builtin taking call as Int, want_value as Bool gives Text
                     invoke check_replace_remove using call, ct, it, text{<none>}, false
                     set out to text{Nothing}
             finish choose
+        when name is text{argument_count}
+            choose
+                when not (n is 0)
+                    invoke sem_fail using text{call_arity}
+                otherwise
+                    set out to text{Int}
+            finish choose
+        when name is text{argument}
+            choose
+                when not (n is 1)
+                    invoke sem_fail using text{call_arity}
+                otherwise
+                    hold it as invoke arg_type using call, 0
+                    choose
+                        when not (invoke type_is_error using it) and not (it is text{Int})
+                            invoke sem_fail using text{argument_type}
+                    finish choose
+                    set out to text{Text}
+            finish choose
+        when name is text{fail_with}
+            choose
+                when not (n is 2)
+                    invoke sem_fail using text{call_arity}
+                otherwise
+                    hold ct as invoke arg_type using call, 0
+                    hold mt as invoke arg_type using call, 1
+                    choose
+                        when not (invoke type_is_error using ct) and not (ct is text{Int})
+                            invoke sem_fail using text{argument_type}
+                        when not (invoke type_is_error using mt) and not (invoke type_is_text using mt)
+                            invoke sem_fail using text{argument_type}
+                    finish choose
+                    set out to text{Nothing}
+                    choose
+                        when want_value
+                            invoke sem_fail using text{nothing_value}
+                    finish choose
+            finish choose
+        when name is text{file_exists}
+            choose
+                when not (n is 1)
+                    invoke sem_fail using text{call_arity}
+                otherwise
+                    hold pt as invoke arg_type using call, 0
+                    choose
+                        when not (invoke type_is_error using pt) and not (invoke type_is_text using pt)
+                            invoke sem_fail using text{argument_type}
+                    finish choose
+                    set out to text{Bool}
+            finish choose
     finish choose
 
     choose
