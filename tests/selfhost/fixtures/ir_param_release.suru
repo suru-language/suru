@@ -1,0 +1,8 @@
+weave f taking xs as List of Int, s as Text gives Int
+    hold ys as list{1, 2}
+    hold t as text{abc}
+    hold n as invoke length using xs
+    give n
+finish weave
+hold d as list{1}
+show invoke f using d, text{hi}
