@@ -62,6 +62,7 @@ contracts.
 | Self-hosted semantic analyzer | Implemented (prototype, differential-tested) |
 | Self-hosted IR construction | Implemented (prototype, differential-tested) |
 | Modules (`use`/`share`) | Implemented (`modules-spec-0.8.md`) |
+| Process builtins | Implemented (`argument_count`, `argument`, `fail_with`, `file_exists`; `spec-0.9.md`) |
 | 0.2.0 release | Released (`v0.2.0`) |
 | 0.3.0 release | Released (`v0.3.0`) |
 | 0.4.0 release | Released (`v0.4.0`) |
