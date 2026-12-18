@@ -545,6 +545,77 @@ static Value lower_call(LowerCtx *c, const AstNode *call) {
         return val_temp(t, in->dest_type);
     }
 
+    /* ---- process/IO builtins (0.9) ---- */
+    if (strcmp(name, "argument_count") == 0) {
+        if (call->n_args != 0) {
+            lerr(c, call->line, call->column, "argument_count arity");
+            return bad;
+        }
+        int t = new_temp(c);
+        IrInstr *in = block_add_instr(cur_block(c));
+        in->op = IR_ARGS_COUNT;
+        in->dest = t;
+        in->dest_type = TYPE_INT;
+        in->line = call->line;
+        return val_temp(t, TYPE_INT);
+    }
+    if (strcmp(name, "argument") == 0) {
+        if (call->n_args != 1) {
+            lerr(c, call->line, call->column, "argument arity");
+            return bad;
+        }
+        Value a = lower_expr(c, call->args[0]);
+        if (c->fail) return bad;
+        int at = materialize(c, a);
+        int t = new_temp(c);
+        IrInstr *in = block_add_instr(cur_block(c));
+        in->op = IR_ARG;
+        in->dest = t;
+        in->dest_type = TYPE_TEXT;
+        in->a_temp = at;
+        in->a_type = a.type;
+        in->line = call->line;
+        return val_temp(t, TYPE_TEXT);
+    }
+    if (strcmp(name, "file_exists") == 0) {
+        if (call->n_args != 1) {
+            lerr(c, call->line, call->column, "file_exists arity");
+            return bad;
+        }
+        Value a = lower_expr(c, call->args[0]);
+        if (c->fail) return bad;
+        int at = materialize(c, a);
+        int t = new_temp(c);
+        IrInstr *in = block_add_instr(cur_block(c));
+        in->op = IR_FILE_EXISTS;
+        in->dest = t;
+        in->dest_type = TYPE_BOOL;
+        in->a_temp = at;
+        in->a_type = a.type;
+        in->line = call->line;
+        return val_temp(t, TYPE_BOOL);
+    }
+    if (strcmp(name, "fail_with") == 0) {
+        if (call->n_args != 2) {
+            lerr(c, call->line, call->column, "fail_with arity");
+            return bad;
+        }
+        Value a = lower_expr(c, call->args[0]);
+        if (c->fail) return bad;
+        Value b = lower_expr(c, call->args[1]);
+        if (c->fail) return bad;
+        int at = materialize(c, a);
+        int bt = materialize(c, b);
+        IrInstr *in = block_add_instr(cur_block(c));
+        in->op = IR_FAIL_WITH;
+        in->a_temp = at;
+        in->a_type = a.type;
+        in->b_temp = bt;
+        in->b_type = b.type;
+        in->line = call->line;
+        return val_temp(-1, TYPE_NOTHING);
+    }
+
     /* ---- mutation builtins (statement forms only) ---- */
     if (strcmp(name, "add") == 0 || strcmp(name, "discard") == 0) {
         AstNode *target_expr = call->n_args > 0 ? call->args[0] : NULL;
@@ -2061,6 +2132,35 @@ int ir_verify(const IrModule *m, char **err_out) {
                         return fail_v(err_out, "text cursor op type mismatch");
                     }
                 }
+                if (in->op == IR_ARGS_COUNT) {
+                    if (in->dest_type != TYPE_INT || in->a_temp >= 0) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "args.count type mismatch");
+                    }
+                }
+                if (in->op == IR_ARG) {
+                    if (in->a_type != TYPE_INT || in->dest_type != TYPE_TEXT) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "args.arg requires an Int index");
+                    }
+                }
+                if (in->op == IR_FAIL_WITH) {
+                    if (in->a_type != TYPE_INT || in->b_type != TYPE_TEXT ||
+                        in->dest >= 0) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "fail_with requires Int, Text");
+                    }
+                }
+                if (in->op == IR_FILE_EXISTS) {
+                    if (in->a_type != TYPE_TEXT || in->dest_type != TYPE_BOOL) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "file.exists requires a Text path");
+                    }
+                }
                 if (in->op == IR_GLOBAL_LOAD || in->op == IR_GLOBAL_INIT ||
                     in->op == IR_GLOBAL_STORE) {
                     const IrGlobal *gdecl = NULL;
@@ -2539,6 +2639,20 @@ void ir_dump(const IrModule *m) {
                     case IR_TEXT_ADVANCE:
                         printf("%%t%d = text.advance %%t%d, %%t%d",
                                in->dest, in->a_temp, in->b_temp);
+                        break;
+                    case IR_ARGS_COUNT:
+                        printf("%%t%d = args.count", in->dest);
+                        break;
+                    case IR_ARG:
+                        printf("%%t%d = args.arg %%t%d", in->dest, in->a_temp);
+                        break;
+                    case IR_FAIL_WITH:
+                        printf("fail_with %%t%d, %%t%d",
+                               in->a_temp, in->b_temp);
+                        break;
+                    case IR_FILE_EXISTS:
+                        printf("%%t%d = file.exists %%t%d",
+                               in->dest, in->a_temp);
                         break;
                     case IR_GLOBAL_LOAD:
                         printf("%%t%d = global.load %s (%s)", in->dest,
