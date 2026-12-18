@@ -780,6 +780,37 @@ weave lower_builtin taking id as Int, name as Text
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to text{Bool}
+        when name is text{argument_count}
+            hold t as invoke new_temp
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = args.count })
+            set ir_rt to t
+            set ir_rkind to text{temp}
+            set ir_rtype to text{Int}
+        when name is text{argument}
+            invoke lower_expr using (kids at 0)
+            hold a as invoke materialize_expr
+            hold t as invoke new_temp
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = args.arg }, (invoke temp_text using a))
+            set ir_rt to t
+            set ir_rkind to text{temp}
+            set ir_rtype to text{Text}
+        when name is text{fail_with}
+            invoke lower_expr using (kids at 0)
+            hold a as invoke materialize_expr
+            invoke lower_expr using (kids at 1)
+            hold b as invoke materialize_expr
+            invoke emit using (invoke join using text{  fail_with }, (invoke temp_text using a), text{, }, (invoke temp_text using b))
+            set ir_rt to 0 minus 1
+            set ir_rkind to text{temp}
+            set ir_rtype to text{Nothing}
+        when name is text{file_exists}
+            invoke lower_expr using (kids at 0)
+            hold a as invoke materialize_expr
+            hold t as invoke new_temp
+            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = file.exists }, (invoke temp_text using a))
+            set ir_rt to t
+            set ir_rkind to text{temp}
+            set ir_rtype to text{Bool}
     finish choose
 finish weave
 
