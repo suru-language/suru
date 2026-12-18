@@ -410,6 +410,8 @@ weave lower_stmt taking id as Int
             choose
                 when name2 is text{append} or name2 is text{replace} or name2 is text{remove} or name2 is text{insert} or name2 is text{add} or name2 is text{discard}
                     invoke lower_mutation using id, name2
+                when invoke is_builtin using name2
+                    invoke lower_builtin using id, name2
                 otherwise
                     hold args2 as invoke lower_args using id
                     invoke emit using (invoke join using text{  call }, name2, text{(}, args2, text{)})
