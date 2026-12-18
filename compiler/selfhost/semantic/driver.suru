@@ -2,8 +2,31 @@ note{ SURU semantic driver: analyze a corpus and print canonical records. }
 note{ Modules are discovered from `use` lines over a registry built from the }
 note{ corpus's own directory, so no filesystem enumeration is needed. }
 
+note{ analyze_file: corpus-registry mode (fixtures pre-registered). }
 weave analyze_file taking path as Text
     vary ok as invoke resolve_modules using path
+    choose
+        when ok
+            hold root as invoke build_merged
+            invoke check_program using root
+            choose
+                when sem_failed
+                    show invoke join using text{SEMERR }, sem_error_class
+                otherwise
+                    repeat each record in sem_refs
+                        show record
+                    finish repeat
+            finish choose
+        otherwise
+            show text{SEMERR parse}
+    finish choose
+finish weave
+
+note{ analyze_file_real: filesystem mode; modules are resolved relative to }
+note{ the importing file. Loader failures are reported as `parse`, matching }
+note{ the C reference dump; analysis failures keep their own class. }
+weave analyze_file_real taking path as Text
+    vary ok as invoke resolve_modules_real using path
     choose
         when ok
             hold root as invoke build_merged
@@ -67,5 +90,36 @@ weave print_semantic_corpus taking path as Text
     finish repeat
 finish weave
 
+note{ print_semantic_files_real: analyze explicit paths in filesystem mode. }
+weave print_semantic_files_real taking files as List of Text
+    invoke mod_reset
+    repeat each item in files
+        invoke print_semantic_file_real using item
+    finish repeat
+finish weave
+
+weave print_semantic_file_real taking path as Text
+    show invoke join using text{FILE }, path
+    invoke analyze_file_real using path
+finish weave
+
 invoke mod_reset
-invoke print_semantic_corpus using text{tests/selfhost/semantic_corpus.txt}
+hold nargs as invoke argument_count using
+choose
+    when nargs above 0
+        hold mode as invoke argument using 0
+        choose
+            when mode is text{--real}
+                vary files as empty List of Text
+                vary i as 1
+                repeat while i below nargs
+                    invoke append using files, (invoke argument using i)
+                    set i to i plus 1
+                finish repeat
+                invoke print_semantic_files_real using files
+            otherwise
+                invoke print_semantic_corpus using text{tests/selfhost/semantic_corpus.txt}
+        finish choose
+    otherwise
+        invoke print_semantic_corpus using text{tests/selfhost/semantic_corpus.txt}
+finish choose

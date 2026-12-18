@@ -1,0 +1,75 @@
+#!/bin/sh
+# Differential self-hosted filesystem-mode harness (0.9 M2).
+#
+# Builds the self-hosted semantic and IR frontends, then runs them with
+# `--real` over module fixtures whose imports must be resolved relative to
+# the importing file (file_exists + read_text), and compares against the C
+# reference (`c_semantic_dump`, `suru ir`).
+set -u
+cd "$(dirname "$0")/.."
+SURU="${SURU_BIN:-./build/compiler/suru}"
+C_SEMANTIC="${C_SEMANTIC_BIN:-./build/tests/c_semantic_dump}"
+TMP="$(mktemp -d /tmp/kilo/suru-selfhost-real.XXXXXX)"
+trap 'rm -rf "$TMP"' EXIT
+fail=0; checks=0
+
+FIXTURES="tests/selfhost/fixtures/real_use_lib.suru \
+tests/selfhost/fixtures/real_use_mid.suru \
+tests/selfhost/fixtures/real_missing.suru \
+tests/selfhost/fixtures/real_cycle_a.suru \
+tests/selfhost/fixtures/real_dup_use.suru"
+
+if ! SURU_BIN="$SURU" MANIFEST=compiler/selfhost/units.semantic.manifest \
+        ./scripts/build-selfhost.sh "$TMP/semantic" > "$TMP/sem-build.log" 2>&1; then
+    echo "FAIL: self-hosted semantic frontend build"; cat "$TMP/sem-build.log"; exit 1
+fi
+if ! SURU_BIN="$SURU" MANIFEST=compiler/selfhost/units.ir.manifest \
+        ./scripts/build-selfhost.sh "$TMP/ir" > "$TMP/ir-build.log" 2>&1; then
+    echo "FAIL: self-hosted IR frontend build"; cat "$TMP/ir-build.log"; exit 1
+fi
+
+# --- semantic: real mode vs the C analyzer -----------------------------
+if ! "$TMP/semantic" --real $FIXTURES > "$TMP/sem-suru.out" 2> "$TMP/sem-suru.err"; then
+    echo "FAIL: self-hosted semantic real-mode run"; cat "$TMP/sem-suru.err"; exit 1
+fi
+checks=$((checks + 1))
+if [ -s "$TMP/sem-suru.err" ]; then
+    echo "FAIL: self-hosted semantic real-mode diagnostics:"; cat "$TMP/sem-suru.err"; fail=1
+fi
+
+"$C_SEMANTIC" $FIXTURES > "$TMP/sem-c.out" 2>/dev/null
+checks=$((checks + 1))
+if ! cmp -s "$TMP/sem-c.out" "$TMP/sem-suru.out"; then
+    echo "FAIL: real-mode semantic output differs from the C analyzer"
+    diff "$TMP/sem-c.out" "$TMP/sem-suru.out" | head -40
+    fail=1
+fi
+
+# --- IR: real mode vs `suru ir` ---------------------------------------
+: > "$TMP/ir-c.out"
+for f in $FIXTURES; do
+    "$SURU" ir "$f" >> "$TMP/ir-c.out" 2>&1
+done
+"$TMP/ir" --real $FIXTURES > "$TMP/ir-suru.out" 2> "$TMP/ir-suru.err"
+checks=$((checks + 1))
+if [ -s "$TMP/ir-suru.err" ]; then
+    echo "FAIL: self-hosted IR real-mode diagnostics:"; cat "$TMP/ir-suru.err"; fail=1
+fi
+checks=$((checks + 1))
+if ! cmp -s "$TMP/ir-c.out" "$TMP/ir-suru.out"; then
+    echo "FAIL: real-mode IR output differs from the C compiler"
+    diff "$TMP/ir-c.out" "$TMP/ir-suru.out" | head -40
+    fail=1
+fi
+
+# --- determinism: run the semantic frontend twice ---------------------
+"$TMP/semantic" --real $FIXTURES > "$TMP/sem-suru2.out" 2>/dev/null
+checks=$((checks + 1))
+if ! cmp -s "$TMP/sem-suru.out" "$TMP/sem-suru2.out"; then
+    echo "FAIL: real-mode semantic output is not deterministic"; fail=1
+fi
+
+if [ "$fail" = 0 ]; then
+    echo "selfhost real: $checks checks passed"
+fi
+exit "$fail"

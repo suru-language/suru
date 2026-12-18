@@ -1,0 +1,2 @@
+use real_lib
+show invoke real_lib.triple using 4

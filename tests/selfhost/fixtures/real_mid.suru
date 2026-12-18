@@ -1,0 +1,4 @@
+use real_lib
+share weave quad taking n as Int gives Int
+    give invoke real_lib.triple using n plus n
+finish weave

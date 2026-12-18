@@ -5,6 +5,7 @@ note{ trap in the runtime). }
 
 vary mod_stems as empty List of Text
 vary mod_paths as empty List of Text
+vary mod_real_mode as false
 vary mod_loaded as empty List of Bool
 vary mod_visiting as empty List of Bool
 vary mod_order as empty List of Text
@@ -20,6 +21,7 @@ note{ mod_reset clears the registry (called once by the driver). }
 weave mod_reset
     set mod_stems to empty List of Text
     set mod_paths to empty List of Text
+    set mod_real_mode to false
     set mod_loaded to empty List of Bool
     set mod_visiting to empty List of Bool
     set mod_order to empty List of Text
@@ -51,6 +53,28 @@ weave mod_load_reset
 finish weave
 
 weave mod_register taking stem as Text, path as Text
+    choose
+        when (invoke mod_index using stem) below 0
+            invoke append using mod_stems, stem
+            invoke append using mod_paths, path
+            invoke append using mod_loaded, false
+            invoke append using mod_visiting, false
+    finish choose
+finish weave
+
+note{ mod_register_dir: real-filesystem mode. `dir` is the directory of the }
+note{ importing file ("" for the current directory). Paths are resolved as }
+note{ `<dir>/<stem>.suru` and checked with file_exists before read_text so a }
+note{ missing module reports a defined class instead of a read trap. }
+weave mod_register_dir taking stem as Text, dir as Text
+    vary given as dir
+    choose
+        when (invoke length using dir) is 0
+            set given to text{./}
+        when not ((invoke at using dir, (invoke length using dir) minus 1) is text{/})
+            set given to invoke join using dir, text{/}
+    finish choose
+    hold path as invoke join using given, stem, text{.suru}
     choose
         when (invoke mod_index using stem) below 0
             invoke append using mod_stems, stem
@@ -225,8 +249,14 @@ weave record_module taking root as Int, stem as Text
 finish weave
 
 note{ load_module: parse one module, register it, then load its imports. }
-note{ Returns the module index or -1 on error. }
-weave load_module taking stem as Text gives Int
+note{ Returns the module index or -1 on error. In real-filesystem mode an }
+note{ unregistered stem is resolved relative to `dir`, the importing file's }
+note{ directory, and a missing file is a defined error rather than a trap. }
+weave load_module taking stem as Text, dir as Text gives Int
+    choose
+        when mod_real_mode and (invoke mod_index using stem) below 0
+            invoke mod_register_dir using stem, dir
+    finish choose
     hold idx as invoke mod_index using stem
     choose
         when idx below 0
@@ -242,6 +272,12 @@ weave load_module taking stem as Text gives Int
     finish choose
     invoke set_visiting using idx, true
     hold path as mod_paths at idx
+    choose
+        when mod_real_mode and not (invoke file_exists using path)
+            invoke mod_error using text{missing_module}
+            invoke set_visiting using idx, false
+            give 0 minus 1
+    finish choose
     hold source as invoke read_text using path
     hold tokens as invoke lex_tokens_of using source
     invoke parser_reset_keep_ast using tokens, path
@@ -257,8 +293,17 @@ weave load_module taking stem as Text gives Int
     invoke append using mod_root_entry, false
     invoke record_module using root, stem
     hold uses as invoke module_uses
+    hold child_dir as invoke dir_of_path using path
+    vary seen as empty List of Text
     repeat each dep in uses
-        hold dep_idx as invoke load_module using dep
+        choose
+            when invoke name_in using seen, dep
+                invoke mod_error using text{duplicate_import}
+                invoke set_visiting using idx, false
+                give 0 minus 1
+        finish choose
+        invoke append using seen, dep
+        hold dep_idx as invoke load_module using dep, child_dir
         choose
             when dep_idx below 0
                 invoke set_visiting using idx, false
@@ -411,8 +456,16 @@ weave resolve_modules taking entry_path as Text gives Bool
                     invoke record_module using root, entry_stem
                     invoke set_visiting using entry_idx, true
                     hold uses as invoke module_uses
+                    hold entry_dir as invoke dir_of_path using entry_path
+                    vary seen as empty List of Text
                     repeat each dep in uses
-                        hold dep_idx as invoke load_module using dep
+                        choose
+                            when invoke name_in using seen, dep
+                                invoke mod_error using text{duplicate_import}
+                                set ok to false
+                        finish choose
+                        invoke append using seen, dep
+                        hold dep_idx as invoke load_module using dep, entry_dir
                         choose
                             when dep_idx below 0
                                 set ok to false
@@ -433,6 +486,22 @@ weave resolve_modules taking entry_path as Text gives Bool
             finish repeat
     finish choose
     give ok
+finish weave
+
+note{ resolve_modules_real: filesystem mode. The entry file is registered }
+note{ under its stem; every other module is resolved as `<dir>/<stem>.suru` }
+note{ relative to the importing file. Missing modules, cycles, duplicate }
+note{ imports, and private access become defined SEMERR classes. }
+weave resolve_modules_real taking entry_path as Text gives Bool
+    set mod_real_mode to true
+    hold entry_stem as invoke stem_of_path using entry_path
+    invoke mod_register using entry_stem, entry_path
+    choose
+        when not (invoke file_exists using entry_path)
+            invoke mod_error using text{missing_module}
+            give false
+    finish choose
+    give invoke resolve_modules using entry_path
 finish weave
 
 note{ build_merged: assemble one PROGRAM node from every module root, }

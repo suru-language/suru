@@ -1,0 +1,3 @@
+share weave triple taking n as Int gives Int
+    give n times 3
+finish weave
