@@ -6,12 +6,26 @@ Location: `compiler/selfhost/ir/`
 |------|------|
 | `ir_model.suru` | Block/temp/slot emission state, block-order printing, scope and release stacks |
 | `ir_lower.suru` | Expression and statement lowering, builtins, loops, `choose`, ownership releases |
-| `driver.suru` | Reads the corpus, parses each file, lowers it, prints canonical IR |
+| `driver.suru` | Reads the corpus, resolves modules, parses each file, lowers it, prints canonical IR |
 
 The prototype is compiled by the current SURU compiler from
-`compiler/selfhost/units.ir.manifest` (lexer + parser library + the three IR
-units). It reuses the self-hosted lexer and parser to build ASTs, then lowers
-them into the same canonical IR text that `suru ir` prints.
+`compiler/selfhost/units.ir.manifest` (lexer + parser library + the shared
+module loader + the three IR units). It reuses the self-hosted lexer, parser,
+and module loader to build ASTs, then lowers them into the same canonical IR
+text that `suru ir` prints.
+
+## Modules and globals
+
+Top-level `use`/`share` programs are resolved like the C frontend: the
+`compiler/selfhost/semantic/modules.suru` loader resolves `use` dependencies
+over a corpus-supplied registry, qualifies declarations and references, and
+merges the module roots into one program before lowering. The shared error
+state lives in `semantic/error_state.suru` so the loader builds without the
+full semantic analyzer.
+
+Entry lowering runs first so module-global slots are allocated in declaration
+order (matching the C reference's shared global table), while functions still
+print first in the dumped IR.
 
 ## Emission model
 
