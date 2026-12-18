@@ -61,6 +61,12 @@ typedef enum {
     TOK_SORTED,
     TOK_SORTED_KEYS,
 
+    /* Process/IO builtins (0.9) */
+    TOK_ARGUMENT_COUNT,
+    TOK_ARGUMENT,
+    TOK_FAIL_WITH,
+    TOK_FILE_EXISTS,
+
     /* Type names */
     TOK_INT_TYPE,     /* Int */
     TOK_TEXT_TYPE,    /* Text */

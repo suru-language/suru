@@ -158,6 +158,10 @@ static const char *builtin_name(TokenType t) {
         case TOK_READ_TEXT:  return "read_text";
         case TOK_SORTED:     return "sorted";
         case TOK_SORTED_KEYS: return "sorted_keys";
+        case TOK_ARGUMENT_COUNT: return "argument_count";
+        case TOK_ARGUMENT:   return "argument";
+        case TOK_FAIL_WITH:  return "fail_with";
+        case TOK_FILE_EXISTS: return "file_exists";
         case TOK_AT:         return "at";
         default:           return NULL;
     }

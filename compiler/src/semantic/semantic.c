@@ -756,6 +756,87 @@ static SuruType type_of_builtin(SemAnalyzer *sa, const AstNode *call,
         return TYPE_NOTHING;
     }
 
+    /* argument_count: () -> Int (number of user arguments) */
+    if (strcmp(name, "argument_count") == 0) {
+        if (n != 0) {
+            set_error(sa, call->line, call->column,
+                      "argument_count expects no arguments, got %d", n);
+            for (int i = 0; i < n; i++) (void)type_arg(sa, call, i);
+            return TYPE_ERROR;
+        }
+        return want_value ? TYPE_INT : TYPE_NOTHING;
+    }
+
+    /* argument: Int index -> Text */
+    if (strcmp(name, "argument") == 0) {
+        if (n != 1) {
+            set_error(sa, call->line, call->column,
+                      "argument expects 1 argument (an index), got %d", n);
+            for (int i = 0; i < n; i++) (void)type_arg(sa, call, i);
+            return TYPE_ERROR;
+        }
+        SuruType it = type_arg(sa, call, 0);
+        if (it == TYPE_ERROR) return TYPE_ERROR;
+        if (it != TYPE_INT) {
+            set_error(sa, call->args[0]->line, call->args[0]->column,
+                      "argument index must be Int (got %s)",
+                      suru_type_to_string(it));
+            return TYPE_ERROR;
+        }
+        return want_value ? TYPE_TEXT : TYPE_NOTHING;
+    }
+
+    /* fail_with: Int code, Text message -> Nothing (statement only) */
+    if (strcmp(name, "fail_with") == 0) {
+        if (n != 2) {
+            set_error(sa, call->line, call->column,
+                      "fail_with expects 2 arguments (a code and a message), "
+                      "got %d", n);
+            for (int i = 0; i < n; i++) (void)type_arg(sa, call, i);
+            return TYPE_ERROR;
+        }
+        SuruType ct = type_arg(sa, call, 0);
+        SuruType mt = type_arg(sa, call, 1);
+        if (ct == TYPE_ERROR || mt == TYPE_ERROR) return TYPE_ERROR;
+        if (ct != TYPE_INT) {
+            set_error(sa, call->args[0]->line, call->args[0]->column,
+                      "fail_with code must be Int (got %s)",
+                      suru_type_to_string(ct));
+            return TYPE_ERROR;
+        }
+        if (suru_type_kind(mt) != SURU_TYPE_TEXT) {
+            set_error(sa, call->args[1]->line, call->args[1]->column,
+                      "fail_with message must be Text (got %s)",
+                      suru_type_to_string(mt));
+            return TYPE_ERROR;
+        }
+        if (want_value) {
+            set_error(sa, call->line, call->column,
+                      "fail_with does not return a value");
+            return TYPE_ERROR;
+        }
+        return TYPE_NOTHING;
+    }
+
+    /* file_exists: Text path -> Bool */
+    if (strcmp(name, "file_exists") == 0) {
+        if (n != 1) {
+            set_error(sa, call->line, call->column,
+                      "file_exists expects 1 argument (a path), got %d", n);
+            for (int i = 0; i < n; i++) (void)type_arg(sa, call, i);
+            return TYPE_ERROR;
+        }
+        SuruType pt = type_arg(sa, call, 0);
+        if (pt == TYPE_ERROR) return TYPE_ERROR;
+        if (suru_type_kind(pt) != SURU_TYPE_TEXT) {
+            set_error(sa, call->args[0]->line, call->args[0]->column,
+                      "file_exists requires a Text path (got %s)",
+                      suru_type_to_string(pt));
+            return TYPE_ERROR;
+        }
+        return want_value ? TYPE_BOOL : TYPE_NOTHING;
+    }
+
     return TYPE_NONE; /* not a builtin */
 }
 

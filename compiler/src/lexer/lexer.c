@@ -76,6 +76,10 @@ static const Keyword KEYWORDS[] = {
     {"read_text",  TOK_READ_TEXT},
     {"sorted",     TOK_SORTED},
     {"sorted_keys", TOK_SORTED_KEYS},
+    {"argument_count", TOK_ARGUMENT_COUNT},
+    {"argument",   TOK_ARGUMENT},
+    {"fail_with",  TOK_FAIL_WITH},
+    {"file_exists", TOK_FILE_EXISTS},
     {"append",     TOK_APPEND},
     {"insert",     TOK_INSERT},
     {"remove",     TOK_REMOVE},
@@ -396,6 +400,10 @@ const char *token_type_to_string(TokenType type) {
         X(TOK_READ_TEXT)
         X(TOK_SORTED)
         X(TOK_SORTED_KEYS)
+        X(TOK_ARGUMENT_COUNT)
+        X(TOK_ARGUMENT)
+        X(TOK_FAIL_WITH)
+        X(TOK_FILE_EXISTS)
         X(TOK_APPEND)
         X(TOK_INSERT)
         X(TOK_REMOVE)
