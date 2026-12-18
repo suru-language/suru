@@ -124,3 +124,4 @@ Extra harnesses (also run by CTest):
   Int64-min/-1; the optimizer must never fold trapping cases.
 - When a milestone is completed, update this file, README status, CHANGELOG,
   and the feature matrix (`docs/language/features-0.2.md`).
+  For 0.9.0, use `docs/language/features-0.9.md`.
