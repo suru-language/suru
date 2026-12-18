@@ -1,0 +1,8 @@
+show invoke argument_count using
+show invoke argument using 0
+show invoke file_exists using text{tests/selfhost/ir_corpus.txt}
+weave stop taking code as Int, msg as Text
+    invoke fail_with using code, msg
+finish weave
+hold present as invoke file_exists using text{tests/selfhost/ir_corpus.txt}
+show present
