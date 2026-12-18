@@ -5,12 +5,12 @@ compiler written in SURU. It is directional; a stage is complete only when its
 implementation is compiled by SURU, tested, and shown equivalent to the C
 component on shared fixtures.
 
-| Stage | Component | Status in 0.8 |
+| Stage | Component | Status in 0.9 |
 |-------|-----------|---------------|
-| 1 | Lexer | **Prototype complete.** `compiler/selfhost/lexer` matches the C lexer's canonical output, including `use`/`share` keywords and `.`. |
-| 2 | Parser | **Prototype complete.** `compiler/selfhost/parser` covers the 0.8 grammar (`use`, `share`, dotted module references) and matches the C parser's canonical AST records on the shared corpus. |
-| 3 | Type checker / semantic analysis | **Prototype complete.** `compiler/selfhost/semantic` matches the C analyzer's canonical semantic records on the shared corpus, including `use`/`share` module resolution over a corpus-supplied registry. |
-| 4 | IR construction | **Prototype in progress.** `compiler/selfhost/ir` emits canonical IR text that is byte-identical to `suru ir` over the shared corpus: expressions, typed functions, globals, `repeat while`/`repeat each`, `choose`, builtins, collection mutation, module programs (`use`/`share`), and scope-exact ownership releases (`give`, `leave`/`skip`, function end, entry end, hidden loop slots, parameter releases). |
+| 1 | Lexer | **Prototype complete.** `compiler/selfhost/lexer` matches the C lexer's canonical output, including `use`/`share` keywords, `.`, and the 0.9 process builtins. |
+| 2 | Parser | **Prototype complete.** `compiler/selfhost/parser` covers the 0.8 grammar (`use`, `share`, dotted module references) and the 0.9 builtins, and matches the C parser's canonical AST records on the shared corpus. |
+| 3 | Type checker / semantic analysis | **Prototype complete.** `compiler/selfhost/semantic` matches the C analyzer's canonical semantic records on the shared corpus, including `use`/`share` module resolution over a corpus-supplied registry and the process builtins. |
+| 4 | IR construction | **Prototype in progress.** `compiler/selfhost/ir` emits canonical IR text that is byte-identical to `suru ir` over the shared corpus: expressions, typed functions, globals, `repeat while`/`repeat each`, `choose`, builtins (including `args.count`, `args.arg`, `fail_with`, `file.exists`), collection mutation, module programs (`use`/`share`), and scope-exact ownership releases (`give`, `leave`/`skip`, function end, entry end, hidden loop slots, parameter releases). |
 | 5 | IR verification | Not started |
 | 6 | Optimization | Not started |
 | 7 | Backend interface | Not started |
@@ -49,6 +49,14 @@ component on shared fixtures.
   the C analyzer (`scripts/check-selfhost-semantic.sh`).
 - `compiler/selfhost/ir` prototype with a differential harness against
   `suru ir` (`scripts/check-selfhost-ir.sh`, `selfhost_ir` CTest).
+
+## Prerequisites added in 0.9
+
+- Process builtins: `argument_count`, `argument`, `fail_with`, `file_exists`
+  (`spec-0.9.md`), enough for a SURU-written driver to read its command line,
+  test paths, and exit with a status.
+- Stage status/exit-code contract for the integrated pipeline
+  (`docs/compiler/selfhost-pipeline-0.9.md`).
 
 ## Next step
 
