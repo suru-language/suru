@@ -1,0 +1,66 @@
+VERIFY examples/hello.suru ok
+VERIFY examples/arithmetic.suru ok
+VERIFY examples/functions.suru ok
+VERIFY tests/selfhost/fixtures/ir_repeat_while.suru ok
+VERIFY tests/selfhost/fixtures/ir_choose.suru ok
+VERIFY tests/selfhost/fixtures/ir_choose_nested.suru ok
+VERIFY tests/selfhost/fixtures/ir_typed_fn.suru ok
+VERIFY tests/selfhost/fixtures/ir_global_in_fn.suru ok
+VERIFY tests/selfhost/fixtures/ir_fn_locals.suru ok
+VERIFY tests/selfhost/fixtures/ir_simple_return.suru ok
+VERIFY tests/selfhost/fixtures/ir_each_list.suru ok
+VERIFY tests/selfhost/fixtures/ir_each_set_map.suru ok
+VERIFY tests/selfhost/fixtures/ir_each_text.suru ok
+VERIFY tests/selfhost/fixtures/ir_skip_repeat.suru ok
+VERIFY tests/selfhost/fixtures/ir_mutations.suru ok
+VERIFY tests/selfhost/fixtures/ir_mutations_local.suru ok
+VERIFY tests/selfhost/fixtures/ir_builtins.suru ok
+VERIFY tests/selfhost/fixtures/ir_builtins_text.suru ok
+VERIFY examples/conditional.suru ok
+VERIFY examples/iteration.suru ok
+VERIFY examples/lists.suru ok
+VERIFY examples/loops.suru ok
+VERIFY examples/maps.suru ok
+VERIFY examples/mutable.suru ok
+VERIFY examples/nested.suru ok
+VERIFY examples/set_algebra.suru ok
+VERIFY examples/sets.suru ok
+VERIFY examples/sorted_views.suru ok
+VERIFY examples/text_builder.suru ok
+VERIFY examples/text.suru ok
+VERIFY tests/selfhost/fixtures/ir_read_text.suru ok
+VERIFY tests/selfhost/fixtures/ir_param_release.suru ok
+VERIFY tests/selfhost/fixtures/ir_scope_release.suru ok
+VERIFY tests/selfhost/fixtures/module_lib.suru ok
+VERIFY tests/selfhost/fixtures/modules_use_share.suru ok
+VERIFY tests/selfhost/fixtures/module_counter.suru ok
+VERIFY tests/selfhost/fixtures/modules_counter.suru ok
+VERIFY tests/selfhost/fixtures/modules_use_after_fn.suru ok
+VERIFY tests/selfhost/fixtures/module_typed.suru ok
+VERIFY tests/selfhost/fixtures/text_control_chars.suru ok
+VERIFY tests/programs/valid/arithmetic.suru ok
+VERIFY tests/programs/valid/conditional.suru ok
+VERIFY tests/programs/valid/expression.suru ok
+VERIFY tests/programs/valid/function.suru ok
+VERIFY tests/programs/valid/hello.suru ok
+VERIFY tests/selfhost/fixtures/coll_equality.suru ok
+VERIFY tests/selfhost/fixtures/global_in_fn.suru ok
+VERIFY tests/selfhost/fixtures/mod_leaf.suru ok
+VERIFY tests/selfhost/fixtures/mod_privlib.suru ok
+VERIFY tests/selfhost/fixtures/mod_readonly.suru ok
+VERIFY tests/selfhost/fixtures/nested_invoke_args.suru ok
+VERIFY tests/selfhost/fixtures/types_nested.suru ok
+VERIFY tests/selfhost/fixtures/unicode_text.suru ok
+VERIFY tests/selfhost/fixtures/ir_process_builtins.suru ok
+FIXTURE valid ok ok
+FIXTURE undefined_temp undefined-temp undefined-temp
+FIXTURE duplicate_temp duplicate-temp duplicate-temp
+FIXTURE missing_terminator missing-terminator missing-terminator
+FIXTURE bad_branch_target bad-branch-target bad-branch-target
+FIXTURE type_mismatch type-mismatch type-mismatch
+FIXTURE undefined_global undefined-global undefined-global
+FIXTURE bad_release bad-release bad-release
+FIXTURE bad_signature bad-signature bad-signature
+FIXTURE bad_return bad-return bad-return
+FIXTURE no_entry no-entry no-entry
+FIXTURE immutable_global_store immutable-global-store immutable-global-store

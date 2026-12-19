@@ -93,7 +93,20 @@ weave vfy_is_temp taking s as Text gives Bool
                 when (invoke at using s, 0) is text{%}
                     choose
                         when (invoke at using s, 1) is text{t}
-                            give true
+                            vary ok as true
+                            vary i as 2
+                            repeat while i below n
+                                hold c as invoke at using s, i
+                                choose
+                                    when (invoke is_digit_char using c) is false
+                                        set ok to false
+                                finish choose
+                                set i to i plus 1
+                            finish repeat
+                            choose
+                                when ok
+                                    give true
+                            finish choose
                     finish choose
             finish choose
     finish choose
