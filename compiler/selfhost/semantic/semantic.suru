@@ -327,14 +327,14 @@ weave choose_guarantees_return taking id as Int gives Bool
     vary all_return as true
     repeat each arm in kids
         hold kind as invoke node_kind using arm
+        vary first as 1
         choose
             when kind is text{OTHERWISE}
                 set has_otherwise to true
-            otherwise
-                set all_return to all_return
+                set first to 0
         finish choose
         choose
-            when not (invoke block_guarantees_return using arm, 1)
+            when not (invoke block_guarantees_return using arm, first)
                 set all_return to false
         finish choose
     finish repeat
