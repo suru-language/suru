@@ -39,6 +39,84 @@ weave sir_unescape taking s as Text gives Text
     give invoke gather using out
 finish weave
 
+note{ sir_trim_ws: strip leading/trailing spaces and tabs. }
+weave sir_trim_ws taking s as Text gives Text
+    hold n as invoke length using s
+    vary start as 0
+    vary stop as n
+    repeat while start below stop
+        hold c as invoke at using s, start
+        choose
+            when c is text{ } or c is text{	}
+                set start to start plus 1
+            otherwise
+                leave repeat
+        finish choose
+    finish repeat
+    repeat while stop above start
+        hold c2 as invoke at using s, stop minus 1
+        choose
+            when c2 is text{ } or c2 is text{	}
+                set stop to stop minus 1
+            otherwise
+                leave repeat
+        finish choose
+    finish repeat
+    give invoke type_substring using s, start, stop minus start
+finish weave
+
+note{ sir_valid_type_el: whether s is a complete element type name }
+note{ (a scalar, or List of / Set of / Map of ... to ...). Never empty. }
+weave sir_valid_type_el taking s as Text gives Bool
+    hold t as invoke sir_trim_ws using s
+    hold n as invoke length using t
+    choose
+        when n is 0
+            give false
+        when t is text{Int} or t is text{Text} or t is text{Bool} or t is text{Nothing}
+            give true
+    finish choose
+    choose
+        when n above 8 and (invoke type_substring using t, 0, 8) is text{List of }
+            give invoke sir_valid_type_el using (invoke type_substring using t, 8, n minus 8)
+        when n above 7 and (invoke type_substring using t, 0, 7) is text{Set of }
+            give invoke sir_valid_type_el using (invoke type_substring using t, 7, n minus 7)
+        when n above 7 and (invoke type_substring using t, 0, 7) is text{Map of }
+            hold rest as invoke type_substring using t, 7, n minus 7
+            vary kend as 0
+            vary i as 0
+            repeat while i below (invoke length using rest) and kend is 0
+                hold c as invoke at using rest, i
+                choose
+                    when c is text{ }
+                        choose
+                            when (invoke length using rest) above (i plus 3) and (invoke type_substring using rest, i, 4) is text{ to }
+                                set kend to i
+                        finish choose
+                finish choose
+                set i to i plus 1
+            finish repeat
+            choose
+                when kend above 0
+                    hold kty as invoke type_substring using rest, 0, kend
+                    hold vty as invoke type_substring using rest, kend plus 4, (invoke length using rest) minus kend minus 4
+                    give (invoke sir_valid_type_el using kty) and (invoke sir_valid_type_el using vty)
+            finish choose
+    finish choose
+    give false
+finish weave
+
+note{ sir_valid_type: whether s is a legal SIR type. The empty string and }
+note{ "none" mean "unset" and are only legal at top level, not as elements. }
+weave sir_valid_type taking s as Text gives Bool
+    hold t as invoke sir_trim_ws using s
+    choose
+        when t is text{} or t is text{none}
+            give true
+    finish choose
+    give invoke sir_valid_type_el using t
+finish weave
+
 note{ sir_split_spaces: split a line on single spaces. }
 weave sir_split_spaces taking s as Text gives List of Text
     vary parts as empty List of Text
@@ -179,6 +257,21 @@ weave sir_instr_from taking tokens as List of Text gives Map of Text to Text
     choose
         when (invoke length using sir_error) is 0 and not (invoke sir_known_op using (invoke instr_field using rec, text{op}))
             set sir_error to invoke join using text{unknown-op }, (invoke instr_field using rec, text{op})
+    finish choose
+    choose
+        when (invoke length using sir_error) is 0
+            vary tf as empty List of Text
+            invoke append using tf, text{dest_type}
+            invoke append using tf, text{a_type}
+            invoke append using tf, text{b_type}
+            invoke append using tf, text{ty}
+            repeat each k in tf
+                hold tv as invoke instr_field using rec, k
+                choose
+                    when (invoke length using tv) above 0 and not (invoke sir_valid_type using tv)
+                        set sir_error to invoke join using text{bad-type }, tv
+                finish choose
+            finish repeat
     finish choose
     give rec
 finish weave
