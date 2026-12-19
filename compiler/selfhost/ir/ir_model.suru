@@ -85,138 +85,142 @@ weave instr_new taking op as Text gives Map of Text to Text
     give rec
 finish weave
 
-weave instr_put taking rec as Map of Text to Text, key as Text, value as Text
-    invoke insert using rec, key, value
+note{ instr_put: insert one field into a record and return the record. }
+note{ Maps are copied on assignment, so every constructor threads the }
+note{ record through the returned value instead of mutating a parameter. }
+weave instr_put taking rec as Map of Text to Text, key as Text, value as Text gives Map of Text to Text
+    vary out as rec
+    invoke insert using out, key, value
+    give out
 finish weave
 
 note{ ---- instruction constructors ---- }
 
 note{ instr_with_dest: attach the destination temp text to a record. }
 weave instr_with_dest taking rec as Map of Text to Text, t as Text gives Map of Text to Text
-    invoke instr_put using rec, text{dest}, t
-    give rec
+    give invoke instr_put using rec, text{dest}, t
 finish weave
 
 weave instr_const_i64 taking value as Text gives Map of Text to Text
-    hold rec as invoke instr_new using text{const.i64}
-    invoke instr_put using rec, text{imm}, value
+    vary rec as invoke instr_new using text{const.i64}
+    set rec to invoke instr_put using rec, text{imm}, value
     give rec
 finish weave
 
 weave instr_const_text taking value as Text gives Map of Text to Text
-    hold rec as invoke instr_new using text{const.text}
-    invoke instr_put using rec, text{imm}, value
+    vary rec as invoke instr_new using text{const.text}
+    set rec to invoke instr_put using rec, text{imm}, value
     give rec
 finish weave
 
 weave instr_const_bool taking value as Text gives Map of Text to Text
-    hold rec as invoke instr_new using text{const.bool}
-    invoke instr_put using rec, text{imm}, value
+    vary rec as invoke instr_new using text{const.bool}
+    set rec to invoke instr_put using rec, text{imm}, value
     give rec
 finish weave
 
 weave instr_load taking t as Text, slot as Text gives Map of Text to Text
-    hold rec as invoke instr_new using text{load}
-    invoke instr_put using rec, text{dest}, t
-    invoke instr_put using rec, text{slot}, slot
+    vary rec as invoke instr_new using text{load}
+    set rec to invoke instr_put using rec, text{dest}, t
+    set rec to invoke instr_put using rec, text{slot}, slot
     give rec
 finish weave
 
 weave instr_global_load taking t as Text, slot as Text, ty as Text gives Map of Text to Text
-    hold rec as invoke instr_new using text{global.load}
-    invoke instr_put using rec, text{dest}, t
-    invoke instr_put using rec, text{slot}, slot
-    invoke instr_put using rec, text{dest_type}, ty
+    vary rec as invoke instr_new using text{global.load}
+    set rec to invoke instr_put using rec, text{dest}, t
+    set rec to invoke instr_put using rec, text{slot}, slot
+    set rec to invoke instr_put using rec, text{dest_type}, ty
     give rec
 finish weave
 
 weave instr_binop taking name as Text, a as Text, b as Text gives Map of Text to Text
-    hold rec as invoke instr_new using text{binop}
-    invoke instr_put using rec, text{name}, name
-    invoke instr_put using rec, text{a}, a
-    invoke instr_put using rec, text{b}, b
+    vary rec as invoke instr_new using text{binop}
+    set rec to invoke instr_put using rec, text{name}, name
+    set rec to invoke instr_put using rec, text{a}, a
+    set rec to invoke instr_put using rec, text{b}, b
     give rec
 finish weave
 
 weave instr_unop taking name as Text, a as Text gives Map of Text to Text
-    hold rec as invoke instr_new using text{unop}
-    invoke instr_put using rec, text{name}, name
-    invoke instr_put using rec, text{a}, a
+    vary rec as invoke instr_new using text{unop}
+    set rec to invoke instr_put using rec, text{name}, name
+    set rec to invoke instr_put using rec, text{a}, a
     give rec
 finish weave
 
 note{ instr_call: dest is "" for a statement call with no result. }
 weave instr_call taking name as Text, args as Text gives Map of Text to Text
-    hold rec as invoke instr_new using text{call}
-    invoke instr_put using rec, text{name}, name
-    invoke instr_put using rec, text{args}, args
+    vary rec as invoke instr_new using text{call}
+    set rec to invoke instr_put using rec, text{name}, name
+    set rec to invoke instr_put using rec, text{args}, args
     give rec
 finish weave
 
 weave instr_make taking op as Text, ty as Text, args as Text gives Map of Text to Text
-    hold rec as invoke instr_new using op
-    invoke instr_put using rec, text{dest_type}, ty
-    invoke instr_put using rec, text{args}, args
+    vary rec as invoke instr_new using op
+    set rec to invoke instr_put using rec, text{dest_type}, ty
+    set rec to invoke instr_put using rec, text{args}, args
     give rec
 finish weave
 
 weave instr_unary taking op as Text, a as Text gives Map of Text to Text
-    hold rec as invoke instr_new using op
-    invoke instr_put using rec, text{a}, a
+    vary rec as invoke instr_new using op
+    set rec to invoke instr_put using rec, text{a}, a
     give rec
 finish weave
 
 weave instr_binary taking op as Text, a as Text, b as Text gives Map of Text to Text
-    hold rec as invoke instr_new using op
-    invoke instr_put using rec, text{a}, a
-    invoke instr_put using rec, text{b}, b
+    vary rec as invoke instr_new using op
+    set rec to invoke instr_put using rec, text{a}, a
+    set rec to invoke instr_put using rec, text{b}, b
     give rec
 finish weave
 
 weave instr_typed_binary taking op as Text, a as Text, b as Text, ty as Text gives Map of Text to Text
     vary rec as invoke instr_binary using op, a, b
-    invoke instr_put using rec, text{dest_type}, ty
+    set rec to invoke instr_put using rec, text{dest_type}, ty
     give rec
 finish weave
 
 weave instr_typed_unary taking op as Text, a as Text, ty as Text gives Map of Text to Text
     vary rec as invoke instr_unary using op, a
-    invoke instr_put using rec, text{dest_type}, ty
+    set rec to invoke instr_put using rec, text{dest_type}, ty
     give rec
 finish weave
 
 weave instr_fail_with taking a as Text, b as Text gives Map of Text to Text
-    hold rec as invoke instr_new using text{fail_with}
-    invoke instr_put using rec, text{a}, a
-    invoke instr_put using rec, text{b}, b
+    vary rec as invoke instr_new using text{fail_with}
+    set rec to invoke instr_put using rec, text{a}, a
+    set rec to invoke instr_put using rec, text{b}, b
     give rec
 finish weave
 
 weave instr_store taking op as Text, slot as Text, t as Text gives Map of Text to Text
-    hold rec as invoke instr_new using op
-    invoke instr_put using rec, text{slot}, slot
-    invoke instr_put using rec, text{a}, t
+    vary rec as invoke instr_new using op
+    set rec to invoke instr_put using rec, text{slot}, slot
+    set rec to invoke instr_put using rec, text{a}, t
     give rec
 finish weave
 
 weave instr_show taking t as Text, ty as Text gives Map of Text to Text
-    hold rec as invoke instr_new using text{show}
-    invoke instr_put using rec, text{a}, t
-    invoke instr_put using rec, text{a_type}, ty
+    vary rec as invoke instr_new using text{show}
+    set rec to invoke instr_put using rec, text{a}, t
+    set rec to invoke instr_put using rec, text{a_type}, ty
     give rec
 finish weave
 
 weave instr_slot_typed taking op as Text, slot as Text, ty as Text gives Map of Text to Text
-    hold rec as invoke instr_new using op
-    invoke instr_put using rec, text{slot}, slot
-    invoke instr_put using rec, text{ty}, ty
+    vary rec as invoke instr_new using op
+    set rec to invoke instr_put using rec, text{slot}, slot
+    set rec to invoke instr_put using rec, text{ty}, ty
     give rec
 finish weave
 
 weave instr_mutation taking op as Text, slot as Text, args as Text gives Map of Text to Text
-    hold rec as invoke instr_new using op
-    invoke instr_put using rec, text{slot}, slot
-    invoke instr_put using rec, text{args}, args
+    vary rec as invoke instr_new using op
+    set rec to invoke instr_put using rec, text{slot}, slot
+    set rec to invoke instr_put using rec, text{args}, args
     give rec
 finish weave
 
@@ -265,8 +269,8 @@ weave release_from_line taking line as Text gives Map of Text to Text
 finish weave
 
 weave instr_ret taking t as Text gives Map of Text to Text
-    hold rec as invoke instr_new using text{ret}
-    invoke instr_put using rec, text{a}, t
+    vary rec as invoke instr_new using text{ret}
+    set rec to invoke instr_put using rec, text{a}, t
     give rec
 finish weave
 
@@ -279,16 +283,16 @@ weave instr_unreachable gives Map of Text to Text
 finish weave
 
 weave instr_br taking label as Text gives Map of Text to Text
-    hold rec as invoke instr_new using text{br}
-    invoke instr_put using rec, text{label}, label
+    vary rec as invoke instr_new using text{br}
+    set rec to invoke instr_put using rec, text{label}, label
     give rec
 finish weave
 
 weave instr_br_cond taking t as Text, l1 as Text, l2 as Text gives Map of Text to Text
-    hold rec as invoke instr_new using text{br_cond}
-    invoke instr_put using rec, text{a}, t
-    invoke instr_put using rec, text{l1}, l1
-    invoke instr_put using rec, text{l2}, l2
+    vary rec as invoke instr_new using text{br_cond}
+    set rec to invoke instr_put using rec, text{a}, t
+    set rec to invoke instr_put using rec, text{l1}, l1
+    set rec to invoke instr_put using rec, text{l2}, l2
     give rec
 finish weave
 
