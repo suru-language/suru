@@ -682,20 +682,20 @@ weave lower_each taking id as Int
     finish choose
     invoke set_block using step_b
     hold t_c as invoke new_temp
-    invoke emit using (invoke instr_load using (invoke temp_text using t_c), idx)
+    invoke emit using (invoke instr_types using (invoke instr_load using (invoke temp_text using t_c), idx), text{}, text{}, text{Int})
     hold t_one as invoke new_temp
-    invoke emit using (invoke instr_with_dest using (invoke instr_const_i64 using text{1}), (invoke temp_text using t_one))
+    invoke emit using (invoke instr_types using (invoke instr_with_dest using (invoke instr_const_i64 using text{1}), (invoke temp_text using t_one)), text{}, text{}, text{Int})
     choose
         when is_text
             hold t_l as invoke new_temp
-            invoke emit using (invoke instr_load using (invoke temp_text using t_l), snap)
+            invoke emit using (invoke instr_types using (invoke instr_load using (invoke temp_text using t_l), snap), text{}, text{}, ty)
             hold t_inc as invoke new_temp
-            invoke emit using (invoke instr_with_dest using (invoke instr_binary using text{text.advance}, (invoke temp_text using t_l), (invoke temp_text using t_c)), (invoke temp_text using t_inc))
-            invoke emit using (invoke instr_store using text{store}, idx, (invoke temp_text using t_inc))
+            invoke emit using (invoke instr_types using (invoke instr_with_dest using (invoke instr_binary using text{text.advance}, (invoke temp_text using t_l), (invoke temp_text using t_c)), (invoke temp_text using t_inc)), ty, text{Int}, text{Int})
+            invoke emit using (invoke instr_types using (invoke instr_store using text{store}, idx, (invoke temp_text using t_inc)), text{Int}, text{}, text{})
         otherwise
             hold t_inc as invoke new_temp
-            invoke emit using (invoke instr_with_dest using (invoke instr_binop using text{add}, (invoke temp_text using t_c), (invoke temp_text using t_one)), (invoke temp_text using t_inc))
-            invoke emit using (invoke instr_store using text{store}, idx, (invoke temp_text using t_inc))
+            invoke emit using (invoke instr_types using (invoke instr_with_dest using (invoke instr_binop using text{add}, (invoke temp_text using t_c), (invoke temp_text using t_one)), (invoke temp_text using t_inc)), text{Int}, text{Int}, text{Int})
+            invoke emit using (invoke instr_types using (invoke instr_store using text{store}, idx, (invoke temp_text using t_inc)), text{Int}, text{}, text{})
     finish choose
     invoke emit using (invoke instr_br using cond_b)
     invoke set_block using exit_b
