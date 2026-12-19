@@ -393,30 +393,57 @@ static int sir_parse_instr(SirReader *r, char **toks, int n, IrInstr *in) {
         } else if (strcmp(k, "args") == 0) {
             char *v = sir_unescape(raw);
             if (v[0]) {
-                /* comma+space separated temps */
+                /* comma+space separated operands; map.make entries are
+                 * "key to value" pairs, so split those into two temps. */
                 const char *p = v;
-                int cap = 4;
+                int cap = 8;
                 in->arg_temps = (int *)malloc((size_t)cap * sizeof(int));
                 in->n_args = 0;
                 while (*p) {
                     const char *sep = strstr(p, ", ");
                     size_t len = sep ? (size_t)(sep - p) : strlen(p);
-                    char tmp[64];
+                    char tmp[128];
                     if (len >= sizeof(tmp)) len = sizeof(tmp) - 1;
                     memcpy(tmp, p, len);
                     tmp[len] = '\0';
-                    int tv = -1;
-                    if (sir_parse_temp(tmp, &tv) != 0) {
-                        sr_set_errf(r, "bad temp '%s'", tmp);
-                        free(v);
-                        rc = 1;
-                        goto done;
+                    const char *to = strstr(tmp, " to ");
+                    if (to) {
+                        char kbuf[64], vbuf[64];
+                        size_t klen = (size_t)(to - tmp);
+                        if (klen >= sizeof(kbuf)) klen = sizeof(kbuf) - 1;
+                        memcpy(kbuf, tmp, klen);
+                        kbuf[klen] = '\0';
+                        snprintf(vbuf, sizeof(vbuf), "%s", to + 4);
+                        int kt = -1, vt = -1;
+                        if (sir_parse_temp(kbuf, &kt) != 0 ||
+                            sir_parse_temp(vbuf, &vt) != 0) {
+                            sr_set_errf(r, "bad map pair '%s'", tmp);
+                            free(v);
+                            rc = 1;
+                            goto done;
+                        }
+                        if (in->n_args + 2 > cap) {
+                            cap *= 2;
+                            in->arg_temps = (int *)realloc(
+                                in->arg_temps, (size_t)cap * sizeof(int));
+                        }
+                        in->arg_temps[in->n_args++] = kt;
+                        in->arg_temps[in->n_args++] = vt;
+                    } else {
+                        int tv = -1;
+                        if (sir_parse_temp(tmp, &tv) != 0) {
+                            sr_set_errf(r, "bad temp '%s'", tmp);
+                            free(v);
+                            rc = 1;
+                            goto done;
+                        }
+                        if (in->n_args + 1 > cap) {
+                            cap *= 2;
+                            in->arg_temps = (int *)realloc(
+                                in->arg_temps, (size_t)cap * sizeof(int));
+                        }
+                        in->arg_temps[in->n_args++] = tv;
                     }
-                    if (in->n_args >= cap) {
-                        cap *= 2;
-                        in->arg_temps = (int *)realloc(in->arg_temps, (size_t)cap * sizeof(int));
-                    }
-                    in->arg_temps[in->n_args++] = tv;
                     if (!sep) break;
                     p = sep + 2;
                 }
@@ -478,6 +505,42 @@ static int sir_parse_instr(SirReader *r, char **toks, int n, IrInstr *in) {
         if (sir_resolve_name(r, in, in->target) != 0) { rc = 1; goto done; }
         free((char *)in->target);
         in->target = NULL;
+    }
+    /* The writer emits every operand as the joined "args" text; the C
+     * IrInstr stores them in opcode-specific fields. Normalize here so the
+     * verifier and backend see the layout they expect. */    if (in->n_args > 0) {
+        switch (in->op) {
+            case IR_CALL:
+            case IR_LIST_MAKE:
+            case IR_SET_MAKE:
+            case IR_MAP_MAKE:
+                break;                      /* arg_temps is correct as-is */
+            case IR_LIST_APPEND:
+            case IR_SET_ADD:
+            case IR_SET_DISCARD:
+            case IR_ARG:
+                in->a_temp = in->arg_temps[0];
+                in->n_args = 0;
+                break;
+            case IR_LIST_REPLACE:
+            case IR_LIST_REMOVE:
+            case IR_MAP_INSERT:
+            case IR_MAP_REPLACE:
+            case IR_MAP_REMOVE:
+                in->a_temp = in->arg_temps[0];
+                if (in->n_args > 1) in->b_temp = in->arg_temps[1];
+                in->n_args = 0;
+                break;
+            default:
+                break;
+        }
+    }
+    if (in->op == IR_BR_COND && in->a_type == TYPE_NONE) in->a_type = TYPE_BOOL;
+    /* The writer records the value type as dest_type for loads. The C
+     * IrInstr (and backend) read the loaded value type from a_type. */
+    if ((in->op == IR_LOAD || in->op == IR_GLOBAL_LOAD) &&
+        in->a_type == TYPE_NONE) {
+        in->a_type = in->dest_type;
     }
 done:
     free(fields);

@@ -988,7 +988,7 @@ weave lower_repeat taking id as Int
     hold c as invoke node_child using id, 0
     invoke lower_expr using c
     hold ct as invoke materialize_expr
-    invoke emit using (invoke instr_br_cond using (invoke temp_text using ct), body_b, exit_b)
+    invoke emit using (invoke instr_types using (invoke instr_br_cond using (invoke temp_text using ct), body_b, exit_b), text{Bool}, text{}, text{})
     invoke set_block using body_b
     invoke enter_scope
     invoke push_loop_mark
@@ -1036,9 +1036,9 @@ weave lower_choose taking id as Int
                 hold ct as invoke materialize_expr
                 choose
                     when (invoke length using test_b) is 0
-                        invoke emit using (invoke instr_br_cond using (invoke temp_text using ct), when_b, end_b)
+                        invoke emit using (invoke instr_types using (invoke instr_br_cond using (invoke temp_text using ct), when_b, end_b), text{Bool}, text{}, text{})
                     otherwise
-                        invoke emit using (invoke instr_br_cond using (invoke temp_text using ct), when_b, test_b)
+                        invoke emit using (invoke instr_types using (invoke instr_br_cond using (invoke temp_text using ct), when_b, test_b), text{Bool}, text{}, text{})
                 finish choose
                 invoke set_block using when_b
                 invoke enter_scope
