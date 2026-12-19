@@ -764,7 +764,10 @@ weave lower_builtin taking id as Int, name as Text
             hold a as invoke materialize_expr
             hold aty as ir_rtype
             hold t as invoke new_temp
-            invoke emit using (invoke instr_with_dest using (invoke instr_typed_unary using text{text.of}, (invoke temp_text using a), aty), (invoke temp_text using t))
+            vary trec as invoke instr_unary using text{text.of}, (invoke temp_text using a)
+            set trec to invoke instr_typed using trec, text{dest_type}, text{Text}
+            set trec to invoke instr_typed using trec, text{a_type}, aty
+            invoke emit using (invoke instr_with_dest using trec, (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to text{Text}
@@ -1002,6 +1005,11 @@ weave lower_fn taking id as Int
             set header to invoke join using header, text{ -> }, ret
     finish choose
     set ir_fn_header to header
+    set ir_cur_ret to ret
+    choose
+        when (invoke length using ret) is 0
+            set ir_cur_ret to text{Nothing}
+    finish choose
     hold kids as invoke node_children using id
     invoke start_entry
     invoke enter_scope
@@ -1012,6 +1020,7 @@ weave lower_fn taking id as Int
                 hold pname as invoke node_name using child
                 hold ptype as invoke node_type using child
                 invoke insert using ir_params, pname, ptype
+                invoke snapshot_param using name, pname, ptype
                 choose
                     when invoke ir_type_is_ref using ptype
                         invoke declare_release using (invoke release_record using pname, ptype)
@@ -1063,9 +1072,11 @@ note{ declaration order), then functions; the dump prints functions first. }
 weave lower_program taking root as Int
     invoke ir_reset
     invoke pre_pass using root
+    invoke snapshot_globals
     hold kids as invoke node_children using root
     invoke ir_reset_temps
     set ir_fn_header to text{fn _suru_entry()}
+    set ir_cur_ret to text{Nothing}
     invoke start_entry
     invoke enter_scope
     repeat each child2 in kids

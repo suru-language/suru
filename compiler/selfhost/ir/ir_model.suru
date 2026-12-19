@@ -46,16 +46,41 @@ vary ir_fn_ret as empty Map of Text to Text
 vary ir_in_fn as false
 vary ir_local_slot as 1000
 
+note{ Module snapshot consumed by the self-hosted verifier. Flat keys use }
+note{ "fn|label" and "fn|name" so no deep nesting is required. }
+vary ir_cur_fn as text{}
+vary ir_cur_ret as text{Nothing}
+vary ir_mod_fns as empty List of Text
+vary ir_mod_ret as empty Map of Text to Text
+vary ir_mod_order as empty Map of Text to List of Text
+vary ir_mod_blocks as empty Map of Text to List of Map of Text to Text
+vary ir_mod_param_order as empty Map of Text to List of Text
+vary ir_mod_param_types as empty Map of Text to Text
+vary ir_mod_globals as empty List of Text
+vary ir_mod_global_types as empty Map of Text to Text
+vary ir_mod_global_mutable as empty Map of Text to Bool
+vary ir_global_mutable as empty Map of Text to Bool
+
 weave ir_reset
     set ir_lines to empty List of Text
     set ir_global_releases to empty List of Map of Text to Text
     set ir_global_types to empty Map of Text to Text
+    set ir_global_mutable to empty Map of Text to Bool
     set ir_fn_ret to empty Map of Text to Text
     set ir_temp to 0
     set ir_slot to 0
     set ir_label to 0
     set ir_slots to empty Map of Text to Int
     set ir_slot_types to empty Map of Text to Text
+    set ir_mod_fns to empty List of Text
+    set ir_mod_ret to empty Map of Text to Text
+    set ir_mod_order to empty Map of Text to List of Text
+    set ir_mod_blocks to empty Map of Text to List of Map of Text to Text
+    set ir_mod_param_order to empty Map of Text to List of Text
+    set ir_mod_param_types to empty Map of Text to Text
+    set ir_mod_globals to empty List of Text
+    set ir_mod_global_types to empty Map of Text to Text
+    set ir_mod_global_mutable to empty Map of Text to Bool
 finish weave
 
 weave ir_reset_temps
@@ -83,6 +108,12 @@ weave instr_new taking op as Text gives Map of Text to Text
     vary rec as empty Map of Text to Text
     invoke insert using rec, text{op}, op
     give rec
+finish weave
+
+note{ instr_typed: attach one typed field ("dest_type", "a_type", or }
+note{ "b_type") to a record without changing how it renders. }
+weave instr_typed taking rec as Map of Text to Text, key as Text, ty as Text gives Map of Text to Text
+    give invoke instr_put using rec, key, ty
 finish weave
 
 note{ instr_put: insert one field into a record and return the record. }
@@ -352,7 +383,7 @@ weave render_instr taking rec as Map of Text to Text gives Text
         when op is text{set.union} or op is text{set.intersection} or op is text{set.difference}
             set out to invoke join using out, dest, text{ = }, op, text{ }, a, text{, }, b
         when op is text{text.of}
-            set out to invoke join using out, dest, text{ = text.of }, a, text{ (}, (invoke instr_field using rec, text{dest_type}), text{)}
+            set out to invoke join using out, dest, text{ = text.of }, a, text{ (}, (invoke instr_field using rec, text{a_type}), text{)}
         when op is text{args.count}
             set out to invoke join using out, dest, text{ = args.count}
         when op is text{args.arg}
@@ -654,8 +685,57 @@ weave binop_result taking op as Text gives Text
     give text{Int}
 finish weave
 
+note{ snapshot_fn: copy the finished function into the flat module }
+note{ snapshot consumed by the self-hosted verifier. Block and parameter }
+note{ keys are "fn|label" and "fn|param" so no deep nesting is needed. }
+weave snapshot_fn taking fname as Text
+    invoke append using ir_mod_fns, fname
+    invoke insert using ir_mod_ret, fname, ir_cur_ret
+    invoke insert using ir_mod_order, fname, ir_block_order
+    repeat each name in ir_block_order
+        hold key as invoke join using fname, text{|}, name
+        invoke insert using ir_mod_blocks, key, (invoke get using ir_blocks, name)
+    finish repeat
+finish weave
+
+note{ snapshot_param: record one parameter signature of the current fn. }
+weave snapshot_param taking fname as Text, pname as Text, ptype as Text
+    vary order as empty List of Text
+    choose
+        when invoke contains using ir_mod_param_order, fname
+            set order to invoke get using ir_mod_param_order, fname
+    finish choose
+    invoke append using order, pname
+    choose
+        when invoke contains using ir_mod_param_order, fname
+            invoke replace using ir_mod_param_order, fname, order
+        otherwise
+            invoke insert using ir_mod_param_order, fname, order
+    finish choose
+    hold key as invoke join using fname, text{|}, pname
+    choose
+        when invoke contains using ir_mod_param_types, key
+            invoke replace using ir_mod_param_types, key, ptype
+        otherwise
+            invoke insert using ir_mod_param_types, key, ptype
+    finish choose
+finish weave
+
+note{ snapshot_globals: record the program-scope table (declaration order, }
+note{ declared mutability) from the semantic results store. }
+weave snapshot_globals
+    vary gi as 0
+    repeat while gi below (invoke semr_global_count)
+        hold gname as invoke semr_global_name_at using gi
+        invoke append using ir_mod_globals, gname
+        invoke insert using ir_mod_global_types, gname, (invoke semr_global_type_of using gname)
+        invoke insert using ir_mod_global_mutable, gname, (invoke semr_global_mutable_of using gname)
+        set gi to gi plus 1
+    finish repeat
+finish weave
+
 note{ flush_fn: render the current function's header, blocks, and blank line }
-note{ into ir_lines in creation order. }
+note{ into ir_lines in creation order, then record it in the snapshot. }
 weave flush_fn
     invoke append using ir_lines, ir_fn_header
     repeat each name in ir_block_order
@@ -665,7 +745,34 @@ weave flush_fn
         finish repeat
     finish repeat
     invoke append using ir_lines, text{}
+    hold fname as invoke fn_name_of_header using ir_fn_header
+    invoke snapshot_fn using fname
 finish weave
+
+note{ fn_name_of_header: the function name from "fn name(...)". }
+weave fn_name_of_header taking header as Text gives Text
+    hold n as invoke length using header
+    vary start as 0
+    repeat while start below n
+        choose
+            when (invoke at using header, start) is text{ }
+                set start to start plus 1
+                leave repeat
+        finish choose
+        set start to start plus 1
+    finish repeat
+    vary stop as start
+    repeat while stop below n
+        choose
+            when (invoke at using header, stop) is text{(}
+                leave repeat
+        finish choose
+        set stop to stop plus 1
+    finish repeat
+    give invoke type_substring using header, start, stop minus start
+finish weave
+
+
 
 note{ alloc: user vars and hidden slots share the active slot counter. }
 weave alloc_slot gives Int
