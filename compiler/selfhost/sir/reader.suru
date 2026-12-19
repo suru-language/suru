@@ -372,6 +372,11 @@ weave sir_read taking text as Text gives Bool
     vary in_fn as false
     repeat while i below nlines and (invoke length using sir_error) is 0
         hold line as invoke sir_line_text using lines, i
+        hold trimmed as invoke sir_trim_ws using line
+        choose
+            when (invoke length using trimmed) is 0
+                set sir_error to text{blank-line}
+            otherwise
         hold tokens as invoke sir_split_spaces using line
         hold head as tokens at 0
         choose
@@ -389,7 +394,12 @@ weave sir_read taking text as Text gives Bool
                             when (tokens at 4) is text{mutable}
                                 set gm to true
                         finish choose
-                        invoke sir_add_global using gslot, gname, gty, gm
+                        choose
+                            when invoke sir_valid_type using gty
+                                invoke sir_add_global using gslot, gname, gty, gm
+                            otherwise
+                                set sir_error to invoke join using text{bad-type }, gty
+                        finish choose
                     otherwise
                         set sir_error to text{bad-global}
                 finish choose
@@ -401,8 +411,14 @@ weave sir_read taking text as Text gives Bool
                             when invoke sir_fn_known using cur_fn
                                 set sir_error to invoke join using text{duplicate-fn }, cur_fn
                             otherwise
-                                invoke sir_begin_fn using cur_fn, (invoke sir_unescape using (tokens at 2))
-                                set in_fn to true
+                                hold fty as invoke sir_unescape using (tokens at 2)
+                                choose
+                                    when invoke sir_valid_type using fty
+                                        invoke sir_begin_fn using cur_fn, fty
+                                        set in_fn to true
+                                    otherwise
+                                        set sir_error to invoke join using text{bad-type }, fty
+                                finish choose
                         finish choose
                     otherwise
                         set sir_error to text{bad-fn}
@@ -410,7 +426,13 @@ weave sir_read taking text as Text gives Bool
             when head is text{param}
                 choose
                     when in_fn and (invoke length using tokens) is 3
-                        invoke sir_add_param using cur_fn, (tokens at 1), (invoke sir_unescape using (tokens at 2))
+                        hold pty as invoke sir_unescape using (tokens at 2)
+                        choose
+                            when invoke sir_valid_type using pty
+                                invoke sir_add_param using cur_fn, (tokens at 1), pty
+                            otherwise
+                                set sir_error to invoke join using text{bad-type }, pty
+                        finish choose
                     otherwise
                         set sir_error to text{bad-param}
                 finish choose
