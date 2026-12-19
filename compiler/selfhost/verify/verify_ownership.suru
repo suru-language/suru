@@ -1,0 +1,61 @@
+note{ SURU self-hosted IR verifier: ownership checks. }
+note{ Mirrors the C ir_verify ownership rules (compiler/src/ir/ir.c:2103-2115, }
+note{ 2164-2189). A full refcount/leak proof is out of scope; the runtime }
+note{ SURU_RUNTIME_LEAK_CHECK and the sanitizer suite cover the rest. }
+
+note{ check_global_op: a global load/init/store must target a declared slot }
+note{ whose type agrees; a store also requires the global to be mutable. }
+weave check_global_op taking rec as Map of Text to Text, op as Text
+    hold slot as invoke vfy_field using rec, text{slot}
+    hold gname as invoke vfy_slot_name using slot
+    choose
+        when not (invoke contains using ir_mod_global_types, gname)
+            invoke vfy_fail using vfy_undefined_global
+        otherwise
+            hold gty as invoke get using ir_mod_global_types, gname
+            vary seen as text{}
+            choose
+                when op is text{global.load}
+                    set seen to invoke vfy_field using rec, text{dest_type}
+                otherwise
+                    set seen to invoke vfy_field using rec, text{a_type}
+            finish choose
+            choose
+                when (invoke length using seen) above 0 and (invoke length using gty) above 0 and seen differs from gty
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when op is text{global.store}
+                    vary mutable_ as false
+                    choose
+                        when invoke contains using ir_mod_global_mutable, gname
+                            set mutable_ to invoke get using ir_mod_global_mutable, gname
+                    finish choose
+                    choose
+                        when not mutable_
+                            invoke vfy_fail using vfy_immutable_global
+                    finish choose
+            finish choose
+    finish choose
+finish weave
+
+note{ check_ownership: release/detach target types and global op slots. }
+weave check_ownership taking rec as Map of Text to Text
+    hold op as invoke vfy_op using rec
+    choose
+        when op is text{collection.release}
+            hold ty as invoke vfy_field using rec, text{ty}
+            choose
+                when (invoke length using ty) above 0 and not (invoke type_is_reference using ty)
+                    invoke vfy_fail using vfy_bad_release
+            finish choose
+        when op is text{collection.detach}
+            hold ty2 as invoke vfy_field using rec, text{ty}
+            choose
+                when (invoke length using ty2) above 0 and not (invoke type_is_collection using ty2)
+                    invoke vfy_fail using vfy_bad_release
+            finish choose
+        when op is text{global.load} or op is text{global.init} or op is text{global.store}
+            invoke check_global_op using rec, op
+    finish choose
+finish weave
