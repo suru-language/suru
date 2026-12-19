@@ -1,0 +1,364 @@
+note{ SIR 1 reader. The shared reader state (sir_error, sir_defs, }
+note{ sir_labels, sir_pending_labels, sir_in_block) lives in sir_model.suru. }
+
+note{ sir_unescape: reverse sir_escape (backslash-letter sequences). }
+weave sir_unescape taking s as Text gives Text
+    vary out as empty List of Text
+    hold n as invoke length using s
+    vary i as 0
+    repeat while i below n
+        hold c as invoke at using s, i
+        choose
+            when c is text{\\}
+                choose
+                    when (i plus 1) below n
+                        hold d as invoke at using s, i plus 1
+                        choose
+                            when d is text{n}
+                                invoke append using out, text{
+}
+                            when d is text{t}
+                                invoke append using out, text{	}
+                            when d is text{s}
+                                invoke append using out, text{ }
+                            when d is text{\\}
+                                invoke append using out, text{\\}
+                            otherwise
+                                invoke append using out, d
+                        finish choose
+                        set i to i plus 2
+                    otherwise
+                        invoke append using out, c
+                        set i to i plus 1
+                finish choose
+            otherwise
+                invoke append using out, c
+                set i to i plus 1
+        finish choose
+    finish repeat
+    give invoke gather using out
+finish weave
+
+note{ sir_split_spaces: split a line on single spaces. }
+weave sir_split_spaces taking s as Text gives List of Text
+    vary parts as empty List of Text
+    vary cur as empty List of Text
+    repeat each c in s
+        choose
+            when c is text{ }
+                invoke append using parts, (invoke gather using cur)
+                set cur to empty List of Text
+            otherwise
+                invoke append using cur, c
+        finish choose
+    finish repeat
+    invoke append using parts, (invoke gather using cur)
+    give parts
+finish weave
+
+note{ sir_kv: split "key=value" at the first '='. }
+weave sir_kv taking token as Text gives List of Text
+    vary out as empty List of Text
+    hold n as invoke length using token
+    vary eq as 0 minus 1
+    vary i as 0
+    repeat while i below n and eq below 0
+        choose
+            when (invoke at using token, i) is text{=}
+                set eq to i
+        finish choose
+        set i to i plus 1
+    finish repeat
+    choose
+        when eq at least 0
+            invoke append using out, (invoke type_substring using token, 0, eq)
+            invoke append using out, (invoke type_substring using token, eq plus 1, n minus eq minus 1)
+        otherwise
+            invoke append using out, token
+            invoke append using out, text{}
+    finish choose
+    give out
+finish weave
+
+note{ sir_line_text: the text of line idx (empty when out of range). }
+weave sir_line_text taking lines as List of Text, idx as Int gives Text
+    choose
+        when idx at least 0 and idx below (invoke length using lines)
+            give lines at idx
+    finish choose
+    give text{}
+finish weave
+
+note{ sir_split_lines: split SIR text into lines, dropping a trailing empty }
+note{ line so a final newline does not produce a blank record. }
+weave sir_split_lines taking text as Text gives List of Text
+    vary lines as empty List of Text
+    vary cur as empty List of Text
+    repeat each c in text
+        choose
+            when c is text{
+}
+                invoke append using lines, (invoke gather using cur)
+                set cur to empty List of Text
+            otherwise
+                invoke append using cur, c
+        finish choose
+    finish repeat
+    choose
+        when (invoke length using cur) above 0
+            invoke append using lines, (invoke gather using cur)
+    finish choose
+    give lines
+finish weave
+
+note{ sir_parse_temp: temp number from "%tN" (N may be negative), or -1 }
+note{ when the text is not a temp. Sets sir_error on a malformed temp. }
+weave sir_parse_temp taking s as Text gives Int
+    hold n as invoke length using s
+    vary out as 0 minus 1
+    choose
+        when n below 2 or (invoke at using s, 0) differs from text{%} or (invoke at using s, 1) differs from text{t}
+            set sir_error to invoke join using text{bad-temp }, s
+        otherwise
+            vary digits as invoke type_substring using s, 2, n minus 2
+            vary ok as (invoke length using digits) above 0
+            vary neg as false
+            vary d0 as invoke at using digits, 0
+            choose
+                when d0 is text{-}
+                    set neg to true
+                    set digits to invoke type_substring using digits, 1, (invoke length using digits) minus 1
+                    set ok to (invoke length using digits) above 0
+            finish choose
+            choose
+                when ok
+                    repeat each c in digits
+                        choose
+                            when (invoke is_digit_char using c) is false
+                                set ok to false
+                        finish choose
+                    finish repeat
+            finish choose
+            choose
+                when ok
+                    set out to invoke text_to_int using digits
+                    choose
+                        when neg
+                            set out to 0 minus out
+                    finish choose
+                otherwise
+                    set sir_error to invoke join using text{bad-temp }, s
+            finish choose
+    finish choose
+    give out
+finish weave
+
+note{ sir_set_field: record a parsed instruction field into rec. }
+weave sir_set_field taking rec as Map of Text to Text, key as Text, value as Text gives Map of Text to Text
+    give invoke instr_put using rec, key, value
+finish weave
+
+note{ sir_instr_from: build one instruction record from its SIR fields. }
+note{ tokens[0] is the "i" line tag; fields start at index 1. }
+weave sir_instr_from taking tokens as List of Text gives Map of Text to Text
+    vary rec as empty Map of Text to Text
+    vary ti as 1
+    repeat while ti below (invoke length using tokens)
+        hold token as tokens at ti
+        hold kv as invoke sir_kv using token
+        hold key as kv at 0
+        hold val as invoke sir_unescape using (kv at 1)
+        choose
+            when key is text{op} or key is text{dest} or key is text{dest_type} or key is text{name} or key is text{a} or key is text{a_type} or key is text{b} or key is text{b_type} or key is text{args} or key is text{imm} or key is text{label} or key is text{l1} or key is text{l2} or key is text{slot} or key is text{ty}
+                set rec to invoke sir_set_field using rec, key, val
+            otherwise
+                set sir_error to invoke join using text{unknown-field }, key
+        finish choose
+        set ti to ti plus 1
+    finish repeat
+    choose
+        when (invoke length using sir_error) is 0 and not (invoke sir_known_op using (invoke instr_field using rec, text{op}))
+            set sir_error to invoke join using text{unknown-op }, (invoke instr_field using rec, text{op})
+    finish choose
+    give rec
+finish weave
+
+note{ sir_known_op: whether op is an opcode the model can render. }
+weave sir_known_op taking op as Text gives Bool
+    vary known as false
+    choose
+        when op is text{const.i64} or op is text{const.bool} or op is text{const.text} or op is text{load} or op is text{store} or op is text{binop} or op is text{unop} or op is text{call} or op is text{show} or op is text{list.make} or op is text{set.make} or op is text{map.make} or op is text{list.at} or op is text{collection.len} or op is text{map.get} or op is text{map.contains} or op is text{list.append} or op is text{list.replace} or op is text{list.remove} or op is text{map.insert} or op is text{map.replace} or op is text{map.remove} or op is text{set.add} or op is text{set.discard} or op is text{set.contains} or op is text{set.at} or op is text{set.union} or op is text{set.intersection} or op is text{set.difference} or op is text{text.at} or op is text{text.gather} or op is text{text.read} or op is text{set.sorted} or op is text{map.sorted_keys} or op is text{map.key_at} or op is text{text.join} or op is text{text.of} or op is text{text.byte_len} or op is text{text.char_at_byte} or op is text{text.advance} or op is text{args.count} or op is text{args.arg} or op is text{fail_with} or op is text{file.exists} or op is text{global.load} or op is text{global.init} or op is text{global.store} or op is text{collection.detach} or op is text{collection.release} or op is text{br} or op is text{br_cond} or op is text{ret} or op is text{unreachable}
+            set known to true
+    finish choose
+    give known
+finish weave
+
+note{ sir_check_ref: validate one temp/label reference against the current }
+note{ function's definitions. Temps must be defined; labels must exist. }
+weave sir_check_ref taking val as Text, kind as Text
+    choose
+        when (invoke length using val) above 0
+            choose
+                when kind is text{temp}
+                    note{ parse first so a malformed temp is reported as such }
+                    hold num as invoke sir_parse_temp using val
+                    choose
+                        when (invoke length using sir_error) is 0
+                            choose
+                                when (invoke contains using sir_defs, val) is false
+                                    set sir_error to invoke join using text{undefined-temp }, val
+                            finish choose
+                    finish choose
+                when kind is text{label}
+                    note{ forward references are legal; check at function end }
+                    invoke append using sir_pending_labels, val
+            finish choose
+    finish choose
+finish weave
+
+note{ sir_check_instr_refs: validate the operand references of one record. }
+weave sir_check_instr_refs taking rec as Map of Text to Text
+    hold op as invoke instr_field using rec, text{op}
+    invoke sir_check_ref using (invoke instr_field using rec, text{a}), text{temp}
+    invoke sir_check_ref using (invoke instr_field using rec, text{b}), text{temp}
+    choose
+        when op is text{br}
+            invoke sir_check_ref using (invoke instr_field using rec, text{label}), text{label}
+        when op is text{br_cond}
+            invoke sir_check_ref using (invoke instr_field using rec, text{l1}), text{label}
+            invoke sir_check_ref using (invoke instr_field using rec, text{l2}), text{label}
+        when op is text{call}
+            hold callee as invoke instr_field using rec, text{name}
+            choose
+                when (invoke sir_fn_known using callee) is false
+                    set sir_error to invoke join using text{bad-call }, callee
+            finish choose
+    finish choose
+finish weave
+
+note{ sir_fn_known: whether a callee name was declared before use. }
+weave sir_fn_known taking name as Text gives Bool
+    vary found as false
+    repeat each f in ir_mod_fns
+        choose
+            when f is name
+                set found to true
+        finish choose
+    finish repeat
+    give found
+finish weave
+
+note{ sir_check_pending_labels: every deferred branch target must be a block }
+note{ label of the function that just ended. }
+weave sir_check_pending_labels
+    repeat each label in sir_pending_labels
+        choose
+            when (invoke contains using sir_labels, label) is false
+                choose
+                    when (invoke length using sir_error) is 0
+                        set sir_error to invoke join using text{bad-label }, label
+                finish choose
+        finish choose
+    finish repeat
+    set sir_pending_labels to empty List of Text
+finish weave
+
+note{ sir_read: parse SIR text into the module snapshot. True on success. }
+weave sir_read taking text as Text gives Bool
+    invoke sir_reset
+    vary lines as invoke sir_split_lines using text
+    vary nlines as invoke length using lines
+    vary i as 0
+    choose
+        when nlines is 0 or (invoke sir_line_text using lines, 0) differs from text{sir 1}
+            set sir_error to text{bad-version}
+            give false
+    finish choose
+    set i to 1
+    vary cur_fn as text{}
+    vary in_fn as false
+    repeat while i below nlines and (invoke length using sir_error) is 0
+        hold line as invoke sir_line_text using lines, i
+        hold tokens as invoke sir_split_spaces using line
+        hold head as tokens at 0
+        choose
+            when head is text{source}
+                hold rest as invoke type_substring using line, 7, (invoke length using line) minus 7
+                set ir_mod_source to invoke sir_unescape using rest
+            when head is text{global}
+                choose
+                    when (invoke length using tokens) is 4
+                        hold gslot as tokens at 1
+                        hold gty as invoke sir_unescape using (tokens at 2)
+                        vary gm as false
+                        choose
+                            when (tokens at 3) is text{mutable}
+                                set gm to true
+                        finish choose
+                        invoke sir_add_global using gslot, gty, gm
+                    otherwise
+                        set sir_error to text{bad-global}
+                finish choose
+            when head is text{fn}
+                choose
+                    when (invoke length using tokens) is 3
+                        set cur_fn to tokens at 1
+                        choose
+                            when invoke sir_fn_known using cur_fn
+                                set sir_error to invoke join using text{duplicate-fn }, cur_fn
+                            otherwise
+                                invoke sir_begin_fn using cur_fn, (invoke sir_unescape using (tokens at 2))
+                                set in_fn to true
+                        finish choose
+                    otherwise
+                        set sir_error to text{bad-fn}
+                finish choose
+            when head is text{param}
+                choose
+                    when in_fn and (invoke length using tokens) is 3
+                        invoke sir_add_param using cur_fn, (tokens at 1), (invoke sir_unescape using (tokens at 2))
+                    otherwise
+                        set sir_error to text{bad-param}
+                finish choose
+            when head is text{block}
+                choose
+                    when in_fn and (invoke length using tokens) is 2
+                        invoke sir_begin_block using cur_fn, (tokens at 1)
+                    otherwise
+                        set sir_error to text{bad-block}
+                finish choose
+            when head is text{i}
+                choose
+                    when in_fn and sir_in_block
+                        vary rec as invoke sir_instr_from using tokens
+                        choose
+                            when (invoke length using sir_error) is 0
+                                invoke sir_check_instr_refs using rec
+                                choose
+                                    when (invoke length using sir_error) is 0
+                                        invoke sir_add_instr using rec
+                                finish choose
+                        finish choose
+                    otherwise
+                        set sir_error to text{orphan-instr}
+                finish choose
+            when head is text{end}
+                choose
+                    when in_fn
+                        invoke sir_check_pending_labels
+                        set in_fn to false
+                        set sir_in_block to false
+                    otherwise
+                        set sir_error to text{unexpected-end}
+                finish choose
+            otherwise
+                set sir_error to invoke join using text{unknown-directive }, head
+        finish choose
+        set i to i plus 1
+    finish repeat
+    choose
+        when in_fn and (invoke length using sir_error) is 0
+            set sir_error to text{unterminated-fn}
+    finish choose
+    give (invoke length using sir_error) is 0
+finish weave

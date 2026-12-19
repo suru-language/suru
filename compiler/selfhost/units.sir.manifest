@@ -1,0 +1,29 @@
+# Self-hosted SIR 1 round-trip units in compilation order.
+# Paths relative to the repo root. The driver lowers corpus programs,
+# writes SIR 1, reads it back into the snapshot, and re-renders the
+# canonical IR for comparison.
+compiler/selfhost/lexer/token_model.suru
+compiler/selfhost/lexer/lexer.suru
+compiler/selfhost/parser/parser_model.suru
+compiler/selfhost/parser/parser_state.suru
+compiler/selfhost/parser/parser_expressions.suru
+compiler/selfhost/parser/parser.suru
+compiler/selfhost/semantic/types.suru
+compiler/selfhost/semantic/error_state.suru
+compiler/selfhost/semantic/results.suru
+compiler/selfhost/semantic/modules.suru
+compiler/selfhost/semantic/scopes.suru
+compiler/selfhost/semantic/semantic.suru
+compiler/selfhost/semantic/analyzer.suru
+compiler/selfhost/ir/ir_model.suru
+compiler/selfhost/ir/ir_lower.suru
+compiler/selfhost/verify/verify_model.suru
+compiler/selfhost/verify/verify_structure.suru
+compiler/selfhost/verify/verify_control_flow.suru
+compiler/selfhost/verify/verify_types.suru
+compiler/selfhost/verify/verify_ownership.suru
+compiler/selfhost/verify/verifier.suru
+compiler/selfhost/sir/sir_model.suru
+compiler/selfhost/sir/writer.suru
+compiler/selfhost/sir/reader.suru
+compiler/selfhost/sir/driver.suru

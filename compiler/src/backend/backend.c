@@ -968,8 +968,18 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             if (!storage) return 1;
             LLVMValueRef v = temp_get(g, in->a_temp);
             if (!v) return 1;
+            /* A module-level declaration inside a loop re-executes its
+             * initializer each iteration. The previous reference value must
+             * be released or every iteration leaks it. The new value is held
+             * by its temp, so releasing the old one is safe even when both
+             * name the same object. */
+            LLVMValueRef old = NULL;
+            if (suru_type_is_reference(in->a_type)) {
+                old = LLVMBuildLoad2(be->builder, be->ty_ptr, storage, "gold");
+            }
             LLVMBuildStore(be->builder, v, storage);
             LLVMBuildStore(be->builder, LLVMConstInt(be->ty_i1, 1, 0), flag);
+            if (old) rt_release(be, old);
             return 0;
         }
         case IR_GLOBAL_STORE: {

@@ -1,18 +1,24 @@
 note{ SURU self-hosted SIR 1 writer. }
-note{ Serializes the lowered module snapshot (ir_mod_*) to the SIR 1 }
-note{ interchange format. The format is line-oriented and field-oriented so }
-note{ the C and SURU readers share one parser shape: }
+note{ Serializes the lowered module snapshot (ir_mod_*) to SIR 1. }
+note{ One line per record, single-space separated fields; the first "=" in a }
+note{ field splits key from value. Values escape backslash, newline, tab and }
+note{ space (as \s) so a field never contains a raw separator. }
 note{   sir 1 }
 note{   source <path> }
 note{   global <slot> <type> <mutable|immutable> }
 note{   fn <name> <ret-type> }
 note{   param <name> <type> }
 note{   block <label> }
-note{   i op=<op> [field=value ...] }
+note{   i op=<op> dest=<t> a=<t> ... }
 note{   end }
-note{ Field order is fixed, so the writer never iterates a Map for output. }
+note{ Fields are emitted in a fixed order; no Map is iterated for output. }
+note{ Functions are emitted in dump order (declared functions, then }
+note{ _suru_entry) so sir-dump can reproduce `suru ir` byte-for-byte. }
 
-note{ sir_escape: escape a text payload so it never contains a raw newline. }
+note{ sir_escape: escape one payload token. The SIR text encoding uses a }
+note{ literal backslash followed by a letter, so the payload never contains a }
+note{ raw space, tab, newline, or backslash (all are field separators or }
+note{ line breaks in the format). }
 weave sir_escape taking s as Text gives Text
     vary out as empty List of Text
     repeat each c in s
@@ -21,9 +27,11 @@ weave sir_escape taking s as Text gives Text
                 invoke append using out, text{\\\\}
             when c is text{
 }
-                invoke append using out, text{\n}
+                invoke append using out, text{\\n}
             when c is text{	}
-                invoke append using out, text{\t}
+                invoke append using out, text{\\t}
+            when c is text{ }
+                invoke append using out, text{\\s}
             otherwise
                 invoke append using out, c
         finish choose
@@ -31,7 +39,7 @@ weave sir_escape taking s as Text gives Text
     give invoke gather using out
 finish weave
 
-note{ sir_field: append one "key=value" pair to the field list. }
+note{ sir_field: append one "key=value" field when the value is set. }
 weave sir_field taking fields as List of Text, key as Text, value as Text gives List of Text
     vary out as fields
     choose
@@ -41,25 +49,57 @@ weave sir_field taking fields as List of Text, key as Text, value as Text gives 
     give out
 finish weave
 
+note{ sir_join_spaces: join field texts with single spaces. }
+weave sir_join_spaces taking parts as List of Text gives Text
+    vary out as empty List of Text
+    vary first as true
+    repeat each p in parts
+        choose
+            when first
+                set first to false
+            otherwise
+                invoke append using out, text{ }
+        finish choose
+        invoke append using out, p
+    finish repeat
+    give invoke gather using out
+finish weave
+
 note{ sir_instr_line: render one instruction record as a SIR line. }
 weave sir_instr_line taking rec as Map of Text to Text gives Text
     vary fields as empty List of Text
-    set fields to invoke sir_field using fields, text{op}, (invoke instr_field using rec, text{op})
-    set fields to invoke sir_field using fields, text{dest}, (invoke instr_field using rec, text{dest})
-    set fields to invoke sir_field using fields, text{dest_type}, (invoke instr_field using rec, text{dest_type})
-    set fields to invoke sir_field using fields, text{name}, (invoke instr_field using rec, text{name})
-    set fields to invoke sir_field using fields, text{a}, (invoke instr_field using rec, text{a})
-    set fields to invoke sir_field using fields, text{a_type}, (invoke instr_field using rec, text{a_type})
-    set fields to invoke sir_field using fields, text{b}, (invoke instr_field using rec, text{b})
-    set fields to invoke sir_field using fields, text{b_type}, (invoke instr_field using rec, text{b_type})
-    set fields to invoke sir_field using fields, text{args}, (invoke instr_field using rec, text{args})
+    set fields to invoke sir_field using fields, text{op}, (invoke sir_escape using (invoke instr_field using rec, text{op}))
+    set fields to invoke sir_field using fields, text{dest}, (invoke sir_escape using (invoke instr_field using rec, text{dest}))
+    set fields to invoke sir_field using fields, text{dest_type}, (invoke sir_escape using (invoke instr_field using rec, text{dest_type}))
+    set fields to invoke sir_field using fields, text{name}, (invoke sir_escape using (invoke instr_field using rec, text{name}))
+    set fields to invoke sir_field using fields, text{a}, (invoke sir_escape using (invoke instr_field using rec, text{a}))
+    set fields to invoke sir_field using fields, text{a_type}, (invoke sir_escape using (invoke instr_field using rec, text{a_type}))
+    set fields to invoke sir_field using fields, text{b}, (invoke sir_escape using (invoke instr_field using rec, text{b}))
+    set fields to invoke sir_field using fields, text{b_type}, (invoke sir_escape using (invoke instr_field using rec, text{b_type}))
+    set fields to invoke sir_field using fields, text{args}, (invoke sir_escape using (invoke instr_field using rec, text{args}))
     set fields to invoke sir_field using fields, text{imm}, (invoke sir_escape using (invoke instr_field using rec, text{imm}))
-    set fields to invoke sir_field using fields, text{label}, (invoke instr_field using rec, text{label})
-    set fields to invoke sir_field using fields, text{l1}, (invoke instr_field using rec, text{l1})
-    set fields to invoke sir_field using fields, text{l2}, (invoke instr_field using rec, text{l2})
-    set fields to invoke sir_field using fields, text{slot}, (invoke instr_field using rec, text{slot})
-    set fields to invoke sir_field using fields, text{ty}, (invoke instr_field using rec, text{ty})
-    give invoke join using text{i }, (invoke join_list using fields)
+    set fields to invoke sir_field using fields, text{label}, (invoke sir_escape using (invoke instr_field using rec, text{label}))
+    set fields to invoke sir_field using fields, text{l1}, (invoke sir_escape using (invoke instr_field using rec, text{l1}))
+    set fields to invoke sir_field using fields, text{l2}, (invoke sir_escape using (invoke instr_field using rec, text{l2}))
+    set fields to invoke sir_field using fields, text{slot}, (invoke sir_escape using (invoke instr_field using rec, text{slot}))
+    set fields to invoke sir_field using fields, text{ty}, (invoke sir_escape using (invoke instr_field using rec, text{ty}))
+    give invoke join using text{i }, (invoke sir_join_spaces using fields)
+finish weave
+
+note{ sir_fn_names: function names in dump order (declared, then entry). }
+weave sir_fn_names gives List of Text
+    vary out as empty List of Text
+    repeat each fname in ir_mod_fns
+        choose
+            when fname differs from text{_suru_entry}
+                invoke append using out, fname
+        finish choose
+    finish repeat
+    choose
+        when invoke contains using ir_mod_ret, text{_suru_entry}
+            invoke append using out, text{_suru_entry}
+    finish choose
+    give out
 finish weave
 
 note{ sir_emit: append the whole module as SIR lines into sir_lines. }
@@ -70,7 +110,7 @@ weave sir_emit taking source as Text
             invoke append using sir_lines, (invoke join using text{source }, (invoke sir_escape using source))
     finish choose
     repeat each gname in ir_mod_globals
-        hold gty as text{}
+        vary gty as text{}
         choose
             when invoke contains using ir_mod_global_types, gname
                 set gty to invoke get using ir_mod_global_types, gname
@@ -83,26 +123,26 @@ weave sir_emit taking source as Text
                         set mut to text{mutable}
                 finish choose
         finish choose
-        invoke append using sir_lines, (invoke join using text{global }, gname, text{ }, gty, text{ }, mut)
+        invoke append using sir_lines, (invoke join using text{global }, gname, text{ }, (invoke sir_escape using gty), text{ }, mut)
     finish repeat
-    repeat each fname in ir_mod_fns
-        hold ret as text{Nothing}
+    repeat each fname in invoke sir_fn_names
+        vary ret as text{Nothing}
         choose
             when invoke contains using ir_mod_ret, fname
                 set ret to invoke get using ir_mod_ret, fname
         finish choose
-        invoke append using sir_lines, (invoke join using text{fn }, fname, text{ }, ret)
+        invoke append using sir_lines, (invoke join using text{fn }, fname, text{ }, (invoke sir_escape using ret))
         choose
             when invoke contains using ir_mod_param_order, fname
                 hold porder as invoke get using ir_mod_param_order, fname
                 repeat each pname in porder
-                    hold pty as text{}
+                    vary pty as text{}
                     hold pkey as invoke join using fname, text{|}, pname
                     choose
                         when invoke contains using ir_mod_param_types, pkey
                             set pty to invoke get using ir_mod_param_types, pkey
                     finish choose
-                    invoke append using sir_lines, (invoke join using text{param }, pname, text{ }, pty)
+                    invoke append using sir_lines, (invoke join using text{param }, pname, text{ }, (invoke sir_escape using pty))
                 finish repeat
         finish choose
         choose

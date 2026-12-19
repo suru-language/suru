@@ -1,0 +1,127 @@
+note{ SURU self-hosted SIR 1 model: snapshot-building state used by the }
+note{ reader. Kept separate from writer.suru so the writer has no reader }
+note{ state and vice versa. }
+
+vary sir_lines as empty List of Text
+vary sir_error as text{}
+vary sir_defs as empty Map of Text to Bool
+vary sir_labels as empty Map of Text to Bool
+vary sir_in_block as false
+vary sir_pending_labels as empty List of Text
+vary sir_cur_fn as text{}
+vary sir_cur_block as text{}
+vary ir_mod_source as text{}
+
+note{ sir_reset: clear the module snapshot and all reader state. }
+weave sir_reset
+    invoke ir_reset
+    set ir_mod_source to text{}
+    set sir_error to text{}
+    set sir_lines to empty List of Text
+    set sir_defs to empty Map of Text to Bool
+    set sir_labels to empty Map of Text to Bool
+    set sir_in_block to false
+    set sir_pending_labels to empty List of Text
+    set sir_cur_fn to text{}
+    set sir_cur_block to text{}
+finish weave
+
+weave sir_append_order taking fname as Text, label as Text
+    vary order as empty List of Text
+    choose
+        when invoke contains using ir_mod_order, fname
+            set order to invoke get using ir_mod_order, fname
+    finish choose
+    invoke append using order, label
+    choose
+        when invoke contains using ir_mod_order, fname
+            invoke replace using ir_mod_order, fname, order
+        otherwise
+            invoke insert using ir_mod_order, fname, order
+    finish choose
+finish weave
+
+note{ sir_begin_fn: declare a function with its return type. }
+weave sir_begin_fn taking fname as Text, ret as Text
+    invoke append using ir_mod_fns, fname
+    invoke insert using ir_mod_ret, fname, ret
+    invoke insert using ir_mod_order, fname, empty List of Text
+    invoke insert using ir_mod_header, fname, (invoke join using text{fn }, fname, text{()})
+    set sir_cur_fn to fname
+    set sir_defs to empty Map of Text to Bool
+    set sir_labels to empty Map of Text to Bool
+    set sir_pending_labels to empty List of Text
+    set sir_in_block to false
+finish weave
+
+note{ sir_add_param: append one parameter signature to the current fn. }
+weave sir_add_param taking fname as Text, pname as Text, ptype as Text
+    vary order as empty List of Text
+    choose
+        when invoke contains using ir_mod_param_order, fname
+            set order to invoke get using ir_mod_param_order, fname
+    finish choose
+    invoke append using order, pname
+    choose
+        when invoke contains using ir_mod_param_order, fname
+            invoke replace using ir_mod_param_order, fname, order
+        otherwise
+            invoke insert using ir_mod_param_order, fname, order
+    finish choose
+    invoke insert using ir_mod_param_types, (invoke join using fname, text{|}, pname), ptype
+finish weave
+
+note{ sir_begin_block: start a new block in the current function. }
+weave sir_begin_block taking fname as Text, label as Text
+    choose
+        when invoke contains using sir_labels, label
+            set sir_error to invoke join using text{duplicate-label }, label
+        otherwise
+            invoke insert using sir_labels, label, true
+            invoke sir_append_order using fname, label
+            invoke insert using ir_mod_blocks, (invoke join using fname, text{|}, label), empty List of Map of Text to Text
+            set sir_cur_block to label
+            set sir_in_block to true
+    finish choose
+finish weave
+
+note{ sir_add_instr: append one instruction and record its temp definition. }
+weave sir_add_instr taking rec as Map of Text to Text
+    hold dest as invoke instr_field using rec, text{dest}
+    choose
+        when (invoke length using dest) above 0
+            hold num as invoke sir_parse_temp using dest
+            choose
+                when (invoke length using sir_error) is 0
+                    choose
+                        when invoke contains using sir_defs, dest
+                            set sir_error to invoke join using text{duplicate-temp }, dest
+                        otherwise
+                            invoke insert using sir_defs, dest, true
+                    finish choose
+            finish choose
+    finish choose
+    choose
+        when (invoke length using sir_error) is 0
+            hold key as invoke join using sir_cur_fn, text{|}, sir_cur_block
+            vary instrs as empty List of Map of Text to Text
+            choose
+                when invoke contains using ir_mod_blocks, key
+                    set instrs to invoke get using ir_mod_blocks, key
+            finish choose
+            invoke append using instrs, rec
+            choose
+                when invoke contains using ir_mod_blocks, key
+                    invoke replace using ir_mod_blocks, key, instrs
+                otherwise
+                    invoke insert using ir_mod_blocks, key, instrs
+            finish choose
+    finish choose
+finish weave
+
+note{ sir_add_global: declare a program-scope slot. }
+weave sir_add_global taking slot as Text, ty as Text, mutable_ as Bool
+    invoke append using ir_mod_globals, slot
+    invoke insert using ir_mod_global_types, slot, ty
+    invoke insert using ir_mod_global_mutable, slot, mutable_
+finish weave

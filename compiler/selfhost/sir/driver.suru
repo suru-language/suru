@@ -1,0 +1,327 @@
+note{ SURU self-hosted SIR 1 driver. }
+note{ Modes: }
+note{   --write   lower the corpus, write SIR, then read it back and }
+note{             re-render the canonical IR (round-trip proof) }
+note{   --emit    lower the corpus and print the SIR text }
+note{   --real f  same as --write for one source file }
+note{ Round-trip output must equal the canonical IR dump, and the SIR text }
+note{ must be stable across runs. }
+
+note{ sir_header_of: reconstruct "fn name(p: T, ...) -> R" from the snapshot. }
+weave sir_header_of taking fname as Text gives Text
+    vary parts as empty List of Text
+    choose
+        when invoke contains using ir_mod_param_order, fname
+            hold porder as invoke get using ir_mod_param_order, fname
+            repeat each pname in porder
+                vary pty as text{}
+                hold pkey as invoke join using fname, text{|}, pname
+                choose
+                    when invoke contains using ir_mod_param_types, pkey
+                        set pty to invoke get using ir_mod_param_types, pkey
+                finish choose
+                invoke append using parts, (invoke join using pname, text{: }, pty)
+            finish repeat
+    finish choose
+    vary header as invoke join using text{fn }, fname, text{(}, (invoke join_list using parts), text{)}
+    vary ret as text{Nothing}
+    choose
+        when invoke contains using ir_mod_ret, fname
+            set ret to invoke get using ir_mod_ret, fname
+    finish choose
+    choose
+        when (invoke length using ret) above 0 and ret differs from text{Nothing}
+            set header to invoke join using header, text{ -> }, ret
+    finish choose
+    give header
+finish weave
+
+weave sir_render_fn taking fname as Text
+    show invoke sir_header_of using fname
+    choose
+        when invoke contains using ir_mod_order, fname
+            hold order as invoke get using ir_mod_order, fname
+            repeat each label in order
+                show invoke join using label, text{:}
+                hold key as invoke join using fname, text{|}, label
+                choose
+                    when invoke contains using ir_mod_blocks, key
+                        hold instrs as invoke get using ir_mod_blocks, key
+                        repeat each rec in instrs
+                            show invoke render_instr using rec
+                        finish repeat
+                finish choose
+            finish repeat
+    finish choose
+    show text{}
+finish weave
+
+note{ sir_render_module: canonical IR dump of the current snapshot, in the }
+note{ C dump order (declared functions, then _suru_entry). }
+weave sir_render_module
+    repeat each fname in ir_mod_fns
+        choose
+            when fname differs from text{_suru_entry}
+                invoke sir_render_fn using fname
+        finish choose
+    finish repeat
+    choose
+        when invoke contains using ir_mod_ret, text{_suru_entry}
+            invoke sir_render_fn using text{_suru_entry}
+    finish choose
+finish weave
+
+note{ sir_print: emit the SIR text lines collected in sir_lines. }
+weave sir_print
+    repeat each line in sir_lines
+        show line
+    finish repeat
+finish weave
+
+note{ sir_lower_file: resolve, analyze, lower one file into the snapshot. }
+weave sir_lower_file taking path as Text, real_mode as Bool gives Bool
+    invoke ir_reset
+    vary ok as false
+    choose
+        when real_mode
+            set ok to invoke resolve_modules_real using path
+        otherwise
+            set ok to invoke resolve_modules using path
+    finish choose
+    choose
+        when ok
+            hold merged as invoke build_merged
+            invoke check_program using merged
+            choose
+                when sem_failed
+                    show invoke join using text{ERROR }, sem_error_class
+                    give false
+                otherwise
+                    invoke lower_program using merged
+                    give true
+            finish choose
+        otherwise
+            show text{ERROR parse}
+    finish choose
+    give false
+finish weave
+
+note{ sir_roundtrip: write SIR, read it back, and re-render. True when the }
+note{ re-rendered IR equals the IR rendered straight from lowering. }
+weave sir_roundtrip taking source as Text gives Bool
+    hold expected as invoke sir_render_text
+    set sir_lines to empty List of Text
+    invoke sir_emit using source
+    hold joined as invoke join_lines using sir_lines
+    choose
+        when invoke sir_read using joined
+            hold actual as invoke sir_render_text
+            give actual is expected
+        otherwise
+            show invoke join using text{ERROR sir }, sir_error
+    finish choose
+    give false
+finish weave
+
+note{ sir_fn_lines: append one function's dump lines to out. }
+note{ Returns the extended list (lists are value-typed; a parameter cannot }
+note{ be mutated). }
+weave sir_fn_lines taking fname as Text, out as List of Text gives List of Text
+    vary acc as out
+    invoke append using acc, (invoke sir_header_of using fname)
+    choose
+        when invoke contains using ir_mod_order, fname
+            hold order as invoke get using ir_mod_order, fname
+            repeat each label in order
+                invoke append using acc, (invoke join using label, text{:})
+                hold key as invoke join using fname, text{|}, label
+                choose
+                    when invoke contains using ir_mod_blocks, key
+                        hold instrs as invoke get using ir_mod_blocks, key
+                        repeat each rec in instrs
+                            invoke append using acc, (invoke render_instr using rec)
+                        finish repeat
+                finish choose
+            finish repeat
+    finish choose
+    invoke append using acc, text{}
+    give acc
+finish weave
+
+note{ sir_render_text: canonical IR dump of the snapshot in C dump order }
+note{ (declared functions, then _suru_entry), as one newline-joined Text. }
+weave sir_render_text gives Text
+    vary lines as empty List of Text
+    repeat each fname in ir_mod_fns
+        choose
+            when fname differs from text{_suru_entry}
+                set lines to invoke sir_fn_lines using fname, lines
+        finish choose
+    finish repeat
+    choose
+        when invoke contains using ir_mod_ret, text{_suru_entry}
+            set lines to invoke sir_fn_lines using text{_suru_entry}, lines
+    finish choose
+    give invoke join_lines using lines
+finish weave
+
+note{ join_lines: join lines with a newline separator. }
+weave join_lines taking lines as List of Text gives Text
+    vary out as empty List of Text
+    vary first as true
+    repeat each line in lines
+        choose
+            when first
+                set first to false
+            otherwise
+                invoke append using out, text{
+}
+        finish choose
+        invoke append using out, line
+    finish repeat
+    give invoke gather using out
+finish weave
+
+note{ list_equal: exact element-wise equality of two text lists. }
+weave list_equal taking x as List of Text, y as List of Text gives Bool
+    vary same as (invoke length using x) is (invoke length using y)
+    vary i as 0
+    repeat while same and i below (invoke length using x)
+        choose
+            when (x at i) differs from (y at i)
+                set same to false
+        finish choose
+        set i to i plus 1
+    finish repeat
+    give same
+finish weave
+
+note{ sir_read_file: read SIR text from a path (empty on failure). }
+weave sir_read_file taking path as Text gives Text
+    choose
+        when invoke file_exists using path
+            give invoke read_text using path
+    finish choose
+    give text{}
+finish weave
+
+note{ sir_trim: strip surrounding spaces and tabs. }
+weave sir_trim taking s as Text gives Text
+    hold n as invoke length using s
+    vary start as 0
+    vary stop as n
+    repeat while start below stop
+        hold c as invoke at using s, start
+        choose
+            when c is text{ }
+                set start to start plus 1
+            when c is text{	}
+                set start to start plus 1
+            otherwise
+                leave repeat
+        finish choose
+    finish repeat
+    repeat while stop above start
+        hold c2 as invoke at using s, stop minus 1
+        choose
+            when c2 is text{ }
+                set stop to stop minus 1
+            when c2 is text{	}
+                set stop to stop minus 1
+            otherwise
+                leave repeat
+        finish choose
+    finish repeat
+    give invoke type_substring using s, start, stop minus start
+finish weave
+
+note{ sir_corpus: the trimmed non-empty lines of the corpus file. }
+weave sir_corpus taking path as Text gives List of Text
+    hold corpus as invoke read_text using path
+    vary line as empty List of Text
+    vary entries as empty List of Text
+    repeat each ch in corpus
+        choose
+            when ch is text{
+}
+                hold entry as invoke sir_trim using (invoke gather using line)
+                choose
+                    when (invoke length using entry) above 0
+                        invoke append using entries, entry
+                finish choose
+                set line to empty List of Text
+            otherwise
+                invoke append using line, ch
+        finish choose
+    finish repeat
+    hold entry as invoke sir_trim using (invoke gather using line)
+    choose
+        when (invoke length using entry) above 0
+            invoke append using entries, entry
+    finish choose
+    give entries
+finish weave
+
+weave sir_register_corpus taking entries as List of Text
+    repeat each entry in entries
+        invoke mod_register using (invoke stem_of_path using entry), entry
+    finish repeat
+finish weave
+
+invoke mod_reset
+hold nargs as invoke argument_count using
+vary mode as text{--write}
+vary real_mode as false
+vary files as empty List of Text
+vary i as 0
+repeat while i below nargs
+    hold arg as invoke argument using i
+    choose
+        when arg is text{--write} or arg is text{--emit}
+            set mode to arg
+        when arg is text{--real}
+            set real_mode to true
+        otherwise
+            invoke append using files, arg
+    finish choose
+    set i to i plus 1
+finish repeat
+choose
+    when (invoke length using files) above 0
+        repeat each f in files
+            choose
+                when invoke sir_lower_file using f, real_mode
+                    choose
+                        when mode is text{--emit}
+                            set sir_lines to empty List of Text
+                            invoke sir_emit using f
+                            invoke sir_print
+                        otherwise
+                            invoke sir_roundtrip using f
+                            show invoke join using text{ROUNDTRIP }, f
+                    finish choose
+            finish choose
+        finish repeat
+    otherwise
+        hold entries as invoke sir_corpus using text{tests/selfhost/ir_corpus.txt}
+        invoke sir_register_corpus using entries
+        repeat each entry in entries
+            choose
+                when invoke sir_lower_file using entry, false
+                    choose
+                        when mode is text{--emit}
+                            set sir_lines to empty List of Text
+                            invoke sir_emit using entry
+                            invoke sir_print
+                        otherwise
+                            vary ok as invoke sir_roundtrip using entry
+                            vary word as text{FAIL}
+                            choose
+                                when ok
+                                    set word to text{ok}
+                            finish choose
+                            show invoke join using text{SIR }, entry, text{ }, word
+                    finish choose
+            finish choose
+        finish repeat
+finish choose
