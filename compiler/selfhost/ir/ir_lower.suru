@@ -6,7 +6,8 @@ note{ Materialization at the binop reproduces the C reference emission order. }
 
 note{ materialize_saved: emit a pending immediate record or slot load and }
 note{ return its new temp. An already-materialized temp is returned as-is. }
-weave materialize_saved taking kind as Text, temp as Int, slot as Text, rec as Map of Text to Text gives Int
+note{ ty is the static type of the value (recorded on the emitted record). }
+weave materialize_saved taking kind as Text, temp as Int, slot as Text, rec as Map of Text to Text, ty as Text gives Int
     choose
         when kind is text{temp}
             give temp
@@ -14,15 +15,18 @@ weave materialize_saved taking kind as Text, temp as Int, slot as Text, rec as M
     hold t as invoke new_temp
     choose
         when kind is text{imm}
-            invoke emit using (invoke instr_with_dest using rec, (invoke temp_text using t))
+            hold tgt as invoke instr_types using rec, text{}, text{}, ty
+            invoke emit using (invoke instr_with_dest using tgt, (invoke temp_text using t))
         otherwise
-            invoke emit using (invoke instr_load using (invoke temp_text using t), slot)
+            hold ld as invoke instr_load using (invoke temp_text using t), slot
+            hold ldt as invoke instr_types using ld, ty, text{}, ty
+            invoke emit using ldt
     finish choose
     give t
 finish weave
 
 weave materialize_expr gives Int
-    hold t as invoke materialize_saved using ir_rkind, ir_rt, ir_rslot, ir_rimm
+    hold t as invoke materialize_saved using ir_rkind, ir_rt, ir_rslot, ir_rimm, ir_rtype
     set ir_rkind to text{temp}
     set ir_rt to t
     give t

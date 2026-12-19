@@ -116,6 +116,26 @@ weave instr_typed taking rec as Map of Text to Text, key as Text, ty as Text giv
     give invoke instr_put using rec, key, ty
 finish weave
 
+note{ instr_types: attach the operand and result static types the verifier }
+note{ checks (the C IrInstr a_type/b_type/dest_type equivalents). Empty }
+note{ type texts leave the field absent. }
+weave instr_types taking rec as Map of Text to Text, aty as Text, bty as Text, dty as Text gives Map of Text to Text
+    vary out as rec
+    choose
+        when (invoke length using aty) above 0
+            set out to invoke instr_typed using out, text{a_type}, aty
+    finish choose
+    choose
+        when (invoke length using bty) above 0
+            set out to invoke instr_typed using out, text{b_type}, bty
+    finish choose
+    choose
+        when (invoke length using dty) above 0
+            set out to invoke instr_typed using out, text{dest_type}, dty
+    finish choose
+    give out
+finish weave
+
 note{ instr_put: insert one field into a record and return the record. }
 note{ Maps are copied on assignment, so every constructor threads the }
 note{ record through the returned value instead of mutating a parameter. }
@@ -347,6 +367,9 @@ weave render_instr taking rec as Map of Text to Text gives Text
     hold args as invoke instr_field using rec, text{args}
     hold imm as invoke instr_field using rec, text{imm}
     hold ty as invoke instr_field using rec, text{ty}
+    hold aty as invoke instr_field using rec, text{a_type}
+    hold bty as invoke instr_field using rec, text{b_type}
+    hold dty as invoke instr_field using rec, text{dest_type}
     vary out as text{  }
     choose
         when op is text{const.i64}
