@@ -749,7 +749,7 @@ weave lower_mutation taking id as Int, op as Text
         invoke append using vals, (invoke temp_text using vt)
         set i to i plus 1
     finish repeat
-    invoke emit using (invoke instr_mutation using (invoke mutation_op using op, prefix), slot, (invoke join_list using vals))
+    invoke emit using (invoke instr_types using (invoke instr_mutation using (invoke mutation_op using op, prefix), slot, (invoke join_list using vals)), ty, text{}, text{})
 finish weave
 
 
