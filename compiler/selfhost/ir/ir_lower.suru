@@ -330,7 +330,7 @@ weave lower_expr taking id as Int
                 when op is text{not}
                     set unty to text{Bool}
             finish choose
-            vary urec as invoke instr_unop using op, (invoke temp_text using opt)
+            vary urec as invoke instr_unop using (invoke unop_name using op), (invoke temp_text using opt)
             set urec to invoke instr_types using urec, oty, text{}, unty
             invoke emit using (invoke instr_with_dest using urec, (invoke temp_text using t))
             set ir_rt to t

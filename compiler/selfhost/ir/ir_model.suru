@@ -59,6 +59,7 @@ vary ir_mod_param_types as empty Map of Text to Text
 vary ir_mod_globals as empty List of Text
 vary ir_mod_global_types as empty Map of Text to Text
 vary ir_mod_global_mutable as empty Map of Text to Bool
+vary ir_mod_header as empty Map of Text to Text
 vary ir_global_mutable as empty Map of Text to Bool
 
 weave ir_reset
@@ -81,6 +82,7 @@ weave ir_reset
     set ir_mod_globals to empty List of Text
     set ir_mod_global_types to empty Map of Text to Text
     set ir_mod_global_mutable to empty Map of Text to Bool
+    set ir_mod_header to empty Map of Text to Text
 finish weave
 
 weave ir_reset_temps
@@ -701,6 +703,15 @@ weave binop_name taking op as Text gives Text
     give op
 finish weave
 
+note{ unop_name: canonical unop name for the dump (C ir_op_name). }
+weave unop_name taking op as Text gives Text
+    choose
+        when op is text{minus}
+            give text{sub}
+    finish choose
+    give op
+finish weave
+
 weave binop_result taking op as Text gives Text
     choose
         when op is text{above} or op is text{below} or op is text{at least} or op is text{at most}
@@ -720,6 +731,7 @@ weave snapshot_fn taking fname as Text
     invoke append using ir_mod_fns, fname
     invoke insert using ir_mod_ret, fname, ir_cur_ret
     invoke insert using ir_mod_order, fname, ir_block_order
+    invoke insert using ir_mod_header, fname, ir_fn_header
     repeat each name in ir_block_order
         hold key as invoke join using fname, text{|}, name
         invoke insert using ir_mod_blocks, key, (invoke get using ir_blocks, name)

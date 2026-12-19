@@ -1,0 +1,41 @@
+note{ SURU self-hosted optimizer: driver. }
+note{ Mirrors C optimize_fn/optimizer_run (compiler/src/optimizer/optimizer.c). }
+note{ Each function runs fold, propagate, dce, const_branch, unreachable }
+note{ repeatedly until none of the changing passes reports a change. The }
+note{ propagation pass's changed flag is intentionally ignored, exactly like }
+note{ the C driver. }
+
+note{ opt_optimize_fn: run the fixpoint loop over one function. }
+weave opt_optimize_fn taking fname as Text
+    vary more as true
+    repeat while more
+        set more to false
+        choose
+            when invoke opt_pass_fold using fname
+                set more to true
+        finish choose
+        invoke opt_pass_propagate using fname
+        choose
+            when invoke opt_pass_dce using fname
+                set more to true
+        finish choose
+        choose
+            when invoke opt_pass_const_branch using fname
+                set more to true
+        finish choose
+        choose
+            when invoke opt_pass_unreachable using fname
+                set more to true
+        finish choose
+    finish repeat
+finish weave
+
+note{ opt_run: optimize every function of the module (level >= 1). }
+weave opt_run taking level as Int
+    choose
+        when level at least 1
+            repeat each fname in ir_mod_fns
+                invoke opt_optimize_fn using fname
+            finish repeat
+    finish choose
+finish weave

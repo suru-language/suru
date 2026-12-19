@@ -238,11 +238,16 @@ weave opt_temp_used taking fname as Text, temp as Text gives Bool
     give used
 finish weave
 
-note{ opt_is_pure: the C instr_has_side_effects complement. Only constants, }
-note{ binop, unop, and load are pure; every other opcode is preserved. }
-weave opt_is_pure taking rec as Map of Text to Text gives Bool
-    hold op as invoke instr_field using rec, text{op}
-    give op is text{const.i64} or op is text{const.bool} or op is text{const.text} or op is text{binop} or op is text{unop} or op is text{load}
+note{ effect_of: effect classification matching C instr_has_side_effects. }
+note{ Only const.i64/const.bool/const.text/binop/unop/load are pure; every }
+note{ other opcode (calls, stores, collections, globals, terminators, }
+note{ process builtins, release/detach) is "effect". }
+weave effect_of taking op as Text gives Text
+    choose
+        when op is text{const.i64} or op is text{const.bool} or op is text{const.text} or op is text{binop} or op is text{unop} or op is text{load}
+            give text{pure}
+    finish choose
+    give text{effect}
 finish weave
 
 note{ opt_make_const_i64: rewrite a record as "dest = const.i64 n". }
