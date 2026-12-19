@@ -1,0 +1,27 @@
+# Self-hosted IR verifier units in compilation order (verifier harness).
+# Consumed by scripts/build-selfhost.sh with MANIFEST=...; paths relative to
+# the repo root. The frontend units lower each corpus program; the verify
+# units then check the structured IR; the driver prints VERIFY/FIXTURE lines.
+compiler/selfhost/lexer/token_model.suru
+compiler/selfhost/lexer/lexer.suru
+compiler/selfhost/parser/parser_model.suru
+compiler/selfhost/parser/parser_state.suru
+compiler/selfhost/parser/parser_expressions.suru
+compiler/selfhost/parser/parser.suru
+compiler/selfhost/semantic/types.suru
+compiler/selfhost/semantic/error_state.suru
+compiler/selfhost/semantic/results.suru
+compiler/selfhost/semantic/modules.suru
+compiler/selfhost/semantic/scopes.suru
+compiler/selfhost/semantic/semantic.suru
+compiler/selfhost/semantic/analyzer.suru
+compiler/selfhost/ir/ir_model.suru
+compiler/selfhost/ir/ir_lower.suru
+compiler/selfhost/verify/verify_model.suru
+compiler/selfhost/verify/verify_structure.suru
+compiler/selfhost/verify/verify_control_flow.suru
+compiler/selfhost/verify/verify_types.suru
+compiler/selfhost/verify/verify_ownership.suru
+compiler/selfhost/verify/verifier.suru
+compiler/selfhost/verify/verify_fixtures.suru
+compiler/selfhost/verify/driver.suru

@@ -1,0 +1,77 @@
+note{ SURU self-hosted IR verifier driver. }
+note{ Verifies the lowered IR of every corpus program and runs the }
+note{ in-memory malformed fixtures. Output is deterministic: one }
+note{ "VERIFY <path> <result>" line per corpus program and one }
+note{ "FIXTURE <name> <expected> <actual>" line per fixture. }
+
+note{ verify_file: resolve, analyse, lower, and verify one program. }
+weave verify_file taking path as Text
+    vary ok as invoke resolve_modules using path
+    choose
+        when ok
+            hold merged as invoke build_merged
+            invoke check_program using merged
+            choose
+                when sem_failed
+                    show invoke join using text{VERIFY }, path, text{ }, sem_error_class
+                otherwise
+                    invoke lower_program using merged
+                    hold valid as invoke verify_module
+                    choose
+                        when valid
+                            show invoke join using text{VERIFY }, path, text{ ok}
+                        otherwise
+                            show invoke join using text{VERIFY }, path, text{ }, vfy_class
+                    finish choose
+            finish choose
+        otherwise
+            show invoke join using text{VERIFY }, path, text{ parse}
+    finish choose
+finish weave
+
+note{ register_verify_modules: corpus-registry mode (stem -> path). }
+weave register_verify_modules taking corpus as List of Text
+    repeat each entry in corpus
+        hold stem as invoke stem_of_path using entry
+        invoke mod_register using stem, entry
+    finish repeat
+finish weave
+
+note{ verify_corpus: read the corpus list, register modules, verify each. }
+weave verify_corpus taking path as Text
+    hold corpus as invoke read_text using path
+    vary line as empty List of Text
+    vary entries as empty List of Text
+    repeat each ch in corpus
+        choose
+            when ch is text{
+}
+                hold joined as invoke gather using line
+                hold entry as invoke trim_text using joined
+                choose
+                    when (invoke length using entry) above 0
+                        invoke append using entries, entry
+                finish choose
+                set line to empty List of Text
+            otherwise
+                invoke append using line, ch
+        finish choose
+    finish repeat
+    hold joined as invoke gather using line
+    hold entry as invoke trim_text using joined
+    choose
+        when (invoke length using entry) above 0
+            invoke append using entries, entry
+    finish choose
+    choose
+        when (invoke length using entries) above 0
+            invoke register_verify_modules using entries
+    finish choose
+    repeat each item in entries
+        invoke verify_file using item
+    finish repeat
+finish weave
+
+invoke mod_reset
+invoke verify_corpus using text{tests/selfhost/ir_corpus.txt}
+invoke run_fixtures

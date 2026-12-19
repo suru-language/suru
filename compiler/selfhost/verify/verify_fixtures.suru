@@ -1,0 +1,273 @@
+note{ SURU self-hosted IR verifier: in-memory malformed fixtures. }
+note{ Each fixture builds a tiny module snapshot directly (no source text), }
+note{ verifies it, and prints "FIXTURE <name> <expected> <actual>". The }
+note{ differential class comparison against the C verifier lands with the }
+note{ SIR reader (milestone M7); until then the gate is accept/reject plus }
+note{ class against these hand-written expectations. }
+
+note{ fixture_add_fn: register a function with its return type. }
+weave fixture_add_fn taking fname as Text, ret as Text
+    invoke append using ir_mod_fns, fname
+    invoke insert using ir_mod_ret, fname, ret
+    invoke insert using ir_mod_order, fname, empty List of Text
+    invoke insert using ir_mod_param_order, fname, empty List of Text
+finish weave
+
+note{ fixture_add_param: register one parameter of a function. }
+weave fixture_add_param taking fname as Text, pname as Text, ptype as Text
+    invoke snapshot_param using fname, pname, ptype
+finish weave
+
+note{ fixture_add_block: register one block of a function in creation order. }
+weave fixture_add_block taking fname as Text, label as Text, instrs as List of Map of Text to Text
+    hold key as invoke join using fname, text{|}, label
+    invoke insert using ir_mod_blocks, key, instrs
+    vary order as empty List of Text
+    choose
+        when invoke contains using ir_mod_order, fname
+            set order to invoke get using ir_mod_order, fname
+    finish choose
+    invoke append using order, label
+    invoke replace using ir_mod_order, fname, order
+finish weave
+
+note{ fixture_add_global: declare one program-scope global. }
+weave fixture_add_global taking gname as Text, gtype as Text, mutable_ as Bool
+    invoke append using ir_mod_globals, gname
+    invoke insert using ir_mod_global_types, gname, gtype
+    invoke insert using ir_mod_global_mutable, gname, mutable_
+finish weave
+
+note{ fixture_report: print the fixture result from the verifier state. }
+weave fixture_report taking name as Text, expected as Text
+    vary actual as text{ok}
+    choose
+        when invoke vfy_failed
+            set actual to vfy_class
+    finish choose
+    show invoke join using text{FIXTURE }, name, text{ }, expected, text{ }, actual
+finish weave
+
+note{ fixture_valid: a minimal valid module must be accepted. }
+weave fixture_valid
+    invoke ir_reset
+    invoke fixture_add_fn using text{f}, text{Int}
+    vary r1 as invoke instr_const_i64 using text{1}
+    set r1 to invoke instr_types using r1, text{}, text{}, text{Int}
+    set r1 to invoke instr_with_dest using r1, text{%t0}
+    vary r2 as invoke instr_ret using text{%t0}
+    set r2 to invoke instr_types using r2, text{Int}, text{}, text{}
+    vary blk as empty List of Map of Text to Text
+    invoke append using blk, r1
+    invoke append using blk, r2
+    invoke fixture_add_block using text{f}, text{entry}, blk
+    invoke verify_module
+    invoke fixture_report using text{valid}, text{ok}
+finish weave
+
+note{ fixture_undefined_temp: an operand temp that is never defined. }
+weave fixture_undefined_temp
+    invoke ir_reset
+    invoke fixture_add_fn using text{f}, text{Nothing}
+    vary r1 as invoke instr_const_i64 using text{1}
+    set r1 to invoke instr_types using r1, text{}, text{}, text{Int}
+    set r1 to invoke instr_with_dest using r1, text{%t0}
+    vary r2 as invoke instr_show using text{%t5}, text{Int}
+    vary r3 as invoke instr_ret_void
+    vary blk as empty List of Map of Text to Text
+    invoke append using blk, r1
+    invoke append using blk, r2
+    invoke append using blk, r3
+    invoke fixture_add_block using text{f}, text{entry}, blk
+    invoke verify_module
+    invoke fixture_report using text{undefined_temp}, text{undefined-temp}
+finish weave
+
+note{ fixture_duplicate_temp: one temp defined by two instructions. }
+weave fixture_duplicate_temp
+    invoke ir_reset
+    invoke fixture_add_fn using text{f}, text{Nothing}
+    vary r1 as invoke instr_const_i64 using text{1}
+    set r1 to invoke instr_types using r1, text{}, text{}, text{Int}
+    set r1 to invoke instr_with_dest using r1, text{%t0}
+    vary r2 as invoke instr_const_i64 using text{2}
+    set r2 to invoke instr_types using r2, text{}, text{}, text{Int}
+    set r2 to invoke instr_with_dest using r2, text{%t0}
+    vary r3 as invoke instr_ret_void
+    vary blk as empty List of Map of Text to Text
+    invoke append using blk, r1
+    invoke append using blk, r2
+    invoke append using blk, r3
+    invoke fixture_add_block using text{f}, text{entry}, blk
+    invoke verify_module
+    invoke fixture_report using text{duplicate_temp}, text{duplicate-temp}
+finish weave
+
+note{ fixture_missing_terminator: a block with no terminator. }
+weave fixture_missing_terminator
+    invoke ir_reset
+    invoke fixture_add_fn using text{f}, text{Nothing}
+    vary r1 as invoke instr_const_i64 using text{1}
+    set r1 to invoke instr_types using r1, text{}, text{}, text{Int}
+    set r1 to invoke instr_with_dest using r1, text{%t0}
+    vary blk as empty List of Map of Text to Text
+    invoke append using blk, r1
+    invoke fixture_add_block using text{f}, text{entry}, blk
+    invoke verify_module
+    invoke fixture_report using text{missing_terminator}, text{missing-terminator}
+finish weave
+
+note{ fixture_bad_branch_target: a branch to a label that does not exist. }
+weave fixture_bad_branch_target
+    invoke ir_reset
+    invoke fixture_add_fn using text{f}, text{Nothing}
+    vary r1 as invoke instr_br using text{nowhere}
+    vary blk as empty List of Map of Text to Text
+    invoke append using blk, r1
+    invoke fixture_add_block using text{f}, text{entry}, blk
+    invoke verify_module
+    invoke fixture_report using text{bad_branch_target}, text{bad-branch-target}
+finish weave
+
+note{ fixture_type_mismatch: a binop whose operand types violate the opcode. }
+weave fixture_type_mismatch
+    invoke ir_reset
+    invoke fixture_add_fn using text{f}, text{Nothing}
+    vary r1 as invoke instr_const_i64 using text{1}
+    set r1 to invoke instr_types using r1, text{}, text{}, text{Int}
+    set r1 to invoke instr_with_dest using r1, text{%t0}
+    vary r2 as invoke instr_const_text using text{x}
+    set r2 to invoke instr_types using r2, text{}, text{}, text{Text}
+    set r2 to invoke instr_with_dest using r2, text{%t1}
+    vary r3 as invoke instr_binop using text{add}, text{%t0}, text{%t1}
+    set r3 to invoke instr_types using r3, text{Int}, text{Text}, text{Int}
+    set r3 to invoke instr_with_dest using r3, text{%t2}
+    vary r4 as invoke instr_ret_void
+    vary blk as empty List of Map of Text to Text
+    invoke append using blk, r1
+    invoke append using blk, r2
+    invoke append using blk, r3
+    invoke append using blk, r4
+    invoke fixture_add_block using text{f}, text{entry}, blk
+    invoke verify_module
+    invoke fixture_report using text{type_mismatch}, text{type-mismatch}
+finish weave
+
+note{ fixture_undefined_global: a global op on an undeclared slot. }
+weave fixture_undefined_global
+    invoke ir_reset
+    invoke fixture_add_fn using text{f}, text{Nothing}
+    vary r1 as invoke instr_global_load using text{%t0}, text{bogus$0}, text{Int}
+    vary r2 as invoke instr_ret_void
+    vary blk as empty List of Map of Text to Text
+    invoke append using blk, r1
+    invoke append using blk, r2
+    invoke fixture_add_block using text{f}, text{entry}, blk
+    invoke verify_module
+    invoke fixture_report using text{undefined_global}, text{undefined-global}
+finish weave
+
+note{ fixture_bad_release: a collection.release on a non-reference type. }
+weave fixture_bad_release
+    invoke ir_reset
+    invoke fixture_add_fn using text{f}, text{Nothing}
+    vary r1 as invoke instr_release using text{x$0}, text{Int}
+    vary r2 as invoke instr_ret_void
+    vary blk as empty List of Map of Text to Text
+    invoke append using blk, r1
+    invoke append using blk, r2
+    invoke fixture_add_block using text{f}, text{entry}, blk
+    invoke verify_module
+    invoke fixture_report using text{bad_release}, text{bad-release}
+finish weave
+
+note{ fixture_bad_signature: a call whose arity does not match the callee. }
+weave fixture_bad_signature
+    invoke ir_reset
+    invoke fixture_add_fn using text{g}, text{Int}
+    invoke fixture_add_param using text{g}, text{a}, text{Int}
+    vary g1 as invoke instr_const_i64 using text{42}
+    set g1 to invoke instr_types using g1, text{}, text{}, text{Int}
+    set g1 to invoke instr_with_dest using g1, text{%t0}
+    vary g2 as invoke instr_ret using text{%t0}
+    set g2 to invoke instr_types using g2, text{Int}, text{}, text{}
+    vary gblk as empty List of Map of Text to Text
+    invoke append using gblk, g1
+    invoke append using gblk, g2
+    invoke fixture_add_block using text{g}, text{entry}, gblk
+    invoke fixture_add_fn using text{f}, text{Nothing}
+    vary f1 as invoke instr_call using text{g}, text{}
+    set f1 to invoke instr_types using f1, text{Int}, text{}, text{Int}
+    set f1 to invoke instr_with_dest using f1, text{%t0}
+    vary f2 as invoke instr_ret_void
+    vary fblk as empty List of Map of Text to Text
+    invoke append using fblk, f1
+    invoke append using fblk, f2
+    invoke fixture_add_block using text{f}, text{entry}, fblk
+    invoke verify_module
+    invoke fixture_report using text{bad_signature}, text{bad-signature}
+finish weave
+
+note{ fixture_bad_return: a typed function that returns no value. }
+weave fixture_bad_return
+    invoke ir_reset
+    invoke fixture_add_fn using text{f}, text{Int}
+    vary r1 as invoke instr_const_i64 using text{1}
+    set r1 to invoke instr_types using r1, text{}, text{}, text{Int}
+    set r1 to invoke instr_with_dest using r1, text{%t0}
+    vary r2 as invoke instr_ret_void
+    vary blk as empty List of Map of Text to Text
+    invoke append using blk, r1
+    invoke append using blk, r2
+    invoke fixture_add_block using text{f}, text{entry}, blk
+    invoke verify_module
+    invoke fixture_report using text{bad_return}, text{bad-return}
+finish weave
+
+note{ fixture_no_entry: a function whose blocks do not include "entry". }
+weave fixture_no_entry
+    invoke ir_reset
+    invoke fixture_add_fn using text{f}, text{Nothing}
+    vary r1 as invoke instr_ret_void
+    vary blk as empty List of Map of Text to Text
+    invoke append using blk, r1
+    invoke fixture_add_block using text{f}, text{start}, blk
+    invoke verify_module
+    invoke fixture_report using text{no_entry}, text{no-entry}
+finish weave
+
+note{ fixture_immutable_global_store: a store to an immutable global. }
+weave fixture_immutable_global_store
+    invoke ir_reset
+    invoke fixture_add_global using text{g}, text{Int}, false
+    invoke fixture_add_fn using text{f}, text{Nothing}
+    vary r1 as invoke instr_const_i64 using text{1}
+    set r1 to invoke instr_types using r1, text{}, text{}, text{Int}
+    set r1 to invoke instr_with_dest using r1, text{%t0}
+    vary r2 as invoke instr_store using text{global.store}, text{g$0}, text{%t0}
+    set r2 to invoke instr_types using r2, text{Int}, text{}, text{}
+    vary r3 as invoke instr_ret_void
+    vary blk as empty List of Map of Text to Text
+    invoke append using blk, r1
+    invoke append using blk, r2
+    invoke append using blk, r3
+    invoke fixture_add_block using text{f}, text{entry}, blk
+    invoke verify_module
+    invoke fixture_report using text{immutable_global_store}, text{immutable-global-store}
+finish weave
+
+note{ run_fixtures: run every in-memory fixture. }
+weave run_fixtures
+    invoke fixture_valid
+    invoke fixture_undefined_temp
+    invoke fixture_duplicate_temp
+    invoke fixture_missing_terminator
+    invoke fixture_bad_branch_target
+    invoke fixture_type_mismatch
+    invoke fixture_undefined_global
+    invoke fixture_bad_release
+    invoke fixture_bad_signature
+    invoke fixture_bad_return
+    invoke fixture_no_entry
+    invoke fixture_immutable_global_store
+finish weave
