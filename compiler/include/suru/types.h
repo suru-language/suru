@@ -75,4 +75,8 @@ SuruType suru_type_value(SuruType type);
 /* Human-readable form, e.g. "List of Map of Text to Int". */
 const char *suru_type_to_string(SuruType type);
 
+/* Parse the canonical spelling back to an interned type. Returns NULL on a
+ * malformed or unknown type name. */
+SuruType suru_type_from_string(const char *text);
+
 #endif /* SURU_TYPES_H */

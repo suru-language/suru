@@ -1,0 +1,125 @@
+note{ SURU self-hosted SIR 1 writer. }
+note{ Serializes the lowered module snapshot (ir_mod_*) to the SIR 1 }
+note{ interchange format. The format is line-oriented and field-oriented so }
+note{ the C and SURU readers share one parser shape: }
+note{   sir 1 }
+note{   source <path> }
+note{   global <slot> <type> <mutable|immutable> }
+note{   fn <name> <ret-type> }
+note{   param <name> <type> }
+note{   block <label> }
+note{   i op=<op> [field=value ...] }
+note{   end }
+note{ Field order is fixed, so the writer never iterates a Map for output. }
+
+note{ sir_escape: escape a text payload so it never contains a raw newline. }
+weave sir_escape taking s as Text gives Text
+    vary out as empty List of Text
+    repeat each c in s
+        choose
+            when c is text{\\}
+                invoke append using out, text{\\\\}
+            when c is text{
+}
+                invoke append using out, text{\n}
+            when c is text{	}
+                invoke append using out, text{\t}
+            otherwise
+                invoke append using out, c
+        finish choose
+    finish repeat
+    give invoke gather using out
+finish weave
+
+note{ sir_field: append one "key=value" pair to the field list. }
+weave sir_field taking fields as List of Text, key as Text, value as Text gives List of Text
+    vary out as fields
+    choose
+        when (invoke length using value) above 0
+            invoke append using out, (invoke join using key, text{=}, value)
+    finish choose
+    give out
+finish weave
+
+note{ sir_instr_line: render one instruction record as a SIR line. }
+weave sir_instr_line taking rec as Map of Text to Text gives Text
+    vary fields as empty List of Text
+    set fields to invoke sir_field using fields, text{op}, (invoke instr_field using rec, text{op})
+    set fields to invoke sir_field using fields, text{dest}, (invoke instr_field using rec, text{dest})
+    set fields to invoke sir_field using fields, text{dest_type}, (invoke instr_field using rec, text{dest_type})
+    set fields to invoke sir_field using fields, text{name}, (invoke instr_field using rec, text{name})
+    set fields to invoke sir_field using fields, text{a}, (invoke instr_field using rec, text{a})
+    set fields to invoke sir_field using fields, text{a_type}, (invoke instr_field using rec, text{a_type})
+    set fields to invoke sir_field using fields, text{b}, (invoke instr_field using rec, text{b})
+    set fields to invoke sir_field using fields, text{b_type}, (invoke instr_field using rec, text{b_type})
+    set fields to invoke sir_field using fields, text{args}, (invoke instr_field using rec, text{args})
+    set fields to invoke sir_field using fields, text{imm}, (invoke sir_escape using (invoke instr_field using rec, text{imm}))
+    set fields to invoke sir_field using fields, text{label}, (invoke instr_field using rec, text{label})
+    set fields to invoke sir_field using fields, text{l1}, (invoke instr_field using rec, text{l1})
+    set fields to invoke sir_field using fields, text{l2}, (invoke instr_field using rec, text{l2})
+    set fields to invoke sir_field using fields, text{slot}, (invoke instr_field using rec, text{slot})
+    set fields to invoke sir_field using fields, text{ty}, (invoke instr_field using rec, text{ty})
+    give invoke join using text{i }, (invoke join_list using fields)
+finish weave
+
+note{ sir_emit: append the whole module as SIR lines into sir_lines. }
+weave sir_emit taking source as Text
+    invoke append using sir_lines, text{sir 1}
+    choose
+        when (invoke length using source) above 0
+            invoke append using sir_lines, (invoke join using text{source }, (invoke sir_escape using source))
+    finish choose
+    repeat each gname in ir_mod_globals
+        hold gty as text{}
+        choose
+            when invoke contains using ir_mod_global_types, gname
+                set gty to invoke get using ir_mod_global_types, gname
+        finish choose
+        vary mut as text{immutable}
+        choose
+            when invoke contains using ir_mod_global_mutable, gname
+                choose
+                    when invoke get using ir_mod_global_mutable, gname
+                        set mut to text{mutable}
+                finish choose
+        finish choose
+        invoke append using sir_lines, (invoke join using text{global }, gname, text{ }, gty, text{ }, mut)
+    finish repeat
+    repeat each fname in ir_mod_fns
+        hold ret as text{Nothing}
+        choose
+            when invoke contains using ir_mod_ret, fname
+                set ret to invoke get using ir_mod_ret, fname
+        finish choose
+        invoke append using sir_lines, (invoke join using text{fn }, fname, text{ }, ret)
+        choose
+            when invoke contains using ir_mod_param_order, fname
+                hold porder as invoke get using ir_mod_param_order, fname
+                repeat each pname in porder
+                    hold pty as text{}
+                    hold pkey as invoke join using fname, text{|}, pname
+                    choose
+                        when invoke contains using ir_mod_param_types, pkey
+                            set pty to invoke get using ir_mod_param_types, pkey
+                    finish choose
+                    invoke append using sir_lines, (invoke join using text{param }, pname, text{ }, pty)
+                finish repeat
+        finish choose
+        choose
+            when invoke contains using ir_mod_order, fname
+                hold order as invoke get using ir_mod_order, fname
+                repeat each label in order
+                    invoke append using sir_lines, (invoke join using text{block }, label)
+                    hold key as invoke join using fname, text{|}, label
+                    choose
+                        when invoke contains using ir_mod_blocks, key
+                            hold instrs as invoke get using ir_mod_blocks, key
+                            repeat each rec in instrs
+                                invoke append using sir_lines, (invoke sir_instr_line using rec)
+                            finish repeat
+                    finish choose
+                finish repeat
+        finish choose
+        invoke append using sir_lines, text{end}
+    finish repeat
+finish weave

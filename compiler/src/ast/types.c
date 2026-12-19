@@ -122,3 +122,81 @@ const char *suru_type_to_string(SuruType type) {
     }
     return buf;
 }
+
+/* ---- type parsing (SIR 1 reader) ---------------------------------- */
+
+static const char *tp_skip(const char *p) {
+    while (*p == ' ' || *p == '\t') p++;
+    return p;
+}
+
+static int tp_consume(const char **pp, const char *word) {
+    const char *p = tp_skip(*pp);
+    size_t n = strlen(word);
+    if (strncmp(p, word, n) != 0) return 0;
+    *pp = p + n;
+    return 1;
+}
+
+static SuruType tp_parse(const char *p, const char **end);
+
+/* element / key / value of the current p, while pp advances past it. */
+static SuruType tp_element(const char **pp) {
+    const char *p = tp_skip(*pp);
+    const char *end = p;
+    SuruType t = tp_parse(p, &end);
+    if (!t) return NULL;
+    *pp = end;
+    return t;
+}
+
+static SuruType tp_parse(const char *p, const char **end) {
+    p = tp_skip(p);
+    if (strncmp(p, "Int", 3) == 0 && !(p[3] && p[3] != ' ')) {
+        *end = p + 3; return TYPE_INT;
+    }
+    if (strncmp(p, "Text", 4) == 0 && !(p[4] && p[4] != ' ')) {
+        *end = p + 4; return TYPE_TEXT;
+    }
+    if (strncmp(p, "Bool", 4) == 0 && !(p[4] && p[4] != ' ')) {
+        *end = p + 4; return TYPE_BOOL;
+    }
+    if (strncmp(p, "Nothing", 7) == 0 && !(p[7] && p[7] != ' ')) {
+        *end = p + 7; return TYPE_NOTHING;
+    }
+    if (strncmp(p, "List of ", 8) == 0) {
+        const char *q = p + 8;
+        SuruType e = tp_element(&q);
+        if (!e) return NULL;
+        *end = q;
+        return suru_type_list(e);
+    }
+    if (strncmp(p, "Set of ", 7) == 0) {
+        const char *q = p + 7;
+        SuruType e = tp_element(&q);
+        if (!e) return NULL;
+        *end = q;
+        return suru_type_set(e);
+    }
+    if (strncmp(p, "Map of ", 7) == 0) {
+        const char *q = p + 7;
+        SuruType k = tp_element(&q);
+        if (!k) return NULL;
+        if (!tp_consume(&q, "to")) return NULL;
+        SuruType v = tp_element(&q);
+        if (!v) return NULL;
+        *end = q;
+        return suru_type_map(k, v);
+    }
+    return NULL;
+}
+
+SuruType suru_type_from_string(const char *text) {
+    if (!text) return NULL;
+    if (strcmp(text, "none") == 0) return NULL;
+    const char *end = NULL;
+    SuruType t = tp_parse(text, &end);
+    if (!t) return NULL;
+    if (*tp_skip(end) != '\0') return NULL;
+    return t;
+}
