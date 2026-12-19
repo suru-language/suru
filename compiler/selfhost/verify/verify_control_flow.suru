@@ -185,23 +185,27 @@ weave compute_dominators taking order as List of Text
                     repeat each j in order
                         hold kj as invoke join using b, text{|}, j
                         choose
-                            when (invoke contains using vfy_doms, kj) and (invoke get using vfy_doms, kj) and j differs from b
-                                vary keep as true
-                                vary any_pred as false
-                                repeat each p in order
-                                    choose
-                                        when keep and invoke pred_has using b, p
-                                            set any_pred to true
-                                            choose
-                                                when not (invoke reach_of using p) or not (invoke dom_pair using p, j)
-                                                    set keep to false
-                                            finish choose
-                                    finish choose
-                                finish repeat
+                            when invoke contains using vfy_doms, kj
+                                hold dom_val as invoke get using vfy_doms, kj
                                 choose
-                                    when not any_pred or not keep
-                                        invoke replace using vfy_doms, kj, false
-                                        set changed to true
+                                    when dom_val and j differs from b
+                                        vary keep as true
+                                        vary any_pred as false
+                                        repeat each p in order
+                                            choose
+                                                when keep and invoke pred_has using b, p
+                                                    set any_pred to true
+                                                    choose
+                                                        when not (invoke reach_of using p) or not (invoke dom_pair using p, j)
+                                                            set keep to false
+                                                    finish choose
+                                            finish choose
+                                        finish repeat
+                                        choose
+                                            when not any_pred or not keep
+                                                invoke replace using vfy_doms, kj, false
+                                                set changed to true
+                                        finish choose
                                 finish choose
                         finish choose
                     finish repeat
