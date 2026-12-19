@@ -1,0 +1,220 @@
+note{ SURU self-hosted IR verifier: module/function orchestration. }
+note{ verify_module walks the module snapshot produced by lowering and runs }
+note{ the structural, control-flow, type, ownership, signature, and return }
+note{ checks. The first failure wins (vfy_class). Mirrors the C ir_verify }
+note{ driver loop (compiler/src/ir/ir.c:1779-2395). }
+
+note{ list_has_text: membership test over a List of Text. }
+weave list_has_text taking items as List of Text, item as Text gives Bool
+    vary found as false
+    repeat each x in items
+        choose
+            when x is item
+                set found to true
+        finish choose
+    finish repeat
+    give found
+finish weave
+
+note{ fn_exists: whether a callee name is in the module. }
+weave fn_exists taking name as Text gives Bool
+    give invoke list_has_text using ir_mod_fns, name
+finish weave
+
+note{ fn_ret_of: the declared return type of a function. }
+weave fn_ret_of taking fname as Text gives Text
+    choose
+        when invoke contains using ir_mod_ret, fname
+            give invoke get using ir_mod_ret, fname
+    finish choose
+    give text{}
+finish weave
+
+note{ param_list_of: the parameter names of a function (empty when none). }
+weave param_list_of taking fname as Text gives List of Text
+    choose
+        when invoke contains using ir_mod_param_order, fname
+            give invoke get using ir_mod_param_order, fname
+    finish choose
+    give empty List of Text
+finish weave
+
+note{ param_type_of: the declared type of one parameter. }
+weave param_type_of taking fname as Text, pname as Text gives Text
+    hold key as invoke join using fname, text{|}, pname
+    choose
+        when invoke contains using ir_mod_param_types, key
+            give invoke get using ir_mod_param_types, key
+    finish choose
+    give text{}
+finish weave
+
+note{ check_call_signature: a call must target a known function with matching }
+note{ arity, argument types, and result type. Mirrors C ir.c:2337-2363. }
+weave check_call_signature taking rec as Map of Text to Text
+    hold op as invoke vfy_op using rec
+    choose
+        when op is text{call}
+            hold name as invoke vfy_name using rec
+            choose
+                when not (invoke fn_exists using name)
+                    invoke vfy_fail using vfy_bad_signature
+                otherwise
+                    hold params as invoke param_list_of using name
+                    hold args as invoke vfy_split_args using (invoke vfy_field using rec, text{args})
+                    choose
+                        when (invoke length using args) differs from (invoke length using params)
+                            invoke vfy_fail using vfy_bad_signature
+                    finish choose
+                    vary pi as 0
+                    repeat while pi below (invoke length using args) and pi below (invoke length using params)
+                        hold arg as args at pi
+                        hold ptype as invoke param_type_of using name, (params at pi)
+                        invoke check_arg_def_type using arg, ptype
+                        set pi to pi plus 1
+                    finish repeat
+                    hold dty as invoke vfy_field using rec, text{dest_type}
+                    hold rty as invoke fn_ret_of using name
+                    choose
+                        when (invoke length using dty) above 0 and (invoke length using rty) above 0 and rty differs from text{Nothing} and dty differs from rty
+                            invoke vfy_fail using vfy_bad_signature
+                    finish choose
+            finish choose
+    finish choose
+finish weave
+
+note{ check_return: a ret must match the function signature. Mirrors C }
+note{ ir.c:2364-2383. A Nothing function returns no value; a typed function }
+note{ returns a value of the declared type. }
+weave check_return taking rec as Map of Text to Text
+    hold op as invoke vfy_op using rec
+    choose
+        when op is text{ret}
+            hold a as invoke vfy_field using rec, text{a}
+            hold rty as vfy_ret
+            choose
+                when rty is text{Nothing} or (invoke length using rty) is 0
+                    choose
+                        when invoke vfy_is_temp using a
+                            invoke vfy_fail using vfy_bad_return
+                    finish choose
+                otherwise
+                    choose
+                        when not (invoke vfy_is_temp using a)
+                            invoke vfy_fail using vfy_bad_return
+                    finish choose
+                    choose
+                        when invoke vfy_is_temp using a
+                            hold aty as invoke vfy_field using rec, text{a_type}
+                            choose
+                                when (invoke length using aty) above 0 and aty differs from rty
+                                    invoke vfy_fail using vfy_bad_return
+                            finish choose
+                    finish choose
+            finish choose
+    finish choose
+finish weave
+
+note{ reset_fn_state: clear the per-function verification state. }
+weave reset_fn_state
+    set vfy_def_block to empty Map of Text to Int
+    set vfy_def_idx to empty Map of Text to Int
+    set vfy_def_type to empty Map of Text to Text
+    set vfy_block_index to empty Map of Text to Int
+    set vfy_order to empty List of Text
+    set vfy_nblocks to 0
+    set vfy_reach to empty Map of Text to Bool
+    set vfy_pred to empty Map of Text to List of Text
+    set vfy_doms to empty Map of Text to Bool
+finish weave
+
+note{ structural_pass: terminators and the entry block for every block. }
+weave structural_pass taking fname as Text, order as List of Text
+    repeat each label in order
+        hold instrs as invoke blocks_of using fname, label
+        invoke verify_block_terminators using label, instrs
+    finish repeat
+    invoke check_entry_exists using order
+finish weave
+
+note{ def_pass: record one temp definition per instruction. }
+weave def_pass taking fname as Text, order as List of Text
+    vary bi as 0
+    repeat each label in order
+        hold instrs as invoke blocks_of using fname, label
+        vary k as 0
+        repeat while k below (invoke length using instrs)
+            invoke record_temp_def using (instrs at k), bi, k
+            set k to k plus 1
+        finish repeat
+        set bi to bi plus 1
+    finish repeat
+finish weave
+
+note{ instruction_pass: the per-instruction type/ownership/signature/return }
+note{ checks, in C order (generic temp use first, then opcode rules). }
+weave instruction_pass taking fname as Text, order as List of Text
+    vary bi as 0
+    repeat each label in order
+        hold instrs as invoke blocks_of using fname, label
+        vary k as 0
+        repeat while k below (invoke length using instrs)
+            hold rec as instrs at k
+            hold aty as invoke vfy_field using rec, text{a_type}
+            hold bty as invoke vfy_field using rec, text{b_type}
+            invoke check_temp_use using (invoke vfy_field using rec, text{a}), aty, bi, k
+            invoke check_temp_use using (invoke vfy_field using rec, text{b}), bty, bi, k
+            vary argi as invoke vfy_split_args using (invoke vfy_field using rec, text{args})
+            repeat each arg in argi
+                invoke check_temp_use using arg, text{}, bi, k
+            finish repeat
+            invoke check_instr_types using rec
+            invoke check_ownership using rec
+            invoke check_br_cond_bool using rec
+            invoke check_call_signature using rec
+            invoke check_return using rec
+            set k to k plus 1
+        finish repeat
+        set bi to bi plus 1
+    finish repeat
+finish weave
+
+note{ verify_function: verify one function of the module snapshot. }
+weave verify_function taking fname as Text
+    invoke reset_fn_state
+    set vfy_fn to fname
+    vary order as empty List of Text
+    choose
+        when invoke contains using ir_mod_order, fname
+            set order to invoke get using ir_mod_order, fname
+    finish choose
+    set vfy_order to order
+    vary rty as text{Nothing}
+    choose
+        when invoke contains using ir_mod_ret, fname
+            set rty to invoke get using ir_mod_ret, fname
+    finish choose
+    set vfy_ret to rty
+    invoke index_blocks using order
+    invoke verify_unique_labels using order
+    invoke structural_pass using fname, order
+    invoke def_pass using fname, order
+    invoke check_branch_targets using fname, order
+    invoke compute_preds using fname, order
+    invoke compute_reach using order
+    invoke compute_dominators using order
+    invoke instruction_pass using fname, order
+finish weave
+
+note{ verify_module: verify every function; true when the IR is valid. }
+weave verify_module gives Bool
+    invoke vfy_reset
+    repeat each fname in ir_mod_fns
+        invoke verify_function using fname
+        choose
+            when invoke vfy_failed
+                give false
+        finish choose
+    finish repeat
+    give true
+finish weave
