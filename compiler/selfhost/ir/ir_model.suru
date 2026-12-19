@@ -141,7 +141,12 @@ note{ Maps are copied on assignment, so every constructor threads the }
 note{ record through the returned value instead of mutating a parameter. }
 weave instr_put taking rec as Map of Text to Text, key as Text, value as Text gives Map of Text to Text
     vary out as rec
-    invoke insert using out, key, value
+    choose
+        when invoke contains using out, key
+            invoke replace using out, key, value
+        otherwise
+            invoke insert using out, key, value
+    finish choose
     give out
 finish weave
 

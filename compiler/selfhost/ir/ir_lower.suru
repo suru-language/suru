@@ -257,7 +257,7 @@ weave lower_expr taking id as Int
             hold t as invoke new_temp
             hold bop as invoke node_op using id
             hold rrt2 as invoke binop_result using bop
-            hold brec as invoke instr_binop using (invoke binop_name using bop), (invoke temp_text using lt), (invoke temp_text using rt)
+            vary brec as invoke instr_binop using (invoke binop_name using bop), (invoke temp_text using lt), (invoke temp_text using rt)
             set brec to invoke instr_types using brec, lty, rty, rrt2
             invoke emit using (invoke instr_with_dest using brec, (invoke temp_text using t))
             set ir_rt to t
@@ -276,7 +276,7 @@ weave lower_expr taking id as Int
                         when invoke contains using ir_fn_ret, name
                             set cty to invoke get using ir_fn_ret, name
                     finish choose
-                    hold crec as invoke instr_call using name, args
+                    vary crec as invoke instr_call using name, args
                     set crec to invoke instr_types using crec, cty, text{}, cty
                     invoke emit using (invoke instr_with_dest using crec, (invoke temp_text using t))
                     set ir_rt to t
@@ -288,7 +288,7 @@ weave lower_expr taking id as Int
             hold t as invoke new_temp
             hold elem as invoke infer_type using (invoke node_child using id, 0)
             hold ty as invoke join using text{List of }, elem
-            hold mrec as invoke instr_make using text{list.make}, ty, parts
+            vary mrec as invoke instr_make using text{list.make}, ty, parts
             set mrec to invoke instr_types using mrec, elem, text{}, ty
             invoke emit using (invoke instr_with_dest using mrec, (invoke temp_text using t))
             set ir_rt to t
@@ -299,7 +299,7 @@ weave lower_expr taking id as Int
             hold t as invoke new_temp
             hold selem as invoke infer_type using (invoke node_child using id, 0)
             hold sty as invoke join using text{Set of }, selem
-            hold srec as invoke instr_make using text{set.make}, sty, sparts
+            vary srec as invoke instr_make using text{set.make}, sty, sparts
             set srec to invoke instr_types using srec, selem, text{}, sty
             invoke emit using (invoke instr_with_dest using srec, (invoke temp_text using t))
             set ir_rt to t
@@ -312,7 +312,7 @@ weave lower_expr taking id as Int
             hold mkt as invoke infer_type using (invoke node_child using ent, 0)
             hold mvt as invoke infer_type using (invoke node_child using ent, 1)
             hold mty as invoke join using text{Map of }, mkt, text{ to }, mvt
-            hold mrec2 as invoke instr_make using text{map.make}, mty, mparts
+            vary mrec2 as invoke instr_make using text{map.make}, mty, mparts
             set mrec2 to invoke instr_types using mrec2, mkt, mvt, mty
             invoke emit using (invoke instr_with_dest using mrec2, (invoke temp_text using t))
             set ir_rt to t
@@ -330,7 +330,7 @@ weave lower_expr taking id as Int
                 when op is text{not}
                     set unty to text{Bool}
             finish choose
-            hold urec as invoke instr_unop using op, (invoke temp_text using opt)
+            vary urec as invoke instr_unop using op, (invoke temp_text using opt)
             set urec to invoke instr_types using urec, oty, text{}, unty
             invoke emit using (invoke instr_with_dest using urec, (invoke temp_text using t))
             set ir_rt to t
@@ -347,7 +347,7 @@ weave lower_expr taking id as Int
             hold it as invoke materialize_expr
             hold t as invoke new_temp
             hold aty2 as invoke type_element_of using ct
-            hold irec as invoke instr_binary using text{list.at}, (invoke temp_text using ctemp), (invoke temp_text using it)
+            vary irec as invoke instr_binary using text{list.at}, (invoke temp_text using ctemp), (invoke temp_text using it)
             set irec to invoke instr_types using irec, ct, ity, aty2
             invoke emit using (invoke instr_with_dest using irec, (invoke temp_text using t))
             set ir_rt to t
@@ -364,7 +364,7 @@ weave lower_expr taking id as Int
                 when pf is text{Map}
                     set mop to text{map.make}
             finish choose
-            hold erec as invoke instr_make using mop, ty, text{}
+            vary erec as invoke instr_make using mop, ty, text{}
             choose
                 when pf is text{Map}
                     set erec to invoke instr_types using erec, (invoke type_key using ty), (invoke type_value using ty), ty
@@ -446,7 +446,7 @@ weave lower_stmt taking id as Int
                     set ir_local_slot to ir_local_slot plus 1
                     invoke insert using ir_locals, name, slot
                     invoke insert using ir_local_types, name, ty
-                    hold srec as invoke instr_store using text{store}, (invoke slot_text using name, slot), (invoke temp_text using t)
+                    vary srec as invoke instr_store using text{store}, (invoke slot_text using name, slot), (invoke temp_text using t)
                     set srec to invoke instr_types using srec, ty, text{}, text{}
                     invoke emit using srec
                     choose
@@ -465,7 +465,7 @@ weave lower_stmt taking id as Int
                         when s below 0
                             set s to invoke new_slot using name, ty
                     finish choose
-                    hold grec as invoke instr_store using text{global.init}, (invoke slot_text using name, s), (invoke temp_text using t)
+                    vary grec as invoke instr_store using text{global.init}, (invoke slot_text using name, s), (invoke temp_text using t)
                     set grec to invoke instr_types using grec, ty, text{}, text{}
                     invoke emit using grec
                     choose
@@ -481,12 +481,12 @@ weave lower_stmt taking id as Int
             hold t as invoke materialize_expr
             choose
                 when invoke contains using ir_locals, name
-                    hold asrec as invoke instr_store using text{store}, (invoke slot_text using name, (invoke get using ir_locals, name)), (invoke temp_text using t)
+                    vary asrec as invoke instr_store using text{store}, (invoke slot_text using name, (invoke get using ir_locals, name)), (invoke temp_text using t)
                     set asrec to invoke instr_types using asrec, aty, text{}, text{}
                     invoke emit using asrec
                 otherwise
                     hold s as invoke slot_of using name
-                    hold asrec2 as invoke instr_store using text{global.store}, (invoke slot_text using name, s), (invoke temp_text using t)
+                    vary asrec2 as invoke instr_store using text{global.store}, (invoke slot_text using name, s), (invoke temp_text using t)
                     set asrec2 to invoke instr_types using asrec2, aty, text{}, text{}
                     invoke emit using asrec2
             finish choose
@@ -505,7 +505,7 @@ weave lower_stmt taking id as Int
                     hold rty as ir_rtype
                     hold t3 as invoke materialize_expr
                     invoke release_all_scopes
-                    hold rr as invoke instr_ret using (invoke temp_text using t3)
+                    vary rr as invoke instr_ret using (invoke temp_text using t3)
                     set rr to invoke instr_types using rr, rty, text{}, text{}
                     invoke emit using rr
                 otherwise
@@ -763,23 +763,30 @@ weave lower_builtin taking id as Int, name as Text
     choose
         when name is text{length}
             invoke lower_expr using (kids at 0)
+            hold cty as ir_rtype
             hold a as invoke materialize_expr
             hold t as invoke new_temp
-            invoke emit using (invoke instr_with_dest using (invoke instr_unary using text{collection.len}, (invoke temp_text using a)), (invoke temp_text using t))
+            vary rec as invoke instr_unary using text{collection.len}, (invoke temp_text using a)
+            set rec to invoke instr_types using rec, cty, text{}, text{Int}
+            invoke emit using (invoke instr_with_dest using rec, (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to text{Int}
         when name is text{get}
             invoke lower_expr using (kids at 0)
-            hold c as invoke materialize_expr
             hold cty as ir_rtype
+            hold c as invoke materialize_expr
             invoke lower_expr using (kids at 1)
+            hold kty as ir_rtype
             hold k as invoke materialize_expr
             hold t as invoke new_temp
-            invoke emit using (invoke instr_with_dest using (invoke instr_binary using text{map.get}, (invoke temp_text using c), (invoke temp_text using k)), (invoke temp_text using t))
+            hold vty as invoke type_value_of using cty
+            vary rec as invoke instr_binary using text{map.get}, (invoke temp_text using c), (invoke temp_text using k)
+            set rec to invoke instr_types using rec, cty, kty, vty
+            invoke emit using (invoke instr_with_dest using rec, (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
-            set ir_rtype to invoke type_value_of using cty
+            set ir_rtype to vty
         when name is text{join}
             invoke lower_expr using (kids at 0)
             vary ak as ir_rkind
@@ -793,10 +800,13 @@ weave lower_builtin taking id as Int, name as Text
                 hold bt2 as ir_rt
                 hold bw as ir_rslot
                 hold bimm as ir_rimm
-                hold at2 as invoke materialize_saved using ak, acc, aw, aimm
-                hold bt as invoke materialize_saved using bk, bt2, bw, bimm
+                hold bty as ir_rtype
+                hold at2 as invoke materialize_saved using ak, acc, aw, aimm, text{Text}
+                hold bt as invoke materialize_saved using bk, bt2, bw, bimm, bty
                 hold t as invoke new_temp
-                invoke emit using (invoke instr_with_dest using (invoke instr_binary using text{text.join}, (invoke temp_text using at2), (invoke temp_text using bt)), (invoke temp_text using t))
+                vary rec as invoke instr_binary using text{text.join}, (invoke temp_text using at2), (invoke temp_text using bt)
+                set rec to invoke instr_types using rec, text{Text}, text{Text}, text{Text}
+                invoke emit using (invoke instr_with_dest using rec, (invoke temp_text using t))
                 set ak to text{temp}
                 set acc to t
                 set aw to text{}
@@ -808,21 +818,21 @@ weave lower_builtin taking id as Int, name as Text
             set ir_rtype to text{Text}
         when name is text{text_of}
             invoke lower_expr using (kids at 0)
-            hold a as invoke materialize_expr
             hold aty as ir_rtype
+            hold a as invoke materialize_expr
             hold t as invoke new_temp
-            vary trec as invoke instr_unary using text{text.of}, (invoke temp_text using a)
-            set trec to invoke instr_typed using trec, text{dest_type}, text{Text}
-            set trec to invoke instr_typed using trec, text{a_type}, aty
-            invoke emit using (invoke instr_with_dest using trec, (invoke temp_text using t))
+            vary rec as invoke instr_unary using text{text.of}, (invoke temp_text using a)
+            set rec to invoke instr_types using rec, aty, text{}, text{Text}
+            invoke emit using (invoke instr_with_dest using rec, (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to text{Text}
         when name is text{at}
             invoke lower_expr using (kids at 0)
-            hold c as invoke materialize_expr
             hold cty as ir_rtype
+            hold c as invoke materialize_expr
             invoke lower_expr using (kids at 1)
+            hold kty as ir_rtype
             hold k as invoke materialize_expr
             hold t as invoke new_temp
             vary at_op as text{list.at}
@@ -830,60 +840,79 @@ weave lower_builtin taking id as Int, name as Text
                 when cty is text{Text}
                     set at_op to text{text.at}
             finish choose
-            invoke emit using (invoke instr_with_dest using (invoke instr_binary using at_op, (invoke temp_text using c), (invoke temp_text using k)), (invoke temp_text using t))
+            hold ety as invoke type_element_of using cty
+            vary rec as invoke instr_binary using at_op, (invoke temp_text using c), (invoke temp_text using k)
+            set rec to invoke instr_types using rec, cty, kty, ety
+            invoke emit using (invoke instr_with_dest using rec, (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
-            set ir_rtype to invoke type_element_of using cty
+            set ir_rtype to ety
         when name is text{gather}
             invoke lower_expr using (kids at 0)
+            hold aty as ir_rtype
             hold a as invoke materialize_expr
             hold t as invoke new_temp
-            invoke emit using (invoke instr_with_dest using (invoke instr_unary using text{text.gather}, (invoke temp_text using a)), (invoke temp_text using t))
+            vary rec as invoke instr_unary using text{text.gather}, (invoke temp_text using a)
+            set rec to invoke instr_types using rec, aty, text{}, text{Text}
+            invoke emit using (invoke instr_with_dest using rec, (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to text{Text}
         when name is text{read_text}
             invoke lower_expr using (kids at 0)
+            hold aty as ir_rtype
             hold a as invoke materialize_expr
             hold t as invoke new_temp
-            invoke emit using (invoke instr_with_dest using (invoke instr_unary using text{text.read}, (invoke temp_text using a)), (invoke temp_text using t))
+            vary rec as invoke instr_unary using text{text.read}, (invoke temp_text using a)
+            set rec to invoke instr_types using rec, aty, text{}, text{Text}
+            invoke emit using (invoke instr_with_dest using rec, (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to text{Text}
         when name is text{sorted}
             invoke lower_expr using (kids at 0)
-            hold a as invoke materialize_expr
             hold cty as ir_rtype
+            hold a as invoke materialize_expr
             hold t as invoke new_temp
-            invoke emit using (invoke instr_with_dest using (invoke instr_unary using text{set.sorted}, (invoke temp_text using a)), (invoke temp_text using t))
+            hold lty as invoke join using text{List of }, (invoke type_element_of using cty)
+            vary rec as invoke instr_unary using text{set.sorted}, (invoke temp_text using a)
+            set rec to invoke instr_types using rec, cty, text{}, lty
+            invoke emit using (invoke instr_with_dest using rec, (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
-            set ir_rtype to invoke join using text{List of }, (invoke type_element_of using cty)
+            set ir_rtype to lty
         when name is text{sorted_keys}
             invoke lower_expr using (kids at 0)
-            hold a as invoke materialize_expr
             hold cty as ir_rtype
+            hold a as invoke materialize_expr
             hold t as invoke new_temp
-            invoke emit using (invoke instr_with_dest using (invoke instr_unary using text{map.sorted_keys}, (invoke temp_text using a)), (invoke temp_text using t))
+            hold lty as invoke join using text{List of }, (invoke type_key using cty)
+            vary rec as invoke instr_unary using text{map.sorted_keys}, (invoke temp_text using a)
+            set rec to invoke instr_types using rec, cty, text{}, lty
+            invoke emit using (invoke instr_with_dest using rec, (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
-            set ir_rtype to invoke join using text{List of }, (invoke type_element_of using cty)
+            set ir_rtype to lty
         when name is text{union} or name is text{intersection} or name is text{difference}
             invoke lower_expr using (kids at 0)
-            hold a as invoke materialize_expr
             hold aty as ir_rtype
+            hold a as invoke materialize_expr
             invoke lower_expr using (kids at 1)
+            hold bty as ir_rtype
             hold b as invoke materialize_expr
             hold t as invoke new_temp
-            invoke emit using (invoke instr_with_dest using (invoke instr_binary using (invoke join using text{set.}, name), (invoke temp_text using a), (invoke temp_text using b)), (invoke temp_text using t))
+            vary rec as invoke instr_binary using (invoke join using text{set.}, name), (invoke temp_text using a), (invoke temp_text using b)
+            set rec to invoke instr_types using rec, aty, bty, aty
+            invoke emit using (invoke instr_with_dest using rec, (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to aty
         when name is text{contains}
             invoke lower_expr using (kids at 0)
-            hold c as invoke materialize_expr
             hold cty as ir_rtype
+            hold c as invoke materialize_expr
             invoke lower_expr using (kids at 1)
+            hold kty as ir_rtype
             hold k as invoke materialize_expr
             hold t as invoke new_temp
             vary op as text{set.contains}
@@ -891,38 +920,51 @@ weave lower_builtin taking id as Int, name as Text
                 when (invoke type_prefix_text using cty) is text{Map}
                     set op to text{map.contains}
             finish choose
-            invoke emit using (invoke instr_with_dest using (invoke instr_binary using op, (invoke temp_text using c), (invoke temp_text using k)), (invoke temp_text using t))
+            vary rec as invoke instr_binary using op, (invoke temp_text using c), (invoke temp_text using k)
+            set rec to invoke instr_types using rec, cty, kty, text{Bool}
+            invoke emit using (invoke instr_with_dest using rec, (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to text{Bool}
         when name is text{argument_count}
             hold t as invoke new_temp
-            invoke emit using (invoke instr_with_dest using (invoke instr_new using text{args.count}), (invoke temp_text using t))
+            vary rec as invoke instr_types using (invoke instr_new using text{args.count}), text{}, text{}, text{Int}
+            invoke emit using (invoke instr_with_dest using rec, (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to text{Int}
         when name is text{argument}
             invoke lower_expr using (kids at 0)
+            hold aty as ir_rtype
             hold a as invoke materialize_expr
             hold t as invoke new_temp
-            invoke emit using (invoke instr_with_dest using (invoke instr_unary using text{args.arg}, (invoke temp_text using a)), (invoke temp_text using t))
+            vary rec as invoke instr_unary using text{args.arg}, (invoke temp_text using a)
+            set rec to invoke instr_types using rec, aty, text{}, text{Text}
+            invoke emit using (invoke instr_with_dest using rec, (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to text{Text}
         when name is text{fail_with}
             invoke lower_expr using (kids at 0)
+            hold aty as ir_rtype
             hold a as invoke materialize_expr
             invoke lower_expr using (kids at 1)
+            hold bty as ir_rtype
             hold b as invoke materialize_expr
-            invoke emit using (invoke instr_fail_with using (invoke temp_text using a), (invoke temp_text using b))
+            vary rec as invoke instr_fail_with using (invoke temp_text using a), (invoke temp_text using b)
+            set rec to invoke instr_types using rec, aty, bty, text{}
+            invoke emit using rec
             set ir_rt to 0 minus 1
             set ir_rkind to text{temp}
             set ir_rtype to text{Nothing}
         when name is text{file_exists}
             invoke lower_expr using (kids at 0)
+            hold aty as ir_rtype
             hold a as invoke materialize_expr
             hold t as invoke new_temp
-            invoke emit using (invoke instr_with_dest using (invoke instr_unary using text{file.exists}, (invoke temp_text using a)), (invoke temp_text using t))
+            vary rec as invoke instr_unary using text{file.exists}, (invoke temp_text using a)
+            set rec to invoke instr_types using rec, aty, text{}, text{Bool}
+            invoke emit using (invoke instr_with_dest using rec, (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to text{Bool}
