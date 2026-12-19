@@ -192,6 +192,12 @@ add_test(NAME selfhost_verify
 set_tests_properties(selfhost_verify PROPERTIES
     ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru")
 
+# ---- 0.9 self-hosted IR optimizer harness ----------------------------
+add_test(NAME selfhost_opt
+         COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-selfhost-opt.sh)
+set_tests_properties(selfhost_opt PROPERTIES
+    ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru")
+
 # ---- 0.4 runtime memory tests (sanitized where available) -----------
 include(CheckCSourceCompiles)
 check_c_source_compiles("int main(void){return 0;}" SURU_HAVE_SANITIZE)
