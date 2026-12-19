@@ -16,6 +16,20 @@ All notable changes to SURU will be documented in this file.
 - Self-hosted pipeline stage status contract and exit-code table
   (`compiler/selfhost/semantic/error_state.suru`,
   `docs/compiler/selfhost-pipeline-0.9.md`).
+- SIR 1 interchange: a versioned, field-oriented, line-oriented text format
+  carrying a whole IR module (globals, typed instructions, escaped payloads).
+  Self-hosted writer (`compiler/selfhost/sir/writer.suru`) and readers
+  (SURU `reader.suru` + C `compiler/src/sir/sir.c`). New CLI: `suru sir-dump`
+  (read -> verify -> dump), `suru sir-verify` (print `OK`/`ERR <class>`), and
+  `suru sir-build` (read -> verify -> optimize -> verify -> backend -> link,
+  never touching the C front end). `docs/ir/sir-interchange-1.md`,
+  `scripts/check-selfhost-sir.sh` (CTest `selfhost_sir`: 54-program round-trip
+  + C-read equivalence + emit determinism, 15 malformed fixtures rejected) and
+  `scripts/check-selfhost-native.sh` (CTest `selfhost_native`: every corpus
+  program builds from SIR at `-O0`/`-O1` and behaves identically to
+  `suru build`). SIR deliberately omits source `line` numbers, so SIR-built
+  runtime diagnostics report line 0; the native gate normalises the location
+  prefix.
 
 ### Changed
 
