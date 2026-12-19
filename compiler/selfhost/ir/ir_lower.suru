@@ -664,8 +664,8 @@ weave lower_each taking id as Int
     hold t_b as invoke new_temp
     invoke emit using (invoke instr_types using (invoke instr_load using (invoke temp_text using t_b), snap), text{}, text{}, ty)
     hold elem_t as invoke new_temp
-    invoke emit using (invoke instr_types using (invoke instr_with_dest using (invoke instr_binary using at_op, (invoke temp_text using t_b), (invoke temp_text using t_a)), (invoke temp_text using elem_t)), ty, text{Int}, elem_t)
-    invoke emit using (invoke instr_types using (invoke instr_store using text{store}, (invoke slot_text using vname, vslot), (invoke temp_text using elem_t)), elem_t, text{}, text{})
+    invoke emit using (invoke instr_types using (invoke instr_with_dest using (invoke instr_binary using at_op, (invoke temp_text using t_b), (invoke temp_text using t_a)), (invoke temp_text using elem_t)), ty, text{Int}, vtype)
+    invoke emit using (invoke instr_types using (invoke instr_store using text{store}, (invoke slot_text using vname, vslot), (invoke temp_text using elem_t)), vtype, text{}, text{})
     invoke append using ir_continue_labels, step_b
     invoke append using ir_exit_labels, exit_b
     hold kids as invoke node_children using id
