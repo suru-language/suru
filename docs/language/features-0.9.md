@@ -18,6 +18,9 @@ Labels: **Implemented** - **Partial** - **Designed** - **Deferred**
 | SURU lexer/parser support | - | Four reserved words, builtin call names |
 | SURU IR lowering for process builtins | - | Byte-identical canonical IR on the corpus |
 | Stage status contract | - | `stage_status`/`stage_exit_code` in `error_state.suru` |
+| SIR 1 interchange | - | Self-hosted writer + C/SURU readers (`docs/ir/sir-interchange-1.md`) |
+| SIR CLI | - | `suru sir-dump` / `sir-verify` / `sir-build` |
+| Native gate from SIR | - | All 54 corpus programs build from SIR at `-O0`/`-O1` and behave identically to `suru build` |
 
 ## Partial
 
