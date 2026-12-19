@@ -287,15 +287,16 @@ weave sir_read taking text as Text gives Bool
                 set ir_mod_source to invoke sir_unescape using rest
             when head is text{global}
                 choose
-                    when (invoke length using tokens) is 4
+                    when (invoke length using tokens) is 5
                         hold gslot as tokens at 1
-                        hold gty as invoke sir_unescape using (tokens at 2)
+                        hold gname as tokens at 2
+                        hold gty as invoke sir_unescape using (tokens at 3)
                         vary gm as false
                         choose
-                            when (tokens at 3) is text{mutable}
+                            when (tokens at 4) is text{mutable}
                                 set gm to true
                         finish choose
-                        invoke sir_add_global using gslot, gty, gm
+                        invoke sir_add_global using gslot, gname, gty, gm
                     otherwise
                         set sir_error to text{bad-global}
                 finish choose

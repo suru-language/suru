@@ -123,7 +123,13 @@ weave sir_emit taking source as Text
                         set mut to text{mutable}
                 finish choose
         finish choose
-        invoke append using sir_lines, (invoke join using text{global }, gname, text{ }, (invoke sir_escape using gty), text{ }, mut)
+        vary gslot as gname
+        hold gnum as invoke slot_of using gname
+        choose
+            when gnum at least 0
+                set gslot to invoke slot_text using gname, gnum
+        finish choose
+        invoke append using sir_lines, (invoke join using text{global }, gslot, text{ }, gname, text{ }, (invoke sir_escape using gty), text{ }, mut)
     finish repeat
     repeat each fname in invoke sir_fn_names
         vary ret as text{Nothing}

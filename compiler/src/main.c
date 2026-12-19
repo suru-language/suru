@@ -136,8 +136,7 @@ static int cmd_check(const char *path) {
 }
 
 /* Compile: front end -> IR -> object -> native executable.
- * Output executable path: derived from source (dir/<base>) unless -o given. */
-static int cmd_build(const char *path, const char *out_override, int opt_level) {
+ * Output executable path: derived from source (dir/<base>) unless -o given. */static int cmd_build(const char *path, const char *out_override, int opt_level) {
     /* 1. front end through verified IR */
     char *modules_error = NULL;
     AstNode *program = modules_load_program(path, &modules_error);

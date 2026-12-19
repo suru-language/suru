@@ -119,9 +119,32 @@ weave sir_add_instr taking rec as Map of Text to Text
     finish choose
 finish weave
 
-note{ sir_add_global: declare a program-scope slot. }
-weave sir_add_global taking slot as Text, ty as Text, mutable_ as Bool
-    invoke append using ir_mod_globals, slot
-    invoke insert using ir_mod_global_types, slot, ty
-    invoke insert using ir_mod_global_mutable, slot, mutable_
+note{ sir_add_global: declare a program-scope slot (slot "name$idx"). }
+note{ The snapshot tables are keyed by the plain name, matching lowering }
+note{ and the verifier. }
+weave sir_add_global taking slot as Text, name as Text, ty as Text, mutable_ as Bool
+    invoke append using ir_mod_globals, name
+    invoke insert using ir_mod_global_types, name, ty
+    invoke insert using ir_mod_global_mutable, name, mutable_
+    choose
+        when (invoke length using slot) above 0
+            vary s as invoke slot_of using name
+            choose
+                when s below 0
+                    vary idx as 0
+                    hold n as invoke length using slot
+                    vary j as 0
+                    repeat while j below n
+                        choose
+                            when (invoke at using slot, j) is text{$}
+                                set idx to j
+                        finish choose
+                        set j to j plus 1
+                    finish repeat
+                    choose
+                        when idx above 0
+                            invoke new_slot using name, ty
+                    finish choose
+            finish choose
+    finish choose
 finish weave
