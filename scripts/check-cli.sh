@@ -50,6 +50,44 @@ if [ "$out" != "cli ok" ]; then
     fail=1
 fi
 
+cat > "$TMP/ok.sir" <<'EOF'
+sir 1
+fn _suru_entry Nothing
+block entry
+i op=const.text dest=%t0 dest_type=Text imm=cli\sok
+i op=show a=%t0 a_type=Text
+i op=ret
+end
+EOF
+cat > "$TMP/bad.sir" <<'EOF'
+sir 1
+fn f Nothing
+block entry
+i op=frobnicate
+i op=ret
+end
+EOF
+
+# ---- SIR 1 commands (0.9 M7/M8) ---------------------------------------
+"$SURU" sir-dump "$TMP/ok.sir" >/dev/null 2>&1; expect_rc "sir-dump valid" 0 $?
+"$SURU" sir-dump "$TMP/bad.sir" >/dev/null 2>&1; expect_rc "sir-dump malformed" 3 $?
+"$SURU" sir-dump "$TMP/missing.sir" >/dev/null 2>&1; expect_rc "sir-dump missing file" 3 $?
+"$SURU" sir-verify "$TMP/ok.sir" >/dev/null 2>&1; expect_rc "sir-verify valid" 0 $?
+"$SURU" sir-verify "$TMP/bad.sir" >/dev/null 2>&1; expect_rc "sir-verify malformed" 0 $?
+"$SURU" sir-build "$TMP/ok.sir" -o "$TMP/ok_sir.exe" >/dev/null 2>&1; expect_rc "sir-build valid" 0 $?
+"$SURU" sir-build "$TMP/ok.sir" -o "$TMP/ok_sir1.exe" -O1 >/dev/null 2>&1; expect_rc "sir-build -O1" 0 $?
+"$SURU" sir-build "$TMP/bad.sir" -o "$TMP/bad_sir.exe" >/dev/null 2>&1; expect_rc "sir-build malformed" 3 $?
+"$SURU" sir-build "$TMP/ok.sir" --weird >/dev/null 2>&1; expect_rc "sir-build bad option" 2 $?
+"$SURU" sir-build >/dev/null 2>&1; expect_rc "sir-build no file" 2 $?
+
+# output correctness through a SIR-built binary
+out="$("$TMP/ok_sir.exe" 2>/dev/null)"
+checks=$((checks + 1))
+if [ "$out" != "cli ok" ]; then
+    echo "FAIL: sir-build run output (got '$out')"
+    fail=1
+fi
+
 if [ "$fail" = 0 ]; then
     echo "cli: $checks checks passed"
 fi
