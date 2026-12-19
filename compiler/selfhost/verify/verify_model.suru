@@ -119,10 +119,22 @@ weave vfy_split_args taking s as Text gives List of Text
     repeat while i below n
         hold c as invoke at using s, i
         choose
-            when c is text{,} and (i plus 1) below n and (invoke at using s, i plus 1) is text{ }
-                invoke append using parts, (invoke gather using cur)
-                set cur to empty List of Text
-                set i to i plus 2
+            when c is text{,}
+                choose
+                    when (i plus 1) below n
+                        choose
+                            when (invoke at using s, i plus 1) is text{ }
+                                invoke append using parts, (invoke gather using cur)
+                                set cur to empty List of Text
+                                set i to i plus 2
+                            otherwise
+                                invoke append using cur, c
+                                set i to i plus 1
+                        finish choose
+                    otherwise
+                        invoke append using cur, c
+                        set i to i plus 1
+                finish choose
             otherwise
                 invoke append using cur, c
                 set i to i plus 1
