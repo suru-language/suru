@@ -1,0 +1,43 @@
+note{ SURU self-hosted optimizer: dead code elimination pass. }
+note{ Mirrors C pass_dce (optimizer.c): only const.i64, const.bool, }
+note{ const.text, and load instructions whose destination temp is unused are }
+note{ removed. binop/unop results are never removed by this pass. }
+
+note{ opt_dce_eligible: whether an opcode is one DCE considers. }
+weave opt_dce_eligible taking op as Text gives Bool
+    give op is text{const.i64} or op is text{const.bool} or op is text{const.text} or op is text{load}
+finish weave
+
+note{ opt_pass_dce: remove unused const/load definitions from every block. }
+weave opt_pass_dce taking fname as Text gives Bool
+    vary changed as false
+    repeat each label in invoke opt_order_of using fname
+        hold instrs as invoke opt_blocks_of using fname, label
+        vary k as 0
+        repeat while k below (invoke length using instrs)
+            hold rec as instrs at k
+            hold op as invoke instr_field using rec, text{op}
+            vary remove_it as false
+            choose
+                when invoke opt_dce_eligible using op
+                    hold dest as invoke instr_field using rec, text{dest}
+                    choose
+                        when invoke opt_is_temp using dest
+                            choose
+                                when (invoke opt_temp_used using fname, dest) is false
+                                    set remove_it to true
+                            finish choose
+                    finish choose
+            finish choose
+            choose
+                when remove_it
+                    invoke remove using instrs, k
+                    invoke opt_put_block using fname, label, instrs
+                    set changed to true
+                otherwise
+                    set k to k plus 1
+            finish choose
+        finish repeat
+    finish repeat
+    give changed
+finish weave

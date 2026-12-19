@@ -1,0 +1,284 @@
+note{ SURU self-hosted optimizer: shared model and record helpers. }
+note{ The optimizer consumes the module snapshot produced by lowering }
+note{ (ir_mod_*) and mutates it in place, mirroring the C optimizer passes }
+note{ in compiler/src/optimizer/optimizer.c. Maps are value types, so block }
+note{ lists are read, edited, and written back through opt_put_block. }
+
+vary opt_lines as empty List of Text
+vary opt_did_fold as false
+vary opt_referenced as empty Map of Text to Bool
+
+note{ opt_blocks_of: the instruction list of one block (empty when absent). }
+weave opt_blocks_of taking fname as Text, label as Text gives List of Map of Text to Text
+    hold key as invoke join using fname, text{|}, label
+    choose
+        when invoke contains using ir_mod_blocks, key
+            give invoke get using ir_mod_blocks, key
+    finish choose
+    give empty List of Map of Text to Text
+finish weave
+
+note{ opt_put_block: replace one block's instruction list in the snapshot. }
+weave opt_put_block taking fname as Text, label as Text, instrs as List of Map of Text to Text
+    hold key as invoke join using fname, text{|}, label
+    choose
+        when invoke contains using ir_mod_blocks, key
+            invoke replace using ir_mod_blocks, key, instrs
+        otherwise
+            invoke insert using ir_mod_blocks, key, instrs
+    finish choose
+finish weave
+
+note{ opt_put_instr: replace one instruction of a block. }
+weave opt_put_instr taking fname as Text, label as Text, idx as Int, rec as Map of Text to Text
+    vary instrs as invoke opt_blocks_of using fname, label
+    invoke replace using instrs, idx, rec
+    invoke opt_put_block using fname, label, instrs
+finish weave
+
+note{ opt_order_of: the block order of one function (empty when absent). }
+weave opt_order_of taking fname as Text gives List of Text
+    choose
+        when invoke contains using ir_mod_order, fname
+            give invoke get using ir_mod_order, fname
+    finish choose
+    give empty List of Text
+finish weave
+
+weave opt_set_order taking fname as Text, order as List of Text
+    choose
+        when invoke contains using ir_mod_order, fname
+            invoke replace using ir_mod_order, fname, order
+        otherwise
+            invoke insert using ir_mod_order, fname, order
+    finish choose
+finish weave
+
+weave opt_ret_of taking fname as Text gives Text
+    choose
+        when invoke contains using ir_mod_ret, fname
+            give invoke get using ir_mod_ret, fname
+    finish choose
+    give text{}
+finish weave
+
+note{ opt_is_temp: whether a text is a temp reference ("%tN"). }
+weave opt_is_temp taking s as Text gives Bool
+    hold n as invoke length using s
+    vary ok as false
+    choose
+        when n at least 2 and (invoke at using s, 0) is text{%} and (invoke at using s, 1) is text{t}
+            set ok to true
+            vary i as 2
+            repeat while i below n
+                choose
+                    when (invoke is_digit_char using (invoke at using s, i)) is false
+                        set ok to false
+                finish choose
+                set i to i plus 1
+            finish repeat
+    finish choose
+    give ok
+finish weave
+
+note{ opt_find_from: index of pat in s at or after start, or -1. }
+weave opt_find_from taking s as Text, pat as Text, start as Int gives Int
+    hold n as invoke length using s
+    hold m as invoke length using pat
+    vary found as 0 minus 1
+    vary i as start
+    repeat while i below n and found below 0
+        choose
+            when ((i plus m) at most n) and ((invoke type_substring using s, i, m) is pat)
+                set found to i
+        finish choose
+        set i to i plus 1
+    finish repeat
+    give found
+finish weave
+
+note{ opt_split_args: split a ", "-joined argument list into parts. }
+weave opt_split_args taking s as Text gives List of Text
+    vary parts as empty List of Text
+    vary cur as empty List of Text
+    hold n as invoke length using s
+    vary i as 0
+    repeat while i below n
+        hold c as invoke at using s, i
+        choose
+            when c is text{,}
+                choose
+                    when (i plus 1) below n
+                        choose
+                            when (invoke at using s, i plus 1) is text{ }
+                                invoke append using parts, (invoke gather using cur)
+                                set cur to empty List of Text
+                                set i to i plus 2
+                            otherwise
+                                invoke append using cur, c
+                                set i to i plus 1
+                        finish choose
+                    otherwise
+                        invoke append using cur, c
+                        set i to i plus 1
+                finish choose
+            otherwise
+                invoke append using cur, c
+                set i to i plus 1
+        finish choose
+    finish repeat
+    choose
+        when (invoke length using cur) above 0
+            invoke append using parts, (invoke gather using cur)
+    finish choose
+    give parts
+finish weave
+
+note{ opt_split_pair: split a map entry "k to v" into its key and value. }
+weave opt_split_pair taking part as Text gives List of Text
+    vary out as empty List of Text
+    hold p as invoke opt_find_from using part, text{ to }, 0
+    choose
+        when p at least 0
+            invoke append using out, (invoke type_substring using part, 0, p)
+            invoke append using out, (invoke type_substring using part, p plus 4, (invoke length using part) minus (p plus 4))
+        otherwise
+            invoke append using out, part
+    finish choose
+    give out
+finish weave
+
+note{ opt_args_have: whether any argument (or map key/value) is temp. }
+weave opt_args_have taking s as Text, temp as Text gives Bool
+    vary found as false
+    repeat each part in invoke opt_split_args using s
+        choose
+            when part is temp
+                set found to true
+        finish choose
+        repeat each side in invoke opt_split_pair using part
+            choose
+                when side is temp
+                    set found to true
+            finish choose
+        finish repeat
+    finish repeat
+    give found
+finish weave
+
+note{ opt_find_def: the defining instruction of a temp (empty when none). }
+weave opt_find_def taking fname as Text, temp as Text gives Map of Text to Text
+    vary found as empty Map of Text to Text
+    choose
+        when invoke opt_is_temp using temp
+            repeat each label in invoke opt_order_of using fname
+                hold instrs as invoke opt_blocks_of using fname, label
+                repeat each rec in instrs
+                    choose
+                        when (invoke length using found) is 0 and (invoke instr_field using rec, text{dest}) is temp
+                            set found to rec
+                    finish choose
+                finish repeat
+            finish repeat
+    finish choose
+    give found
+finish weave
+
+note{ opt_def_is_const: whether a definition is const.i64/bool/text. }
+weave opt_def_is_const taking rec as Map of Text to Text gives Bool
+    hold op as invoke instr_field using rec, text{op}
+    give op is text{const.i64} or op is text{const.bool} or op is text{const.text}
+finish weave
+
+note{ opt_const_equal: whether two constant definitions hold equal values. }
+weave opt_const_equal taking x as Map of Text to Text, y as Map of Text to Text gives Bool
+    hold ox as invoke instr_field using x, text{op}
+    hold oy as invoke instr_field using y, text{op}
+    vary eq as false
+    choose
+        when ox is oy
+            hold vx as invoke instr_field using x, text{imm}
+            hold vy as invoke instr_field using y, text{imm}
+            choose
+                when ox is text{const.i64}
+                    choose
+                        when (invoke text_to_int using vx) is (invoke text_to_int using vy)
+                            set eq to true
+                    finish choose
+                otherwise
+                    choose
+                        when vx is vy
+                            set eq to true
+                    finish choose
+            finish choose
+    finish choose
+    give eq
+finish weave
+
+note{ opt_temp_used: whether a temp is still referenced anywhere in the fn. }
+weave opt_temp_used taking fname as Text, temp as Text gives Bool
+    vary used as false
+    repeat each label in invoke opt_order_of using fname
+        hold instrs as invoke opt_blocks_of using fname, label
+        repeat each rec in instrs
+            choose
+                when (invoke instr_field using rec, text{a}) is temp
+                    set used to true
+            finish choose
+            choose
+                when (invoke instr_field using rec, text{b}) is temp
+                    set used to true
+            finish choose
+            choose
+                when invoke opt_args_have using (invoke instr_field using rec, text{args}), temp
+                    set used to true
+            finish choose
+        finish repeat
+    finish repeat
+    give used
+finish weave
+
+note{ opt_is_pure: the C instr_has_side_effects complement. Only constants, }
+note{ binop, unop, and load are pure; every other opcode is preserved. }
+weave opt_is_pure taking rec as Map of Text to Text gives Bool
+    hold op as invoke instr_field using rec, text{op}
+    give op is text{const.i64} or op is text{const.bool} or op is text{const.text} or op is text{binop} or op is text{unop} or op is text{load}
+finish weave
+
+note{ opt_make_const_i64: rewrite a record as "dest = const.i64 n". }
+weave opt_make_const_i64 taking rec as Map of Text to Text, n as Int gives Map of Text to Text
+    vary out as invoke instr_new using text{const.i64}
+    set out to invoke instr_put using out, text{dest}, (invoke instr_field using rec, text{dest})
+    set out to invoke instr_put using out, text{imm}, (invoke text_of using n)
+    set out to invoke instr_put using out, text{a_type}, text{Int}
+    set out to invoke instr_put using out, text{dest_type}, text{Int}
+    set opt_did_fold to true
+    give out
+finish weave
+
+note{ opt_make_const_bool: rewrite a record as "dest = const.bool v". }
+weave opt_make_const_bool taking rec as Map of Text to Text, v as Bool gives Map of Text to Text
+    vary out as invoke instr_new using text{const.bool}
+    set out to invoke instr_put using out, text{dest}, (invoke instr_field using rec, text{dest})
+    vary imm as text{false}
+    choose
+        when v
+            set imm to text{true}
+    finish choose
+    set out to invoke instr_put using out, text{imm}, imm
+    set out to invoke instr_put using out, text{dest_type}, text{Bool}
+    set opt_did_fold to true
+    give out
+finish weave
+
+note{ opt_make_set: rewrite a set-algebra record as a set.make over result. }
+weave opt_make_set taking rec as Map of Text to Text, result as List of Text gives Map of Text to Text
+    hold dty as invoke instr_field using rec, text{dest_type}
+    vary out as invoke instr_new using text{set.make}
+    set out to invoke instr_put using out, text{dest}, (invoke instr_field using rec, text{dest})
+    set out to invoke instr_put using out, text{dest_type}, dty
+    set out to invoke instr_put using out, text{a_type}, (invoke type_element using dty)
+    set out to invoke instr_put using out, text{args}, (invoke join_list using result)
+    set opt_did_fold to true
+    give out
+finish weave

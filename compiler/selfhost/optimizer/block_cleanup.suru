@@ -1,0 +1,56 @@
+note{ SURU self-hosted optimizer: unreachable block cleanup pass. }
+note{ Mirrors C pass_unreachable (optimizer.c): a block is kept when any }
+note{ terminator in the function references its label, and the block named }
+note{ "entry" is always kept. This is reference-based, not true CFG }
+note{ reachability, exactly like the C pass. }
+
+note{ opt_mark_target: mark a branch target label referenced. }
+weave opt_mark_target taking label as Text
+    choose
+        when invoke contains using opt_referenced, label
+            invoke replace using opt_referenced, label, true
+        otherwise
+            invoke insert using opt_referenced, label, true
+    finish choose
+finish weave
+
+note{ opt_pass_unreachable: drop blocks no terminator references (except }
+note{ "entry"). }
+weave opt_pass_unreachable taking fname as Text gives Bool
+    set opt_referenced to empty Map of Text to Bool
+    vary order as invoke opt_order_of using fname
+    repeat each label in order
+        hold instrs as invoke opt_blocks_of using fname, label
+        repeat each rec in instrs
+            hold op as invoke instr_field using rec, text{op}
+            choose
+                when op is text{br}
+                    invoke opt_mark_target using (invoke instr_field using rec, text{label})
+                when op is text{br_cond}
+                    invoke opt_mark_target using (invoke instr_field using rec, text{l1})
+                    invoke opt_mark_target using (invoke instr_field using rec, text{l2})
+            finish choose
+        finish repeat
+    finish repeat
+    invoke opt_mark_target using text{entry}
+    vary kept as empty List of Text
+    vary changed as false
+    repeat each label in order
+        vary live as false
+        choose
+            when invoke contains using opt_referenced, label
+                set live to invoke get using opt_referenced, label
+        finish choose
+        choose
+            when live
+                invoke append using kept, label
+            otherwise
+                set changed to true
+        finish choose
+    finish repeat
+    choose
+        when changed
+            invoke opt_set_order using fname, kept
+    finish choose
+    give changed
+finish weave

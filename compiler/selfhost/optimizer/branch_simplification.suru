@@ -1,0 +1,69 @@
+note{ SURU self-hosted optimizer: constant conditional branch }
+note{ simplification. Mirrors C pass_const_branch (optimizer.c): a br_cond }
+note{ whose condition is a const.bool definition, or a propagated inline }
+note{ constant (a == "%t-1" with the hidden imm field), becomes an }
+note{ unconditional br to the taken target. }
+
+note{ opt_branch_cond_value: resolve a br_cond condition to a known Bool. }
+note{ Returns an empty text when the condition is not a known constant, }
+note{ otherwise "true" or "false". }
+weave opt_branch_cond_value taking fname as Text, rec as Map of Text to Text gives Text
+    hold av as invoke instr_field using rec, text{a}
+    vary out as text{}
+    choose
+        when av is text{%t-1}
+            set out to invoke instr_field using rec, text{imm}
+        when invoke opt_is_temp using av
+            hold d as invoke opt_find_def using fname, av
+            choose
+                when (invoke instr_field using d, text{op}) is text{const.bool}
+                    set out to invoke instr_field using d, text{imm}
+            finish choose
+    finish choose
+    give out
+finish weave
+
+note{ opt_simplify_branch: rewrite one record if it is a constant br_cond. }
+note{ opt_did_fold is set when the record was rewritten. }
+weave opt_simplify_branch taking fname as Text, rec as Map of Text to Text gives Map of Text to Text
+    vary out as rec
+    set opt_did_fold to false
+    choose
+        when (invoke instr_field using rec, text{op}) is text{br_cond}
+            hold v as invoke opt_branch_cond_value using fname, rec
+            choose
+                when (invoke length using v) above 0
+                    vary taken as invoke instr_field using rec, text{l2}
+                    choose
+                        when v is text{true}
+                            set taken to invoke instr_field using rec, text{l1}
+                    finish choose
+                    vary nrec as invoke instr_br using taken
+                    set nrec to invoke instr_put using nrec, text{a_type}, (invoke instr_field using rec, text{a_type})
+                    set out to nrec
+                    set opt_did_fold to true
+            finish choose
+    finish choose
+    give out
+finish weave
+
+note{ opt_pass_const_branch: simplify constant conditional branches. }
+weave opt_pass_const_branch taking fname as Text gives Bool
+    vary changed as false
+    repeat each label in invoke opt_order_of using fname
+        hold instrs as invoke opt_blocks_of using fname, label
+        vary k as 0
+        repeat while k below (invoke length using instrs)
+            hold rec as instrs at k
+            hold out as invoke opt_simplify_branch using fname, rec
+            choose
+                when opt_did_fold
+                    invoke replace using instrs, k, out
+                    invoke opt_put_block using fname, label, instrs
+                    set changed to true
+            finish choose
+            set k to k plus 1
+        finish repeat
+    finish repeat
+    give changed
+finish weave

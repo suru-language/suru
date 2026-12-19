@@ -1,0 +1,55 @@
+note{ SURU self-hosted optimizer: local constant propagation pass. }
+note{ Mirrors C pass_propagate (optimizer.c): only the A operand slot of }
+note{ binop/unop/br_cond is rewritten when its defining temp is a constant. }
+note{ The rewritten slot becomes "%t-1" (the C a_temp = -1 marker) and the }
+note{ constant text is kept in the hidden "imm" field so branch }
+note{ simplification can read it; its changed flag is ignored by the driver, }
+note{ exactly like the C optimizer. }
+
+note{ opt_propagate_instr: rewrite one instruction's A operand, or return it }
+note{ unchanged. opt_did_fold is set when a rewrite happened. }
+weave opt_propagate_instr taking fname as Text, rec as Map of Text to Text gives Map of Text to Text
+    vary out as rec
+    set opt_did_fold to false
+    hold op as invoke instr_field using rec, text{op}
+    choose
+        when op is text{binop} or op is text{unop} or op is text{br_cond}
+            hold av as invoke instr_field using rec, text{a}
+            choose
+                when invoke opt_is_temp using av
+                    hold d as invoke opt_find_def using fname, av
+                    choose
+                        when invoke opt_def_is_const using d
+                            vary nrec as rec
+                            set nrec to invoke instr_put using nrec, text{a}, text{%t-1}
+                            set nrec to invoke instr_put using nrec, text{imm}, (invoke instr_field using d, text{imm})
+                            set out to nrec
+                            set opt_did_fold to true
+                    finish choose
+            finish choose
+    finish choose
+    give out
+finish weave
+
+note{ opt_pass_propagate: single propagation sweep over all blocks. Returns }
+note{ whether anything was rewritten (caller intentionally ignores it, as C }
+note{ does: the outer optimization loop is driven by the other passes). }
+weave opt_pass_propagate taking fname as Text gives Bool
+    vary changed as false
+    repeat each label in invoke opt_order_of using fname
+        hold instrs as invoke opt_blocks_of using fname, label
+        vary k as 0
+        repeat while k below (invoke length using instrs)
+            hold rec as instrs at k
+            hold out as invoke opt_propagate_instr using fname, rec
+            choose
+                when opt_did_fold
+                    invoke replace using instrs, k, out
+                    invoke opt_put_block using fname, label, instrs
+                    set changed to true
+            finish choose
+            set k to k plus 1
+        finish repeat
+    finish repeat
+    give changed
+finish weave

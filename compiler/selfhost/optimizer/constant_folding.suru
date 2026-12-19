@@ -1,0 +1,341 @@
+note{ SURU self-hosted optimizer: constant folding pass. }
+note{ Mirrors the C optimizer pass_fold (compiler/src/optimizer/optimizer.c). }
+note{ Fold order per instruction: fold_length, then fold_set_algebra, then }
+note{ binop/unop. add/sub/mul wrap; div/mod by zero and Int64-min / -1 are }
+note{ never folded. Text equality never folds. }
+
+note{ opt_min_i64: the most negative 64-bit integer. }
+weave opt_min_i64 gives Int
+    give (0 minus 9223372036854775807) minus 1
+finish weave
+
+note{ opt_int_of_imm: parse the imm text of a const.i64 record. }
+weave opt_int_of_imm taking s as Text gives Int
+    give invoke text_to_int using s
+finish weave
+
+note{ opt_bool_of_imm: parse the imm text of a const.bool record. }
+weave opt_bool_of_imm taking s as Text gives Bool
+    give s is text{true}
+finish weave
+
+note{ opt_fold_length: fold collection.len of an all-constant list/set/map }
+note{ make, or of a const.text (counts code points). Only collection.len. }
+weave opt_fold_length taking fname as Text, rec as Map of Text to Text gives Map of Text to Text
+    vary out as rec
+    hold op as invoke instr_field using rec, text{op}
+    choose
+        when op is text{collection.len}
+            choose
+                when (invoke length using (invoke instr_field using rec, text{dest})) above 0
+                    hold d as invoke opt_find_def using fname, (invoke instr_field using rec, text{a})
+                    hold dop as invoke instr_field using d, text{op}
+                    vary n as 0
+                    vary folded as false
+                    choose
+                        when dop is text{list.make} or dop is text{set.make}
+                            hold parts as invoke opt_split_args using (invoke instr_field using d, text{args})
+                            vary allc as true
+                            repeat each p in parts
+                                choose
+                                    when (invoke opt_is_temp using p) is false or (invoke opt_def_is_const using (invoke opt_find_def using fname, p)) is false
+                                        set allc to false
+                                finish choose
+                            finish repeat
+                            choose
+                                when allc
+                                    set folded to true
+                                    set n to invoke length using parts
+                            finish choose
+                        when dop is text{map.make}
+                            hold mparts as invoke opt_split_args using (invoke instr_field using d, text{args})
+                            vary allm as true
+                            repeat each part in mparts
+                                hold sides as invoke opt_split_pair using part
+                                repeat each side in sides
+                                    choose
+                                        when (invoke opt_is_temp using side) is false or (invoke opt_def_is_const using (invoke opt_find_def using fname, side)) is false
+                                            set allm to false
+                                    finish choose
+                                finish repeat
+                            finish repeat
+                            choose
+                                when allm
+                                    set folded to true
+                                    set n to invoke length using mparts
+                            finish choose
+                        when dop is text{const.text}
+                            choose
+                                when (invoke instr_field using rec, text{a_type}) is text{Text}
+                                    set folded to true
+                                    set n to invoke length using (invoke instr_field using d, text{imm})
+                            finish choose
+                    finish choose
+                    choose
+                        when folded
+                            set out to invoke opt_make_const_i64 using rec, n
+                    finish choose
+            finish choose
+    finish choose
+    give out
+finish weave
+
+note{ opt_arg_consts: whether every argument of a make record is a const. }
+weave opt_arg_consts taking fname as Text, rec as Map of Text to Text gives Bool
+    vary ok as true
+    hold parts as invoke opt_split_args using (invoke instr_field using rec, text{args})
+    repeat each p in parts
+        choose
+            when (invoke opt_is_temp using p) is false or (invoke opt_def_is_const using (invoke opt_find_def using fname, p)) is false
+                set ok to false
+        finish choose
+    finish repeat
+    give ok
+finish weave
+
+note{ opt_dedup_append: append a temp to result unless an equal constant }
+note{ value is already present. }
+weave opt_const_in_list taking fname as Text, d as Map of Text to Text, items as List of Text gives Bool
+    vary found as false
+    repeat each t in items
+        choose
+            when invoke opt_const_equal using d, (invoke opt_find_def using fname, t)
+                set found to true
+        finish choose
+    finish repeat
+    give found
+finish weave
+
+note{ opt_fold_set_algebra: fold a set union/intersection/difference over two }
+note{ all-constant set.make operands into one set.make, dedup by value. }
+weave opt_fold_set_algebra taking fname as Text, rec as Map of Text to Text gives Map of Text to Text
+    vary out as rec
+    hold op as invoke instr_field using rec, text{op}
+    choose
+        when op is text{set.union} or op is text{set.intersection} or op is text{set.difference}
+            hold da as invoke opt_find_def using fname, (invoke instr_field using rec, text{a})
+            hold db as invoke opt_find_def using fname, (invoke instr_field using rec, text{b})
+            choose
+                when (invoke instr_field using da, text{op}) is text{set.make} and (invoke instr_field using db, text{op}) is text{set.make}
+                    choose
+                        when invoke opt_arg_consts using fname, da
+                            choose
+                                when invoke opt_arg_consts using fname, db
+                                    hold aargs as invoke opt_split_args using (invoke instr_field using da, text{args})
+                                    hold bargs as invoke opt_split_args using (invoke instr_field using db, text{args})
+                                    vary result as empty List of Text
+                                    repeat each t in aargs
+                                        hold dt as invoke opt_find_def using fname, t
+                                        vary in_b as false
+                                        repeat each u in bargs
+                                            choose
+                                                when invoke opt_const_equal using dt, (invoke opt_find_def using fname, u)
+                                                    set in_b to true
+                                            finish choose
+                                        finish repeat
+                                        vary skip as false
+                                        choose
+                                            when op is text{set.intersection} and not in_b
+                                                set skip to true
+                                            when op is text{set.difference} and in_b
+                                                set skip to true
+                                        finish choose
+                                        choose
+                                            when not skip
+                                                choose
+                                                    when (invoke opt_const_in_list using fname, dt, result) is false
+                                                        invoke append using result, t
+                                                finish choose
+                                        finish choose
+                                    finish repeat
+                                    choose
+                                        when op is text{set.union}
+                                            repeat each t2 in bargs
+                                                hold dt2 as invoke opt_find_def using fname, t2
+                                                choose
+                                                    when (invoke opt_const_in_list using fname, dt2, result) is false
+                                                        invoke append using result, t2
+                                                finish choose
+                                            finish repeat
+                                    finish choose
+                                    set out to invoke opt_make_set using rec, result
+                            finish choose
+                    finish choose
+            finish choose
+    finish choose
+    give out
+finish weave
+
+note{ opt_fold_arith: constant-fold integer/boolean binops and unops. }
+weave opt_fold_arith taking fname as Text, rec as Map of Text to Text gives Map of Text to Text
+    vary out as rec
+    hold op as invoke instr_field using rec, text{op}
+    hold nm as invoke instr_field using rec, text{name}
+    choose
+        when op is text{unop}
+            hold da as invoke opt_find_def using fname, (invoke instr_field using rec, text{a})
+            hold dop as invoke instr_field using da, text{op}
+            choose
+                when dop is text{const.i64} and nm is text{sub}
+                    hold v as invoke opt_int_of_imm using (invoke instr_field using da, text{imm})
+                    set out to invoke opt_make_const_i64 using rec, (0 minus v)
+                when dop is text{const.bool} and nm is text{not}
+                    hold bv as invoke opt_bool_of_imm using (invoke instr_field using da, text{imm})
+                    set out to invoke opt_make_const_bool using rec, (bv is false)
+            finish choose
+        when op is text{binop}
+            hold da as invoke opt_find_def using fname, (invoke instr_field using rec, text{a})
+            hold db as invoke opt_find_def using fname, (invoke instr_field using rec, text{b})
+            hold dopa as invoke instr_field using da, text{op}
+            hold dopb as invoke instr_field using db, text{op}
+            choose
+                when nm is text{add} or nm is text{sub} or nm is text{mul} or nm is text{div} or nm is text{mod}
+                    choose
+                        when dopa is text{const.i64} and dopb is text{const.i64}
+                            hold x as invoke opt_int_of_imm using (invoke instr_field using da, text{imm})
+                            hold y as invoke opt_int_of_imm using (invoke instr_field using db, text{imm})
+                            vary can as true
+                            vary r as 0
+                            choose
+                                when nm is text{add}
+                                    set r to x plus y
+                                when nm is text{sub}
+                                    set r to x minus y
+                                when nm is text{mul}
+                                    set r to x times y
+                                when nm is text{div}
+                                    choose
+                                        when y is 0 or (x is (invoke opt_min_i64) and y is 0 minus 1)
+                                            set can to false
+                                        otherwise
+                                            set r to x divided by y
+                                    finish choose
+                                when nm is text{mod}
+                                    choose
+                                        when y is 0 or (x is (invoke opt_min_i64) and y is 0 minus 1)
+                                            set can to false
+                                        otherwise
+                                            set r to x remainder of y
+                                    finish choose
+                            finish choose
+                            choose
+                                when can
+                                    set out to invoke opt_make_const_i64 using rec, r
+                            finish choose
+                    finish choose
+                when nm is text{gt} or nm is text{lt} or nm is text{ge} or nm is text{le}
+                    choose
+                        when dopa is text{const.i64} and dopb is text{const.i64}
+                            hold x2 as invoke opt_int_of_imm using (invoke instr_field using da, text{imm})
+                            hold y2 as invoke opt_int_of_imm using (invoke instr_field using db, text{imm})
+                            vary rb as false
+                            choose
+                                when nm is text{gt}
+                                    set rb to x2 above y2
+                                when nm is text{lt}
+                                    set rb to x2 below y2
+                                when nm is text{ge}
+                                    set rb to x2 at least y2
+                                when nm is text{le}
+                                    set rb to x2 at most y2
+                            finish choose
+                            set out to invoke opt_make_const_bool using rec, rb
+                    finish choose
+                when nm is text{and} or nm is text{or}
+                    choose
+                        when dopa is text{const.bool} and dopb is text{const.bool}
+                            hold xb as invoke opt_bool_of_imm using (invoke instr_field using da, text{imm})
+                            hold yb as invoke opt_bool_of_imm using (invoke instr_field using db, text{imm})
+                            vary rb2 as false
+                            choose
+                                when nm is text{and}
+                                    set rb2 to xb and yb
+                                otherwise
+                                    set rb2 to xb or yb
+                            finish choose
+                            set out to invoke opt_make_const_bool using rec, rb2
+                    finish choose
+                when nm is text{eq} or nm is text{ne}
+                    hold aty as invoke instr_field using rec, text{a_type}
+                    choose
+                        when aty is text{Bool}
+                            choose
+                                when dopa is text{const.bool} and dopb is text{const.bool}
+                                    hold xe as invoke opt_bool_of_imm using (invoke instr_field using da, text{imm})
+                                    hold ye as invoke opt_bool_of_imm using (invoke instr_field using db, text{imm})
+                                    vary eq as text{false}
+                                    vary eqv as false
+                                    choose
+                                        when xe is ye
+                                            set eqv to true
+                                    finish choose
+                                    choose
+                                        when nm is text{ne}
+                                            set eqv to (eqv is false)
+                                    finish choose
+                                    set out to invoke opt_make_const_bool using rec, eqv
+                            finish choose
+                        when aty is text{Text}
+                            note{ text values are runtime objects; no folding }
+                        otherwise
+                            choose
+                                when dopa is text{const.i64} and dopb is text{const.i64}
+                                    hold xi as invoke opt_int_of_imm using (invoke instr_field using da, text{imm})
+                                    hold yi as invoke opt_int_of_imm using (invoke instr_field using db, text{imm})
+                                    vary eqi as false
+                                    choose
+                                        when xi is yi
+                                            set eqi to true
+                                    finish choose
+                                    choose
+                                        when nm is text{ne}
+                                            set eqi to (eqi is false)
+                                    finish choose
+                                    set out to invoke opt_make_const_bool using rec, eqi
+                            finish choose
+                    finish choose
+            finish choose
+    finish choose
+    give out
+finish weave
+
+note{ opt_fold_instr: apply the fold order to one instruction record. }
+weave opt_fold_instr taking fname as Text, rec as Map of Text to Text gives Map of Text to Text
+    set opt_did_fold to false
+    vary out as invoke opt_fold_length using fname, rec
+    choose
+        when opt_did_fold is false
+            set out to invoke opt_fold_set_algebra using fname, rec
+    finish choose
+    choose
+        when opt_did_fold is false
+            hold op as invoke instr_field using rec, text{op}
+            choose
+                when op is text{binop} or op is text{unop}
+                    set out to invoke opt_fold_arith using fname, rec
+            finish choose
+    finish choose
+    give out
+finish weave
+
+note{ opt_pass_fold: constant folding over one function; fold mutations are }
+note{ immediately visible to later instructions in the same pass. }
+weave opt_pass_fold taking fname as Text gives Bool
+    vary changed as false
+    repeat each label in invoke opt_order_of using fname
+        hold instrs as invoke opt_blocks_of using fname, label
+        vary k as 0
+        repeat while k below (invoke length using instrs)
+            hold rec as instrs at k
+            hold out as invoke opt_fold_instr using fname, rec
+            choose
+                when opt_did_fold
+                    invoke replace using instrs, k, out
+                    invoke opt_put_block using fname, label, instrs
+                    set changed to true
+            finish choose
+            set k to k plus 1
+        finish repeat
+    finish repeat
+    give changed
+finish weave
