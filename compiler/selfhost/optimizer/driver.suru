@@ -184,6 +184,8 @@ repeat while i below nargs
             set real_mode to true
         when arg is text{-O1}
             set level to 1
+        when arg is text{-O0}
+            set level to 0
         otherwise
             invoke append using files, arg
     finish choose

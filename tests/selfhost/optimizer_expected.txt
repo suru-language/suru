@@ -1,0 +1,1667 @@
+fn _suru_entry()
+entry:
+  %t0 = const.text "Hello, SURU!"
+  show %t0 (Text)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 10
+  global.init a$0, %t0
+  %t1 = const.i64 20
+  global.init b$1, %t1
+  %t2 = global.load b$1 (Int)
+  %t3 = global.load a$0 (Int)
+  %t4 = binop add, %t2, %t3
+  global.store b$1, %t4
+  %t5 = global.load a$0 (Int)
+  %t6 = global.load b$1 (Int)
+  %t7 = binop mul, %t5, %t6
+  global.init product$2, %t7
+  %t8 = global.load product$2 (Int)
+  %t9 = const.i64 4
+  %t10 = binop div, %t8, %t9
+  global.init quotient$3, %t10
+  %t11 = global.load product$2 (Int)
+  %t12 = const.i64 7
+  %t13 = binop mod, %t11, %t12
+  global.init rest$4, %t13
+  %t14 = global.load product$2 (Int)
+  show %t14 (Int)
+  %t15 = global.load quotient$3 (Int)
+  show %t15 (Int)
+  %t16 = global.load rest$4 (Int)
+  show %t16 (Int)
+  ret
+
+fn greet()
+entry:
+  %t0 = const.text "Hello from a crafted function!"
+  show %t0 (Text)
+  ret
+
+fn _suru_entry()
+entry:
+  call greet()
+  %t0 = const.text "done"
+  show %t0 (Text)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 0
+  global.init i$0, %t0
+  br loop_cond1
+loop_cond1:
+  %t1 = global.load i$0 (Int)
+  %t2 = const.i64 3
+  %t3 = binop lt, %t1, %t2
+  br %t3, loop_body2, loop_exit3
+loop_body2:
+  %t4 = global.load i$0 (Int)
+  show %t4 (Int)
+  %t5 = global.load i$0 (Int)
+  %t6 = const.i64 1
+  %t7 = binop add, %t5, %t6
+  global.store i$0, %t7
+  br loop_cond1
+loop_exit3:
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 1
+  global.init x$0, %t0
+  %t1 = global.load x$0 (Int)
+  %t2 = const.i64 1
+  %t3 = binop eq, %t1, %t2
+  br %t3, when2, test3
+choose_end1:
+  %t10 = global.load x$0 (Int)
+  show %t10 (Int)
+  ret
+when2:
+  %t4 = const.text "one"
+  show %t4 (Text)
+  br choose_end1
+test3:
+  %t5 = global.load x$0 (Int)
+  %t6 = const.i64 2
+  %t7 = binop eq, %t5, %t6
+  br %t7, when4, test5
+when4:
+  %t8 = const.text "two"
+  show %t8 (Text)
+  br choose_end1
+test5:
+  %t9 = const.text "many"
+  show %t9 (Text)
+  br choose_end1
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 1
+  global.init x$0, %t0
+  %t1 = global.load x$0 (Int)
+  %t2 = const.i64 1
+  %t3 = binop eq, %t1, %t2
+  br %t3, when2, test3
+choose_end1:
+  ret
+when2:
+  %t4 = global.load x$0 (Int)
+  %t5 = const.i64 0
+  %t6 = binop gt, %t4, %t5
+  br %t6, when5, test6
+test3:
+  %t9 = const.i64 3
+  show %t9 (Int)
+  br choose_end1
+choose_end4:
+  br choose_end1
+when5:
+  %t7 = const.i64 1
+  show %t7 (Int)
+  br choose_end4
+test6:
+  %t8 = const.i64 2
+  show %t8 (Int)
+  br choose_end4
+
+fn sum2(a: Int, b: Int) -> Int
+entry:
+  %t0 = load a
+  %t1 = load b
+  %t2 = binop add, %t0, %t1
+  store s$1000, %t2
+  %t3 = load s$1000
+  ret %t3
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 1
+  %t1 = const.i64 2
+  %t2 = call sum2(%t0, %t1)
+  show %t2 (Int)
+  ret
+
+fn f1(a: Int) -> Int
+entry:
+  %t0 = global.load g$0 (Int)
+  %t1 = load a
+  %t2 = binop add, %t1, %t0
+  store x$1000, %t2
+  %t3 = load x$1000
+  ret %t3
+
+fn f2(b: Int) -> Int
+entry:
+  %t0 = load b
+  %t1 = const.i64 2
+  %t2 = binop mul, %t0, %t1
+  store y$1000, %t2
+  %t3 = load y$1000
+  ret %t3
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 5
+  global.init g$0, %t0
+  %t1 = const.i64 1
+  %t2 = call f1(%t1)
+  show %t2 (Int)
+  %t3 = const.i64 2
+  %t4 = call f2(%t3)
+  show %t4 (Int)
+  ret
+
+fn f(a: Int) -> Int
+entry:
+  %t0 = global.load g$0 (Int)
+  %t2 = binop add, %t-1, %t0
+  store x$1000, %t2
+  %t3 = global.load g2$1 (Int)
+  %t4 = load a
+  %t5 = binop add, %t4, %t3
+  store y$1001, %t5
+  %t6 = global.load g2$1 (Int)
+  %t7 = load a
+  %t8 = binop add, %t6, %t7
+  store z$1002, %t8
+  %t9 = load x$1000
+  %t10 = load y$1001
+  %t11 = binop add, %t9, %t10
+  %t12 = load z$1002
+  %t13 = binop add, %t11, %t12
+  ret %t13
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 5
+  global.init g$0, %t0
+  %t1 = const.i64 7
+  global.init g2$1, %t1
+  %t2 = const.i64 1
+  %t3 = call f(%t2)
+  show %t3 (Int)
+  ret
+
+fn one() -> Int
+entry:
+  %t0 = const.i64 1
+  ret %t0
+
+fn _suru_entry()
+entry:
+  %t0 = call one()
+  show %t0 (Int)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 1
+  %t1 = const.i64 2
+  %t2 = list.make List of Int(%t0, %t1)
+  global.init xs$0, %t2
+  %t3 = global.load xs$0 (List of Int)
+  store $each_snapshot$1, %t3
+  %t4 = load $each_snapshot$1
+  %t5 = collection.len %t4
+  %t6 = const.i64 0
+  store $each_index$3, %t6
+  br each_cond1
+each_cond1:
+  %t7 = load $each_index$3
+  %t8 = binop lt, %t7, %t5
+  br %t8, each_body2, each_exit4
+each_body2:
+  %t9 = load $each_index$3
+  %t10 = load $each_snapshot$1
+  %t11 = list.at %t10, %t9
+  store v$2, %t11
+  %t12 = load v$2
+  show %t12 (Int)
+  br each_step3
+each_step3:
+  %t13 = load $each_index$3
+  %t14 = const.i64 1
+  %t15 = binop add, %t13, %t14
+  store $each_index$3, %t15
+  br each_cond1
+each_exit4:
+  collection.release $each_snapshot$1 (List of Int)
+  collection.release xs$0 (List of Int)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 1
+  %t1 = set.make Set of Int(%t0)
+  global.init s$0, %t1
+  %t2 = global.load s$0 (Set of Int)
+  store $each_snapshot$1, %t2
+  %t3 = load $each_snapshot$1
+  %t4 = collection.len %t3
+  %t5 = const.i64 0
+  store $each_index$3, %t5
+  br each_cond1
+each_cond1:
+  %t6 = load $each_index$3
+  %t7 = binop lt, %t6, %t4
+  br %t7, each_body2, each_exit4
+each_body2:
+  %t8 = load $each_index$3
+  %t9 = load $each_snapshot$1
+  %t10 = set.at %t9, %t8
+  store v$2, %t10
+  %t11 = load v$2
+  show %t11 (Int)
+  br each_step3
+each_step3:
+  %t12 = load $each_index$3
+  %t13 = const.i64 1
+  %t14 = binop add, %t12, %t13
+  store $each_index$3, %t14
+  br each_cond1
+each_exit4:
+  collection.release $each_snapshot$1 (Set of Int)
+  %t15 = const.i64 1
+  %t16 = const.text "a"
+  %t17 = map.make Map of Int to Text(%t15 to %t16)
+  global.init m$4, %t17
+  %t18 = global.load m$4 (Map of Int to Text)
+  store $each_snapshot$5, %t18
+  %t19 = load $each_snapshot$5
+  %t20 = collection.len %t19
+  %t21 = const.i64 0
+  store $each_index$7, %t21
+  br each_cond5
+each_cond5:
+  %t22 = load $each_index$7
+  %t23 = binop lt, %t22, %t20
+  br %t23, each_body6, each_exit8
+each_body6:
+  %t24 = load $each_index$7
+  %t25 = load $each_snapshot$5
+  %t26 = map.key_at %t25, %t24
+  store k$6, %t26
+  %t27 = load k$6
+  show %t27 (Int)
+  br each_step7
+each_step7:
+  %t28 = load $each_index$7
+  %t29 = const.i64 1
+  %t30 = binop add, %t28, %t29
+  store $each_index$7, %t30
+  br each_cond5
+each_exit8:
+  collection.release $each_snapshot$5 (Map of Int to Text)
+  collection.release m$4 (Map of Int to Text)
+  collection.release s$0 (Set of Int)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.text "ab"
+  global.init t$0, %t0
+  %t1 = global.load t$0 (Text)
+  store $each_snapshot$1, %t1
+  %t2 = load $each_snapshot$1
+  %t3 = text.byte_len %t2
+  %t4 = const.i64 0
+  store $each_index$3, %t4
+  br each_cond1
+each_cond1:
+  %t5 = load $each_index$3
+  %t6 = binop lt, %t5, %t3
+  br %t6, each_body2, each_exit4
+each_body2:
+  %t7 = load $each_index$3
+  %t8 = load $each_snapshot$1
+  %t9 = text.char_at_byte %t8, %t7
+  store c$2, %t9
+  %t10 = load c$2
+  show %t10 (Text)
+  br each_step3
+each_step3:
+  %t11 = load $each_index$3
+  %t13 = load $each_snapshot$1
+  %t14 = text.advance %t13, %t11
+  store $each_index$3, %t14
+  br each_cond1
+each_exit4:
+  collection.release c$2 (Text)
+  collection.release $each_snapshot$1 (Text)
+  collection.release t$0 (Text)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 1
+  %t1 = const.i64 2
+  %t2 = list.make List of Int(%t0, %t1)
+  global.init xs$0, %t2
+  %t3 = global.load xs$0 (List of Int)
+  store $each_snapshot$1, %t3
+  %t4 = load $each_snapshot$1
+  %t5 = collection.len %t4
+  %t6 = const.i64 0
+  store $each_index$3, %t6
+  br each_cond1
+each_cond1:
+  %t7 = load $each_index$3
+  %t8 = binop lt, %t7, %t5
+  br %t8, each_body2, each_exit4
+each_body2:
+  %t9 = load $each_index$3
+  %t10 = load $each_snapshot$1
+  %t11 = list.at %t10, %t9
+  store v$2, %t11
+  br each_step3
+each_step3:
+  %t12 = load $each_index$3
+  %t13 = const.i64 1
+  %t14 = binop add, %t12, %t13
+  store $each_index$3, %t14
+  br each_cond1
+each_exit4:
+  collection.release $each_snapshot$1 (List of Int)
+  %t15 = const.i64 0
+  global.init i$4, %t15
+  br loop_cond5
+loop_cond5:
+  %t16 = global.load i$4 (Int)
+  %t17 = const.i64 3
+  %t18 = binop lt, %t16, %t17
+  br %t18, loop_body6, loop_exit7
+loop_body6:
+  %t19 = global.load i$4 (Int)
+  %t20 = const.i64 1
+  %t21 = binop add, %t19, %t20
+  global.store i$4, %t21
+  br loop_cond5
+loop_exit7:
+  collection.release xs$0 (List of Int)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 1
+  %t1 = list.make List of Int(%t0)
+  global.init xs$0, %t1
+  collection.detach xs$0 (List of Int)
+  %t2 = const.i64 2
+  list.append xs$0, %t2
+  collection.detach xs$0 (List of Int)
+  %t3 = const.i64 0
+  %t4 = const.i64 5
+  list.replace xs$0, %t3, %t4
+  collection.detach xs$0 (List of Int)
+  %t5 = const.i64 0
+  list.remove xs$0, %t5
+  %t6 = const.i64 1
+  %t7 = const.text "a"
+  %t8 = map.make Map of Int to Text(%t6 to %t7)
+  global.init m$1, %t8
+  collection.detach m$1 (Map of Int to Text)
+  %t9 = const.i64 2
+  %t10 = const.text "b"
+  map.insert m$1, %t9, %t10
+  collection.detach m$1 (Map of Int to Text)
+  %t11 = const.i64 1
+  map.remove m$1, %t11
+  %t12 = const.i64 1
+  %t13 = set.make Set of Int(%t12)
+  global.init s$2, %t13
+  collection.detach s$2 (Set of Int)
+  %t14 = const.i64 2
+  set.add s$2, %t14
+  collection.detach s$2 (Set of Int)
+  %t15 = const.i64 1
+  set.discard s$2, %t15
+  %t16 = global.load xs$0 (List of Int)
+  show %t16 (List of Int)
+  %t17 = global.load m$1 (Map of Int to Text)
+  show %t17 (Map of Int to Text)
+  %t18 = global.load s$2 (Set of Int)
+  show %t18 (Set of Int)
+  collection.release s$2 (Set of Int)
+  collection.release m$1 (Map of Int to Text)
+  collection.release xs$0 (List of Int)
+  ret
+
+fn f()
+entry:
+  %t0 = const.i64 1
+  %t1 = list.make List of Int(%t0)
+  store xs$1000, %t1
+  collection.detach xs$1000 (List of Int)
+  %t2 = const.i64 2
+  list.append xs$1000, %t2
+  collection.release xs$1000 (List of Int)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 1
+  %t1 = const.text "a"
+  %t2 = map.make Map of Int to Text(%t0 to %t1)
+  global.init m$0, %t2
+  collection.detach m$0 (Map of Int to Text)
+  %t3 = const.i64 1
+  %t4 = const.text "z"
+  map.replace m$0, %t3, %t4
+  call f()
+  collection.release m$0 (Map of Int to Text)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 1
+  %t1 = const.i64 2
+  %t2 = list.make List of Int(%t0, %t1)
+  global.init xs$0, %t2
+  %t3 = global.load xs$0 (List of Int)
+  %t4 = collection.len %t3
+  show %t4 (Int)
+  %t5 = const.i64 1
+  %t6 = const.text "a"
+  %t7 = map.make Map of Int to Text(%t5 to %t6)
+  global.init m$1, %t7
+  %t8 = global.load m$1 (Map of Int to Text)
+  %t9 = const.i64 1
+  %t10 = map.get %t8, %t9
+  show %t10 (Text)
+  %t11 = const.text "a"
+  %t12 = const.text "b"
+  %t13 = text.join %t11, %t12
+  show %t13 (Text)
+  %t14 = const.i64 3
+  %t15 = text.of %t14 (Int)
+  show %t15 (Text)
+  %t16 = const.text "abc"
+  global.init t$2, %t16
+  %t17 = global.load t$2 (Text)
+  %t18 = const.i64 1
+  %t19 = text.at %t17, %t18
+  show %t19 (Text)
+  %t20 = const.text "a"
+  %t21 = const.text "b"
+  %t22 = list.make List of Text(%t20, %t21)
+  %t23 = text.gather %t22
+  show %t23 (Text)
+  %t24 = const.i64 3
+  %t25 = const.i64 1
+  %t26 = set.make Set of Int(%t24, %t25)
+  global.init s$3, %t26
+  %t27 = global.load s$3 (Set of Int)
+  %t28 = set.sorted %t27
+  show %t28 (List of Int)
+  %t29 = global.load s$3 (Set of Int)
+  %t30 = const.i64 2
+  %t31 = set.make Set of Int(%t30)
+  %t32 = set.union %t29, %t31
+  show %t32 (Set of Int)
+  %t33 = global.load s$3 (Set of Int)
+  %t34 = const.i64 2
+  %t35 = set.make Set of Int(%t34)
+  %t36 = set.intersection %t33, %t35
+  show %t36 (Set of Int)
+  %t37 = global.load s$3 (Set of Int)
+  %t38 = const.i64 2
+  %t39 = set.make Set of Int(%t38)
+  %t40 = set.difference %t37, %t39
+  show %t40 (Set of Int)
+  %t41 = global.load m$1 (Map of Int to Text)
+  %t42 = const.i64 1
+  %t43 = map.contains %t41, %t42
+  show %t43 (Bool)
+  collection.release s$3 (Set of Int)
+  collection.release t$2 (Text)
+  collection.release m$1 (Map of Int to Text)
+  collection.release xs$0 (List of Int)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.text "abc"
+  global.init t$0, %t0
+  %t1 = global.load t$0 (Text)
+  %t2 = collection.len %t1
+  show %t2 (Int)
+  %t3 = const.i64 1
+  %t4 = const.text "a"
+  %t5 = map.make Map of Int to Text(%t3 to %t4)
+  global.init m$1, %t5
+  %t6 = global.load m$1 (Map of Int to Text)
+  %t7 = map.sorted_keys %t6
+  show %t7 (List of Int)
+  %t8 = const.bool true
+  %t9 = text.of %t8 (Bool)
+  show %t9 (Text)
+  %t10 = const.text "x"
+  %t11 = text.of %t10 (Text)
+  show %t11 (Text)
+  collection.release m$1 (Map of Int to Text)
+  collection.release t$0 (Text)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 25
+  global.init age$0, %t0
+  %t1 = global.load age$0 (Int)
+  %t2 = const.i64 18
+  %t3 = binop gt, %t1, %t2
+  br %t3, when2, test3
+choose_end1:
+  ret
+when2:
+  %t4 = const.text "Adult"
+  show %t4 (Text)
+  br choose_end1
+test3:
+  %t5 = const.text "Minor"
+  show %t5 (Text)
+  br choose_end1
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 10
+  %t1 = const.i64 20
+  %t2 = const.i64 30
+  %t3 = list.make List of Int(%t0, %t1, %t2)
+  global.init numbers$0, %t3
+  %t4 = global.load numbers$0 (List of Int)
+  store $each_snapshot$1, %t4
+  %t5 = load $each_snapshot$1
+  %t6 = collection.len %t5
+  %t7 = const.i64 0
+  store $each_index$3, %t7
+  br each_cond1
+each_cond1:
+  %t8 = load $each_index$3
+  %t9 = binop lt, %t8, %t6
+  br %t9, each_body2, each_exit4
+each_body2:
+  %t10 = load $each_index$3
+  %t11 = load $each_snapshot$1
+  %t12 = list.at %t11, %t10
+  store number$2, %t12
+  %t13 = load number$2
+  show %t13 (Int)
+  br each_step3
+each_step3:
+  %t14 = load $each_index$3
+  %t15 = const.i64 1
+  %t16 = binop add, %t14, %t15
+  store $each_index$3, %t16
+  br each_cond1
+each_exit4:
+  collection.release $each_snapshot$1 (List of Int)
+  %t17 = global.load numbers$0 (List of Int)
+  store $each_snapshot$4, %t17
+  %t18 = load $each_snapshot$4
+  %t19 = collection.len %t18
+  %t20 = const.i64 0
+  store $each_index$6, %t20
+  br each_cond5
+each_cond5:
+  %t21 = load $each_index$6
+  %t22 = binop lt, %t21, %t19
+  br %t22, each_body6, each_exit8
+each_body6:
+  %t23 = load $each_index$6
+  %t24 = load $each_snapshot$4
+  %t25 = list.at %t24, %t23
+  store number$5, %t25
+  %t26 = load number$5
+  %t27 = const.i64 20
+  %t28 = binop eq, %t26, %t27
+  br %t28, when10, choose_end9
+each_step7:
+  %t30 = load $each_index$6
+  %t31 = const.i64 1
+  %t32 = binop add, %t30, %t31
+  store $each_index$6, %t32
+  br each_cond5
+each_exit8:
+  collection.release $each_snapshot$4 (List of Int)
+  %t33 = global.load numbers$0 (List of Int)
+  store $each_snapshot$7, %t33
+  %t34 = load $each_snapshot$7
+  %t35 = collection.len %t34
+  %t36 = const.i64 0
+  store $each_index$9, %t36
+  br each_cond11
+choose_end9:
+  %t29 = load number$5
+  show %t29 (Int)
+  br each_step7
+when10:
+  br each_step7
+each_cond11:
+  %t37 = load $each_index$9
+  %t38 = binop lt, %t37, %t35
+  br %t38, each_body12, each_exit14
+each_body12:
+  %t39 = load $each_index$9
+  %t40 = load $each_snapshot$7
+  %t41 = list.at %t40, %t39
+  store outer$8, %t41
+  %t42 = const.i64 1
+  %t43 = const.i64 2
+  %t44 = list.make List of Int(%t42, %t43)
+  store $each_snapshot$10, %t44
+  %t45 = load $each_snapshot$10
+  %t46 = collection.len %t45
+  %t47 = const.i64 0
+  store $each_index$12, %t47
+  br each_cond15
+each_step13:
+  %t62 = load $each_index$9
+  %t63 = const.i64 1
+  %t64 = binop add, %t62, %t63
+  store $each_index$9, %t64
+  br each_cond11
+each_exit14:
+  collection.release $each_snapshot$7 (List of Int)
+  collection.release numbers$0 (List of Int)
+  ret
+each_cond15:
+  %t48 = load $each_index$12
+  %t49 = binop lt, %t48, %t46
+  br %t49, each_body16, each_exit18
+each_body16:
+  %t50 = load $each_index$12
+  %t51 = load $each_snapshot$10
+  %t52 = list.at %t51, %t50
+  store inner$11, %t52
+  %t53 = load outer$8
+  %t54 = load inner$11
+  %t55 = binop mul, %t53, %t54
+  show %t55 (Int)
+  %t56 = load inner$11
+  %t57 = const.i64 2
+  %t58 = binop eq, %t56, %t57
+  br %t58, when20, choose_end19
+each_step17:
+  %t59 = load $each_index$12
+  %t60 = const.i64 1
+  %t61 = binop add, %t59, %t60
+  store $each_index$12, %t61
+  br each_cond15
+each_exit18:
+  collection.release $each_snapshot$10 (List of Int)
+  br each_step13
+choose_end19:
+  br each_step17
+when20:
+  br each_exit18
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 80
+  %t1 = const.i64 90
+  %t2 = const.i64 75
+  %t3 = const.i64 95
+  %t4 = list.make List of Int(%t0, %t1, %t2, %t3)
+  global.init scores$0, %t4
+  %t5 = global.load scores$0 (List of Int)
+  show %t5 (List of Int)
+  %t6 = global.load scores$0 (List of Int)
+  %t7 = const.i64 0
+  %t8 = list.at %t6, %t7
+  show %t8 (Int)
+  %t9 = global.load scores$0 (List of Int)
+  %t10 = const.i64 3
+  %t11 = list.at %t9, %t10
+  show %t11 (Int)
+  %t12 = global.load scores$0 (List of Int)
+  %t13 = collection.len %t12
+  show %t13 (Int)
+  %t14 = const.text "Amina"
+  %t15 = const.text "Brian"
+  %t16 = const.text "Chris"
+  %t17 = list.make List of Text(%t14, %t15, %t16)
+  global.init names$1, %t17
+  %t18 = global.load names$1 (List of Text)
+  show %t18 (List of Text)
+  %t19 = global.load names$1 (List of Text)
+  %t20 = const.i64 1
+  %t21 = list.at %t19, %t20
+  show %t21 (Text)
+  %t22 = const.bool true
+  %t23 = const.bool false
+  %t24 = const.bool true
+  %t25 = list.make List of Bool(%t22, %t23, %t24)
+  global.init flags$2, %t25
+  %t26 = global.load flags$2 (List of Bool)
+  show %t26 (List of Bool)
+  %t27 = global.load flags$2 (List of Bool)
+  %t28 = const.i64 2
+  %t29 = list.at %t27, %t28
+  show %t29 (Bool)
+  collection.release flags$2 (List of Bool)
+  collection.release names$1 (List of Text)
+  collection.release scores$0 (List of Int)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 1
+  global.init count$0, %t0
+  br loop_cond1
+loop_cond1:
+  %t1 = global.load count$0 (Int)
+  %t2 = const.i64 5
+  %t3 = binop le, %t1, %t2
+  br %t3, loop_body2, loop_exit3
+loop_body2:
+  %t4 = global.load count$0 (Int)
+  show %t4 (Int)
+  %t5 = global.load count$0 (Int)
+  %t6 = const.i64 1
+  %t7 = binop add, %t5, %t6
+  global.store count$0, %t7
+  br loop_cond1
+loop_exit3:
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = map.make Map of Text to Int()
+  global.init ages$0, %t0
+  collection.detach ages$0 (Map of Text to Int)
+  %t1 = const.text "Amina"
+  %t2 = const.i64 24
+  map.insert ages$0, %t1, %t2
+  collection.detach ages$0 (Map of Text to Int)
+  %t3 = const.text "Brian"
+  %t4 = const.i64 29
+  map.insert ages$0, %t3, %t4
+  %t5 = global.load ages$0 (Map of Text to Int)
+  show %t5 (Map of Text to Int)
+  %t6 = global.load ages$0 (Map of Text to Int)
+  %t7 = const.text "Amina"
+  %t8 = map.contains %t6, %t7
+  show %t8 (Bool)
+  %t9 = global.load ages$0 (Map of Text to Int)
+  %t10 = const.text "Amina"
+  %t11 = map.get %t9, %t10
+  show %t11 (Int)
+  collection.detach ages$0 (Map of Text to Int)
+  %t12 = const.text "Amina"
+  %t13 = const.i64 25
+  map.replace ages$0, %t12, %t13
+  %t14 = global.load ages$0 (Map of Text to Int)
+  show %t14 (Map of Text to Int)
+  collection.detach ages$0 (Map of Text to Int)
+  %t15 = const.text "Brian"
+  map.remove ages$0, %t15
+  %t16 = global.load ages$0 (Map of Text to Int)
+  show %t16 (Map of Text to Int)
+  %t17 = const.i64 1
+  %t18 = const.text "one"
+  %t19 = const.i64 2
+  %t20 = const.text "two"
+  %t21 = map.make Map of Int to Text(%t17 to %t18, %t19 to %t20)
+  global.init digits$1, %t21
+  %t22 = global.load digits$1 (Map of Int to Text)
+  show %t22 (Map of Int to Text)
+  %t23 = global.load digits$1 (Map of Int to Text)
+  %t24 = const.i64 2
+  %t25 = map.get %t23, %t24
+  show %t25 (Text)
+  collection.release digits$1 (Map of Int to Text)
+  collection.release ages$0 (Map of Text to Int)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = list.make List of Int()
+  global.init scores$0, %t0
+  collection.detach scores$0 (List of Int)
+  %t1 = const.i64 80
+  list.append scores$0, %t1
+  collection.detach scores$0 (List of Int)
+  %t2 = const.i64 90
+  list.append scores$0, %t2
+  %t3 = global.load scores$0 (List of Int)
+  show %t3 (List of Int)
+  collection.detach scores$0 (List of Int)
+  %t4 = const.i64 0
+  %t5 = const.i64 85
+  list.replace scores$0, %t4, %t5
+  collection.detach scores$0 (List of Int)
+  %t6 = const.i64 1
+  list.remove scores$0, %t6
+  %t7 = global.load scores$0 (List of Int)
+  show %t7 (List of Int)
+  %t8 = global.load scores$0 (List of Int)
+  global.init alias$1, %t8
+  collection.detach scores$0 (List of Int)
+  %t9 = const.i64 100
+  list.append scores$0, %t9
+  %t10 = global.load alias$1 (List of Int)
+  show %t10 (List of Int)
+  %t11 = global.load scores$0 (List of Int)
+  show %t11 (List of Int)
+  collection.release alias$1 (List of Int)
+  collection.release scores$0 (List of Int)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 1
+  %t1 = const.i64 2
+  %t2 = list.make List of Int(%t0, %t1)
+  %t3 = const.i64 3
+  %t4 = const.i64 4
+  %t5 = list.make List of Int(%t3, %t4)
+  %t6 = list.make List of List of Int(%t2, %t5)
+  global.init matrix$0, %t6
+  %t7 = global.load matrix$0 (List of List of Int)
+  show %t7 (List of List of Int)
+  %t8 = global.load matrix$0 (List of List of Int)
+  %t9 = const.i64 1
+  %t10 = list.at %t8, %t9
+  %t11 = const.i64 0
+  %t12 = list.at %t10, %t11
+  show %t12 (Int)
+  %t13 = const.text "Amina"
+  %t14 = const.i64 24
+  %t15 = const.i64 25
+  %t16 = list.make List of Int(%t14, %t15)
+  %t17 = const.text "Brian"
+  %t18 = const.i64 29
+  %t19 = list.make List of Int(%t18)
+  %t20 = map.make Map of Text to List of Int(%t13 to %t16, %t17 to %t19)
+  global.init ages$1, %t20
+  %t21 = global.load ages$1 (Map of Text to List of Int)
+  show %t21 (Map of Text to List of Int)
+  %t22 = global.load ages$1 (Map of Text to List of Int)
+  %t23 = const.text "Brian"
+  %t24 = map.get %t22, %t23
+  show %t24 (List of Int)
+  %t25 = const.i64 1
+  %t26 = const.i64 2
+  %t27 = list.make List of Int(%t25, %t26)
+  %t28 = const.i64 3
+  %t29 = const.i64 4
+  %t30 = list.make List of Int(%t28, %t29)
+  %t31 = list.make List of List of Int(%t27, %t30)
+  global.init same$2, %t31
+  %t32 = global.load matrix$0 (List of List of Int)
+  %t33 = global.load same$2 (List of List of Int)
+  %t34 = binop eq, %t32, %t33
+  show %t34 (Bool)
+  collection.release same$2 (List of List of Int)
+  collection.release ages$1 (Map of Text to List of Int)
+  collection.release matrix$0 (List of List of Int)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 1
+  %t1 = const.i64 2
+  %t2 = const.i64 3
+  %t3 = set.make Set of Int(%t0, %t1, %t2)
+  global.init first$0, %t3
+  %t4 = const.i64 3
+  %t5 = const.i64 4
+  %t6 = const.i64 5
+  %t7 = set.make Set of Int(%t4, %t5, %t6)
+  global.init second$1, %t7
+  %t8 = global.load first$0 (Set of Int)
+  %t9 = global.load second$1 (Set of Int)
+  %t10 = set.union %t8, %t9
+  global.init combined$2, %t10
+  %t11 = global.load first$0 (Set of Int)
+  %t12 = global.load second$1 (Set of Int)
+  %t13 = set.intersection %t11, %t12
+  global.init common$3, %t13
+  %t14 = global.load first$0 (Set of Int)
+  %t15 = global.load second$1 (Set of Int)
+  %t16 = set.difference %t14, %t15
+  global.init remaining$4, %t16
+  %t17 = global.load combined$2 (Set of Int)
+  show %t17 (Set of Int)
+  %t18 = global.load common$3 (Set of Int)
+  show %t18 (Set of Int)
+  %t19 = global.load remaining$4 (Set of Int)
+  show %t19 (Set of Int)
+  %t20 = global.load first$0 (Set of Int)
+  show %t20 (Set of Int)
+  %t21 = global.load second$1 (Set of Int)
+  show %t21 (Set of Int)
+  collection.release remaining$4 (Set of Int)
+  collection.release common$3 (Set of Int)
+  collection.release combined$2 (Set of Int)
+  collection.release second$1 (Set of Int)
+  collection.release first$0 (Set of Int)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = set.make Set of Text()
+  global.init tags$0, %t0
+  collection.detach tags$0 (Set of Text)
+  %t1 = const.text "alpha"
+  set.add tags$0, %t1
+  collection.detach tags$0 (Set of Text)
+  %t2 = const.text "beta"
+  set.add tags$0, %t2
+  collection.detach tags$0 (Set of Text)
+  %t3 = const.text "alpha"
+  set.add tags$0, %t3
+  %t4 = global.load tags$0 (Set of Text)
+  show %t4 (Set of Text)
+  %t5 = global.load tags$0 (Set of Text)
+  %t6 = collection.len %t5
+  show %t6 (Int)
+  %t7 = global.load tags$0 (Set of Text)
+  %t8 = const.text "beta"
+  %t9 = set.contains %t7, %t8
+  show %t9 (Bool)
+  collection.detach tags$0 (Set of Text)
+  %t10 = const.text "alpha"
+  set.discard tags$0, %t10
+  %t11 = global.load tags$0 (Set of Text)
+  show %t11 (Set of Text)
+  %t12 = const.i64 1
+  %t13 = const.i64 2
+  %t14 = const.i64 3
+  %t15 = set.make Set of Int(%t12, %t13, %t14)
+  global.init a$1, %t15
+  %t16 = const.i64 3
+  %t17 = const.i64 1
+  %t18 = const.i64 2
+  %t19 = set.make Set of Int(%t16, %t17, %t18)
+  global.init b$2, %t19
+  %t20 = global.load a$1 (Set of Int)
+  %t21 = global.load b$2 (Set of Int)
+  %t22 = binop eq, %t20, %t21
+  show %t22 (Bool)
+  %t23 = global.load tags$0 (Set of Text)
+  store $each_snapshot$3, %t23
+  %t24 = load $each_snapshot$3
+  %t25 = collection.len %t24
+  %t26 = const.i64 0
+  store $each_index$5, %t26
+  br each_cond1
+each_cond1:
+  %t27 = load $each_index$5
+  %t28 = binop lt, %t27, %t25
+  br %t28, each_body2, each_exit4
+each_body2:
+  %t29 = load $each_index$5
+  %t30 = load $each_snapshot$3
+  %t31 = set.at %t30, %t29
+  store tag$4, %t31
+  %t32 = load tag$4
+  show %t32 (Text)
+  br each_step3
+each_step3:
+  %t33 = load $each_index$5
+  %t34 = const.i64 1
+  %t35 = binop add, %t33, %t34
+  store $each_index$5, %t35
+  br each_cond1
+each_exit4:
+  collection.release tag$4 (Text)
+  collection.release $each_snapshot$3 (Set of Text)
+  collection.release b$2 (Set of Int)
+  collection.release a$1 (Set of Int)
+  collection.release tags$0 (Set of Text)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 3
+  %t1 = const.i64 1
+  %t2 = const.i64 2
+  %t3 = set.make Set of Int(%t0, %t1, %t2)
+  global.init numbers$0, %t3
+  %t4 = global.load numbers$0 (Set of Int)
+  show %t4 (Set of Int)
+  %t5 = global.load numbers$0 (Set of Int)
+  %t6 = set.sorted %t5
+  show %t6 (List of Int)
+  %t7 = const.text "Brian"
+  %t8 = const.i64 29
+  %t9 = const.text "Amina"
+  %t10 = const.i64 24
+  %t11 = map.make Map of Text to Int(%t7 to %t8, %t9 to %t10)
+  global.init ages$1, %t11
+  %t12 = global.load ages$1 (Map of Text to Int)
+  show %t12 (Map of Text to Int)
+  %t13 = global.load ages$1 (Map of Text to Int)
+  %t14 = map.sorted_keys %t13
+  show %t14 (List of Text)
+  %t15 = const.bool true
+  %t16 = const.bool false
+  %t17 = set.make Set of Bool(%t15, %t16)
+  global.init flags$2, %t17
+  %t18 = global.load flags$2 (Set of Bool)
+  %t19 = set.sorted %t18
+  show %t19 (List of Bool)
+  collection.release flags$2 (Set of Bool)
+  collection.release ages$1 (Map of Text to Int)
+  collection.release numbers$0 (Set of Int)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = list.make List of Text()
+  global.init parts$0, %t0
+  collection.detach parts$0 (List of Text)
+  %t1 = const.text "items: "
+  list.append parts$0, %t1
+  collection.detach parts$0 (List of Text)
+  %t2 = const.i64 1
+  %t3 = text.of %t2 (Int)
+  list.append parts$0, %t3
+  collection.detach parts$0 (List of Text)
+  %t4 = const.text ", "
+  list.append parts$0, %t4
+  collection.detach parts$0 (List of Text)
+  %t5 = const.i64 2
+  %t6 = text.of %t5 (Int)
+  list.append parts$0, %t6
+  collection.detach parts$0 (List of Text)
+  %t7 = const.text ", "
+  list.append parts$0, %t7
+  collection.detach parts$0 (List of Text)
+  %t8 = const.i64 3
+  %t9 = text.of %t8 (Int)
+  list.append parts$0, %t9
+  %t10 = global.load parts$0 (List of Text)
+  %t11 = text.gather %t10
+  show %t11 (Text)
+  %t12 = const.text "café"
+  global.init word$1, %t12
+  %t13 = global.load word$1 (Text)
+  %t14 = const.i64 3
+  %t15 = text.at %t13, %t14
+  show %t15 (Text)
+  %t16 = global.load word$1 (Text)
+  %t17 = collection.len %t16
+  show %t17 (Int)
+  collection.release word$1 (Text)
+  collection.release parts$0 (List of Text)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.text "SURU"
+  global.init name$0, %t0
+  %t1 = global.load name$0 (Text)
+  %t2 = const.text "Hello, "
+  %t3 = text.join %t2, %t1
+  %t4 = const.text "!"
+  %t5 = text.join %t3, %t4
+  global.init greeting$1, %t5
+  %t6 = global.load greeting$1 (Text)
+  show %t6 (Text)
+  %t7 = global.load greeting$1 (Text)
+  %t8 = collection.len %t7
+  show %t8 (Int)
+  %t9 = const.i64 42
+  global.init n$2, %t9
+  %t10 = global.load n$2 (Int)
+  %t11 = text.of %t10 (Int)
+  %t12 = const.text "n = "
+  %t13 = text.join %t12, %t11
+  show %t13 (Text)
+  %t14 = const.bool true
+  %t15 = text.of %t14 (Bool)
+  show %t15 (Text)
+  %t16 = map.make Map of Text to Int()
+  global.init totals$3, %t16
+  %t17 = const.i64 7
+  %t18 = text.of %t17 (Int)
+  %t19 = const.text "item-"
+  %t20 = text.join %t19, %t18
+  global.init key$4, %t20
+  collection.detach totals$3 (Map of Text to Int)
+  %t21 = global.load key$4 (Text)
+  %t22 = const.i64 700
+  map.insert totals$3, %t21, %t22
+  %t23 = global.load totals$3 (Map of Text to Int)
+  show %t23 (Map of Text to Int)
+  %t24 = global.load totals$3 (Map of Text to Int)
+  %t25 = const.text "item-7"
+  %t26 = map.get %t24, %t25
+  show %t26 (Int)
+  collection.release key$4 (Text)
+  collection.release totals$3 (Map of Text to Int)
+  collection.release greeting$1 (Text)
+  collection.release name$0 (Text)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.text "tests/selfhost/ir_corpus.txt"
+  %t1 = text.read %t0
+  global.init body$0, %t1
+  %t2 = global.load body$0 (Text)
+  show %t2 (Text)
+  collection.release body$0 (Text)
+  ret
+
+fn f(xs: List of Int, s: Text) -> Int
+entry:
+  %t0 = const.i64 1
+  %t1 = const.i64 2
+  %t2 = list.make List of Int(%t0, %t1)
+  store ys$1000, %t2
+  %t3 = const.text "abc"
+  store t$1001, %t3
+  %t4 = load xs
+  %t5 = collection.len %t4
+  store n$1002, %t5
+  %t6 = load n$1002
+  collection.release t$1001 (Text)
+  collection.release ys$1000 (List of Int)
+  collection.release s (Text)
+  collection.release xs (List of Int)
+  ret %t6
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 1
+  %t1 = list.make List of Int(%t0)
+  global.init d$0, %t1
+  %t2 = global.load d$0 (List of Int)
+  %t3 = const.text "hi"
+  %t4 = call f(%t2, %t3)
+  show %t4 (Int)
+  collection.release d$0 (List of Int)
+  ret
+
+fn pick(xs: List of List of Int, note: Text) -> Int
+entry:
+  %t0 = const.i64 9
+  %t1 = list.make List of Int(%t0)
+  store outer$1000, %t1
+  %t2 = load xs
+  store $each_snapshot$1001, %t2
+  %t3 = load $each_snapshot$1001
+  %t4 = collection.len %t3
+  %t5 = const.i64 0
+  store $each_index$1003, %t5
+  br each_cond1
+each_cond1:
+  %t6 = load $each_index$1003
+  %t7 = binop lt, %t6, %t4
+  br %t7, each_body2, each_exit4
+each_body2:
+  %t8 = load $each_index$1003
+  %t9 = load $each_snapshot$1001
+  %t10 = list.at %t9, %t8
+  store row$1002, %t10
+  %t11 = const.i64 8
+  %t12 = list.make List of Int(%t11)
+  store mid$1004, %t12
+  %t13 = load row$1002
+  store $each_snapshot$1005, %t13
+  %t14 = load $each_snapshot$1005
+  %t15 = collection.len %t14
+  %t16 = const.i64 0
+  store $each_index$1007, %t16
+  br each_cond5
+each_step3:
+  %t37 = load $each_index$1003
+  %t38 = const.i64 1
+  %t39 = binop add, %t37, %t38
+  store $each_index$1003, %t39
+  br each_cond1
+each_exit4:
+  collection.release row$1002 (List of Int)
+  collection.release $each_snapshot$1001 (List of List of Int)
+  %t40 = const.i64 0
+  collection.release outer$1000 (List of Int)
+  collection.release note (Text)
+  collection.release xs (List of List of Int)
+  ret %t40
+each_cond5:
+  %t17 = load $each_index$1007
+  %t18 = binop lt, %t17, %t15
+  br %t18, each_body6, each_exit8
+each_body6:
+  %t19 = load $each_index$1007
+  %t20 = load $each_snapshot$1005
+  %t21 = list.at %t20, %t19
+  store v$1006, %t21
+  %t22 = load v$1006
+  %t23 = list.make List of Int(%t22)
+  store inner$1008, %t23
+  %t24 = load v$1006
+  %t25 = const.i64 2
+  %t26 = binop eq, %t24, %t25
+  br %t26, when10, choose_end9
+each_step7:
+  %t29 = load $each_index$1007
+  %t30 = const.i64 1
+  %t31 = binop add, %t29, %t30
+  store $each_index$1007, %t31
+  br each_cond5
+each_exit8:
+  collection.release $each_snapshot$1005 (List of Int)
+  %t32 = load mid$1004
+  %t33 = collection.len %t32
+  %t34 = const.i64 0
+  %t35 = binop gt, %t33, %t34
+  br %t35, when12, choose_end11
+choose_end9:
+  collection.release inner$1008 (List of Int)
+  br each_step7
+when10:
+  %t27 = load inner$1008
+  %t28 = collection.len %t27
+  collection.release inner$1008 (List of Int)
+  collection.release $each_snapshot$1005 (List of Int)
+  collection.release mid$1004 (List of Int)
+  collection.release row$1002 (List of Int)
+  collection.release $each_snapshot$1001 (List of List of Int)
+  collection.release outer$1000 (List of Int)
+  collection.release note (Text)
+  collection.release xs (List of List of Int)
+  ret %t28
+choose_end11:
+  %t36 = load outer$1000
+  show %t36 (List of Int)
+  collection.release mid$1004 (List of Int)
+  br each_step3
+when12:
+  collection.release mid$1004 (List of Int)
+  br each_step3
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 1
+  %t1 = const.i64 2
+  %t2 = list.make List of Int(%t0, %t1)
+  %t3 = const.i64 3
+  %t4 = list.make List of Int(%t3)
+  %t5 = list.make List of List of Int(%t2, %t4)
+  %t6 = const.text "probe"
+  %t7 = call pick(%t5, %t6)
+  show %t7 (Int)
+  ret
+
+fn double(n: Int) -> Int
+entry:
+  %t0 = load n
+  %t1 = const.i64 2
+  %t2 = binop mul, %t0, %t1
+  ret %t2
+
+fn _suru_entry()
+entry:
+  ret
+
+fn module_lib.double(n: Int) -> Int
+entry:
+  %t0 = load n
+  %t1 = const.i64 2
+  %t2 = binop mul, %t0, %t1
+  ret %t2
+
+fn bump()
+entry:
+  %t0 = global.load hits$0 (Int)
+  %t1 = const.i64 1
+  %t2 = binop add, %t0, %t1
+  global.store hits$0, %t2
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 0
+  global.init hits$0, %t0
+  %t1 = global.load hits$0 (Int)
+  %t2 = call module_lib.double(%t1)
+  show %t2 (Int)
+  ret
+
+fn bump()
+entry:
+  %t0 = global.load hits$0 (Int)
+  %t1 = const.i64 1
+  %t2 = binop add, %t0, %t1
+  global.store hits$0, %t2
+  ret
+
+fn current() -> Int
+entry:
+  %t0 = global.load hits$0 (Int)
+  ret %t0
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 0
+  global.init hits$0, %t0
+  ret
+
+fn module_counter.bump()
+entry:
+  %t0 = global.load module_counter.hits$0 (Int)
+  %t1 = const.i64 1
+  %t2 = binop add, %t0, %t1
+  global.store module_counter.hits$0, %t2
+  ret
+
+fn module_counter.current() -> Int
+entry:
+  %t0 = global.load module_counter.hits$0 (Int)
+  ret %t0
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 0
+  global.init module_counter.hits$0, %t0
+  call module_counter.bump()
+  %t1 = call module_counter.current()
+  show %t1 (Int)
+  ret
+
+fn module_lib.double(n: Int) -> Int
+entry:
+  %t0 = load n
+  %t1 = const.i64 2
+  %t2 = binop mul, %t0, %t1
+  ret %t2
+
+fn f() -> Int
+entry:
+  %t0 = const.i64 1
+  ret %t0
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 2
+  %t1 = call module_lib.double(%t0)
+  show %t1 (Int)
+  ret
+
+fn negate(flag: Bool) -> Bool
+entry:
+  %t0 = load flag
+  ret %t0
+
+fn _suru_entry()
+entry:
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.text "line1
+line2"
+  show %t0 (Text)
+  %t1 = const.text "a	b"
+  show %t1 (Text)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 10
+  global.init a$0, %t0
+  %t1 = const.i64 20
+  global.init b$1, %t1
+  %t2 = global.load b$1 (Int)
+  %t3 = global.load a$0 (Int)
+  %t4 = binop add, %t2, %t3
+  global.store b$1, %t4
+  %t5 = global.load a$0 (Int)
+  %t6 = global.load b$1 (Int)
+  %t7 = binop mul, %t5, %t6
+  global.init total$2, %t7
+  %t8 = global.load total$2 (Int)
+  show %t8 (Int)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 25
+  global.init age$0, %t0
+  %t1 = global.load age$0 (Int)
+  %t2 = const.i64 18
+  %t3 = binop gt, %t1, %t2
+  br %t3, when2, test3
+choose_end1:
+  ret
+when2:
+  %t4 = const.text "Adult"
+  show %t4 (Text)
+  br choose_end1
+test3:
+  %t5 = const.text "Minor"
+  show %t5 (Text)
+  br choose_end1
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 10
+  global.init x$0, %t0
+  %t1 = const.i64 20
+  global.init y$1, %t1
+  %t2 = global.load x$0 (Int)
+  %t3 = global.load y$1 (Int)
+  %t4 = const.i64 2
+  %t5 = binop mul, %t3, %t4
+  %t6 = binop add, %t2, %t5
+  global.init b$2, %t6
+  %t7 = global.load x$0 (Int)
+  %t8 = const.i64 0
+  %t9 = binop gt, %t7, %t8
+  %t10 = global.load x$0 (Int)
+  %t11 = const.i64 100
+  %t12 = binop lt, %t10, %t11
+  %t13 = binop and, %t9, %t12
+  global.init c$3, %t13
+  %t14 = global.load b$2 (Int)
+  show %t14 (Int)
+  %t15 = global.load c$3 (Bool)
+  show %t15 (Bool)
+  ret
+
+fn greet()
+entry:
+  %t0 = const.text "Hello from SURU!"
+  show %t0 (Text)
+  ret
+
+fn _suru_entry()
+entry:
+  call greet()
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.text "Hello, SURU!"
+  show %t0 (Text)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 1
+  %t1 = list.make List of Int(%t0)
+  global.init a$0, %t1
+  %t2 = const.i64 1
+  %t3 = list.make List of Int(%t2)
+  global.init b$1, %t3
+  %t4 = global.load a$0 (List of Int)
+  %t5 = global.load b$1 (List of Int)
+  %t6 = binop eq, %t4, %t5
+  show %t6 (Bool)
+  collection.release b$1 (List of Int)
+  collection.release a$0 (List of Int)
+  ret
+
+fn bump()
+entry:
+  %t0 = global.load count$0 (Int)
+  %t1 = const.i64 1
+  %t2 = binop add, %t0, %t1
+  global.store count$0, %t2
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 0
+  global.init count$0, %t0
+  call bump()
+  call bump()
+  %t1 = global.load count$0 (Int)
+  show %t1 (Int)
+  ret
+
+fn leaf(n: Int) -> Int
+entry:
+  %t0 = load n
+  %t1 = const.i64 3
+  %t2 = binop mul, %t0, %t1
+  ret %t2
+
+fn _suru_entry()
+entry:
+  ret
+
+fn helper(n: Int) -> Int
+entry:
+  %t0 = load n
+  %t1 = const.i64 1
+  %t2 = binop add, %t0, %t1
+  ret %t2
+
+fn pub(n: Int) -> Int
+entry:
+  %t0 = load n
+  %t1 = call helper(%t0)
+  ret %t1
+
+fn _suru_entry()
+entry:
+  ret
+
+fn plusbase(n: Int) -> Int
+entry:
+  %t0 = global.load base$0 (Int)
+  %t1 = load n
+  %t2 = binop add, %t1, %t0
+  ret %t2
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 10
+  global.init base$0, %t0
+  ret
+
+fn g(n: Int) -> Int
+entry:
+  %t0 = load n
+  %t1 = const.i64 1
+  %t2 = binop add, %t0, %t1
+  ret %t2
+
+fn f(n: Int) -> Int
+entry:
+  %t0 = load n
+  %t1 = const.i64 2
+  %t2 = binop mul, %t0, %t1
+  ret %t2
+
+fn _suru_entry()
+entry:
+  %t0 = const.i64 3
+  %t1 = call g(%t0)
+  %t2 = call f(%t1)
+  show %t2 (Int)
+  ret
+
+fn total(xs: List of Int) -> Int
+entry:
+  %t0 = load xs
+  %t1 = collection.len %t0
+  collection.release xs (List of Int)
+  ret %t1
+
+fn lookup(m: Map of Text to Int) -> Int
+entry:
+  %t0 = load m
+  %t1 = const.text "a"
+  %t2 = map.get %t0, %t1
+  collection.release m (Map of Text to Int)
+  ret %t2
+
+fn _suru_entry()
+entry:
+  %t0 = list.make List of List of Int()
+  global.init nested$0, %t0
+  %t1 = map.make Map of Text to List of Bool()
+  global.init mm$1, %t1
+  collection.release mm$1 (Map of Text to List of Bool)
+  collection.release nested$0 (List of List of Int)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = const.text "naïve ☃ 日本"
+  global.init t$0, %t0
+  %t1 = global.load t$0 (Text)
+  %t2 = collection.len %t1
+  show %t2 (Int)
+  %t3 = global.load t$0 (Text)
+  %t4 = const.i64 5
+  %t5 = text.at %t3, %t4
+  show %t5 (Text)
+  collection.release t$0 (Text)
+  ret
+
+fn stop(code: Int, msg: Text)
+entry:
+  %t0 = load code
+  %t1 = load msg
+  fail_with %t0, %t1
+  collection.release msg (Text)
+  ret
+
+fn _suru_entry()
+entry:
+  %t0 = args.count
+  show %t0 (Int)
+  %t1 = const.i64 0
+  %t2 = args.arg %t1
+  show %t2 (Text)
+  %t3 = const.text "tests/selfhost/ir_corpus.txt"
+  %t4 = file.exists %t3
+  show %t4 (Bool)
+  %t5 = const.text "tests/selfhost/ir_corpus.txt"
+  %t6 = file.exists %t5
+  global.init present$0, %t6
+  %t7 = global.load present$0 (Bool)
+  show %t7 (Bool)
+  ret
+

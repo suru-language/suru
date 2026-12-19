@@ -148,7 +148,7 @@ weave lower_expr taking id as Int
     choose
         when kind is text{INT_LIT}
             set ir_rkind to text{imm}
-            set ir_rimm to invoke instr_const_i64 using (invoke node_value using id)
+            set ir_rimm to invoke instr_const_i64 using (invoke text_of using (invoke text_to_int using (invoke node_value using id)))
             set ir_rtype to text{Int}
         when kind is text{TEXT_LIT}
             set ir_rkind to text{imm}
