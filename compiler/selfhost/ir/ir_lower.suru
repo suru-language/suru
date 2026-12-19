@@ -632,14 +632,14 @@ weave lower_each taking id as Int
             invoke declare_release using (invoke release_record using (invoke slot_text using vname, vslot), vtype)
     finish choose
     hold idx as invoke hidden_slot using text{$each_index}
-    invoke emit using (invoke instr_store using text{store}, snap, (invoke temp_text using t_iter))
+    invoke emit using (invoke instr_types using (invoke instr_store using text{store}, snap, (invoke temp_text using t_iter)), ty, text{}, text{})
     hold t_snap as invoke new_temp
-    invoke emit using (invoke instr_load using (invoke temp_text using t_snap), snap)
+    invoke emit using (invoke instr_types using (invoke instr_load using (invoke temp_text using t_snap), snap), text{}, text{}, ty)
     hold t_len as invoke new_temp
-    invoke emit using (invoke instr_with_dest using (invoke instr_unary using len_op, (invoke temp_text using t_snap)), (invoke temp_text using t_len))
+    invoke emit using (invoke instr_types using (invoke instr_with_dest using (invoke instr_unary using len_op, (invoke temp_text using t_snap)), (invoke temp_text using t_len)), ty, text{}, text{Int})
     hold t_zero as invoke new_temp
-    invoke emit using (invoke instr_with_dest using (invoke instr_const_i64 using text{0}), (invoke temp_text using t_zero))
-    invoke emit using (invoke instr_store using text{store}, idx, (invoke temp_text using t_zero))
+    invoke emit using (invoke instr_types using (invoke instr_with_dest using (invoke instr_const_i64 using text{0}), (invoke temp_text using t_zero)), text{}, text{}, text{Int})
+    invoke emit using (invoke instr_types using (invoke instr_store using text{store}, idx, (invoke temp_text using t_zero)), text{Int}, text{}, text{})
     hold cond_b as invoke new_block using text{each_cond}
     hold body_b as invoke new_block using text{each_body}
     hold step_b as invoke new_block using text{each_step}
@@ -647,10 +647,10 @@ weave lower_each taking id as Int
     invoke emit using (invoke instr_br using cond_b)
     invoke set_block using cond_b
     hold t_idx as invoke new_temp
-    invoke emit using (invoke instr_load using (invoke temp_text using t_idx), idx)
+    invoke emit using (invoke instr_types using (invoke instr_load using (invoke temp_text using t_idx), idx), text{}, text{}, text{Int})
     hold t_cmp as invoke new_temp
-    invoke emit using (invoke instr_with_dest using (invoke instr_binop using text{lt}, (invoke temp_text using t_idx), (invoke temp_text using t_len)), (invoke temp_text using t_cmp))
-    invoke emit using (invoke instr_br_cond using (invoke temp_text using t_cmp), body_b, exit_b)
+    invoke emit using (invoke instr_types using (invoke instr_with_dest using (invoke instr_binop using text{lt}, (invoke temp_text using t_idx), (invoke temp_text using t_len)), (invoke temp_text using t_cmp)), text{Int}, text{Int}, text{Bool})
+    invoke emit using (invoke instr_types using (invoke instr_br_cond using (invoke temp_text using t_cmp), body_b, exit_b), text{Bool}, text{}, text{})
     invoke set_block using body_b
     invoke enter_scope
     invoke push_loop_mark
