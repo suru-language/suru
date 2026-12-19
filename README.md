@@ -66,6 +66,8 @@ contracts, and the SIR 1 interchange format with a native backend adapter
 | Self-hosted optimizer | Implemented (prototype, byte-identical `-O1` parity) |
 | Modules (`use`/`share`) | Implemented (`modules-spec-0.8.md`) |
 | Process builtins | Implemented (`argument_count`, `argument`, `fail_with`, `file_exists`; `spec-0.9.md`) |
+| SIR 1 interchange | Implemented (writer + C/SURU readers; `sir-dump`/`sir-verify`/`sir-build` CLI) |
+| Self-hosted native gate | Implemented (all corpus programs build from SIR at `-O0`/`-O1` and behave identically) |
 | 0.2.0 release | Released (`v0.2.0`) |
 | 0.3.0 release | Released (`v0.3.0`) |
 | 0.4.0 release | Released (`v0.4.0`) |
