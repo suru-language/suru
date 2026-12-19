@@ -446,7 +446,9 @@ weave lower_stmt taking id as Int
                     set ir_local_slot to ir_local_slot plus 1
                     invoke insert using ir_locals, name, slot
                     invoke insert using ir_local_types, name, ty
-                    invoke emit using (invoke instr_store using text{store}, (invoke slot_text using name, slot), (invoke temp_text using t))
+                    hold srec as invoke instr_store using text{store}, (invoke slot_text using name, slot), (invoke temp_text using t)
+                    set srec to invoke instr_types using srec, ty, text{}, text{}
+                    invoke emit using srec
                     choose
                         when invoke ir_type_is_ref using ty
                             invoke declare_release using (invoke release_record using (invoke slot_text using name, slot), ty)
@@ -463,7 +465,9 @@ weave lower_stmt taking id as Int
                         when s below 0
                             set s to invoke new_slot using name, ty
                     finish choose
-                    invoke emit using (invoke instr_store using text{global.init}, (invoke slot_text using name, s), (invoke temp_text using t))
+                    hold grec as invoke instr_store using text{global.init}, (invoke slot_text using name, s), (invoke temp_text using t)
+                    set grec to invoke instr_types using grec, ty, text{}, text{}
+                    invoke emit using grec
                     choose
                         when invoke ir_type_is_ref using ty
                             invoke append using ir_global_releases, (invoke release_record using (invoke slot_text using name, s), ty)
@@ -473,13 +477,18 @@ weave lower_stmt taking id as Int
             hold name as invoke node_name using id
             hold expr as invoke node_child using id, 0
             invoke lower_expr using expr
+            hold aty as ir_rtype
             hold t as invoke materialize_expr
             choose
                 when invoke contains using ir_locals, name
-                    invoke emit using (invoke instr_store using text{store}, (invoke slot_text using name, (invoke get using ir_locals, name)), (invoke temp_text using t))
+                    hold asrec as invoke instr_store using text{store}, (invoke slot_text using name, (invoke get using ir_locals, name)), (invoke temp_text using t)
+                    set asrec to invoke instr_types using asrec, aty, text{}, text{}
+                    invoke emit using asrec
                 otherwise
                     hold s as invoke slot_of using name
-                    invoke emit using (invoke instr_store using text{global.store}, (invoke slot_text using name, s), (invoke temp_text using t))
+                    hold asrec2 as invoke instr_store using text{global.store}, (invoke slot_text using name, s), (invoke temp_text using t)
+                    set asrec2 to invoke instr_types using asrec2, aty, text{}, text{}
+                    invoke emit using asrec2
             finish choose
         when kind is text{SHOW}
             hold expr2 as invoke node_child using id, 0
@@ -493,9 +502,12 @@ weave lower_stmt taking id as Int
                 when n above 0
                     hold expr3 as invoke node_child using id, 0
                     invoke lower_expr using expr3
+                    hold rty as ir_rtype
                     hold t3 as invoke materialize_expr
                     invoke release_all_scopes
-                    invoke emit using (invoke instr_ret using (invoke temp_text using t3))
+                    hold rr as invoke instr_ret using (invoke temp_text using t3)
+                    set rr to invoke instr_types using rr, rty, text{}, text{}
+                    invoke emit using rr
                 otherwise
                     invoke release_all_scopes
                     invoke emit using (invoke instr_ret_void)
