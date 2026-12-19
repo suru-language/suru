@@ -1,10 +1,12 @@
 note{ SURU self-hosted IR lowering: expressions, statements (stage 4 slice). }
-note{ Emits canonical text matching the C reference IR dump. Values are }
-note{ tracked by kind: "temp" (already emitted), "imm" (a literal not yet }
-note{ emitted), or "var" (a param/local load not yet emitted). Materialization }
-note{ at the binop reproduces the C reference's emission order. }
+note{ Emits structured instructions matching the C reference IR dump. Values }
+note{ are tracked by kind: "temp" (already emitted), "imm" (a constant record }
+note{ not yet emitted), or "var" (a param/local slot load not yet emitted). }
+note{ Materialization at the binop reproduces the C reference emission order. }
 
-weave materialize_saved taking kind as Text, temp as Int, raw as Text gives Int
+note{ materialize_saved: emit a pending immediate record or slot load and }
+note{ return its new temp. An already-materialized temp is returned as-is. }
+weave materialize_saved taking kind as Text, temp as Int, slot as Text, rec as Map of Text to Text gives Int
     choose
         when kind is text{temp}
             give temp
@@ -12,15 +14,15 @@ weave materialize_saved taking kind as Text, temp as Int, raw as Text gives Int
     hold t as invoke new_temp
     choose
         when kind is text{imm}
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = }, raw)
+            invoke emit using (invoke instr_with_dest using rec, (invoke temp_text using t))
         otherwise
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = load }, raw)
+            invoke emit using (invoke instr_load using (invoke temp_text using t), slot)
     finish choose
     give t
 finish weave
 
 weave materialize_expr gives Int
-    hold t as invoke materialize_saved using ir_rkind, ir_rt, ir_rraw
+    hold t as invoke materialize_saved using ir_rkind, ir_rt, ir_rslot, ir_rimm
     set ir_rkind to text{temp}
     set ir_rt to t
     give t
@@ -136,20 +138,21 @@ weave lower_expr taking id as Int
     set ir_rt to 0 minus 1
     set ir_rtype to text{}
     set ir_rkind to text{temp}
-    set ir_rraw to text{}
+    set ir_rslot to text{}
+    set ir_rimm to (invoke instr_const_i64 using text{})
     hold kind as invoke node_kind using id
     choose
         when kind is text{INT_LIT}
             set ir_rkind to text{imm}
-            set ir_rraw to invoke join using text{const.i64 }, (invoke node_value using id)
+            set ir_rimm to invoke instr_const_i64 using (invoke node_value using id)
             set ir_rtype to text{Int}
         when kind is text{TEXT_LIT}
             set ir_rkind to text{imm}
-            set ir_rraw to invoke join using text{const.text "}, (invoke node_value using id), text{"}
+            set ir_rimm to invoke instr_const_text using (invoke node_value using id)
             set ir_rtype to text{Text}
         when kind is text{BOOL_LIT}
             set ir_rkind to text{imm}
-            set ir_rraw to invoke join using text{const.bool }, (invoke node_value using id)
+            set ir_rimm to invoke instr_const_bool using (invoke node_value using id)
             set ir_rtype to text{Bool}
         when kind is text{IDENT}
             hold name as invoke node_name using id
@@ -170,13 +173,13 @@ weave lower_expr taking id as Int
             choose
                 when storage is text{param}
                     set ir_rkind to text{var}
-                    set ir_rraw to name
+                    set ir_rslot to name
                     set ir_rtype to stored
                 when storage is text{local} or storage is text{each}
                     choose
                         when invoke contains using ir_locals, name
                             set ir_rkind to text{var}
-                            set ir_rraw to invoke slot_text using name, (invoke get using ir_locals, name)
+                            set ir_rslot to invoke slot_text using name, (invoke get using ir_locals, name)
                             set ir_rtype to invoke get using ir_local_types, name
                     finish choose
                 when storage is text{global}
@@ -191,11 +194,11 @@ weave lower_expr taking id as Int
                             set s to invoke new_slot using name, ty
                             choose
                                 when invoke ir_type_is_ref using ty
-                                    invoke append using ir_global_releases, (invoke release_line using (invoke slot_text using name, s), ty)
+                                    invoke append using ir_global_releases, (invoke release_record using (invoke slot_text using name, s), ty)
                             finish choose
                     finish choose
                     hold t as invoke new_temp
-                    invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = global.load }, (invoke slot_text using name, s), text{ (}, ty, text{)})
+                    invoke emit using (invoke instr_global_load using (invoke temp_text using t), (invoke slot_text using name, s), ty)
                     set ir_rt to t
                     set ir_rtype to ty
                 otherwise
@@ -203,11 +206,11 @@ weave lower_expr taking id as Int
                     choose
                         when invoke contains using ir_params, name
                             set ir_rkind to text{var}
-                            set ir_rraw to name
+                            set ir_rslot to name
                             set ir_rtype to invoke get using ir_params, name
                         when invoke contains using ir_locals, name
                             set ir_rkind to text{var}
-                            set ir_rraw to invoke slot_text using name, (invoke get using ir_locals, name)
+                            set ir_rslot to invoke slot_text using name, (invoke get using ir_locals, name)
                             set ir_rtype to invoke get using ir_local_types, name
                         otherwise
                             vary s2 as invoke slot_of using name
@@ -221,11 +224,11 @@ weave lower_expr taking id as Int
                                     set s2 to invoke new_slot using name, ty2
                                     choose
                                         when invoke ir_type_is_ref using ty2
-                                            invoke append using ir_global_releases, (invoke release_line using (invoke slot_text using name, s2), ty2)
+                                            invoke append using ir_global_releases, (invoke release_record using (invoke slot_text using name, s2), ty2)
                                     finish choose
                             finish choose
                             hold t2 as invoke new_temp
-                            invoke emit using (invoke join using text{  }, (invoke temp_text using t2), text{ = global.load }, (invoke slot_text using name, s2), text{ (}, ty2, text{)})
+                            invoke emit using (invoke instr_global_load using (invoke temp_text using t2), (invoke slot_text using name, s2), ty2)
                             set ir_rt to t2
                             set ir_rtype to ty2
                     finish choose
@@ -236,16 +239,18 @@ weave lower_expr taking id as Int
             invoke lower_expr using lhs
             hold lk as ir_rkind
             hold lrt as ir_rt
-            hold lraw as ir_rraw
+            hold lslot as ir_rslot
+            hold limm as ir_rimm
             invoke lower_expr using rhs
             hold rk as ir_rkind
             hold rrt as ir_rt
-            hold rraw as ir_rraw
-            hold lt as invoke materialize_saved using lk, lrt, lraw
-            hold rt as invoke materialize_saved using rk, rrt, rraw
+            hold rslot as ir_rslot
+            hold rimm as ir_rimm
+            hold lt as invoke materialize_saved using lk, lrt, lslot, limm
+            hold rt as invoke materialize_saved using rk, rrt, rslot, rimm
             hold t as invoke new_temp
             hold bop as invoke node_op using id
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = binop }, (invoke binop_name using bop), text{, }, (invoke temp_text using lt), text{, }, (invoke temp_text using rt))
+            invoke emit using (invoke instr_binop using (invoke temp_text using t), (invoke binop_name using bop), (invoke temp_text using lt), (invoke temp_text using rt))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to invoke binop_result using bop
@@ -257,7 +262,7 @@ weave lower_expr taking id as Int
                 otherwise
                     hold args as invoke lower_args using id
                     hold t as invoke new_temp
-                    invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = call }, name, text{(}, args, text{)})
+                    invoke emit using (invoke instr_with_dest using (invoke instr_call using name, args), (invoke temp_text using t))
                     set ir_rt to t
                     set ir_rkind to text{temp}
                     choose
@@ -271,7 +276,7 @@ weave lower_expr taking id as Int
             hold parts as invoke lower_lit_parts using id
             hold t as invoke new_temp
             hold ty as invoke join using text{List of }, (invoke infer_type using (invoke node_child using id, 0))
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = list.make }, ty, text{(}, parts, text{)})
+            invoke emit using (invoke instr_with_dest using (invoke instr_make using text{list.make}, ty, parts), (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to ty
@@ -279,7 +284,7 @@ weave lower_expr taking id as Int
             hold sparts as invoke lower_lit_parts using id
             hold t as invoke new_temp
             hold sty as invoke join using text{Set of }, (invoke infer_type using (invoke node_child using id, 0))
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = set.make }, sty, text{(}, sparts, text{)})
+            invoke emit using (invoke instr_with_dest using (invoke instr_make using text{set.make}, sty, sparts), (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to sty
@@ -288,7 +293,7 @@ weave lower_expr taking id as Int
             hold t as invoke new_temp
             hold ent as invoke node_child using id, 0
             hold mty as invoke join using text{Map of }, (invoke infer_type using (invoke node_child using ent, 0)), text{ to }, (invoke infer_type using (invoke node_child using ent, 1))
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = map.make }, mty, text{(}, mparts, text{)})
+            invoke emit using (invoke instr_with_dest using (invoke instr_make using text{map.make}, mty, mparts), (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to mty
@@ -298,7 +303,7 @@ weave lower_expr taking id as Int
             hold opt as invoke materialize_expr
             hold t as invoke new_temp
             hold op as invoke node_op using id
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = unop }, op, text{, }, (invoke temp_text using opt))
+            invoke emit using (invoke instr_with_dest using (invoke instr_unop using op, (invoke temp_text using opt)), (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             choose
@@ -316,7 +321,7 @@ weave lower_expr taking id as Int
             invoke lower_expr using idx
             hold it as invoke materialize_expr
             hold t as invoke new_temp
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = list.at }, (invoke temp_text using ctemp), text{, }, (invoke temp_text using it))
+            invoke emit using (invoke instr_with_dest using (invoke instr_binary using text{list.at}, (invoke temp_text using ctemp), (invoke temp_text using it)), (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to invoke type_element_of using ct
@@ -324,14 +329,14 @@ weave lower_expr taking id as Int
             hold t as invoke new_temp
             hold ty as invoke node_type using id
             hold pf as invoke type_prefix_text using ty
+            vary mop as text{list.make}
             choose
                 when pf is text{Set}
-                    invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = set.make }, ty, text{()})
+                    set mop to text{set.make}
                 when pf is text{Map}
-                    invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = map.make }, ty, text{()})
-                otherwise
-                    invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = list.make }, ty, text{()})
+                    set mop to text{map.make}
             finish choose
+            invoke emit using (invoke instr_with_dest using (invoke instr_make using mop, ty, text{}), (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to ty

@@ -1,13 +1,25 @@
-note{ SURU self-hosted IR model: basic-block emission state. }
-note{ Instructions are emitted into named blocks; blocks print in creation }
-note{ order, matching the C reference lowering. Temps, labels, and global }
-note{ slots use the same numbering. }
+note{ SURU self-hosted structured IR model. }
+note{ Every instruction is one Map of Text to Text record. Blocks keep their }
+note{ instructions in creation order; ir_render_instr reproduces the exact }
+note{ canonical text the C reference dump prints. }
+note{ Record keys (unset keys are absent, never empty): }
+note{   op         canonical opcode or op family (required) }
+note{   dest       destination temp text, e.g. "%t3" }
+note{   dest_type  type printed after a value (show/global.load/text.of/release) }
+note{   a, b       operand texts (temps, slots, or labels) }
+note{   name       binop/unop/call/make/mutation name }
+note{   args       joined argument list (calls, makes, mutations) }
+note{   imm        immediate literal text (unquoted for const.text) }
+note{   label      unconditional branch target }
+note{   l1, l2     conditional branch targets }
+note{   slot       slot text for store/global/detach/release }
+note{   ty         declared type for slot operations }
 
+vary ir_block_order as empty List of Text
+vary ir_blocks as empty Map of Text to List of Map of Text to Text
 vary ir_lines as empty List of Text
 vary ir_entry_lines as empty List of Text
 vary ir_fn_header as text{}
-vary ir_block_names as empty List of Text
-vary ir_block_lines as empty Map of Text to List of Text
 vary ir_cur as text{}
 vary ir_terminated as false
 vary ir_temp as 0
@@ -19,11 +31,12 @@ vary ir_global_types as empty Map of Text to Text
 vary ir_rt as 0 minus 1
 vary ir_rtype as text{}
 vary ir_rkind as text{temp}
-vary ir_rraw as text{}
+vary ir_rslot as text{}
+vary ir_rimm as empty Map of Text to Text
 vary ir_exit_labels as empty List of Text
 vary ir_continue_labels as empty List of Text
-vary ir_global_releases as empty List of Text
-vary ir_release_lines as empty List of Text
+vary ir_global_releases as empty List of Map of Text to Text
+vary ir_release_lines as empty List of Map of Text to Text
 vary ir_scope_marks as empty List of Int
 vary ir_loop_marks as empty List of Int
 vary ir_params as empty Map of Text to Text
@@ -35,7 +48,7 @@ vary ir_local_slot as 1000
 
 weave ir_reset
     set ir_lines to empty List of Text
-    set ir_global_releases to empty List of Text
+    set ir_global_releases to empty List of Map of Text to Text
     set ir_global_types to empty Map of Text to Text
     set ir_fn_ret to empty Map of Text to Text
     set ir_temp to 0
@@ -53,15 +66,324 @@ weave ir_reset_temps
     set ir_params to empty Map of Text to Text
     set ir_locals to empty Map of Text to Int
     set ir_local_types to empty Map of Text to Text
-    set ir_release_lines to empty List of Text
+    set ir_release_lines to empty List of Map of Text to Text
     set ir_scope_marks to empty List of Int
     set ir_loop_marks to empty List of Int
     set ir_in_fn to false
     set ir_local_slot to 1000
     set ir_fn_header to text{}
-    set ir_block_names to empty List of Text
-    set ir_block_lines to empty Map of Text to List of Text
+    set ir_block_order to empty List of Text
+    set ir_blocks to empty Map of Text to List of Map of Text to Text
     set ir_cur to text{}
+    set ir_terminated to false
+finish weave
+
+note{ instr_new: start one instruction record with its opcode. }
+weave instr_new taking op as Text gives Map of Text to Text
+    vary rec as empty Map of Text to Text
+    invoke insert using rec, text{op}, op
+    give rec
+finish weave
+
+weave instr_put taking rec as Map of Text to Text, key as Text, value as Text
+    invoke insert using rec, key, value
+finish weave
+
+note{ ---- instruction constructors ---- }
+
+note{ instr_with_dest: attach the destination temp text to a record. }
+weave instr_with_dest taking rec as Map of Text to Text, t as Text gives Map of Text to Text
+    invoke instr_put using rec, text{dest}, t
+    give rec
+finish weave
+
+weave instr_const_i64 taking value as Text gives Map of Text to Text
+    hold rec as invoke instr_new using text{const.i64}
+    invoke instr_put using rec, text{imm}, value
+    give rec
+finish weave
+
+weave instr_const_text taking value as Text gives Map of Text to Text
+    hold rec as invoke instr_new using text{const.text}
+    invoke instr_put using rec, text{imm}, value
+    give rec
+finish weave
+
+weave instr_const_bool taking value as Text gives Map of Text to Text
+    hold rec as invoke instr_new using text{const.bool}
+    invoke instr_put using rec, text{imm}, value
+    give rec
+finish weave
+
+weave instr_load taking t as Text, slot as Text gives Map of Text to Text
+    hold rec as invoke instr_new using text{load}
+    invoke instr_put using rec, text{dest}, t
+    invoke instr_put using rec, text{slot}, slot
+    give rec
+finish weave
+
+weave instr_global_load taking t as Text, slot as Text, ty as Text gives Map of Text to Text
+    hold rec as invoke instr_new using text{global.load}
+    invoke instr_put using rec, text{dest}, t
+    invoke instr_put using rec, text{slot}, slot
+    invoke instr_put using rec, text{dest_type}, ty
+    give rec
+finish weave
+
+weave instr_binop taking name as Text, a as Text, b as Text gives Map of Text to Text
+    hold rec as invoke instr_new using text{binop}
+    invoke instr_put using rec, text{name}, name
+    invoke instr_put using rec, text{a}, a
+    invoke instr_put using rec, text{b}, b
+    give rec
+finish weave
+
+weave instr_unop taking name as Text, a as Text gives Map of Text to Text
+    hold rec as invoke instr_new using text{unop}
+    invoke instr_put using rec, text{name}, name
+    invoke instr_put using rec, text{a}, a
+    give rec
+finish weave
+
+note{ instr_call: dest is "" for a statement call with no result. }
+weave instr_call taking name as Text, args as Text gives Map of Text to Text
+    hold rec as invoke instr_new using text{call}
+    invoke instr_put using rec, text{name}, name
+    invoke instr_put using rec, text{args}, args
+    give rec
+finish weave
+
+weave instr_make taking op as Text, ty as Text, args as Text gives Map of Text to Text
+    hold rec as invoke instr_new using op
+    invoke instr_put using rec, text{dest_type}, ty
+    invoke instr_put using rec, text{args}, args
+    give rec
+finish weave
+
+weave instr_unary taking op as Text, a as Text gives Map of Text to Text
+    hold rec as invoke instr_new using op
+    invoke instr_put using rec, text{a}, a
+    give rec
+finish weave
+
+weave instr_binary taking op as Text, a as Text, b as Text gives Map of Text to Text
+    hold rec as invoke instr_new using op
+    invoke instr_put using rec, text{a}, a
+    invoke instr_put using rec, text{b}, b
+    give rec
+finish weave
+
+weave instr_typed_binary taking op as Text, a as Text, b as Text, ty as Text gives Map of Text to Text
+    hold rec as invoke instr_binary using op, a, b
+    invoke instr_put using rec, text{dest_type}, ty
+    give rec
+finish weave
+
+weave instr_fail_with taking a as Text, b as Text gives Map of Text to Text
+    hold rec as invoke instr_new using text{fail_with}
+    invoke instr_put using rec, text{a}, a
+    invoke instr_put using rec, text{b}, b
+    give rec
+finish weave
+
+weave instr_store taking op as Text, slot as Text, t as Text gives Map of Text to Text
+    hold rec as invoke instr_new using op
+    invoke instr_put using rec, text{slot}, slot
+    invoke instr_put using rec, text{a}, t
+    give rec
+finish weave
+
+weave instr_show taking t as Text, ty as Text gives Map of Text to Text
+    hold rec as invoke instr_new using text{show}
+    invoke instr_put using rec, text{a}, t
+    invoke instr_put using rec, text{a_type}, ty
+    give rec
+finish weave
+
+weave instr_slot_typed taking op as Text, slot as Text, ty as Text gives Map of Text to Text
+    hold rec as invoke instr_new using op
+    invoke instr_put using rec, text{slot}, slot
+    invoke instr_put using rec, text{ty}, ty
+    give rec
+finish weave
+
+weave instr_mutation taking op as Text, slot as Text, args as Text gives Map of Text to Text
+    hold rec as invoke instr_new using op
+    invoke instr_put using rec, text{slot}, slot
+    invoke instr_put using rec, text{args}, args
+    give rec
+finish weave
+
+weave instr_release taking slot as Text, ty as Text gives Map of Text to Text
+    give invoke instr_slot_typed using text{collection.release}, slot, ty
+finish weave
+
+note{ release_record: a pending release entry, rendered like collection.release. }
+weave release_record taking slot as Text, ty as Text gives Map of Text to Text
+    give invoke instr_release using slot, ty
+finish weave
+
+note{ release_from_line: rebuild a release record from its canonical text }
+note{ ("collection.release <slot> (<type>)"). Used where lowering still }
+note{ derives releases textually. }
+weave release_from_line taking line as Text gives Map of Text to Text
+    hold n as invoke length using line
+    vary start as 0
+    vary i as 0
+    repeat while i below n
+        choose
+            when (invoke at using line, i) is text{ }
+                set start to i plus 1
+                leave repeat
+        finish choose
+        set i to i plus 1
+    finish repeat
+    vary open as 0 minus 1
+    vary j as start
+    repeat while j below n
+        choose
+            when (invoke at using line, j) is text{ (}
+                set open to j
+                leave repeat
+        finish choose
+        set j to j plus 1
+    finish repeat
+    vary slot as text{}
+    vary ty as text{}
+    choose
+        when open at least 0 and (invoke length using line) above open
+            set slot to (invoke type_substring using line, start, open minus start)
+            set ty to (invoke type_substring using line, open plus 2, n minus open minus 3)
+    finish choose
+    give invoke release_record using slot, ty
+finish weave
+
+weave instr_ret taking t as Text gives Map of Text to Text
+    hold rec as invoke instr_new using text{ret}
+    invoke instr_put using rec, text{a}, t
+    give rec
+finish weave
+
+weave instr_ret_void gives Map of Text to Text
+    give invoke instr_new using text{ret}
+finish weave
+
+weave instr_unreachable gives Map of Text to Text
+    give invoke instr_new using text{unreachable}
+finish weave
+
+weave instr_br taking label as Text gives Map of Text to Text
+    hold rec as invoke instr_new using text{br}
+    invoke instr_put using rec, text{label}, label
+    give rec
+finish weave
+
+weave instr_br_cond taking t as Text, l1 as Text, l2 as Text gives Map of Text to Text
+    hold rec as invoke instr_new using text{br_cond}
+    invoke instr_put using rec, text{a}, t
+    invoke instr_put using rec, text{l1}, l1
+    invoke instr_put using rec, text{l2}, l2
+    give rec
+finish weave
+
+note{ ---- rendering ---- }
+
+weave instr_field taking rec as Map of Text to Text, key as Text gives Text
+    choose
+        when invoke contains using rec, key
+            give invoke get using rec, key
+    finish choose
+    give text{}
+finish weave
+
+note{ render_instr: canonical text for one instruction record. }
+weave render_instr taking rec as Map of Text to Text gives Text
+    hold op as invoke instr_field using rec, text{op}
+    hold dest as invoke instr_field using rec, text{dest}
+    hold a as invoke instr_field using rec, text{a}
+    hold b as invoke instr_field using rec, text{b}
+    hold name as invoke instr_field using rec, text{name}
+    hold args as invoke instr_field using rec, text{args}
+    hold imm as invoke instr_field using rec, text{imm}
+    hold ty as invoke instr_field using rec, text{ty}
+    vary out as text{  }
+    choose
+        when op is text{const.i64}
+            set out to invoke join using out, dest, text{ = const.i64 }, imm
+        when op is text{const.text}
+            set out to invoke join using out, dest, text{ = const.text "}, imm, text{"}
+        when op is text{const.bool}
+            set out to invoke join using out, dest, text{ = const.bool }, imm
+        when op is text{load}
+            set out to invoke join using out, dest, text{ = load }, (invoke instr_field using rec, text{slot})
+        when op is text{global.load}
+            set out to invoke join using out, dest, text{ = global.load }, (invoke instr_field using rec, text{slot}), text{ (}, (invoke instr_field using rec, text{dest_type}), text{)}
+        when op is text{binop}
+            set out to invoke join using out, dest, text{ = binop }, name, text{, }, a, text{, }, b
+        when op is text{unop}
+            set out to invoke join using out, dest, text{ = unop }, name, text{, }, a
+        when op is text{call}
+            choose
+                when (invoke length using dest) above 0
+                    set out to invoke join using out, dest, text{ = call }, name, text{(}, args, text{)}
+                otherwise
+                    set out to invoke join using out, text{call }, name, text{(}, args, text{)}
+            finish choose
+        when op is text{list.make} or op is text{set.make} or op is text{map.make}
+            set out to invoke join using out, dest, text{ = }, op, text{ }, (invoke instr_field using rec, text{dest_type}), text{(}, args, text{)}
+        when op is text{collection.len} or op is text{text.byte_len}
+            set out to invoke join using out, dest, text{ = }, op, text{ }, a
+        when op is text{list.at} or op is text{set.at} or op is text{map.get} or op is text{set.contains} or op is text{map.contains}
+            set out to invoke join using out, dest, text{ = }, op, text{ }, a, text{, }, b
+        when op is text{text.at} or op is text{text.char_at_byte} or op is text{map.key_at}
+            set out to invoke join using out, dest, text{ = }, op, text{ }, a, text{, }, b
+        when op is text{text.join} or op is text{text.advance}
+            set out to invoke join using out, dest, text{ = }, op, text{ }, a, text{, }, b
+        when op is text{set.union} or op is text{set.intersection} or op is text{set.difference}
+            set out to invoke join using out, dest, text{ = }, op, text{ }, a, text{, }, b
+        when op is text{text.of}
+            set out to invoke join using out, dest, text{ = text.of }, a, text{ (}, (invoke instr_field using rec, text{dest_type}), text{)}
+        when op is text{args.count}
+            set out to invoke join using out, dest, text{ = args.count}
+        when op is text{args.arg}
+            set out to invoke join using out, dest, text{ = args.arg }, a
+        when op is text{text.gather} or op is text{text.read} or op is text{set.sorted} or op is text{map.sorted_keys} or op is text{file.exists}
+            set out to invoke join using out, dest, text{ = }, op, text{ }, a
+        when op is text{collection.release}
+            set out to invoke join using out, text{collection.release }, (invoke instr_field using rec, text{slot}), text{ (}, ty, text{)}
+        when op is text{collection.detach}
+            set out to invoke join using out, text{collection.detach }, (invoke instr_field using rec, text{slot}), text{ (}, ty, text{)}
+        when op is text{store} or op is text{global.init} or op is text{global.store}
+            set out to invoke join using out, op, text{ }, (invoke instr_field using rec, text{slot}), text{, }, a
+        when op is text{show}
+            set out to invoke join using out, text{show }, a, text{ (}, (invoke instr_field using rec, text{a_type}), text{)}
+        when op is text{fail_with}
+            set out to invoke join using out, text{fail_with }, a, text{, }, b
+        when op is text{ret}
+            choose
+                when (invoke length using a) above 0
+                    set out to invoke join using out, text{ret }, a
+                otherwise
+                    set out to text{  ret}
+            finish choose
+        when op is text{unreachable}
+            set out to text{  unreachable}
+        when op is text{br}
+            set out to invoke join using out, text{br }, (invoke instr_field using rec, text{label})
+        when op is text{br_cond}
+            set out to invoke join using out, text{br }, a, text{, }, (invoke instr_field using rec, text{l1}), text{, }, (invoke instr_field using rec, text{l2})
+        otherwise
+            note{ mutation family: list.append, list.replace, list.remove, }
+            note{ set.add, set.discard, map.insert, map.replace, map.remove }
+            set out to invoke join using out, op, text{ }, (invoke instr_field using rec, text{slot}), text{, }, args
+        finish choose
+    give out
+finish weave
+
+note{ is_terminator: whether an instruction ends its block. }
+weave instr_is_terminator taking rec as Map of Text to Text gives Bool
+    hold op as invoke instr_field using rec, text{op}
+    give op is text{br} or op is text{br_cond} or op is text{ret} or op is text{unreachable}
 finish weave
 
 weave set_block taking name as Text
@@ -69,49 +391,26 @@ weave set_block taking name as Text
     set ir_terminated to false
 finish weave
 
-note{ emit marks the current block terminated when a terminator is emitted. }
-weave emit taking line as Text
-    vary lines as invoke get using ir_block_lines, ir_cur
-    invoke append using lines, line
-    invoke replace using ir_block_lines, ir_cur, lines
-    vary c as text{}
+note{ emit: append one instruction record to the current block. }
+weave emit taking rec as Map of Text to Text
+    vary lines as invoke get using ir_blocks, ir_cur
+    invoke append using lines, rec
+    invoke replace using ir_blocks, ir_cur, lines
     choose
-        when (invoke length using line) above 2
-            set c to invoke at using line, 2
-    finish choose
-    choose
-        when c is text{b}
-            set ir_terminated to true
-        when c is text{r}
-            set ir_terminated to true
-        when c is text{u}
+        when invoke instr_is_terminator using rec
             set ir_terminated to true
     finish choose
 finish weave
 
-note{ block_terminated: whether a named block's last line is a terminator. }
+note{ block_terminated: whether a named block's last instruction terminates. }
 weave block_terminated taking name as Text gives Bool
-    hold lines as invoke get using ir_block_lines, name
+    hold lines as invoke get using ir_blocks, name
     hold n as invoke length using lines
     choose
         when n is 0
             give false
     finish choose
-    hold last as lines at (n minus 1)
-    vary c as text{}
-    choose
-        when (invoke length using last) above 2
-            set c to invoke at using last, 2
-    finish choose
-    choose
-        when c is text{b}
-            give true
-        when c is text{r}
-            give true
-        when c is text{u}
-            give true
-    finish choose
-    give false
+    give invoke instr_is_terminator using (lines at (n minus 1))
 finish weave
 
 note{ Scope stack for owned-slot releases. Each scope remembers where its }
@@ -121,8 +420,8 @@ weave enter_scope
     invoke append using ir_scope_marks, (invoke length using ir_release_lines)
 finish weave
 
-weave declare_release taking line as Text
-    invoke append using ir_release_lines, line
+weave declare_release taking rec as Map of Text to Text
+    invoke append using ir_release_lines, rec
 finish weave
 
 weave drop_releases taking mark as Int
@@ -212,23 +511,19 @@ weave ir_type_is_ref taking t as Text gives Bool
     give false
 finish weave
 
-weave release_line taking slot as Text, t as Text gives Text
-    give invoke join using text{  collection.release }, slot, text{ (}, t, text{)}
-finish weave
-
 note{ terminate_fn_blocks: C terminates every unterminated function block }
 note{ with all-scope releases plus ret/unreachable. }
 weave terminate_fn_blocks taking has_ret as Bool
-    repeat each bn in ir_block_names
+    repeat each bn in ir_block_order
         choose
             when not (invoke block_terminated using bn)
                 invoke set_block using bn
                 invoke release_all_scopes
                 choose
                     when has_ret
-                        invoke emit using text{  unreachable}
+                        invoke emit using (invoke instr_unreachable)
                     otherwise
-                        invoke emit using text{  ret}
+                        invoke emit using (invoke instr_ret_void)
                 finish choose
         finish choose
     finish repeat
@@ -236,7 +531,7 @@ finish weave
 
 note{ terminate_entry_blocks: same, plus module-global releases. }
 weave terminate_entry_blocks
-    repeat each bn in ir_block_names
+    repeat each bn in ir_block_order
         choose
             when not (invoke block_terminated using bn)
                 invoke set_block using bn
@@ -246,15 +541,15 @@ weave terminate_entry_blocks
                     invoke emit using (ir_global_releases at gi)
                     set gi to gi minus 1
                 finish repeat
-                invoke emit using text{  ret}
+                invoke emit using (invoke instr_ret_void)
         finish choose
     finish repeat
 finish weave
 
 note{ start_entry: create the entry block. }
 weave start_entry
-    invoke append using ir_block_names, text{entry}
-    invoke insert using ir_block_lines, text{entry}, empty List of Text
+    invoke append using ir_block_order, text{entry}
+    invoke insert using ir_blocks, text{entry}, empty List of Map of Text to Text
     set ir_cur to text{entry}
     set ir_terminated to false
 finish weave
@@ -262,8 +557,8 @@ finish weave
 weave new_block taking prefix as Text gives Text
     set ir_label to ir_label plus 1
     hold name as invoke join using prefix, (invoke text_of using ir_label)
-    invoke append using ir_block_names, name
-    invoke insert using ir_block_lines, name, empty List of Text
+    invoke append using ir_block_order, name
+    invoke insert using ir_blocks, name, empty List of Map of Text to Text
     give name
 finish weave
 
@@ -349,14 +644,14 @@ weave binop_result taking op as Text gives Text
     give text{Int}
 finish weave
 
-note{ flush_fn: append the current function's header, blocks, and blank line }
-note{ to ir_lines in creation order. }
+note{ flush_fn: render the current function's header, blocks, and blank line }
+note{ into ir_lines in creation order. }
 weave flush_fn
     invoke append using ir_lines, ir_fn_header
-    repeat each name in ir_block_names
+    repeat each name in ir_block_order
         invoke append using ir_lines, (invoke join using name, text{:})
-        repeat each line in invoke get using ir_block_lines, name
-            invoke append using ir_lines, line
+        repeat each rec in invoke get using ir_blocks, name
+            invoke append using ir_lines, (invoke render_instr using rec)
         finish repeat
     finish repeat
     invoke append using ir_lines, text{}
