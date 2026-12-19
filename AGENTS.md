@@ -131,6 +131,21 @@ Extra harnesses (also run by CTest):
   byte-identical to `suru ir --optimized` over the 54-program corpus, `-O0`
   equals the unoptimized dump, deterministic;
   `docs/compiler/selfhost-optimizer-0.9.md`, `docs/compiler/ir-effects-0.9.md`).
+- v0.9.0 M7 SIR 1 interchange: done (`compiler/selfhost/sir/` writer + reader,
+  C reader `compiler/src/sir/sir.c` + `include/suru/sir.h`, `suru sir-dump` /
+  `sir-verify` / `sir-build` CLI; field-oriented line format, escaped payloads,
+  reader rejects only syntactic malformation and defers cross-reference errors
+  to `ir_verify`; `docs/ir/sir-interchange-1.md`, `scripts/check-selfhost-sir.sh`,
+  CTest `selfhost_sir`: 54-program round-trip + C-read equivalence
+  (`suru sir-dump` == `suru ir` byte-for-byte) + emit determinism, 15 malformed
+  fixtures rejected by both readers; SIR deliberately omits `line`, so
+  SIR-built runtime diagnostics report `:0:` — the native gate normalises it).
+- v0.9.0 M8 Backend adapter + native gate: done (`suru sir-build` reads SIR ->
+  `ir_verify` -> `optimizer_run` -> `ir_verify` -> `backend_emit_object` -> link,
+  never invoking the C front end; `scripts/check-selfhost-native.sh`, CTest
+  `selfhost_native`: all 54 corpus programs build from SIR at `-O0` and `-O1`
+  and behave identically to `suru build` (stdout/stderr/exit compared, line
+  prefix normalised)).
 
 ## Conventions
 
