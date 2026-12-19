@@ -41,8 +41,8 @@ weave pred_has taking b as Text, p as Text gives Bool
 finish weave
 
 note{ dom_pair: whether def dominates use. }
-weave dom_pair taking use as Text, def as Text gives Bool
-    hold k as invoke join using use, text{|}, def
+weave dom_pair taking use_site as Text, def as Text gives Bool
+    hold k as invoke join using use_site, text{|}, def
     choose
         when invoke contains using vfy_doms, k
             give invoke get using vfy_doms, k
