@@ -114,6 +114,18 @@ Extra harnesses (also run by CTest):
   stages; `docs/language/spec-0.9.md`, `features-0.9.md`,
   `docs/decisions/2026-12-18_suru-0.9-argument-builtins.md`,
   `docs/compiler/selfhost-pipeline-0.9.md`).
+- v0.9.0 M2 Module loading modes: done (directory-relative `--real` mode with
+  defined loader error classes; corpus-registry mode retained for harnesses).
+- v0.9.0 M3 Semantic-to-IR handoff: done (`compiler/selfhost/semantic/results.suru`
+  store; lowering reads it instead of re-deriving types;
+  `docs/compiler/selfhost-ir-contract-0.9.md`).
+- v0.9.0 M4 Structured IR model + renderer: done (`ir_mod_*` snapshot,
+  `instr_*` constructors, per-instruction type fields; canonical IR parity
+  unchanged, `check-selfhost-ir.sh` 2 checks).
+- v0.9.0 M5 SURU IR verifier: done (`compiler/selfhost/verify/`, canonical error
+  classes, `scripts/check-selfhost-verify.sh`, CTest `selfhost_verify`: 54
+  corpus programs accepted, 12 malformed fixtures rejected;
+  `docs/compiler/selfhost-verifier-0.9.md`).
 
 ## Conventions
 
