@@ -1067,8 +1067,6 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             if (!a) return 1;
             LLVMValueRef r;
             if (suru_type_kind(in->a_type) == SURU_TYPE_TEXT) {
-                LLVMValueRef args[1] = { a };
-                r = rt_call(be, "suru_text_join", args, 1, "txt"); /* unreachable */
                 /* text_of(Text) copies via join with empty text */
                 LLVMValueRef empty_args[1] = {
                     LLVMBuildGlobalStringPtr(be->builder, "", "empty")

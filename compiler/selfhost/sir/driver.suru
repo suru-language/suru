@@ -268,6 +268,22 @@ weave sir_register_corpus taking entries as List of Text
     finish repeat
 finish weave
 
+note{ sir_read_mode: parse a SIR file and report OK / ERR <class>. }
+weave sir_read_mode taking path as Text
+    hold text as invoke sir_read_file using path
+    choose
+        when (invoke length using text) above 0
+            choose
+                when invoke sir_read using text
+                    show text{OK}
+                otherwise
+                    show invoke join using text{ERR }, sir_error
+            finish choose
+        otherwise
+            show text{ERR cannot-read}
+    finish choose
+finish weave
+
 invoke mod_reset
 hold nargs as invoke argument_count using
 vary mode as text{--write}
@@ -277,7 +293,7 @@ vary i as 0
 repeat while i below nargs
     hold arg as invoke argument using i
     choose
-        when arg is text{--write} or arg is text{--emit}
+        when arg is text{--write} or arg is text{--emit} or arg is text{--read}
             set mode to arg
         when arg is text{--real}
             set real_mode to true
@@ -287,6 +303,10 @@ repeat while i below nargs
     set i to i plus 1
 finish repeat
 choose
+    when mode is text{--read}
+        repeat each f in files
+            invoke sir_read_mode using f
+        finish repeat
     when (invoke length using files) above 0
         repeat each f in files
             choose
