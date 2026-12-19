@@ -32,7 +32,7 @@ if ! cmp -s tests/selfhost/verify_expected.txt "$TMP/suru.out"; then
     fail=1
 fi
 
-n_ok="$(grep -c ' ok$' "$TMP/suru.out" 2>/dev/null || true)"
+n_ok="$(grep -c '^VERIFY .* ok$' "$TMP/suru.out" 2>/dev/null || true)"
 n_fixture="$(grep -c '^FIXTURE ' "$TMP/suru.out" 2>/dev/null || true)"
 checks=$((checks + 1))
 if [ "$n_ok" != "54" ] || [ "$n_fixture" != "12" ]; then
