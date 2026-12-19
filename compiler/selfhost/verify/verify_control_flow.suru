@@ -152,6 +152,7 @@ weave compute_reach taking order as List of Text
                         finish choose
                     finish repeat
             finish choose
+        finish repeat
     finish repeat
 finish weave
 
@@ -164,15 +165,16 @@ weave compute_dominators taking order as List of Text
                     when b is text{entry}
                         hold k1 as invoke join using b, text{|}, b
                         invoke insert using vfy_doms, k1, true
-                otherwise
-                    repeat each j in order
-                        choose
-                            when invoke reach_of using j
-                                hold kj as invoke join using b, text{|}, j
-                                invoke insert using vfy_doms, kj, true
-                        finish choose
-                    finish repeat
-            finish choose
+                    otherwise
+                        repeat each j in order
+                            choose
+                                when invoke reach_of using j
+                                    hold kj as invoke join using b, text{|}, j
+                                    invoke insert using vfy_doms, kj, true
+                            finish choose
+                        finish repeat
+                finish choose
+        finish choose
     finish repeat
     vary changed as true
     repeat while changed
@@ -183,7 +185,7 @@ weave compute_dominators taking order as List of Text
                     repeat each j in order
                         hold kj as invoke join using b, text{|}, j
                         choose
-                            when invoke contains using vfy_doms, kj and invoke get using vfy_doms, kj and j differs from b
+                            when (invoke contains using vfy_doms, kj) and (invoke get using vfy_doms, kj) and j differs from b
                                 vary keep as true
                                 vary any_pred as false
                                 repeat each p in order
@@ -204,6 +206,7 @@ weave compute_dominators taking order as List of Text
                         finish choose
                     finish repeat
             finish choose
+        finish repeat
     finish repeat
 finish weave
 
