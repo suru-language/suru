@@ -1,0 +1,400 @@
+note{ SURU self-hosted IR verifier: per-opcode operand/result type checks. }
+note{ Mirrors the C ir_verify per-instruction pass (compiler/src/ir/ir.c: }
+note{ 1968-2311). Each check is tolerant: when a type field is absent the }
+note{ corresponding check is skipped, matching the C TYPE_NONE behaviour. }
+
+note{ check_arg_def_type: one argument temp must carry the expected type. }
+weave check_arg_def_type taking arg as Text, expected as Text
+    choose
+        when invoke vfy_is_temp using arg and (invoke length using expected) above 0
+            choose
+                when invoke contains using vfy_def_type, arg
+                    hold at as invoke get using vfy_def_type, arg
+                    choose
+                        when (invoke length using at) above 0 and at differs from expected
+                            invoke vfy_fail using vfy_type_mismatch
+                    finish choose
+            finish choose
+    finish choose
+finish weave
+
+note{ check_args_of_type: every argument temp of a record must have the }
+note{ expected type (used for list/set makes). }
+weave check_args_of_type taking rec as Map of Text to Text, expected as Text
+    hold args as invoke vfy_field using rec, text{args}
+    vary parts as invoke vfy_split_args using args
+    repeat each arg in parts
+        invoke check_arg_def_type using arg, expected
+    finish repeat
+finish weave
+
+note{ check_instr_types: opcode-specific operand/result type validation. }
+weave check_instr_types taking rec as Map of Text to Text
+    hold op as invoke vfy_op using rec
+    hold aty as invoke vfy_field using rec, text{a_type}
+    hold bty as invoke vfy_field using rec, text{b_type}
+    hold dty as invoke vfy_field using rec, text{dest_type}
+    hold nm as invoke vfy_name using rec
+    choose
+        when op is text{binop}
+            choose
+                when nm is text{and} or nm is text{or}
+                    choose
+                        when (invoke length using aty) above 0 and aty differs from text{Bool}
+                            invoke vfy_fail using vfy_type_mismatch
+                    finish choose
+                    choose
+                        when (invoke length using bty) above 0 and bty differs from text{Bool}
+                            invoke vfy_fail using vfy_type_mismatch
+                    finish choose
+                when nm is text{eq} or nm is text{ne}
+                    choose
+                        when (invoke length using aty) above 0 and (invoke length using bty) above 0 and aty differs from bty
+                            invoke vfy_fail using vfy_type_mismatch
+                    finish choose
+                otherwise
+                    choose
+                        when (invoke length using aty) above 0 and aty differs from text{Int}
+                            invoke vfy_fail using vfy_type_mismatch
+                    finish choose
+                    choose
+                        when (invoke length using bty) above 0 and bty differs from text{Int}
+                            invoke vfy_fail using vfy_type_mismatch
+                    finish choose
+            finish choose
+        when op is text{unop}
+            choose
+                when nm is text{not}
+                    choose
+                        when (invoke length using aty) above 0 and aty differs from text{Bool}
+                            invoke vfy_fail using vfy_type_mismatch
+                    finish choose
+                when nm is text{minus}
+                    choose
+                        when (invoke length using aty) above 0 and aty differs from text{Int}
+                            invoke vfy_fail using vfy_type_mismatch
+                    finish choose
+            finish choose
+        when op is text{list.make}
+            choose
+                when (invoke length using dty) above 0 and not (invoke type_is_list using dty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using dty) above 0 and (invoke length using aty) above 0 and aty differs from (invoke type_element using dty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            invoke check_args_of_type using rec, (invoke type_element using dty)
+        when op is text{set.make}
+            choose
+                when (invoke length using dty) above 0 and not (invoke type_is_set using dty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using dty) above 0 and (invoke length using aty) above 0 and aty differs from (invoke type_element using dty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            invoke check_args_of_type using rec, (invoke type_element using dty)
+        when op is text{map.make}
+            choose
+                when (invoke length using dty) above 0 and not (invoke type_is_map using dty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using dty) above 0 and (invoke length using aty) above 0 and aty differs from (invoke type_key using dty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using dty) above 0 and (invoke length using bty) above 0 and bty differs from (invoke type_value using dty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+        when op is text{list.at}
+            choose
+                when (invoke length using aty) above 0 and not (invoke type_is_list using aty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using bty) above 0 and bty differs from text{Int}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using dty) above 0 and (invoke length using aty) above 0 and dty differs from (invoke type_element using aty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+        when op is text{map.get} or op is text{map.contains}
+            choose
+                when (invoke length using aty) above 0 and not (invoke type_is_map using aty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using bty) above 0 and (invoke length using aty) above 0 and bty differs from (invoke type_key using aty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when op is text{map.get} and (invoke length using dty) above 0 and (invoke length using aty) above 0 and dty differs from (invoke type_value using aty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when op is text{map.contains} and (invoke length using dty) above 0 and dty differs from text{Bool}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+        when op is text{list.append} or op is text{list.replace} or op is text{list.remove}
+            choose
+                when (invoke length using aty) above 0 and not (invoke type_is_list using aty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when op is text{list.append}
+                    invoke check_args_of_type using rec, (invoke type_element using aty)
+            finish choose
+            choose
+                when op is text{list.replace}
+                    hold args as invoke vfy_split_args using (invoke vfy_field using rec, text{args})
+                    choose
+                        when (invoke length using args) above 0
+                            invoke check_arg_def_type using (args at 0), text{Int}
+                    finish choose
+                    choose
+                        when (invoke length using args) above 1
+                            invoke check_arg_def_type using (args at 1), (invoke type_element using aty)
+                    finish choose
+            finish choose
+            choose
+                when op is text{list.remove}
+                    hold args2 as invoke vfy_split_args using (invoke vfy_field using rec, text{args})
+                    choose
+                        when (invoke length using args2) above 0
+                            invoke check_arg_def_type using (args2 at 0), text{Int}
+                    finish choose
+            finish choose
+        when op is text{map.insert} or op is text{map.replace} or op is text{map.remove}
+            choose
+                when (invoke length using aty) above 0 and not (invoke type_is_map using aty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when op is text{map.insert} or op is text{map.replace}
+                    hold args3 as invoke vfy_split_args using (invoke vfy_field using rec, text{args})
+                    choose
+                        when (invoke length using args3) above 0
+                            invoke check_arg_def_type using (args3 at 0), (invoke type_key using aty)
+                    finish choose
+                    choose
+                        when (invoke length using args3) above 1
+                            invoke check_arg_def_type using (args3 at 1), (invoke type_value using aty)
+                    finish choose
+            finish choose
+            choose
+                when op is text{map.remove}
+                    hold args4 as invoke vfy_split_args using (invoke vfy_field using rec, text{args})
+                    choose
+                        when (invoke length using args4) above 0
+                            invoke check_arg_def_type using (args4 at 0), (invoke type_key using aty)
+                    finish choose
+            finish choose
+        when op is text{set.add} or op is text{set.discard}
+            choose
+                when (invoke length using aty) above 0 and not (invoke type_is_set using aty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            invoke check_args_of_type using rec, (invoke type_element using aty)
+        when op is text{set.contains}
+            choose
+                when (invoke length using aty) above 0 and not (invoke type_is_set using aty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using bty) above 0 and (invoke length using aty) above 0 and bty differs from (invoke type_element using aty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using dty) above 0 and dty differs from text{Bool}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+        when op is text{set.at}
+            choose
+                when (invoke length using aty) above 0 and not (invoke type_is_set using aty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using bty) above 0 and bty differs from text{Int}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using dty) above 0 and (invoke length using aty) above 0 and dty differs from (invoke type_element using aty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+        when op is text{set.union} or op is text{set.intersection} or op is text{set.difference}
+            choose
+                when (invoke length using aty) above 0 and not (invoke type_is_set using aty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using bty) above 0 and (invoke length using aty) above 0 and bty differs from aty
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using dty) above 0 and (invoke length using aty) above 0 and dty differs from aty
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+        when op is text{text.byte_len}
+            choose
+                when (invoke length using aty) above 0 and aty differs from text{Text}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using dty) above 0 and dty differs from text{Int}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+        when op is text{text.char_at_byte} or op is text{text.advance}
+            choose
+                when (invoke length using aty) above 0 and aty differs from text{Text}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using bty) above 0 and bty differs from text{Int}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when op is text{text.char_at_byte} and (invoke length using dty) above 0 and dty differs from text{Text}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when op is text{text.advance} and (invoke length using dty) above 0 and dty differs from text{Int}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+        when op is text{args.count}
+            choose
+                when (invoke length using dty) above 0 and dty differs from text{Int}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+        when op is text{args.arg}
+            choose
+                when (invoke length using aty) above 0 and aty differs from text{Int}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using dty) above 0 and dty differs from text{Text}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+        when op is text{fail_with}
+            choose
+                when (invoke length using aty) above 0 and aty differs from text{Int}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using bty) above 0 and bty differs from text{Text}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+        when op is text{file.exists}
+            choose
+                when (invoke length using aty) above 0 and aty differs from text{Text}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using dty) above 0 and dty differs from text{Bool}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+        when op is text{text.join}
+            choose
+                when (invoke length using aty) above 0 and aty differs from text{Text}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using bty) above 0 and bty differs from text{Text}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using dty) above 0 and dty differs from text{Text}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+        when op is text{text.of}
+            choose
+                when (invoke length using dty) above 0 and dty differs from text{Text}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using aty) above 0 and not ((invoke type_is_scalar using aty) or (invoke type_is_text using aty))
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+        when op is text{text.at}
+            choose
+                when (invoke length using aty) above 0 and aty differs from text{Text}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using bty) above 0 and bty differs from text{Int}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using dty) above 0 and dty differs from text{Text}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+        when op is text{text.gather}
+            choose
+                when (invoke length using aty) above 0 and not (invoke type_is_list using aty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using dty) above 0 and dty differs from text{Text}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+        when op is text{text.read}
+            choose
+                when (invoke length using aty) above 0 and aty differs from text{Text}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using dty) above 0 and dty differs from text{Text}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+        when op is text{set.sorted}
+            choose
+                when (invoke length using aty) above 0 and not (invoke type_is_set using aty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using dty) above 0 and not (invoke type_is_list using dty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using dty) above 0 and (invoke length using aty) above 0 and (invoke type_element using dty) differs from (invoke type_element using aty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+        when op is text{map.sorted_keys}
+            choose
+                when (invoke length using aty) above 0 and not (invoke type_is_map using aty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using dty) above 0 and not (invoke type_is_list using dty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using dty) above 0 and (invoke length using aty) above 0 and (invoke type_element using dty) differs from (invoke type_key using aty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+        when op is text{map.key_at}
+            choose
+                when (invoke length using aty) above 0 and not (invoke type_is_map using aty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using bty) above 0 and bty differs from text{Int}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using dty) above 0 and (invoke length using aty) above 0 and dty differs from (invoke type_key using aty)
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+        when op is text{collection.len}
+            choose
+                when (invoke length using aty) above 0 and not ((invoke type_is_collection using aty) or (invoke type_is_text using aty))
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using dty) above 0 and dty differs from text{Int}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+    finish choose
+finish weave
