@@ -126,6 +126,11 @@ Extra harnesses (also run by CTest):
   classes, `scripts/check-selfhost-verify.sh`, CTest `selfhost_verify`: 54
   corpus programs accepted, 12 malformed fixtures rejected;
   `docs/compiler/selfhost-verifier-0.9.md`).
+- v0.9.0 M6 SURU optimizer: done (`compiler/selfhost/optimizer/`, passes ported
+  exactly, `scripts/check-selfhost-opt.sh`, CTest `selfhost_opt`: optimized IR
+  byte-identical to `suru ir --optimized` over the 54-program corpus, `-O0`
+  equals the unoptimized dump, deterministic;
+  `docs/compiler/selfhost-optimizer-0.9.md`, `docs/compiler/ir-effects-0.9.md`).
 
 ## Conventions
 

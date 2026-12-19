@@ -61,6 +61,8 @@ contracts.
 | Self-hosted parser | Implemented (full grammar, AST differential-tested) |
 | Self-hosted semantic analyzer | Implemented (prototype, differential-tested) |
 | Self-hosted IR construction | Implemented (prototype, differential-tested) |
+| Self-hosted IR verifier | Implemented (prototype, canonical error classes) |
+| Self-hosted optimizer | Implemented (prototype, byte-identical `-O1` parity) |
 | Modules (`use`/`share`) | Implemented (`modules-spec-0.8.md`) |
 | Process builtins | Implemented (`argument_count`, `argument`, `fail_with`, `file_exists`; `spec-0.9.md`) |
 | 0.2.0 release | Released (`v0.2.0`) |
