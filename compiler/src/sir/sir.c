@@ -499,15 +499,6 @@ static int sir_resolve_name(SirReader *r, IrInstr *in, const char *name) {
     return 0;
 }
 
-static void sir_pending_add(SirReader *r, const char *label) {
-    if (r->n_pending >= r->cap_pending) {
-        r->cap_pending = r->cap_pending ? r->cap_pending * 2 : 8;
-        r->pending_labels = (char **)realloc(r->pending_labels,
-            (size_t)r->cap_pending * sizeof(char *));
-    }
-    r->pending_labels[r->n_pending++] = sir_strdup(label);
-}
-
 static void sir_pending_clear(SirReader *r) {
     for (int i = 0; i < r->n_pending; i++) free(r->pending_labels[i]);
     r->n_pending = 0;

@@ -192,6 +192,32 @@ static LLVMValueRef temp_get(FnGen *g, int id) {
     return g->temps[id];
 }
 
+/* Operand A may be an inline immediate placed by the optimizer's constant
+ * propagation (a_temp == -1 with a_int/a_bool/a_text set). Materialize such
+ * an operand; *owned is set when the caller must release it (reference
+ * values only). Returns NULL when the operand is not representable. */
+static LLVMValueRef a_operand(FnGen *g, const IrInstr *in, int *owned) {
+    Backend *be = g->be;
+    *owned = 0;
+    if (in->a_temp >= 0) return temp_get(g, in->a_temp);
+    switch (suru_type_kind(in->a_type)) {
+        case SURU_TYPE_INT:
+            return LLVMConstInt(be->ty_i64, (unsigned long long)in->a_int, 0);
+        case SURU_TYPE_BOOL:
+            return LLVMConstInt(be->ty_i1, in->a_bool ? 1 : 0, 0);
+        case SURU_TYPE_TEXT: {
+            LLVMValueRef cstr = LLVMBuildGlobalStringPtr(
+                be->builder, in->a_text ? in->a_text : "", "immtext");
+            LLVMValueRef arg[1] = { cstr };
+            LLVMValueRef v = rt_call(be, "suru_text_from_cstr", arg, 1, "immv");
+            if (v) *owned = 1;
+            return v;
+        }
+        default:
+            return NULL;
+    }
+}
+
 /* Resolve (creating on first use) the native storage for an IR global slot.
  * Returns NULL when the name is not a module global, in which case callers
  * fall back to a function-local alloca. */
@@ -399,9 +425,14 @@ static int gen_instr(FnGen *g, const IrInstr *in);
 
 static int gen_binop(FnGen *g, const IrInstr *in) {
     Backend *be = g->be;
-    LLVMValueRef lhs = temp_get(g, in->a_temp);
+    int a_owned = 0, b_owned = 0;
+    LLVMValueRef lhs = a_operand(g, in, &a_owned);
     LLVMValueRef rhs = temp_get(g, in->b_temp);
-    if (!lhs || !rhs) return 1;
+    if (!lhs || !rhs) {
+        if (a_owned) rt_release(be, lhs);
+        return 1;
+    }
+    (void)b_owned;
 
     LLVMValueRef result = NULL;
     switch (in->binop) {
@@ -456,7 +487,8 @@ static int gen_binop(FnGen *g, const IrInstr *in) {
                     (in->binop == OP_IS) ? LLVMIntEQ : LLVMIntNE;
                 result = LLVMBuildICmp(be->builder, pred, lhs, rhs, "eq");
             }
-            /* Operand references are owned temporaries; release them. */
+            /* Operand references are owned temporaries; release them. An
+             * inline immediate is owned by this instruction instead. */
             if (suru_type_is_reference(in->a_type)) {
                 rt_release(be, lhs);
                 rt_release(be, rhs);
@@ -517,7 +549,8 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
         case IR_BINOP:
             return gen_binop(g, in);
         case IR_UNOP: {
-            LLVMValueRef a = temp_get(g, in->a_temp);
+            int owned = 0;
+            LLVMValueRef a = a_operand(g, in, &owned);
             if (!a) return 1;
             LLVMValueRef r;
             if (in->unop == OP_NOT) {
@@ -527,6 +560,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
                 LLVMValueRef zero = LLVMConstInt(be->ty_i64, 0, 0);
                 r = LLVMBuildSub(be->builder, zero, a, "neg");
             }
+            if (owned) rt_release(be, a);
             temp_set(g, in->dest, r);
             return 0;
         }
@@ -1208,13 +1242,18 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             return 0;
         }
         case IR_BR_COND: {
-            LLVMValueRef cond = temp_get(g, in->a_temp);
+            int owned = 0;
+            LLVMValueRef cond = a_operand(g, in, &owned);
             LLVMBasicBlockRef t = NULL, f = NULL;
             for (int i = 0; i < g->fn->n_blocks; i++) {
                 if (strcmp(g->fn->blocks[i].label, in->target) == 0) t = g->blocks[i];
                 if (strcmp(g->fn->blocks[i].label, in->target2) == 0) f = g->blocks[i];
             }
-            if (!cond || !t || !f) return 1;
+            if (!cond || !t || !f) {
+                if (owned) rt_release(be, cond);
+                return 1;
+            }
+            if (owned) rt_release(be, cond);
             LLVMBuildCondBr(be->builder, cond, t, f);
             return 0;
         }

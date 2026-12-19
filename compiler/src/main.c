@@ -7,6 +7,7 @@
 #include "suru/semantic.h"
 #include "suru/modules.h"
 #include "suru/ir.h"
+#include "suru/sir.h"
 #include "suru/optimizer.h"
 #include "suru/backend.h"
 
@@ -135,6 +136,49 @@ static int cmd_check(const char *path) {
     return valid ? 0 : 1;
 }
 
+/* Derive the default executable path for a source/SIR input path. */
+static void derive_out_path(const char *path, char *out, size_t cap) {
+    const char *slash = strrchr(path, '/');
+    char basebuf[512];
+    const char *base = slash ? slash + 1 : path;
+    snprintf(basebuf, sizeof(basebuf), "%s", base);
+    char *dot = strrchr(basebuf, '.');
+    if (dot) *dot = '\0';
+    if (slash) {
+        snprintf(out, cap, "%.*s%s", (int)(slash - path + 1), path, basebuf);
+    } else {
+        snprintf(out, cap, "%s", basebuf);
+    }
+}
+
+/* Emit the object for `ir` at obj_path and link it into out_exe.
+ * Returns 0 on success. Shared by `build` and `sir-build`. */
+static int link_module(const IrModule *ir, const char *label,
+                       const char *obj_path, const char *out_exe) {
+    char berr[512];
+    if (backend_emit_object(ir, obj_path, berr, sizeof(berr)) != 0) {
+        fprintf(stderr, "%s: backend error: %s\n", label, berr);
+        return 1;
+    }
+    const char *rt = SURU_RUNTIME_ARCHIVE;
+    FILE *rt_check = fopen(rt, "r");
+    if (!rt_check) {
+        fprintf(stderr, "suru: runtime archive not found at '%s'\n", rt);
+        return 1;
+    }
+    fclose(rt_check);
+    char cmd[4096];
+    snprintf(cmd, sizeof(cmd), "cc \"%s\" \"%s\" -o \"%s\"", obj_path, rt, out_exe);
+    fflush(stdout);
+    int rc = system(cmd);
+    if (rc != 0) {
+        fprintf(stderr, "suru: linking failed (exit %d)\n", rc);
+        return 1;
+    }
+    remove(obj_path);
+    return 0;
+}
+
 /* Compile: front end -> IR -> object -> native executable.
  * Output executable path: derived from source (dir/<base>) unless -o given. */static int cmd_build(const char *path, const char *out_override, int opt_level) {
     /* 1. front end through verified IR */
@@ -218,35 +262,10 @@ static int cmd_check(const char *path) {
     char obj_path[1100];
     snprintf(obj_path, sizeof(obj_path), "%s.suru.o", out_exe);
 
-    char berr[512];
-    if (backend_emit_object(ir, obj_path, berr, sizeof(berr)) != 0) {
-        fprintf(stderr, "%s: backend error: %s\n", path, berr);
-        ir_free(ir);
-        ast_free(program);
-        return 1;
-    }
+    int lrc = link_module(ir, path, obj_path, out_exe);
     ir_free(ir);
     ast_free(program);
-
-    /* 3. find the runtime archive and link */
-    const char *rt = SURU_RUNTIME_ARCHIVE;
-    FILE *rt_check = fopen(rt, "r");
-    if (!rt_check) {
-        fprintf(stderr, "suru: runtime archive not found at '%s'\n", rt);
-        return 1;
-    }
-    fclose(rt_check);
-
-    char cmd[4096];
-    snprintf(cmd, sizeof(cmd), "cc \"%s\" \"%s\" -o \"%s\"",
-             obj_path, rt, out_exe);
-    fflush(stdout);
-    int rc = system(cmd);
-    if (rc != 0) {
-        fprintf(stderr, "suru: linking failed (exit %d)\n", rc);
-        return 1;
-    }
-    remove(obj_path); /* clean intermediate */
+    if (lrc != 0) return lrc;
 
     printf("%s\n", out_exe);
     return 0;
@@ -254,21 +273,8 @@ static int cmd_check(const char *path) {
 
 /* Build then execute the produced binary. */
 static int cmd_run(const char *path, int opt_level) {
-    /* Reuse the build logic by capturing its output path. */
-    /* For simplicity, re-derive the path the same way cmd_build does. */
     char out_exe[1024];
-    const char *slash = strrchr(path, '/');
-    char basebuf[512];
-    const char *base = slash ? slash + 1 : path;
-    snprintf(basebuf, sizeof(basebuf), "%s", base);
-    char *dot = strrchr(basebuf, '.');
-    if (dot) *dot = '\0';
-    if (slash) {
-        snprintf(out_exe, sizeof(out_exe), "%.*s%s",
-                 (int)(slash - path + 1), path, basebuf);
-    } else {
-        snprintf(out_exe, sizeof(out_exe), "%s", basebuf);
-    }
+    derive_out_path(path, out_exe, sizeof(out_exe));
     (void)remove(out_exe); /* force rebuild */
 
     int rc = cmd_build(path, NULL, opt_level);
@@ -286,6 +292,104 @@ static int cmd_run(const char *path, int opt_level) {
     return (r == 0) ? 0 : 1;
 }
 
+/* ---- SIR 1 commands (0.9 M7/M8) ----------------------------------- */
+
+/* sir-dump: read SIR, verify, and print the canonical IR dump. */
+static int cmd_sir_dump(const char *path) {
+    char *serr = NULL;
+    IrModule *ir = sir_read_file(path, &serr);
+    if (!ir) {
+        fprintf(stderr, "%s: SIR read failed: %s\n", path, serr ? serr : "unknown");
+        free(serr);
+        return 3;
+    }
+    char *verr = NULL;
+    if (!ir_verify(ir, &verr)) {
+        fprintf(stderr, "%s: IR verification failed: %s\n",
+                path, verr ? verr : "unknown");
+        free(verr);
+        ir_free(ir);
+        return 3;
+    }
+    free(verr);
+    ir_dump(ir);
+    ir_free(ir);
+    return 0;
+}
+
+/* sir-verify: read SIR and print OK / ERR <class>. */
+static int cmd_sir_verify(const char *path) {
+    char *serr = NULL;
+    IrModule *ir = sir_read_file(path, &serr);
+    if (!ir) {
+        printf("ERR %s\n", serr ? serr : "read-failure");
+        free(serr);
+        return 0;
+    }
+    char *verr = NULL;
+    if (!ir_verify(ir, &verr)) {
+        printf("ERR %s\n", verr ? verr : "verify-failure");
+        free(verr);
+        ir_free(ir);
+        return 0;
+    }
+    free(verr);
+    ir_free(ir);
+    printf("OK\n");
+    return 0;
+}
+
+/* sir-build: read SIR -> verify -> optimize -> verify -> object -> link.
+ * Never touches the C lexer/parser/semantic/IR builder. */
+static int cmd_sir_build(const char *path, const char *out_override, int opt_level) {
+    char *serr = NULL;
+    IrModule *ir = sir_read_file(path, &serr);
+    if (!ir) {
+        fprintf(stderr, "%s: SIR read failed: %s\n", path, serr ? serr : "unknown");
+        free(serr);
+        return 3;
+    }
+    char *verr = NULL;
+    if (!ir_verify(ir, &verr)) {
+        fprintf(stderr, "%s: IR verification failed: %s\n",
+                path, verr ? verr : "unknown");
+        free(verr);
+        ir_free(ir);
+        return 3;
+    }
+    free(verr);
+    char *oerr = NULL;
+    if (!optimizer_run(ir, opt_level, &oerr)) {
+        fprintf(stderr, "%s: optimizer error: %s\n", path, oerr ? oerr : "unknown");
+        free(oerr);
+        ir_free(ir);
+        return 4;
+    }
+    free(oerr);
+    if (!ir_verify(ir, &verr)) {
+        fprintf(stderr, "%s: IR verification failed after optimization: %s\n",
+                path, verr ? verr : "unknown");
+        free(verr);
+        ir_free(ir);
+        return 3;
+    }
+    free(verr);
+
+    char out_exe[1024];
+    if (out_override) {
+        snprintf(out_exe, sizeof(out_exe), "%s", out_override);
+    } else {
+        derive_out_path(path, out_exe, sizeof(out_exe));
+    }
+    char obj_path[1100];
+    snprintf(obj_path, sizeof(obj_path), "%s.suru.o", out_exe);
+    int rc = link_module(ir, path, obj_path, out_exe);
+    ir_free(ir);
+    if (rc != 0) return 5;
+    printf("%s\n", out_exe);
+    return 0;
+}
+
 static void usage(FILE *out) {
     fprintf(out,
         "suru %s - the SURU language compiler\n"
@@ -295,6 +399,9 @@ static void usage(FILE *out) {
         "  suru tokens <file>                Tokenize a file (debug)\n"
         "  suru check <file>                 Parse and validate\n"
         "  suru ir <file> [--optimized]      Lower to IR and dump (debug)\n"
+        "  suru sir-dump <file.sir>          Read SIR 1 and dump IR (debug)\n"
+        "  suru sir-verify <file.sir>        Read and verify SIR 1\n"
+        "  suru sir-build <file.sir> [-o out] [-O0|-O1]  Compile SIR 1 to a native executable\n"
         "  suru build <file> [-o out] [-O0|-O1]  Compile to a native executable\n"
         "  suru run <file> [-O0|-O1]         Build and run\n"
         "\n"
@@ -339,6 +446,30 @@ int main(int argc, char **argv) {
             }
         }
         return build_pipeline(argv[2], 1, opt);
+    }
+    if (strcmp(argv[1], "sir-dump") == 0) {
+        if (argc != 3) { usage(stderr); return 2; }
+        return cmd_sir_dump(argv[2]);
+    }
+    if (strcmp(argv[1], "sir-verify") == 0) {
+        if (argc != 3) { usage(stderr); return 2; }
+        return cmd_sir_verify(argv[2]);
+    }
+    if (strcmp(argv[1], "sir-build") == 0) {
+        if (argc < 3) { usage(stderr); return 2; }
+        const char *out = NULL;
+        int opt = 0;
+        for (int i = 3; i < argc; i++) {
+            int lvl = parse_opt_flag(argv[i]);
+            if (lvl >= 0) { opt = lvl; continue; }
+            if (strcmp(argv[i], "-o") == 0 && i + 1 < argc) {
+                out = argv[++i];
+                continue;
+            }
+            fprintf(stderr, "suru: invalid sir-build option '%s'\n", argv[i]);
+            return 2;
+        }
+        return cmd_sir_build(argv[2], out, opt);
     }
     if (strcmp(argv[1], "build") == 0) {
         /* Grammar: build <file> [-o <out>] [-O0|-O1] in any order after file. */

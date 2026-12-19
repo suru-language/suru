@@ -51,6 +51,7 @@ set(SURU_SOURCES
     src/semantic/semantic.c
     src/semantic/modules.c
     src/ir/ir.c
+    src/sir/sir.c
     src/optimizer/optimizer.c
     src/backend/backend.c
 )
