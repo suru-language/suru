@@ -192,6 +192,9 @@ static LLVMValueRef temp_get(FnGen *g, int id) {
     return g->temps[id];
 }
 
+static LLVMValueRef rt_call(Backend *be, const char *name,
+                            LLVMValueRef *args, unsigned n, const char *nm);
+
 /* Operand A may be an inline immediate placed by the optimizer's constant
  * propagation (a_temp == -1 with a_int/a_bool/a_text set). Materialize such
  * an operand; *owned is set when the caller must release it (reference
