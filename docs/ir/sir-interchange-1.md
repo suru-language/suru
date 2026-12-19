@@ -1,7 +1,7 @@
 # SIR 1 — SURU IR Interchange Format
 
-Status: implemented in 0.9.0 (M7). SIR 1 is a **versioned, line-oriented text
-format** that carries a whole SURU IR module losslessly enough for the C
+Status: implemented in 0.9.0 (M7/M8). SIR 1 is a **versioned, line-oriented
+text format** that carries a whole SURU IR module losslessly enough for the C
 verifier, optimizer, and backend to consume it without re-running the C front
 end.
 
@@ -17,142 +17,123 @@ it omits the globals table and most operand types. SIR 1 is a typed superset.
 ## 1. Encoding rules
 
 - One record per line; fields are separated by single spaces.
-- The file is UTF-8. Text payloads are escaped (§3) so a payload never
-  contains a raw newline.
+- The file is UTF-8. Every payload is escaped (§3) so a payload never
+  contains a raw space, tab, newline, or backslash.
 - Lines are emitted in a fixed order; the writer never iterates a `Map`.
 - A trailing newline terminates the last line. No blank lines anywhere.
 - Parsing is strict: unknown version, unknown directive, unknown opcode,
-  missing required field, duplicate function/block/temp definition, dangling
-  reference, or trailing tokens are all errors. The reader never repairs.
+  unknown field, bad type/temp, duplicate function/block/temp definition,
+  dangling reference, or orphan instruction are all errors. The reader never
+  repairs.
+
+The reader rejects only *syntactic* malformation. Semantic mistakes that need
+cross-references (use of an undefined temporary, a branch to a missing label,
+a call to an unknown function) are left to `ir_verify` so the verifier's own
+error classes stay reachable through `suru sir-dump` / `suru sir-build`.
 
 ## 2. Grammar
 
 ```
-sir-file    := header source? globals? function* EOF
-header      := "sir 1"
+sir-file    := "sir 1" source? global* function* EOF
 source      := "source " path
-globals     := "globals" global* "end"
-global      := "  " slot " " type " " mutability
+global      := "global " slot " " name " " type " " mutability
 mutability  := "mutable" | "immutable"
-function    := "fn " name "(" params? ")" ret? block+ "end"
-params      := param (", " param)*
-param       := name ": " type
-ret         := " -> " type            ; omitted when the return is Nothing
-block       := "  " label ":" instr*
-instr       := "    " instruction
+function    := "fn " name " " ret-type param* block* "end"
+param       := "param " name " " type
+block       := "block " label
+instr       := "i " field+
+field       := key "=" value
 ```
+
+Every instruction record is one `i` line whose `key=value` fields carry the
+operands. Fields are emitted in this fixed order, and a field is omitted when
+its value is empty: `op`, `dest`, `dest_type`, `name`, `a`, `a_type`, `b`,
+`b_type`, `args`, `imm`, `label`, `l1`, `l2`, `slot`, `ty`.
 
 Notes:
 
 - `path` is the source path used for runtime diagnostics. It is optional and
   may be empty.
-- `Nothing` is never written as a return type; the absence of `->` means
-  `Nothing`.
-- Blocks appear in the order the dump prints them (declaration order, then the
-  synthetic entry function last).
+- Functions appear in dump order: declared functions first, then the synthetic
+  entry function (`_suru_entry`) last, so `suru sir-dump` reproduces
+  `suru ir` byte-for-byte.
 - Types are the canonical SURU type spellings: `Int`, `Text`, `Bool`,
-  `Nothing`, `List of T`, `Set of T`, `Map of K to V`.
+  `Nothing`, `List of T`, `Set of T`, `Map of K to V`. The empty value and
+  `none` mean "unset". Spaces inside a type are escaped (`Map\sof\sText`).
+- Global slots are written as `name$idx`; the C reader maps the slot back to
+  the global by index.
 
 ## 3. Escaping
 
-Text literals (only `const.text` payloads) use the same escapes as the AST
-dump:
+All payload values use the same escapes (backslash, newline, tab, space):
 
 | Raw | Escaped |
 |---|---|
 | `\` | `\\` |
-| `"` | `\"` |
 | newline | `\n` |
 | tab | `\t` |
-| carriage return | `\r` |
+| space | `\s` |
 
-`const.text` is written as `"..."`; all other text fields are bare tokens that
-never contain spaces (temp names, slots, labels, function names, types, opcode
-names).
+Text payloads — `source`, `imm` on `const.text`, and propagated inline
+immediates — keep their escapes so a payload never breaks the line or the
+single-space field separation. Everything else (temp names, slots, labels,
+function names, opcode names) is composed of characters that need no escaping.
 
-## 4. Instruction forms
+## 4. Instruction fields
 
-Each instruction begins with a 4-space indent. `T` is a temp `%tN`; `S` is a
-slot; `L` is a block label; `ty` is a type; `n` is a decimal integer.
+`T` is a temp `%tN` (negative numbers are legal: `%t-1` marks a value
+propagated from a constant); `S` is a slot; `L` is a block label; `ty` is an
+escaped type; `n` is a decimal integer. `args` is a comma+space separated
+list of temps; `map.make` entries are `K to V` pairs inside that list.
 
-| Form | Opcode |
-|---|---|
-| `T : ty = const.i64 n` | `IR_CONST_I64` |
-| `T : ty = const.bool true\|false` | `IR_CONST_BOOL` |
-| `T : ty = const.text "..."` | `IR_CONST_TEXT` |
-| `T : ty = load S` | `IR_LOAD` |
-| `store S, T : ty` | `IR_STORE` |
-| `T : ty = binop <op> Ta : aty, Tb : bty` | `IR_BINOP` |
-| `T : ty = unop <op> Ta : aty` | `IR_UNOP` |
-| `T : ty = call name(Ta, Tb, ...)` / `call name(...)` | `IR_CALL` |
-| `show T : ty` | `IR_SHOW` |
-| `T : ty = list.make ty(Ta, Tb, ...)` | `IR_LIST_MAKE` |
-| `T : ty = set.make ty(...)` | `IR_SET_MAKE` |
-| `T : ty = map.make ty(Tk to Tv, ...)` | `IR_MAP_MAKE` |
-| `T : ty = list.at Ta : aty, Tb : bty` | `IR_LIST_AT` |
-| `T : ty = collection.len Ta : aty` | `IR_LIST_LEN` |
-| `T : ty = map.get Ta : aty, Tb : bty` | `IR_MAP_GET` |
-| `T : ty = map.contains Ta : aty, Tb : bty` | `IR_MAP_CONTAINS` |
-| `list.append S, Ta : aty` | `IR_LIST_APPEND` |
-| `list.replace S, Ta : aty, Tb : bty` | `IR_LIST_REPLACE` |
-| `list.remove S, Ta : aty` | `IR_LIST_REMOVE` |
-| `map.insert S, Ta : aty, Tb : bty` | `IR_MAP_INSERT` |
-| `map.replace S, Ta : aty, Tb : bty` | `IR_MAP_REPLACE` |
-| `map.remove S, Ta : aty` | `IR_MAP_REMOVE` |
-| `set.add S, Ta : aty` | `IR_SET_ADD` |
-| `set.discard S, Ta : aty` | `IR_SET_DISCARD` |
-| `T : ty = set.contains Ta : aty, Tb : bty` | `IR_SET_CONTAINS` |
-| `T : ty = set.at Ta : aty, Tb : bty` | `IR_SET_AT` |
-| `T : ty = set.union Ta : aty, Tb : bty` | `IR_SET_UNION` |
-| `T : ty = set.intersection ...` | `IR_SET_INTERSECTION` |
-| `T : ty = set.difference ...` | `IR_SET_DIFFERENCE` |
-| `T : ty = text.at Ta : aty, Tb : bty` | `IR_TEXT_AT` |
-| `T : ty = text.gather Ta : aty` | `IR_TEXT_GATHER` |
-| `T : ty = text.read Ta : aty` | `IR_TEXT_READ` |
-| `T : ty = set.sorted Ta : aty` | `IR_SET_SORTED` |
-| `T : ty = map.sorted_keys Ta : aty` | `IR_MAP_SORTED_KEYS` |
-| `T : ty = map.key_at Ta : aty, Tb : bty` | `IR_MAP_KEY_AT` |
-| `T : ty = text.join Ta : aty, Tb : bty` | `IR_TEXT_JOIN` |
-| `T : ty = text.of Ta : aty` | `IR_TEXT_OF` |
-| `T : ty = text.byte_len Ta : aty` | `IR_TEXT_BYTE_LEN` |
-| `T : ty = text.char_at_byte Ta : aty, Tb : bty` | `IR_TEXT_CHAR_AT_BYTE` |
-| `T : ty = text.advance Ta : aty, Tb : bty` | `IR_TEXT_ADVANCE` |
-| `T : ty = args.count` | `IR_ARGS_COUNT` |
-| `T : ty = args.arg Ta : aty` | `IR_ARG` |
-| `fail_with Ta : aty, Tb : bty` | `IR_FAIL_WITH` |
-| `T : ty = file.exists Ta : aty` | `IR_FILE_EXISTS` |
-| `T : ty = global.load S (ty)` | `IR_GLOBAL_LOAD` |
-| `global.init S, Ta : aty` | `IR_GLOBAL_INIT` |
-| `global.store S, Ta : aty` | `IR_GLOBAL_STORE` |
-| `collection.detach S (ty)` | `IR_COLLECTION_DETACH` |
-| `collection.release S (ty)` | `IR_COLLECTION_RELEASE` |
-| `br L` | `IR_BR` |
-| `br Ta : ty, L1, L2` | `IR_BR_COND` |
-| `ret Ta : ty` / `ret` | `IR_RET` |
-| `unreachable` | `IR_UNREACHABLE` |
+| Opcode | Fields | Meaning |
+|---|---|---|
+| `const.i64` | `dest`, `dest_type`, `imm=n` | constant integer |
+| `const.bool` | `dest`, `dest_type`, `imm=true\|false` | constant boolean |
+| `const.text` | `dest`, `dest_type`, `imm=...` | constant text |
+| `load` | `dest`, `dest_type`, `slot=S` | load slot into dest |
+| `store` | `a`, `a_type`, `slot=S` | store a into slot |
+| `binop` | `dest`, `dest_type`, `name=op`, `a`, `a_type`, `b`, `b_type` | binary op |
+| `unop` | `dest`, `dest_type`, `name=op`, `a`, `a_type` | unary op |
+| `call` | `dest`, `dest_type`, `name=fn`, `a_type`, `args=...` | call fn |
+| `show` | `a`, `a_type` | print a |
+| `list.make` / `set.make` | `dest`, `dest_type`, `a_type`, `args=...` | build collection |
+| `map.make` | `dest`, `dest_type`, `a_type`, `b_type`, `args=K to V, ...` | build map |
+| `list.at`, `map.get`, `map.contains`, `set.contains`, `set.at`, `set.union`, `set.intersection`, `set.difference`, `text.at`, `text.join`, `text.char_at_byte`, `text.advance` | `dest`, `dest_type`, `a`, `a_type`, `b`, `b_type` | binary collection/text ops |
+| `collection.len`, `map.sorted_keys`, `text.gather`, `text.read`, `text.of`, `text.byte_len`, `set.sorted`, `file.exists` | `dest`, `dest_type`, `a`, `a_type` | unary collection/text ops |
+| `list.append`, `set.add`, `set.discard`, `args.arg` | `a_type`, `args=...` | single-operand mutation / argument |
+| `list.replace`, `list.remove`, `map.insert`, `map.replace`, `map.remove` | `a_type`, `args=...`, `slot=S` | multi-operand mutation |
+| `args.count` | `dest`, `dest_type` | argument count |
+| `fail_with` | `a_type`, `args=...` | terminate with message |
+| `global.load` | `dest`, `dest_type`, `slot=S`, `ty` | load global |
+| `global.init` | `a`, `a_type`, `slot=S` | initialise global once |
+| `global.store` | `a`, `a_type`, `slot=S` | store global |
+| `collection.detach` / `collection.release` | `slot=S`, `ty` | ownership helper |
+| `br` | `label=L` | unconditional branch |
+| `br_cond` | `a`, `a_type` (defaults to Bool), `l1=L`, `l2=L` | conditional branch |
+| `ret` | `a`, `a_type` | return (a optional) |
+| `unreachable` | — | terminator for trapping paths |
 
-Type suffixes are written even when a type is absent in the C struct
-(`TYPE_NONE`), as the literal token `none`. This keeps the grammar regular and
-makes `none` explicit rather than implied by position.
-
-The `dest`/`a`/`b`/`target`/`target2` fields map directly: `T` is `dest`,
-`S` is `target`, `L1` is `target`, `L2` is `target2`, `Ta` is `a_temp`, `Tb` is
-`b_temp`.
+The writer emits every operand as the single `args` text (comma+space
+joined) for opcodes whose operands are variadic or multiple; the C reader
+normalises `args` into `a_temp` / `b_temp` / `arg_temps` according to the
+opcode so the verifier and backend see the layout they expect.
 
 ## 5. Losslessness
 
 SIR 1 represents every field the verifier, optimizer, and backend read:
-
-`op`, `dest`, `dest_type`, `a_temp`, `a_type`, `b_temp`, `b_type`, `target`,
-`target2`, `arg_temps` (via the parenthesised list), `binop`, `unop`, and the
-immediates `a_int`/`a_bool`/`a_text`.
+`op`, `dest`, `dest_type`, `a_temp`, `a_type`, `b_temp`, `b_type`, `target` /
+`target2` (name / label / slot), `arg_temps`, `binop` / `unop`, and the
+immediates `a_int` / `a_bool` / `a_text`.
 
 Two fields are deliberately **not** carried:
 
 - `a_var` — only ever written by the C builder and never read by any consumer.
-- `line` — source line numbers. SIR 1 is a post-front-end format; runtime
-  diagnostics emitted from SIR-built programs report line `0`. This is
-  documented and tested (see `docs/compiler/selfhost-pipeline-0.9.md`).
+- `line` — source line numbers. SIR 1 is a post-front-end format; the
+  self-hosted lowering has no source-line tracking, so runtime diagnostics
+  emitted from SIR-built programs report line `0`. This is a documented
+  deviation: the native gate normalises the `path:NNN:` location prefix when
+  comparing SIR-built output against `suru build` / `suru run`.
 
 Consequently `suru sir-dump` reproduces `suru ir` **byte-for-byte** for the
 corpus: the dump prints neither `a_var` nor `line`.
@@ -161,7 +142,12 @@ corpus: the dump prints neither `a_var` nor `line`.
 
 - `scripts/check-selfhost-sir.sh` (CTest `selfhost_sir`): every corpus program
   lowered by the SURU pipeline, written to SIR, read back by the SURU reader,
-  re-rendered, and compared to the canonical IR; and `suru sir-dump` on the
-  same SIR compared to `suru ir`.
+  re-rendered, and compared to the canonical IR (round-trip); and
+  `suru sir-dump` on the same SIR compared to `suru ir` (C-read equivalence);
+  plus SIR emit determinism.
+- `scripts/check-selfhost-native.sh` (CTest `selfhost_native`): for every
+  corpus program, emit SIR, `suru sir-build` at `-O0` and `-O1`, run the
+  binary, and compare stdout / stderr / exit code against the reference binary
+  built by `suru build`.
 - `tests/selfhost/sir_invalid/`: malformed SIR fixtures that the C reader and
   the SURU reader must both reject, with a canonical class per fixture.
