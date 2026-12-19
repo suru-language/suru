@@ -1,0 +1,91 @@
+note{ SURU self-hosted IR verifier: structural checks. }
+note{ Mirrors the structural pass of the C ir_verify (compiler/src/ir/ir.c): }
+note{ entry block present, exactly one terminator per block and it is last, }
+note{ unique block labels, unique temp definitions. }
+
+note{ index_blocks: assign each block label its position and record the }
+note{ block count for the control-flow and temp-use checks. }
+weave index_blocks taking order as List of Text
+    set vfy_nblocks to invoke length using order
+    vary bi as 0
+    repeat each label in order
+        invoke insert using vfy_block_index, label, bi
+        set bi to bi plus 1
+    finish repeat
+finish weave
+
+note{ verify_block_terminators: a block must end with exactly one }
+note{ terminator (br, br_cond, ret, unreachable) and it must be last. }
+weave verify_block_terminators taking label as Text, instrs as List of Map of Text to Text
+    vary n_term as 0
+    hold n as invoke length using instrs
+    vary k as 0
+    repeat while k below n
+        hold rec as instrs at k
+        hold op as invoke vfy_op using rec
+        choose
+            when op is text{br} or op is text{br_cond} or op is text{ret} or op is text{unreachable}
+                set n_term to n_term plus 1
+                choose
+                    when k below (n minus 1)
+                        invoke vfy_fail using vfy_missing_terminator
+                finish choose
+        finish choose
+        set k to k plus 1
+    finish repeat
+    choose
+        when n_term above 1
+            invoke vfy_fail using vfy_missing_terminator
+    finish choose
+    choose
+        when n_term below 1
+            invoke vfy_fail using vfy_missing_terminator
+    finish choose
+finish weave
+
+note{ verify_unique_labels: block labels must be unique within a function. }
+weave verify_unique_labels taking order as List of Text
+    vary seen as empty Map of Text to Bool
+    repeat each label in order
+        choose
+            when invoke contains using seen, label
+                invoke vfy_fail using vfy_duplicate_label
+            otherwise
+                invoke insert using seen, label, true
+        finish choose
+    finish repeat
+finish weave
+
+note{ check_entry_exists: every function must have an "entry" block. }
+weave check_entry_exists taking order as List of Text
+    vary found as false
+    repeat each label in order
+        choose
+            when label is text{entry}
+                set found to true
+        finish choose
+    finish repeat
+    choose
+        when not found
+            invoke vfy_fail using vfy_no_entry
+    finish choose
+finish weave
+
+note{ record_temp_def: record one temp definition; a temp defined twice is }
+note{ a duplicate-temp failure. The defining block, instruction index, and }
+note{ dest type feed the temp-use and dominance checks. }
+weave record_temp_def taking rec as Map of Text to Text, block_idx as Int, instr_idx as Int
+    hold dest as invoke vfy_dest using rec
+    choose
+        when invoke vfy_is_temp using dest
+            choose
+                when invoke contains using vfy_def_block, dest
+                    invoke vfy_fail using vfy_duplicate_temp
+                otherwise
+                    invoke insert using vfy_def_block, dest, block_idx
+                    invoke insert using vfy_def_idx, dest, instr_idx
+                    hold dty as invoke vfy_field using rec, text{dest_type}
+                    invoke insert using vfy_def_type, dest, dty
+            finish choose
+    finish choose
+finish weave

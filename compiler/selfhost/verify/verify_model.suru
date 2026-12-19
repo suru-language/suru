@@ -1,0 +1,140 @@
+note{ SURU self-hosted IR verifier: shared state and record helpers. }
+note{ The verifier consumes the structured module snapshot produced by }
+note{ lowering (ir_mod_*). Per-function verification state lives in module }
+note{ globals so the check units can share it without passing complex }
+note{ structures. The first failure wins: vfy_fail only records the first }
+note{ canonical error class. }
+
+vary vfy_class as text{}
+vary vfy_fn as text{}
+vary vfy_ret as text{}
+vary vfy_def_block as empty Map of Text to Int
+vary vfy_def_idx as empty Map of Text to Int
+vary vfy_def_type as empty Map of Text to Text
+vary vfy_block_index as empty Map of Text to Int
+vary vfy_order as empty List of Text
+vary vfy_nblocks as 0
+vary vfy_reach as empty Map of Text to Bool
+vary vfy_pred as empty Map of Text to List of Text
+vary vfy_doms as empty Map of Text to Bool
+
+note{ Canonical error classes (first failure wins). See }
+note{ docs/compiler/selfhost-verifier-0.9.md for the full table. }
+vary vfy_undefined_temp as text{undefined-temp}
+vary vfy_duplicate_temp as text{duplicate-temp}
+vary vfy_duplicate_label as text{duplicate-label}
+vary vfy_missing_terminator as text{missing-terminator}
+vary vfy_no_entry as text{no-entry}
+vary vfy_bad_branch_target as text{bad-branch-target}
+vary vfy_type_mismatch as text{type-mismatch}
+vary vfy_undefined_global as text{undefined-global}
+vary vfy_immutable_global as text{immutable-global-store}
+vary vfy_bad_release as text{bad-release}
+vary vfy_bad_signature as text{bad-signature}
+vary vfy_bad_return as text{bad-return}
+vary vfy_unknown_op as text{unknown-op}
+
+note{ vfy_reset: clear all verifier state before verifying a module. }
+weave vfy_reset
+    set vfy_class to text{}
+    set vfy_fn to text{}
+    set vfy_ret to text{}
+    set vfy_def_block to empty Map of Text to Int
+    set vfy_def_idx to empty Map of Text to Int
+    set vfy_def_type to empty Map of Text to Text
+    set vfy_block_index to empty Map of Text to Int
+    set vfy_order to empty List of Text
+    set vfy_nblocks to 0
+    set vfy_reach to empty Map of Text to Bool
+    set vfy_pred to empty Map of Text to List of Text
+    set vfy_doms to empty Map of Text to Bool
+finish weave
+
+note{ vfy_fail: record the first error class (later failures are ignored). }
+weave vfy_fail taking cls as Text
+    choose
+        when (invoke length using vfy_class) is 0
+            set vfy_class to cls
+    finish choose
+finish weave
+
+note{ vfy_failed: true once any error class has been recorded. }
+weave vfy_failed gives Bool
+    give (invoke length using vfy_class) above 0
+finish weave
+
+note{ vfy_field: read one record field, or "" when absent. }
+weave vfy_field taking rec as Map of Text to Text, key as Text gives Text
+    give invoke instr_field using rec, key
+finish weave
+
+note{ vfy_op: the opcode of an instruction record. }
+weave vfy_op taking rec as Map of Text to Text gives Text
+    give invoke vfy_field using rec, text{op}
+finish weave
+
+note{ vfy_name: the binop/unop/call/make name field. }
+weave vfy_name taking rec as Map of Text to Text gives Text
+    give invoke vfy_field using rec, text{name}
+finish weave
+
+note{ vfy_dest: the destination temp text, or "" when the instruction has }
+note{ no result. }
+weave vfy_dest taking rec as Map of Text to Text gives Text
+    give invoke vfy_field using rec, text{dest}
+finish weave
+
+note{ vfy_is_temp: whether a text is a temp reference ("%tN"). }
+weave vfy_is_temp taking s as Text gives Bool
+    hold n as invoke length using s
+    give n at least 2 and (invoke at using s, 0) is text{%} and (invoke at using s, 1) is text{t}
+finish weave
+
+note{ vfy_temp_num: parse the index of a temp text ("%tN" -> N), or -1. }
+weave vfy_temp_num taking s as Text gives Int
+    hold n as invoke length using s
+    choose
+        when invoke vfy_is_temp using s
+            give invoke text_to_int using (invoke type_substring using s, 2, n minus 2)
+    finish choose
+    give 0 minus 1
+finish weave
+
+note{ vfy_split_args: split a comma-separated argument list into parts. }
+weave vfy_split_args taking s as Text gives List of Text
+    vary parts as empty List of Text
+    vary cur as empty List of Text
+    hold n as invoke length using s
+    vary i as 0
+    repeat while i below n
+        hold c as invoke at using s, i
+        choose
+            when c is text{,} and (i plus 1) below n and (invoke at using s, i plus 1) is text{ }
+                invoke append using parts, (invoke gather using cur)
+                set cur to empty List of Text
+                set i to i plus 2
+            otherwise
+                invoke append using cur, c
+                set i to i plus 1
+        finish choose
+    finish repeat
+    choose
+        when (invoke length using cur) above 0
+            invoke append using parts, (invoke gather using cur)
+    finish choose
+    give parts
+finish weave
+
+note{ vfy_slot_name: the global name behind a global slot ("g$0" -> "g"). }
+weave vfy_slot_name taking slot as Text gives Text
+    hold n as invoke length using slot
+    vary i as 0
+    repeat while i below n
+        choose
+            when (invoke at using slot, i) is text{$}
+                give invoke type_substring using slot, 0, i
+        finish choose
+        set i to i plus 1
+    finish repeat
+    give slot
+finish weave

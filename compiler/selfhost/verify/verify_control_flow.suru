@@ -1,0 +1,267 @@
+note{ SURU self-hosted IR verifier: control-flow checks. }
+note{ Mirrors the C ir_verify CFG pass (compiler/src/ir/ir.c): predecessor }
+note{ edges from terminators, reachability from the entry block, iterative }
+note{ dominators, branch-target existence, br_cond Bool condition, and the }
+note{ generic temp-use check (defined, ordered, dominated, type-consistent). }
+
+note{ block_key: the snapshot key for one block of a function. }
+weave block_key taking fname as Text, label as Text gives Text
+    give invoke join using fname, text{|}, label
+finish weave
+
+note{ blocks_of: the instruction list of one block. }
+weave blocks_of taking fname as Text, label as Text gives List of Map of Text to Text
+    give invoke get using ir_mod_blocks, (invoke block_key using fname, label)
+finish weave
+
+note{ reach_of: whether a block is reachable from entry. }
+weave reach_of taking label as Text gives Bool
+    choose
+        when invoke contains using vfy_reach, label
+            give invoke get using vfy_reach, label
+    finish choose
+    give false
+finish weave
+
+note{ pred_has: whether p is a predecessor of b. }
+weave pred_has taking b as Text, p as Text gives Bool
+    choose
+        when invoke contains using vfy_pred, b
+            hold preds as invoke get using vfy_pred, b
+            vary found as false
+            repeat each q in preds
+                choose
+                    when q is p
+                        set found to true
+                finish choose
+            finish repeat
+            give found
+    finish choose
+    give false
+finish weave
+
+note{ dom_pair: whether def dominates use. }
+weave dom_pair taking use as Text, def as Text gives Bool
+    hold k as invoke join using use, text{|}, def
+    choose
+        when invoke contains using vfy_doms, k
+            give invoke get using vfy_doms, k
+    finish choose
+    give false
+finish weave
+
+note{ check_branch_targets: br/br_cond must target existing block labels. }
+weave check_branch_targets taking fname as Text, order as List of Text
+    repeat each label in order
+        hold instrs as invoke blocks_of using fname, label
+        hold n as invoke length using instrs
+        choose
+            when n above 0
+                hold last as instrs at (n minus 1)
+                hold op as invoke vfy_op using last
+                choose
+                    when op is text{br}
+                        hold lab as invoke vfy_field using last, text{label}
+                        vary ok as false
+                        repeat each l2 in order
+                            choose
+                                when l2 is lab
+                                    set ok to true
+                            finish choose
+                        finish repeat
+                        choose
+                            when not ok
+                                invoke vfy_fail using vfy_bad_branch_target
+                        finish choose
+                    when op is text{br_cond}
+                        hold l1 as invoke vfy_field using last, text{l1}
+                        hold l2f as invoke vfy_field using last, text{l2}
+                        vary ok1 as false
+                        vary ok2 as false
+                        repeat each l3 in order
+                            choose
+                                when l3 is l1
+                                    set ok1 to true
+                                when l3 is l2f
+                                    set ok2 to true
+                            finish choose
+                        finish repeat
+                        choose
+                            when not ok1 or not ok2
+                                invoke vfy_fail using vfy_bad_branch_target
+                        finish choose
+                finish choose
+    finish choose
+    finish repeat
+finish weave
+
+note{ compute_preds: build the predecessor relation from terminator targets. }
+weave compute_preds taking fname as Text, order as List of Text
+    repeat each label in order
+        hold instrs as invoke blocks_of using fname, label
+        hold n as invoke length using instrs
+        choose
+            when n above 0
+                hold last as instrs at (n minus 1)
+                hold op as invoke vfy_op using last
+                vary succs as empty List of Text
+                choose
+                    when op is text{br}
+                        invoke append using succs, (invoke vfy_field using last, text{label})
+                    when op is text{br_cond}
+                        invoke append using succs, (invoke vfy_field using last, text{l1})
+                        invoke append using succs, (invoke vfy_field using last, text{l2})
+                finish choose
+                repeat each succ in succs
+                    choose
+                        when invoke contains using vfy_pred, succ
+                            hold pl as invoke get using vfy_pred, succ
+                            invoke append using pl, label
+                            invoke replace using vfy_pred, succ, pl
+                        otherwise
+                            vary nl as empty List of Text
+                            invoke append using nl, label
+                            invoke insert using vfy_pred, succ, nl
+                    finish choose
+                finish repeat
+    finish choose
+    finish repeat
+finish weave
+
+note{ compute_reach: mark blocks reachable from the entry block. }
+weave compute_reach taking order as List of Text
+    repeat each label in order
+        invoke insert using vfy_reach, label, false
+    finish repeat
+    choose
+        when invoke contains using vfy_block_index, text{entry}
+            invoke replace using vfy_reach, text{entry}, true
+    finish choose
+    vary changed as true
+    repeat while changed
+        set changed to false
+        repeat each label in order
+            choose
+                when not (invoke reach_of using label) and invoke contains using vfy_pred, label
+                    hold preds as invoke get using vfy_pred, label
+                    repeat each p in preds
+                        choose
+                            when invoke reach_of using p
+                                invoke replace using vfy_reach, label, true
+                                set changed to true
+                        finish choose
+                    finish repeat
+            finish choose
+    finish repeat
+finish weave
+
+note{ compute_dominators: iterative dominator sets over the block graph. }
+weave compute_dominators taking order as List of Text
+    repeat each b in order
+        choose
+            when invoke reach_of using b
+                choose
+                    when b is text{entry}
+                        hold k1 as invoke join using b, text{|}, b
+                        invoke insert using vfy_doms, k1, true
+                otherwise
+                    repeat each j in order
+                        choose
+                            when invoke reach_of using j
+                                hold kj as invoke join using b, text{|}, j
+                                invoke insert using vfy_doms, kj, true
+                        finish choose
+                    finish repeat
+            finish choose
+    finish repeat
+    vary changed as true
+    repeat while changed
+        set changed to false
+        repeat each b in order
+            choose
+                when b differs from text{entry} and invoke reach_of using b
+                    repeat each j in order
+                        hold kj as invoke join using b, text{|}, j
+                        choose
+                            when invoke contains using vfy_doms, kj and invoke get using vfy_doms, kj and j differs from b
+                                vary keep as true
+                                vary any_pred as false
+                                repeat each p in order
+                                    choose
+                                        when keep and invoke pred_has using b, p
+                                            set any_pred to true
+                                            choose
+                                                when not (invoke reach_of using p) or not (invoke dom_pair using p, j)
+                                                    set keep to false
+                                            finish choose
+                                    finish choose
+                                finish repeat
+                                choose
+                                    when not any_pred or not keep
+                                        invoke replace using vfy_doms, kj, false
+                                        set changed to true
+                                finish choose
+                        finish choose
+                    finish repeat
+            finish choose
+    finish repeat
+finish weave
+
+note{ check_br_cond_bool: a conditional branch condition must be Bool. }
+weave check_br_cond_bool taking rec as Map of Text to Text
+    hold op as invoke vfy_op using rec
+    choose
+        when op is text{br_cond}
+            hold aty as invoke vfy_field using rec, text{a_type}
+            choose
+                when (invoke length using aty) above 0
+                    choose
+                        when aty differs from text{Bool}
+                            invoke vfy_fail using vfy_type_mismatch
+                    finish choose
+            finish choose
+    finish choose
+finish weave
+
+note{ check_temp_use: one temp operand must be defined, correctly ordered, }
+note{ dominated at the use site, and type-consistent. Mirrors the C }
+note{ verify_temp_use. All availability failures map to undefined-temp. }
+weave check_temp_use taking temp as Text, expected as Text, use_block as Int, use_idx as Int
+    choose
+        when invoke vfy_is_temp using temp
+            choose
+                when not (invoke contains using vfy_def_block, temp)
+                    invoke vfy_fail using vfy_undefined_temp
+                otherwise
+                    hold db as invoke get using vfy_def_block, temp
+                    hold di as invoke get using vfy_def_idx, temp
+                    hold use_label as vfy_order at use_block
+                    hold def_label as vfy_order at db
+                    choose
+                        when db is use_block
+                            choose
+                                when di at least use_idx
+                                    invoke vfy_fail using vfy_undefined_temp
+                            finish choose
+                        otherwise
+                            choose
+                                when not (invoke reach_of using use_label)
+                                    invoke vfy_fail using vfy_undefined_temp
+                                otherwise
+                                    choose
+                                        when not (invoke dom_pair using use_label, def_label)
+                                            invoke vfy_fail using vfy_undefined_temp
+                                    finish choose
+                            finish choose
+                    finish choose
+                    choose
+                        when (invoke length using expected) above 0 and invoke contains using vfy_def_type, temp
+                            hold tt as invoke get using vfy_def_type, temp
+                            choose
+                                when (invoke length using tt) above 0 and tt differs from expected
+                                    invoke vfy_fail using vfy_type_mismatch
+                            finish choose
+                    finish choose
+            finish choose
+    finish choose
+finish weave
