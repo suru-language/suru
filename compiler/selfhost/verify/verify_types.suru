@@ -6,12 +6,12 @@ note{ corresponding check is skipped, matching the C TYPE_NONE behaviour. }
 note{ check_arg_def_type: one argument temp must carry the expected type. }
 weave check_arg_def_type taking arg as Text, expected as Text
     choose
-        when invoke vfy_is_temp using arg and (invoke length using expected) above 0
+        when (invoke vfy_is_temp using arg) and (invoke length using expected) above 0
             choose
                 when invoke contains using vfy_def_type, arg
-                    hold at as invoke get using vfy_def_type, arg
+                    hold def_ty as invoke get using vfy_def_type, arg
                     choose
-                        when (invoke length using at) above 0 and at differs from expected
+                        when (invoke length using def_ty) above 0 and def_ty differs from expected
                             invoke vfy_fail using vfy_type_mismatch
                     finish choose
             finish choose

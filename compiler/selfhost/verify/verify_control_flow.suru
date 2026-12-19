@@ -115,7 +115,7 @@ weave compute_preds taking fname as Text, order as List of Text
                 repeat each succ in succs
                     choose
                         when invoke contains using vfy_pred, succ
-                            hold pl as invoke get using vfy_pred, succ
+                            vary pl as invoke get using vfy_pred, succ
                             invoke append using pl, label
                             invoke replace using vfy_pred, succ, pl
                         otherwise
