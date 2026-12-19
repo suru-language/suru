@@ -26,8 +26,9 @@ O(1) Text length, and a self-hosted parser prototype.
 **SURU 0.8.0** adds modules (`use`/`share`), self-hosted semantic analysis, and
 a self-hosted IR construction prototype.
 **SURU 0.9.0 (in development)** adds process builtins (`argument_count`,
-`argument`, `fail_with`, `file_exists`) and the self-hosted pipeline stage
-contracts.
+`argument`, `fail_with`, `file_exists`), the self-hosted pipeline stage
+contracts, and the SIR 1 interchange format with a native backend adapter
+(`suru sir-build`) that compiles self-hosted output without the C front end.
 
 ## Status (0.9.0-dev; last release 0.8.0)
 
