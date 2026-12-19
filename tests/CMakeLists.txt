@@ -198,6 +198,18 @@ add_test(NAME selfhost_opt
 set_tests_properties(selfhost_opt PROPERTIES
     ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru")
 
+# ---- 0.9 self-hosted SIR 1 interchange harness -----------------------
+add_test(NAME selfhost_sir
+         COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-selfhost-sir.sh)
+set_tests_properties(selfhost_sir PROPERTIES
+    ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru")
+
+# ---- 0.9 self-hosted native gate (SIR -> sir-build -> run) -----------
+add_test(NAME selfhost_native
+         COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-selfhost-native.sh)
+set_tests_properties(selfhost_native PROPERTIES
+    ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru")
+
 # ---- 0.4 runtime memory tests (sanitized where available) -----------
 include(CheckCSourceCompiles)
 check_c_source_compiles("int main(void){return 0;}" SURU_HAVE_SANITIZE)
