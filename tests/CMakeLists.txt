@@ -186,6 +186,12 @@ add_test(NAME selfhost_real
 set_tests_properties(selfhost_real PROPERTIES
     ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru;C_SEMANTIC_BIN=${CMAKE_BINARY_DIR}/tests/c_semantic_dump")
 
+# ---- 0.9 self-hosted IR verifier harness -----------------------------
+add_test(NAME selfhost_verify
+         COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-selfhost-verify.sh)
+set_tests_properties(selfhost_verify PROPERTIES
+    ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru")
+
 # ---- 0.4 runtime memory tests (sanitized where available) -----------
 include(CheckCSourceCompiles)
 check_c_source_compiles("int main(void){return 0;}" SURU_HAVE_SANITIZE)
