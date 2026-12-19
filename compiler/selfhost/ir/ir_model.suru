@@ -174,7 +174,13 @@ weave instr_binary taking op as Text, a as Text, b as Text gives Map of Text to 
 finish weave
 
 weave instr_typed_binary taking op as Text, a as Text, b as Text, ty as Text gives Map of Text to Text
-    hold rec as invoke instr_binary using op, a, b
+    vary rec as invoke instr_binary using op, a, b
+    invoke instr_put using rec, text{dest_type}, ty
+    give rec
+finish weave
+
+weave instr_typed_unary taking op as Text, a as Text, ty as Text gives Map of Text to Text
+    vary rec as invoke instr_unary using op, a
     invoke instr_put using rec, text{dest_type}, ty
     give rec
 finish weave

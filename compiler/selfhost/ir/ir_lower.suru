@@ -250,7 +250,7 @@ weave lower_expr taking id as Int
             hold rt as invoke materialize_saved using rk, rrt, rslot, rimm
             hold t as invoke new_temp
             hold bop as invoke node_op using id
-            invoke emit using (invoke instr_binop using (invoke temp_text using t), (invoke binop_name using bop), (invoke temp_text using lt), (invoke temp_text using rt))
+            invoke emit using (invoke instr_with_dest using (invoke instr_binop using (invoke binop_name using bop), (invoke temp_text using lt), (invoke temp_text using rt)), (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to invoke binop_result using bop
@@ -411,10 +411,10 @@ weave lower_stmt taking id as Int
                     set ir_local_slot to ir_local_slot plus 1
                     invoke insert using ir_locals, name, slot
                     invoke insert using ir_local_types, name, ty
-                    invoke emit using (invoke join using text{  store }, (invoke slot_text using name, slot), text{, }, (invoke temp_text using t))
+                    invoke emit using (invoke instr_store using text{store}, (invoke slot_text using name, slot), (invoke temp_text using t))
                     choose
                         when invoke ir_type_is_ref using ty
-                            invoke declare_release using (invoke release_line using (invoke slot_text using name, slot), ty)
+                            invoke declare_release using (invoke release_record using (invoke slot_text using name, slot), ty)
                     finish choose
                 otherwise
                     choose
@@ -428,10 +428,10 @@ weave lower_stmt taking id as Int
                         when s below 0
                             set s to invoke new_slot using name, ty
                     finish choose
-                    invoke emit using (invoke join using text{  global.init }, (invoke slot_text using name, s), text{, }, (invoke temp_text using t))
+                    invoke emit using (invoke instr_store using text{global.init}, (invoke slot_text using name, s), (invoke temp_text using t))
                     choose
                         when invoke ir_type_is_ref using ty
-                            invoke append using ir_global_releases, (invoke release_line using (invoke slot_text using name, s), ty)
+                            invoke append using ir_global_releases, (invoke release_record using (invoke slot_text using name, s), ty)
                     finish choose
             finish choose
         when kind is text{ASSIGN}
@@ -441,17 +441,17 @@ weave lower_stmt taking id as Int
             hold t as invoke materialize_expr
             choose
                 when invoke contains using ir_locals, name
-                    invoke emit using (invoke join using text{  store }, (invoke slot_text using name, (invoke get using ir_locals, name)), text{, }, (invoke temp_text using t))
+                    invoke emit using (invoke instr_store using text{store}, (invoke slot_text using name, (invoke get using ir_locals, name)), (invoke temp_text using t))
                 otherwise
                     hold s as invoke slot_of using name
-                    invoke emit using (invoke join using text{  global.store }, (invoke slot_text using name, s), text{, }, (invoke temp_text using t))
+                    invoke emit using (invoke instr_store using text{global.store}, (invoke slot_text using name, s), (invoke temp_text using t))
             finish choose
         when kind is text{SHOW}
             hold expr2 as invoke node_child using id, 0
             invoke lower_expr using expr2
             hold t2 as invoke materialize_expr
             hold ty2 as ir_rtype
-            invoke emit using (invoke join using text{  show }, (invoke temp_text using t2), text{ (}, ty2, text{)})
+            invoke emit using (invoke instr_show using (invoke temp_text using t2), ty2)
         when kind is text{GIVE}
             hold n as invoke node_count using id
             choose
@@ -460,10 +460,10 @@ weave lower_stmt taking id as Int
                     invoke lower_expr using expr3
                     hold t3 as invoke materialize_expr
                     invoke release_all_scopes
-                    invoke emit using (invoke join using text{  ret }, (invoke temp_text using t3))
+                    invoke emit using (invoke instr_ret using (invoke temp_text using t3))
                 otherwise
                     invoke release_all_scopes
-                    invoke emit using text{  ret}
+                    invoke emit using (invoke instr_ret_void)
             finish choose
         when kind is text{INVOKE}
             hold name2 as invoke node_name using id
@@ -474,7 +474,7 @@ weave lower_stmt taking id as Int
                     invoke lower_builtin using id, name2
                 otherwise
                     hold args2 as invoke lower_args using id
-                    invoke emit using (invoke join using text{  call }, name2, text{(}, args2, text{)})
+                    invoke emit using (invoke instr_call using name2, args2)
             finish choose
         when kind is text{REPEAT}
             invoke lower_repeat using id
@@ -485,14 +485,14 @@ weave lower_stmt taking id as Int
             choose
                 when (invoke length using ir_exit_labels) above 0
                     hold ex as ir_exit_labels at ((invoke length using ir_exit_labels) minus 1)
-                    invoke emit using (invoke join using text{  br }, ex)
+                    invoke emit using (invoke instr_br using ex)
             finish choose
         when kind is text{SKIP}
             invoke release_to_loop
             choose
                 when (invoke length using ir_continue_labels) above 0
                     hold cont as ir_continue_labels at ((invoke length using ir_continue_labels) minus 1)
-                    invoke emit using (invoke join using text{  br }, cont)
+                    invoke emit using (invoke instr_br using cont)
             finish choose
         when kind is text{EACH}
             invoke lower_each using id
@@ -577,43 +577,43 @@ weave lower_each taking id as Int
     hold snap as invoke hidden_slot using text{$each_snapshot}
     choose
         when invoke ir_type_is_ref using ty
-            invoke declare_release using (invoke release_line using snap, ty)
+            invoke declare_release using (invoke release_record using snap, ty)
     finish choose
     hold vslot as invoke user_var using vname, vtype
     choose
         when invoke ir_type_is_ref using vtype
-            invoke declare_release using (invoke release_line using (invoke slot_text using vname, vslot), vtype)
+            invoke declare_release using (invoke release_record using (invoke slot_text using vname, vslot), vtype)
     finish choose
     hold idx as invoke hidden_slot using text{$each_index}
-    invoke emit using (invoke join using text{  store }, snap, text{, }, (invoke temp_text using t_iter))
+    invoke emit using (invoke instr_store using text{store}, snap, (invoke temp_text using t_iter))
     hold t_snap as invoke new_temp
-    invoke emit using (invoke join using text{  }, (invoke temp_text using t_snap), text{ = load }, snap)
+    invoke emit using (invoke instr_load using (invoke temp_text using t_snap), snap)
     hold t_len as invoke new_temp
-    invoke emit using (invoke join using text{  }, (invoke temp_text using t_len), text{ = }, len_op, text{ }, (invoke temp_text using t_snap))
+    invoke emit using (invoke instr_with_dest using (invoke instr_unary using len_op, (invoke temp_text using t_snap)), (invoke temp_text using t_len))
     hold t_zero as invoke new_temp
-    invoke emit using (invoke join using text{  }, (invoke temp_text using t_zero), text{ = const.i64 0})
-    invoke emit using (invoke join using text{  store }, idx, text{, }, (invoke temp_text using t_zero))
+    invoke emit using (invoke instr_with_dest using (invoke instr_const_i64 using text{0}), (invoke temp_text using t_zero))
+    invoke emit using (invoke instr_store using text{store}, idx, (invoke temp_text using t_zero))
     hold cond_b as invoke new_block using text{each_cond}
     hold body_b as invoke new_block using text{each_body}
     hold step_b as invoke new_block using text{each_step}
     hold exit_b as invoke new_block using text{each_exit}
-    invoke emit using (invoke join using text{  br }, cond_b)
+    invoke emit using (invoke instr_br using cond_b)
     invoke set_block using cond_b
     hold t_idx as invoke new_temp
-    invoke emit using (invoke join using text{  }, (invoke temp_text using t_idx), text{ = load }, idx)
+    invoke emit using (invoke instr_load using (invoke temp_text using t_idx), idx)
     hold t_cmp as invoke new_temp
-    invoke emit using (invoke join using text{  }, (invoke temp_text using t_cmp), text{ = binop lt, }, (invoke temp_text using t_idx), text{, }, (invoke temp_text using t_len))
-    invoke emit using (invoke join using text{  br }, (invoke temp_text using t_cmp), text{, }, body_b, text{, }, exit_b)
+    invoke emit using (invoke instr_with_dest using (invoke instr_binop using text{lt}, (invoke temp_text using t_idx), (invoke temp_text using t_len)), (invoke temp_text using t_cmp))
+    invoke emit using (invoke instr_br_cond using (invoke temp_text using t_cmp), body_b, exit_b)
     invoke set_block using body_b
     invoke enter_scope
     invoke push_loop_mark
     hold t_a as invoke new_temp
-    invoke emit using (invoke join using text{  }, (invoke temp_text using t_a), text{ = load }, idx)
+    invoke emit using (invoke instr_load using (invoke temp_text using t_a), idx)
     hold t_b as invoke new_temp
-    invoke emit using (invoke join using text{  }, (invoke temp_text using t_b), text{ = load }, snap)
+    invoke emit using (invoke instr_load using (invoke temp_text using t_b), snap)
     hold elem_t as invoke new_temp
-    invoke emit using (invoke join using text{  }, (invoke temp_text using elem_t), text{ = }, at_op, text{ }, (invoke temp_text using t_b), text{, }, (invoke temp_text using t_a))
-    invoke emit using (invoke join using text{  store }, (invoke slot_text using vname, vslot), text{, }, (invoke temp_text using elem_t))
+    invoke emit using (invoke instr_with_dest using (invoke instr_binary using at_op, (invoke temp_text using t_b), (invoke temp_text using t_a)), (invoke temp_text using elem_t))
+    invoke emit using (invoke instr_store using text{store}, (invoke slot_text using vname, vslot), (invoke temp_text using elem_t))
     invoke append using ir_continue_labels, step_b
     invoke append using ir_exit_labels, exit_b
     hold kids as invoke node_children using id
@@ -631,26 +631,26 @@ weave lower_each taking id as Int
     invoke remove using ir_continue_labels, (invoke length using ir_continue_labels) minus 1
     choose
         when not ir_terminated
-            invoke emit using (invoke join using text{  br }, step_b)
+            invoke emit using (invoke instr_br using step_b)
     finish choose
     invoke set_block using step_b
     hold t_c as invoke new_temp
-    invoke emit using (invoke join using text{  }, (invoke temp_text using t_c), text{ = load }, idx)
+    invoke emit using (invoke instr_load using (invoke temp_text using t_c), idx)
     hold t_one as invoke new_temp
-    invoke emit using (invoke join using text{  }, (invoke temp_text using t_one), text{ = const.i64 1})
+    invoke emit using (invoke instr_with_dest using (invoke instr_const_i64 using text{1}), (invoke temp_text using t_one))
     choose
         when is_text
             hold t_l as invoke new_temp
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t_l), text{ = load }, snap)
+            invoke emit using (invoke instr_load using (invoke temp_text using t_l), snap)
             hold t_inc as invoke new_temp
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t_inc), text{ = text.advance }, (invoke temp_text using t_l), text{, }, (invoke temp_text using t_c))
-            invoke emit using (invoke join using text{  store }, idx, text{, }, (invoke temp_text using t_inc))
+            invoke emit using (invoke instr_with_dest using (invoke instr_binary using text{text.advance}, (invoke temp_text using t_l), (invoke temp_text using t_c)), (invoke temp_text using t_inc))
+            invoke emit using (invoke instr_store using text{store}, idx, (invoke temp_text using t_inc))
         otherwise
             hold t_inc as invoke new_temp
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t_inc), text{ = binop add, }, (invoke temp_text using t_c), text{, }, (invoke temp_text using t_one))
-            invoke emit using (invoke join using text{  store }, idx, text{, }, (invoke temp_text using t_inc))
+            invoke emit using (invoke instr_with_dest using (invoke instr_binop using text{add}, (invoke temp_text using t_c), (invoke temp_text using t_one)), (invoke temp_text using t_inc))
+            invoke emit using (invoke instr_store using text{store}, idx, (invoke temp_text using t_inc))
     finish choose
-    invoke emit using (invoke join using text{  br }, cond_b)
+    invoke emit using (invoke instr_br using cond_b)
     invoke set_block using exit_b
     invoke leave_scope
 finish weave
@@ -682,7 +682,7 @@ weave lower_mutation taking id as Int, op as Text
             finish choose
             set slot to invoke slot_text using target, s2
     finish choose
-    invoke emit using (invoke join using text{  collection.detach }, slot, text{ (}, ty, text{)})
+    invoke emit using (invoke instr_slot_typed using text{collection.detach}, slot, ty)
     vary prefix as invoke type_prefix_text using ty
     choose
         when prefix is text{List}
@@ -702,7 +702,7 @@ weave lower_mutation taking id as Int, op as Text
         invoke append using vals, (invoke temp_text using vt)
         set i to i plus 1
     finish repeat
-    invoke emit using (invoke join using text{  }, (invoke mutation_op using op, prefix), text{ }, slot, text{, }, (invoke join_list using vals))
+    invoke emit using (invoke instr_mutation using (invoke mutation_op using op, prefix), slot, (invoke join_list using vals))
 finish weave
 
 
@@ -718,7 +718,7 @@ weave lower_builtin taking id as Int, name as Text
             invoke lower_expr using (kids at 0)
             hold a as invoke materialize_expr
             hold t as invoke new_temp
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = collection.len }, (invoke temp_text using a))
+            invoke emit using (invoke instr_with_dest using (invoke instr_unary using text{collection.len}, (invoke temp_text using a)), (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to text{Int}
@@ -729,7 +729,7 @@ weave lower_builtin taking id as Int, name as Text
             invoke lower_expr using (kids at 1)
             hold k as invoke materialize_expr
             hold t as invoke new_temp
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = map.get }, (invoke temp_text using c), text{, }, (invoke temp_text using k))
+            invoke emit using (invoke instr_with_dest using (invoke instr_binary using text{map.get}, (invoke temp_text using c), (invoke temp_text using k)), (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to invoke type_value_of using cty
@@ -737,20 +737,23 @@ weave lower_builtin taking id as Int, name as Text
             invoke lower_expr using (kids at 0)
             vary ak as ir_rkind
             vary acc as ir_rt
-            vary aw as ir_rraw
+            vary aw as ir_rslot
+            vary aimm as ir_rimm
             vary i as 1
             repeat while i below (invoke length using kids)
                 invoke lower_expr using (kids at i)
                 hold bk as ir_rkind
                 hold bt2 as ir_rt
-                hold bw as ir_rraw
-                hold at2 as invoke materialize_saved using ak, acc, aw
-                hold bt as invoke materialize_saved using bk, bt2, bw
+                hold bw as ir_rslot
+                hold bimm as ir_rimm
+                hold at2 as invoke materialize_saved using ak, acc, aw, aimm
+                hold bt as invoke materialize_saved using bk, bt2, bw, bimm
                 hold t as invoke new_temp
-                invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = text.join }, (invoke temp_text using at2), text{, }, (invoke temp_text using bt))
+                invoke emit using (invoke instr_with_dest using (invoke instr_binary using text{text.join}, (invoke temp_text using at2), (invoke temp_text using bt)), (invoke temp_text using t))
                 set ak to text{temp}
                 set acc to t
                 set aw to text{}
+                set aimm to empty Map of Text to Text
                 set i to i plus 1
             finish repeat
             set ir_rt to acc
@@ -761,7 +764,7 @@ weave lower_builtin taking id as Int, name as Text
             hold a as invoke materialize_expr
             hold aty as ir_rtype
             hold t as invoke new_temp
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = text.of }, (invoke temp_text using a), text{ (}, aty, text{)})
+            invoke emit using (invoke instr_with_dest using (invoke instr_typed_unary using text{text.of}, (invoke temp_text using a), aty), (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to text{Text}
@@ -777,7 +780,7 @@ weave lower_builtin taking id as Int, name as Text
                 when cty is text{Text}
                     set at_op to text{text.at}
             finish choose
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = }, at_op, text{ }, (invoke temp_text using c), text{, }, (invoke temp_text using k))
+            invoke emit using (invoke instr_with_dest using (invoke instr_binary using at_op, (invoke temp_text using c), (invoke temp_text using k)), (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to invoke type_element_of using cty
@@ -785,7 +788,7 @@ weave lower_builtin taking id as Int, name as Text
             invoke lower_expr using (kids at 0)
             hold a as invoke materialize_expr
             hold t as invoke new_temp
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = text.gather }, (invoke temp_text using a))
+            invoke emit using (invoke instr_with_dest using (invoke instr_unary using text{text.gather}, (invoke temp_text using a)), (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to text{Text}
@@ -793,7 +796,7 @@ weave lower_builtin taking id as Int, name as Text
             invoke lower_expr using (kids at 0)
             hold a as invoke materialize_expr
             hold t as invoke new_temp
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = text.read }, (invoke temp_text using a))
+            invoke emit using (invoke instr_with_dest using (invoke instr_unary using text{text.read}, (invoke temp_text using a)), (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to text{Text}
@@ -802,7 +805,7 @@ weave lower_builtin taking id as Int, name as Text
             hold a as invoke materialize_expr
             hold cty as ir_rtype
             hold t as invoke new_temp
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = set.sorted }, (invoke temp_text using a))
+            invoke emit using (invoke instr_with_dest using (invoke instr_unary using text{set.sorted}, (invoke temp_text using a)), (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to invoke join using text{List of }, (invoke type_element_of using cty)
@@ -811,7 +814,7 @@ weave lower_builtin taking id as Int, name as Text
             hold a as invoke materialize_expr
             hold cty as ir_rtype
             hold t as invoke new_temp
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = map.sorted_keys }, (invoke temp_text using a))
+            invoke emit using (invoke instr_with_dest using (invoke instr_unary using text{map.sorted_keys}, (invoke temp_text using a)), (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to invoke join using text{List of }, (invoke type_element_of using cty)
@@ -822,7 +825,7 @@ weave lower_builtin taking id as Int, name as Text
             invoke lower_expr using (kids at 1)
             hold b as invoke materialize_expr
             hold t as invoke new_temp
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = set.}, name, text{ }, (invoke temp_text using a), text{, }, (invoke temp_text using b))
+            invoke emit using (invoke instr_with_dest using (invoke instr_binary using (invoke join using text{set.}, name), (invoke temp_text using a), (invoke temp_text using b)), (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to aty
@@ -838,13 +841,13 @@ weave lower_builtin taking id as Int, name as Text
                 when (invoke type_prefix_text using cty) is text{Map}
                     set op to text{map.contains}
             finish choose
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = }, op, text{ }, (invoke temp_text using c), text{, }, (invoke temp_text using k))
+            invoke emit using (invoke instr_with_dest using (invoke instr_binary using op, (invoke temp_text using c), (invoke temp_text using k)), (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to text{Bool}
         when name is text{argument_count}
             hold t as invoke new_temp
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = args.count})
+            invoke emit using (invoke instr_with_dest using (invoke instr_new using text{args.count}), (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to text{Int}
@@ -852,7 +855,7 @@ weave lower_builtin taking id as Int, name as Text
             invoke lower_expr using (kids at 0)
             hold a as invoke materialize_expr
             hold t as invoke new_temp
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = args.arg }, (invoke temp_text using a))
+            invoke emit using (invoke instr_with_dest using (invoke instr_unary using text{args.arg}, (invoke temp_text using a)), (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to text{Text}
@@ -861,7 +864,7 @@ weave lower_builtin taking id as Int, name as Text
             hold a as invoke materialize_expr
             invoke lower_expr using (kids at 1)
             hold b as invoke materialize_expr
-            invoke emit using (invoke join using text{  fail_with }, (invoke temp_text using a), text{, }, (invoke temp_text using b))
+            invoke emit using (invoke instr_fail_with using (invoke temp_text using a), (invoke temp_text using b))
             set ir_rt to 0 minus 1
             set ir_rkind to text{temp}
             set ir_rtype to text{Nothing}
@@ -869,7 +872,7 @@ weave lower_builtin taking id as Int, name as Text
             invoke lower_expr using (kids at 0)
             hold a as invoke materialize_expr
             hold t as invoke new_temp
-            invoke emit using (invoke join using text{  }, (invoke temp_text using t), text{ = file.exists }, (invoke temp_text using a))
+            invoke emit using (invoke instr_with_dest using (invoke instr_unary using text{file.exists}, (invoke temp_text using a)), (invoke temp_text using t))
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to text{Bool}
@@ -882,13 +885,13 @@ weave lower_repeat taking id as Int
     hold cond_b as invoke new_block using text{loop_cond}
     hold body_b as invoke new_block using text{loop_body}
     hold exit_b as invoke new_block using text{loop_exit}
-    invoke emit using (invoke join using text{  br }, cond_b)
+    invoke emit using (invoke instr_br using cond_b)
     invoke set_block using cond_b
     invoke append using ir_continue_labels, cond_b
     hold c as invoke node_child using id, 0
     invoke lower_expr using c
     hold ct as invoke materialize_expr
-    invoke emit using (invoke join using text{  br }, (invoke temp_text using ct), text{, }, body_b, text{, }, exit_b)
+    invoke emit using (invoke instr_br_cond using (invoke temp_text using ct), body_b, exit_b)
     invoke set_block using body_b
     invoke enter_scope
     invoke push_loop_mark
@@ -908,7 +911,7 @@ weave lower_repeat taking id as Int
     invoke remove using ir_continue_labels, (invoke length using ir_continue_labels) minus 1
     choose
         when not ir_terminated
-            invoke emit using (invoke join using text{  br }, cond_b)
+            invoke emit using (invoke instr_br using cond_b)
     finish choose
     invoke set_block using exit_b
     invoke leave_scope
@@ -936,9 +939,9 @@ weave lower_choose taking id as Int
                 hold ct as invoke materialize_expr
                 choose
                     when (invoke length using test_b) is 0
-                        invoke emit using (invoke join using text{  br }, (invoke temp_text using ct), text{, }, when_b, text{, }, end_b)
+                        invoke emit using (invoke instr_br_cond using (invoke temp_text using ct), when_b, end_b)
                     otherwise
-                        invoke emit using (invoke join using text{  br }, (invoke temp_text using ct), text{, }, when_b, text{, }, test_b)
+                        invoke emit using (invoke instr_br_cond using (invoke temp_text using ct), when_b, test_b)
                 finish choose
                 invoke set_block using when_b
                 invoke enter_scope
@@ -946,7 +949,7 @@ weave lower_choose taking id as Int
                 invoke leave_scope
                 choose
                     when not ir_terminated
-                        invoke emit using (invoke join using text{  br }, end_b)
+                        invoke emit using (invoke instr_br using end_b)
                 finish choose
                 choose
                     when (invoke length using test_b) above 0
@@ -958,7 +961,7 @@ weave lower_choose taking id as Int
                 invoke leave_scope
                 choose
                     when not ir_terminated
-                        invoke emit using (invoke join using text{  br }, end_b)
+                        invoke emit using (invoke instr_br using end_b)
                 finish choose
         finish choose
         set i to i plus 1
@@ -1011,7 +1014,7 @@ weave lower_fn taking id as Int
                 invoke insert using ir_params, pname, ptype
                 choose
                     when invoke ir_type_is_ref using ptype
-                        invoke declare_release using (invoke release_line using pname, ptype)
+                        invoke declare_release using (invoke release_record using pname, ptype)
                 finish choose
         finish choose
     finish repeat
