@@ -470,6 +470,7 @@ weave sir_read taking text as Text gives Bool
             otherwise
                 set sir_error to invoke join using text{unknown-directive }, head
         finish choose
+        finish choose
         set i to i plus 1
     finish repeat
     choose
