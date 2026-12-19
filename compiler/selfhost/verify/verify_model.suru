@@ -87,7 +87,17 @@ finish weave
 note{ vfy_is_temp: whether a text is a temp reference ("%tN"). }
 weave vfy_is_temp taking s as Text gives Bool
     hold n as invoke length using s
-    give n at least 2 and (invoke at using s, 0) is text{%} and (invoke at using s, 1) is text{t}
+    choose
+        when n at least 2
+            choose
+                when (invoke at using s, 0) is text{%}
+                    choose
+                        when (invoke at using s, 1) is text{t}
+                            give true
+                    finish choose
+            finish choose
+    finish choose
+    give false
 finish weave
 
 note{ vfy_temp_num: parse the index of a temp text ("%tN" -> N), or -1. }
