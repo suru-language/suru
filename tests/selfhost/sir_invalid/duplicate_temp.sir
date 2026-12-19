@@ -1,0 +1,7 @@
+sir 1
+fn f Nothing
+block entry
+i op=const.i64 dest=%t0 dest_type=Int imm=1
+i op=const.i64 dest=%t0 dest_type=Int imm=2
+i op=ret
+end
