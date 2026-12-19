@@ -133,15 +133,15 @@ weave opt_fold_set_algebra taking fname as Text, rec as Map of Text to Text give
                                                     set in_b to true
                                             finish choose
                                         finish repeat
-                                        vary skip as false
+                                        vary drop_it as false
                                         choose
                                             when op is text{set.intersection} and not in_b
-                                                set skip to true
+                                                set drop_it to true
                                             when op is text{set.difference} and in_b
-                                                set skip to true
+                                                set drop_it to true
                                         finish choose
                                         choose
-                                            when not skip
+                                            when not drop_it
                                                 choose
                                                     when (invoke opt_const_in_list using fname, dt, result) is false
                                                         invoke append using result, t
@@ -263,7 +263,6 @@ weave opt_fold_arith taking fname as Text, rec as Map of Text to Text gives Map 
                                 when dopa is text{const.bool} and dopb is text{const.bool}
                                     hold xe as invoke opt_bool_of_imm using (invoke instr_field using da, text{imm})
                                     hold ye as invoke opt_bool_of_imm using (invoke instr_field using db, text{imm})
-                                    vary eq as text{false}
                                     vary eqv as false
                                     choose
                                         when xe is ye
@@ -276,7 +275,7 @@ weave opt_fold_arith taking fname as Text, rec as Map of Text to Text gives Map 
                                     set out to invoke opt_make_const_bool using rec, eqv
                             finish choose
                         when aty is text{Text}
-                            note{ text values are runtime objects; no folding }
+                            set out to rec
                         otherwise
                             choose
                                 when dopa is text{const.i64} and dopb is text{const.i64}
@@ -323,7 +322,7 @@ note{ immediately visible to later instructions in the same pass. }
 weave opt_pass_fold taking fname as Text gives Bool
     vary changed as false
     repeat each label in invoke opt_order_of using fname
-        hold instrs as invoke opt_blocks_of using fname, label
+        vary instrs as invoke opt_blocks_of using fname, label
         vary k as 0
         repeat while k below (invoke length using instrs)
             hold rec as instrs at k

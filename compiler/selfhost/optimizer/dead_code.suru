@@ -12,7 +12,7 @@ note{ opt_pass_dce: remove unused const/load definitions from every block. }
 weave opt_pass_dce taking fname as Text gives Bool
     vary changed as false
     repeat each label in invoke opt_order_of using fname
-        hold instrs as invoke opt_blocks_of using fname, label
+        vary instrs as invoke opt_blocks_of using fname, label
         vary k as 0
         repeat while k below (invoke length using instrs)
             hold rec as instrs at k

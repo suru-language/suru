@@ -1,0 +1,199 @@
+note{ SURU self-hosted optimizer driver: lower each program, optimize the }
+note{ structured IR snapshot, and print the canonical optimized IR dump }
+note{ (matching `suru ir --optimized`). }
+
+weave opt_trim taking s as Text gives Text
+    hold n as invoke length using s
+    vary start as 0
+    vary stop as n
+    repeat while start below stop
+        hold c as invoke at using s, start
+        choose
+            when c is text{ }
+                set start to start plus 1
+            when c is text{	}
+                set start to start plus 1
+            otherwise
+                leave repeat
+        finish choose
+    finish repeat
+    repeat while stop above start
+        hold c2 as invoke at using s, stop minus 1
+        choose
+            when c2 is text{ }
+                set stop to stop minus 1
+            when c2 is text{	}
+                set stop to stop minus 1
+            otherwise
+                leave repeat
+        finish choose
+    finish repeat
+    vary out as empty List of Text
+    vary i as start
+    repeat while i below stop
+        invoke append using out, (invoke at using s, i)
+        set i to i plus 1
+    finish repeat
+    give invoke gather using out
+finish weave
+
+note{ opt_render_fn: print one function's header, blocks, and instructions. }
+weave opt_render_fn taking fname as Text
+    choose
+        when invoke contains using ir_mod_header, fname
+            show invoke get using ir_mod_header, fname
+        otherwise
+            show invoke join using text{fn }, fname, text{(}
+    finish choose
+    repeat each label in invoke opt_order_of using fname
+        show invoke join using label, text{:}
+        hold instrs as invoke opt_blocks_of using fname, label
+        repeat each rec in instrs
+            show invoke render_instr using rec
+        finish repeat
+    finish repeat
+    show text{}
+finish weave
+
+note{ opt_render_module: print the optimized snapshot in canonical order. }
+note{ The C dump prints declared functions in declaration order, then the }
+note{ synthetic entry function last; the snapshot lists entry first. }
+weave opt_render_module
+    repeat each fname in ir_mod_fns
+        choose
+            when fname differs from text{_suru_entry}
+                invoke opt_render_fn using fname
+        finish choose
+    finish repeat
+    choose
+        when invoke contains using ir_mod_ret, text{_suru_entry}
+            invoke opt_render_fn using text{_suru_entry}
+    finish choose
+finish weave
+
+note{ opt_process_file: resolve, analyze, lower, optimize, and dump one file. }
+weave opt_process_file taking path as Text, level as Int
+    vary ok as invoke resolve_modules using path
+    choose
+        when ok
+            hold merged as invoke build_merged
+            invoke check_program using merged
+            choose
+                when sem_failed
+                    show invoke join using text{ERROR }, sem_error_class
+                otherwise
+                    invoke lower_program using merged
+                    choose
+                        when invoke verify_module
+                            invoke opt_run using level
+                            choose
+                                when invoke verify_module
+                                    invoke opt_render_module
+                                otherwise
+                                    show invoke join using text{ERROR verify }, vfy_class
+                            finish choose
+                        otherwise
+                            show invoke join using text{ERROR verify }, vfy_class
+                    finish choose
+            finish choose
+        otherwise
+            show text{ERROR parse}
+    finish choose
+finish weave
+
+weave opt_register_modules taking corpus as List of Text
+    repeat each entry in corpus
+        hold stem as invoke stem_of_path using entry
+        invoke mod_register using stem, entry
+    finish repeat
+finish weave
+
+weave opt_process_corpus taking path as Text, level as Int
+    hold corpus as invoke read_text using path
+    vary line as empty List of Text
+    vary entries as empty List of Text
+    repeat each ch in corpus
+        choose
+            when ch is text{
+}
+                hold joined as invoke gather using line
+                hold entry as invoke opt_trim using joined
+                choose
+                    when (invoke length using entry) above 0
+                        invoke append using entries, entry
+                finish choose
+                set line to empty List of Text
+            otherwise
+                invoke append using line, ch
+        finish choose
+    finish repeat
+    hold joined as invoke gather using line
+    hold entry as invoke opt_trim using joined
+    choose
+        when (invoke length using entry) above 0
+            invoke append using entries, entry
+    finish choose
+    choose
+        when (invoke length using entries) above 0
+            invoke opt_register_modules using entries
+    finish choose
+    repeat each item in entries
+        invoke opt_process_file using item, level
+    finish repeat
+finish weave
+
+weave opt_process_file_real taking path as Text, level as Int
+    vary ok as invoke resolve_modules_real using path
+    choose
+        when ok
+            hold merged as invoke build_merged
+            invoke check_program using merged
+            choose
+                when sem_failed
+                    show invoke join using text{ERROR }, sem_error_class
+                otherwise
+                    invoke lower_program using merged
+                    choose
+                        when invoke verify_module
+                            invoke opt_run using level
+                            choose
+                                when invoke verify_module
+                                    invoke opt_render_module
+                                otherwise
+                                    show invoke join using text{ERROR verify }, vfy_class
+                            finish choose
+                        otherwise
+                            show invoke join using text{ERROR verify }, vfy_class
+                    finish choose
+            finish choose
+        otherwise
+            show text{ERROR parse}
+    finish choose
+finish weave
+
+invoke mod_reset
+hold nargs as invoke argument_count using
+vary level as 0
+vary real_mode as false
+vary files as empty List of Text
+vary i as 0
+repeat while i below nargs
+    hold arg as invoke argument using i
+    choose
+        when arg is text{--real}
+            set real_mode to true
+        when arg is text{-O1}
+            set level to 1
+        otherwise
+            invoke append using files, arg
+    finish choose
+    set i to i plus 1
+finish repeat
+choose
+    when real_mode
+        repeat each f in files
+            invoke opt_process_file_real using f, level
+        finish repeat
+    otherwise
+        invoke opt_process_corpus using text{tests/selfhost/ir_corpus.txt}, level
+finish choose
