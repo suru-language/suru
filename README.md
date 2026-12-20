@@ -85,6 +85,7 @@ self-recompilation (`spec-0.10.md`).
 | 0.7.0 release | Released (`v0.7.0`) |
 | 0.8.0 release | Released (`v0.8.0`) |
 | 0.9.0 release | Released (`v0.9.0`) |
+| 0.10.0 release | Pending |
 
 ## Building
 
