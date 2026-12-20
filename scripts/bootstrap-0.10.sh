@@ -87,8 +87,10 @@ log "cross-generation SIR gate passed (B0==B1==B2)"
 
 # ---- 6. -O1 evidence: the SURU optimizer runs on the compiler source ----
 step b0-opt "$B0C" "$COMBINED" --emit=optimized -O1
-if ! "$SURU" sir-verify "$DIR/b0-opt.log" 2>/dev/null | grep -q '^OK'; then
-    echo "FAIL: optimized IR did not verify (b0-opt)" >&2
+"$SURU" ir "$COMBINED" --optimized > "$DIR/b0-opt.ref" 2>/dev/null
+if ! cmp -s "$DIR/b0-opt.log" "$DIR/b0-opt.ref"; then
+    echo "FAIL: optimized IR differs from suru ir --optimized (b0-opt)" >&2
+    diff "$DIR/b0-opt.log" "$DIR/b0-opt.ref" | head -10 >&2
     exit 1
 fi
 

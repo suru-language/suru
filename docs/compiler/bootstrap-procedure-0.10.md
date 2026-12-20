@@ -23,7 +23,10 @@ Artifacts land in `build/bootstrap/` (gitignored):
 | `record.json` | revisions, digests, environment |
 
 The script stops at the first failed gate and leaves per-step logs in
-`build/bootstrap/<step>.log`; a later run overwrites them.
+`build/bootstrap/<step>.log`; a later run overwrites them. Generation binaries
+and SIR are built as `*.candidate` files and only promoted to the canonical
+names after every gate passes, so a failed run never overwrites previously
+validated artifacts.
 
 ## Gates (in order)
 
@@ -36,10 +39,11 @@ The script stops at the first failed gate and leaves per-step logs in
 7. `b2-build`: `suru sir-build combined.b1.sir -o b2 -O0`.
 8. `b2-emit` + `sir-verify-b2`: B2 emits SIR; verified.
 9. Gate: `cmp combined.b1.sir combined.b2.sir`.
-10. `-O1` evidence: B0 emits optimized IR (verifies the optimizer runs on the
-    full source).
+10. `-O1` evidence: B0 emits optimized IR and it must equal
+    `suru ir combined.suru --optimized` byte-for-byte (the optimizer runs on
+    the full source with C-reference parity).
 11. Corpus differential: B1/B2 `--emit=ir` == `suru ir`.
-12. `record.json` written.
+12. Promote candidates and write `record.json`.
 
 ## Check harness
 

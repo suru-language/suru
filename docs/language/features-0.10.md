@@ -14,6 +14,12 @@ it adds the bootstrap (reproducible self-recompilation) milestone.
 | B1/B2 executable fixpoint | Done | SHA-256(B1) == SHA-256(B2) |
 | B1/B2 corpus differential | Done | `--emit=ir` == `suru ir` |
 | Cross-run reproducibility | Done | two runs, identical digests |
+| Manifest validation (missing/duplicate units) | Done | bootstrap rejects, harness checks |
+| Atomic promotion of artifacts | Done | `*.candidate` promoted only after every gate |
+| Invalid source handling (B1/B2) | Done | exit 1, class matches C reference |
+| Invalid SIR handling | Done | `sir-verify` ERR, `sir-build` fails; 15 fixtures rejected |
+| Repeated invocations | Done | 3x B1/B2 identical, leak-free |
+| Failure recovery | Done | failed run preserves prior validated artifacts |
 | Leak-checked B1/B2 | Done | `SURU_RUNTIME_LEAK_CHECK=1` |
 | Sanitized C SIR adapter over full B1 SIR | Done | ASan+UBSan+leak |
 | Bootstrap benchmark | Done | `reports/bench-bootstrap-0.10.md` |
