@@ -120,6 +120,22 @@ else
     tail -10 "$HERE/leak.out" >&2
 fi
 
+# ---- sanitized C SIR adapter over the full B1 SIR (ASan+UBSan+leak) ----
+# Run when the sanitized adapter binary is supplied (C_SIR_SANITIZED);
+# proves the C reader/verifier/optimizer path over the entire 31K-line
+# bootstrap SIR is memory-clean.
+if [ -n "${C_SIR_SANITIZED:-}" ] && [ -x "$C_SIR_SANITIZED" ]; then
+    checks=$((checks + 1))
+    if ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 \
+            "$C_SIR_SANITIZED" --valid "$RUN/combined.b1.sir" \
+            > "$HERE/sanitized.out" 2>&1; then
+        note "ok: sanitized C SIR adapter over B1 SIR"
+    else
+        failcheck "sanitized C SIR adapter failed over B1 SIR"
+        tail -10 "$HERE/sanitized.out" >&2
+    fi
+fi
+
 if [ "$fail" = 0 ]; then
     echo "check-bootstrap-0.10: $checks checks passed (B0->B1->B2 reproducible)"
 fi

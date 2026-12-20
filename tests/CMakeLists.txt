@@ -226,7 +226,7 @@ set_tests_properties(selfhost_pipeline PROPERTIES
 add_test(NAME bootstrap_0_10
          COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-bootstrap-0.10.sh)
 set_tests_properties(bootstrap_0_10 PROPERTIES
-    ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru"
+    ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru;C_SIR_SANITIZED=${CMAKE_BINARY_DIR}/tests/c_sir_sanitized"
     TIMEOUT 2400)
 
 # ---- 0.9 sanitized C SIR adapter + verifier (ASan+UBSan) -------------
