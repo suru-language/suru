@@ -78,6 +78,7 @@ self-hosted output without the C front end.
 | 0.6.0 release | Released (`v0.6.0`) |
 | 0.7.0 release | Released (`v0.7.0`) |
 | 0.8.0 release | Released (`v0.8.0`) |
+| 0.9.0 release | Released (`v0.9.0`) |
 
 ## Building
 
