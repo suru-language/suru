@@ -222,6 +222,13 @@ add_test(NAME selfhost_pipeline
 set_tests_properties(selfhost_pipeline PROPERTIES
     ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru")
 
+# ---- 0.10 bootstrap reproducibility (B0 -> B1 -> B2, two runs) --------
+add_test(NAME bootstrap_0_10
+         COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-bootstrap-0.10.sh)
+set_tests_properties(bootstrap_0_10 PROPERTIES
+    ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru"
+    TIMEOUT 2400)
+
 # ---- 0.9 sanitized C SIR adapter + verifier (ASan+UBSan) -------------
 add_executable(c_sir_sanitized
     selfhost/c_sir_sanitized.c
