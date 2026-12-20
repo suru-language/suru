@@ -530,7 +530,13 @@ weave lower_stmt taking id as Int
                         when invoke contains using ir_fn_ret, name2
                             set cty3 to invoke get using ir_fn_ret, name2
                     finish choose
-                    invoke emit using (invoke instr_types using (invoke instr_call using name2, args2), cty3, text{}, text{})
+                    choose
+                        when cty3 differs from text{Nothing}
+                            hold dtemp as invoke new_temp
+                            invoke emit using (invoke instr_types using (invoke instr_with_dest using (invoke instr_call using name2, args2), (invoke temp_text using dtemp)), cty3, text{}, text{})
+                        otherwise
+                            invoke emit using (invoke instr_types using (invoke instr_call using name2, args2), cty3, text{}, text{})
+                    finish choose
             finish choose
         when kind is text{REPEAT}
             invoke lower_repeat using id
