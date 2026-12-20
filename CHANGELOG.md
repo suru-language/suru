@@ -2,7 +2,7 @@
 
 All notable changes to SURU will be documented in this file.
 
-## [Unreleased]
+## [0.9.0] - 2026-12-20
 
 ### Added
 
