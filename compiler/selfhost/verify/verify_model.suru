@@ -54,6 +54,7 @@ note{ vfy_fail: record the first error class (later failures are ignored). }
 weave vfy_fail taking cls as Text
     choose
         when (invoke length using vfy_class) is 0
+            show invoke join using text{DIAG vfy }, vfy_fn, text{ : }, cls
             set vfy_class to cls
     finish choose
 finish weave

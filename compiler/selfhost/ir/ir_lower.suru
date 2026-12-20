@@ -462,6 +462,13 @@ weave lower_stmt taking id as Int
                         when s below 0
                             set s to invoke new_slot using name, ty
                     finish choose
+                    vary gm as (invoke node_op using id) is text{vary}
+                    choose
+                        when invoke contains using ir_mod_global_mutable, name
+                            invoke replace using ir_mod_global_mutable, name, gm
+                        otherwise
+                            invoke insert using ir_mod_global_mutable, name, gm
+                    finish choose
                     vary grec as invoke instr_store using text{global.init}, (invoke slot_text using name, s), (invoke temp_text using t)
                     set grec to invoke instr_types using grec, ty, text{}, text{}
                     invoke emit using grec

@@ -10,7 +10,6 @@ weave check_global_op taking rec as Map of Text to Text, op as Text
     hold gname as invoke vfy_slot_name using slot
     choose
         when not (invoke contains using ir_mod_global_types, gname)
-            show invoke join using text{DIAG undefined-global slot=}, slot, text{ gname=}, gname
             invoke vfy_fail using vfy_undefined_global
         otherwise
             hold gty as invoke get using ir_mod_global_types, gname
