@@ -1,0 +1,37 @@
+# Self-hosted integrated driver units in compilation order (0.9 M9).
+# Consumed by scripts/build-selfhost.sh with MANIFEST=...; paths relative to
+# the repo root. This is the union of the stage libraries (lexer, parser,
+# semantic, IR, verifier, optimizer, SIR) with the per-stage *drivers*
+# excluded (they carry their own main logic); the integrated driver's main
+# logic lives in compiler/selfhost/driver/main.suru.
+compiler/selfhost/lexer/token_model.suru
+compiler/selfhost/lexer/lexer.suru
+compiler/selfhost/parser/parser_model.suru
+compiler/selfhost/parser/parser_state.suru
+compiler/selfhost/parser/parser_expressions.suru
+compiler/selfhost/parser/parser.suru
+compiler/selfhost/semantic/types.suru
+compiler/selfhost/semantic/error_state.suru
+compiler/selfhost/semantic/results.suru
+compiler/selfhost/semantic/modules.suru
+compiler/selfhost/semantic/scopes.suru
+compiler/selfhost/semantic/semantic.suru
+compiler/selfhost/semantic/analyzer.suru
+compiler/selfhost/ir/ir_model.suru
+compiler/selfhost/ir/ir_lower.suru
+compiler/selfhost/verify/verify_model.suru
+compiler/selfhost/verify/verify_structure.suru
+compiler/selfhost/verify/verify_control_flow.suru
+compiler/selfhost/verify/verify_types.suru
+compiler/selfhost/verify/verify_ownership.suru
+compiler/selfhost/verify/verifier.suru
+compiler/selfhost/optimizer/optimizer_model.suru
+compiler/selfhost/optimizer/constant_folding.suru
+compiler/selfhost/optimizer/constant_propagation.suru
+compiler/selfhost/optimizer/dead_code.suru
+compiler/selfhost/optimizer/branch_simplification.suru
+compiler/selfhost/optimizer/block_cleanup.suru
+compiler/selfhost/optimizer/optimizer.suru
+compiler/selfhost/sir/sir_model.suru
+compiler/selfhost/sir/writer.suru
+compiler/selfhost/driver/main.suru
