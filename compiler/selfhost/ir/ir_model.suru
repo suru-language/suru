@@ -653,12 +653,6 @@ weave new_slot taking name as Text, t as Text gives Int
     set ir_slot to ir_slot plus 1
     invoke insert using ir_slots, name, s
     invoke insert using ir_slot_types, name, t
-    choose
-        when not (invoke contains using ir_mod_global_types, name)
-            invoke append using ir_mod_globals, name
-            invoke insert using ir_mod_global_types, name, t
-            invoke insert using ir_mod_global_mutable, name, false
-    finish choose
     give s
 finish weave
 

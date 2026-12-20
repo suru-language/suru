@@ -340,11 +340,19 @@ weave lower_expr taking id as Int
             hold coll as invoke node_child using id, 0
             hold idx as invoke node_child using id, 1
             invoke lower_expr using coll
+            hold ck as ir_rkind
+            hold crt as ir_rt
+            hold cslot as ir_rslot
+            hold cimm as ir_rimm
             hold ct as ir_rtype
-            hold ctemp as invoke materialize_expr
             invoke lower_expr using idx
+            hold ik as ir_rkind
+            hold irt as ir_rt
+            hold islot as ir_rslot
+            hold iimm as ir_rimm
             hold ity as ir_rtype
-            hold it as invoke materialize_expr
+            hold ctemp as invoke materialize_saved using ck, crt, cslot, cimm, ct
+            hold it as invoke materialize_saved using ik, irt, islot, iimm, ity
             hold t as invoke new_temp
             hold aty2 as invoke type_element_of using ct
             vary irec as invoke instr_binary using text{list.at}, (invoke temp_text using ctemp), (invoke temp_text using it)
@@ -464,9 +472,12 @@ weave lower_stmt taking id as Int
                     finish choose
                     vary gm as (invoke node_op using id) is text{vary}
                     choose
-                        when invoke contains using ir_mod_global_mutable, name
+                        when invoke contains using ir_mod_global_types, name
+                            invoke replace using ir_mod_global_types, name, ty
                             invoke replace using ir_mod_global_mutable, name, gm
                         otherwise
+                            invoke append using ir_mod_globals, name
+                            invoke insert using ir_mod_global_types, name, ty
                             invoke insert using ir_mod_global_mutable, name, gm
                     finish choose
                     vary grec as invoke instr_store using text{global.init}, (invoke slot_text using name, s), (invoke temp_text using t)
@@ -1000,11 +1011,19 @@ weave lower_builtin taking id as Int, name as Text
             set ir_rtype to text{Text}
         when name is text{fail_with}
             invoke lower_expr using (kids at 0)
+            hold a0k as ir_rkind
+            hold a0t as ir_rt
+            hold a0w as ir_rslot
+            hold a0i as ir_rimm
             hold aty as ir_rtype
-            hold a as invoke materialize_expr
             invoke lower_expr using (kids at 1)
+            hold b0k as ir_rkind
+            hold b0t as ir_rt
+            hold b0w as ir_rslot
+            hold b0i as ir_rimm
             hold bty as ir_rtype
-            hold b as invoke materialize_expr
+            hold a as invoke materialize_saved using a0k, a0t, a0w, a0i, aty
+            hold b as invoke materialize_saved using b0k, b0t, b0w, b0i, bty
             vary rec as invoke instr_fail_with using (invoke temp_text using a), (invoke temp_text using b)
             set rec to invoke instr_types using rec, aty, bty, text{}
             invoke emit using rec
