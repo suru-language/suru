@@ -191,6 +191,29 @@ Extra harnesses (also run by CTest):
 - v0.9.0 M14 Release: done (version 0.9.0, CHANGELOG dated 2026-12-20, final
   report `reports/SURU-0.9.0-final-development-report.md`, annotated `v0.9.0`
   tag created after explicit approval, `scripts/test-v090-baseline.sh` green).
+- v0.10.0 M0 Feasibility spike: done (self-compilation surfaced and fixed
+  parser paren-depth reset, scope-stacked locals, nested-global registration,
+  prefix-aware element types, statement-call result temps/types, and builtin/
+  list-index argument materialization order; B0->B1->B2 produces byte-identical
+  SIR, B1==B2 executable).
+- v0.10.0 M1 Bootstrap script: done (`scripts/bootstrap-0.10.sh`: deterministic
+  manifest concatenation, B0/B1/B2, cross-generation SIR gate, corpus
+  differential, `-O1` evidence, `build/bootstrap/record.json` with digests and
+  stage provenance).
+- v0.10.0 M2 Harness: done (`scripts/check-bootstrap-0.10.sh`, CTest
+  `bootstrap_0_10`: two-run reproducibility, B1==B2 executable fixpoint,
+  record fields, corpus differential, leak check, sanitized C SIR adapter over
+  the full B1 SIR; 23 checks).
+- v0.10.0 M3 Provenance / M4 Memory: done (`stage_handoff` in `record.json`;
+  `SURU_RUNTIME_LEAK_CHECK=1` on B1/B2 corpus, 8/8 clean;
+  `c_sir_sanitized --valid combined.b1.sir` ASan+UBSan+leak clean).
+- v0.10.0 M5 Benchmark: done (`scripts/bench-bootstrap-0.10.sh`,
+  `reports/bench-bootstrap-0.10.md`; scaling gate linear 342 -> 812 ms).
+- v0.10.0 M6 Docs: done (`spec-0.10.md`, `features-0.10.md`, bootstrap
+  architecture/procedure/manifest/verification, compiler-dependencies,
+  decisions, roadmap stage 9, CHANGELOG, AGENTS).
+- v0.10.0 M7 Release: pending (final report, `test-v0100-baseline.sh`, gates,
+  version bump, annotated `v0.10.0` tag only after explicit approval).
 
 ## Conventions
 
@@ -201,4 +224,4 @@ Extra harnesses (also run by CTest):
   Int64-min/-1; the optimizer must never fold trapping cases.
 - When a milestone is completed, update this file, README status, CHANGELOG,
   and the feature matrix (`docs/language/features-0.2.md`).
-  For 0.9.0, use `docs/language/features-0.9.md`.
+  For 0.10.0, use `docs/language/features-0.10.md`.

@@ -30,8 +30,12 @@ a self-hosted IR construction prototype.
 loading, semantic-to-IR handoff, SURU IR verifier and optimizer, SIR 1
 interchange), and a native backend adapter (`suru sir-build`) that compiles
 self-hosted output without the C front end.
+**SURU 0.10.0** adds reproducible bootstrap: the self-hosted driver compiles
+the whole compiler source to SIR and `suru sir-build` rebuilds it; B0/B1/B2
+SIR is byte-identical and B1/B2 executables are byte-identical, proving
+self-recompilation (`spec-0.10.md`).
 
-## Status (0.9.0; last release 0.8.0)
+## Status (0.10.0; last release 0.9.0)
 
 | Area | Status |
 |------|--------|
@@ -71,6 +75,8 @@ self-hosted output without the C front end.
 | Self-hosted native gate | Implemented (all corpus programs build from SIR at `-O0`/`-O1` and behave identically) |
 | Integrated self-hosted driver | Implemented (`--emit=ast\|sem\|ir\|ir-verified\|optimized\|sir`, `-O0/-O1`) |
 | Sanitizers | Implemented (ASan+UBSan C SIR adapter/verifier; leak-checked SURU pipeline) |
+| Bootstrap (B0->B1->B2) | Implemented (`scripts/bootstrap-0.10.sh`; byte-identical cross-gen SIR, B1==B2 executable) |
+| Bootstrap harness | Implemented (`scripts/check-bootstrap-0.10.sh`, CTest `bootstrap_0_10`) |
 | 0.2.0 release | Released (`v0.2.0`) |
 | 0.3.0 release | Released (`v0.3.0`) |
 | 0.4.0 release | Released (`v0.4.0`) |
