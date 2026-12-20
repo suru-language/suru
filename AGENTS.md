@@ -188,6 +188,9 @@ Extra harnesses (also run by CTest):
   prototype-complete, stage 9 bootstrap not started) all distinguish SURU vs C
   vs LLVM vs SIR and mark parity vs prototype vs deferred; no full-self-hosting
   claims.
+- v0.9.0 M14 Release: done (version 0.9.0, CHANGELOG dated 2026-12-20, final
+  report `reports/SURU-0.9.0-final-development-report.md`, annotated `v0.9.0`
+  tag created after explicit approval, `scripts/test-v090-baseline.sh` green).
 
 ## Conventions
 
