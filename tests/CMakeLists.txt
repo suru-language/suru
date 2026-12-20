@@ -222,6 +222,28 @@ add_test(NAME selfhost_pipeline
 set_tests_properties(selfhost_pipeline PROPERTIES
     ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru")
 
+# ---- 0.9 sanitized C SIR adapter + verifier (ASan+UBSan) -------------
+add_executable(c_sir_sanitized
+    selfhost/c_sir_sanitized.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/sir/sir.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ir/ir.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/optimizer/optimizer.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/types.c
+)
+target_compile_options(c_sir_sanitized PRIVATE -Wall -Wextra -Wpedantic)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(c_sir_sanitized PRIVATE
+        -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(c_sir_sanitized PRIVATE
+        -fsanitize=address,undefined)
+endif()
+add_test(NAME sir_sanitized
+         COMMAND c_sir_sanitized
+                 --valid ${PROJECT_SOURCE_DIR}/tests/selfhost/sir_valid
+                 --invalid ${PROJECT_SOURCE_DIR}/tests/selfhost/sir_invalid)
+set_tests_properties(sir_sanitized PROPERTIES
+    ENVIRONMENT "ASAN_OPTIONS=detect_leaks=1:abort_on_error=1")
+
 # ---- 0.4 runtime memory tests (sanitized where available) -----------
 include(CheckCSourceCompiles)
 check_c_source_compiles("int main(void){return 0;}" SURU_HAVE_SANITIZE)
