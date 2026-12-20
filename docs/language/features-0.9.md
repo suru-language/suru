@@ -22,6 +22,7 @@ Labels: **Implemented** - **Partial** - **Designed** - **Deferred**
 | SIR CLI | - | `suru sir-dump` / `sir-verify` / `sir-build` |
 | Native gate from SIR | - | All 54 corpus programs build from SIR at `-O0`/`-O1` and behave identically to `suru build` |
 | Integrated driver | - | `--emit=ast\|sem\|ir\|ir-verified\|optimized\|sir`; differential parity with the C references, `sir` mode with stage exit codes |
+| Sanitized C SIR adapter | - | ASan+UBSan target over valid + invalid SIR fixtures; `SURU_RUNTIME_LEAK_CHECK` clean |
 
 ## Partial
 
