@@ -544,7 +544,7 @@ weave lower_stmt taking id as Int
                     choose
                         when cty3 differs from text{Nothing}
                             hold dtemp as invoke new_temp
-                            invoke emit using (invoke instr_types using (invoke instr_with_dest using (invoke instr_call using name2, args2), (invoke temp_text using dtemp)), cty3, text{}, text{})
+                            invoke emit using (invoke instr_types using (invoke instr_with_dest using (invoke instr_call using name2, args2), (invoke temp_text using dtemp)), cty3, text{}, cty3)
                         otherwise
                             invoke emit using (invoke instr_types using (invoke instr_call using name2, args2), cty3, text{}, text{})
                     finish choose
