@@ -1,22 +1,28 @@
 /*
  * c_sir_sanitized.c - ASan+UBSan exercise of the C SIR adapter + verifier.
  *
- * Reads every .sir file listed on the command line through
- * `sir_read_file` -> `ir_verify` and frees every allocation, so the
- * sanitizers observe the full reader/verifier ownership path. Files under
- * `--valid` must read and verify cleanly; files under `--invalid` must be
- * rejected (reader failure or verifier failure). Any leak, overflow, or
- * assertion failure fails the test.
+ * Reads every .sir file given on the command line (arguments may be files or
+ * directories; directories are scanned for *.sir) through `sir_read_file` ->
+ * `ir_verify` and frees every allocation, so the sanitizers observe the full
+ * reader/verifier ownership path. Files under `--valid` must read and verify
+ * cleanly; files under `--invalid` must be rejected (reader failure or
+ * verifier failure). Any leak, overflow, or assertion failure fails the test.
  *
- * Usage: c_sir_sanitized --valid <file.sir>... --invalid <file.sir>...
+ * Usage: c_sir_sanitized --valid <dir-or-file>... --invalid <dir-or-file>...
  */
 #include "suru/sir.h"
 #include "suru/ir.h"
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 static int failures = 0;
+
+static int ends_with_sir(const char *name) {
+    size_t n = strlen(name);
+    return n >= 4 && strcmp(name + n - 4, ".sir") == 0;
+}
 
 static void check_file(const char *path, int expect_valid) {
     char *serr = NULL;
@@ -46,9 +52,31 @@ static void check_file(const char *path, int expect_valid) {
     free(serr);
 }
 
+static void walk(const char *arg, int expect_valid, int *count) {
+    DIR *d = opendir(arg);
+    if (d) {
+        struct dirent *e;
+        while ((e = readdir(d))) {
+            if (e->d_name[0] == '.') continue;
+            if (!ends_with_sir(e->d_name)) continue;
+            size_t n = strlen(arg) + strlen(e->d_name) + 2;
+            char *path = (char *)malloc(n);
+            snprintf(path, n, "%s/%s", arg, e->d_name);
+            (*count)++;
+            check_file(path, expect_valid);
+            free(path);
+        }
+        closedir(d);
+    } else {
+        (*count)++;
+        check_file(arg, expect_valid);
+    }
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
-        fprintf(stderr, "usage: %s --valid <file.sir>... --invalid <file.sir>...\n",
+        fprintf(stderr,
+                "usage: %s --valid <dir-or-file>... --invalid <dir-or-file>...\n",
                 argv[0]);
         return 2;
     }
@@ -63,8 +91,8 @@ int main(int argc, char **argv) {
             failures++;
             continue;
         }
-        if (section == 1) nvalid++; else ninvalid++;
-        check_file(argv[i], section == 1);
+        if (section == 1) walk(argv[i], 1, &nvalid);
+        else walk(argv[i], 0, &ninvalid);
     }
     if (failures == 0) {
         printf("sir sanitized: %d valid + %d invalid files processed, clean\n",
