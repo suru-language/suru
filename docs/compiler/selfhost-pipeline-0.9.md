@@ -1,6 +1,6 @@
 # SURU 0.9 Self-Hosted Pipeline
 
-Status: in progress (M1 through M13 complete). This document defines the stage
+Status: released (0.9.0, M1 through M14 complete). This document defines the stage
 contracts for the integrated self-hosted compiler. Stages that are still
 prototypes are marked as such; nothing here claims full self-hosting.
 
