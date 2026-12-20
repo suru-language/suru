@@ -1,6 +1,6 @@
 # SURU Language Specification - Version 0.9
 
-**Status:** In development (`0.9.0-dev`). Everything in `spec-0.7.md` and
+**Status:** Released (0.9.0). Everything in `spec-0.7.md` and
 `modules-spec-0.8.md` remains in force except where this document adds to it.
 
 0.9.0 adds process builtins. Their purpose is to let a SURU program act as a
