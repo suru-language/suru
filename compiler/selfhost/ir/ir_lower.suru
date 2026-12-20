@@ -67,8 +67,8 @@ weave infer_type taking id as Int gives Text
             choose
                 when invoke contains using ir_params, nm
                     give invoke get using ir_params, nm
-                when invoke contains using ir_local_types, nm
-                    give invoke get using ir_local_types, nm
+                when invoke ir_local_has using nm
+                    give invoke ir_local_type_of using nm
             finish choose
             give invoke slot_type using nm
         when kind is text{BINARY}
