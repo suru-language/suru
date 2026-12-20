@@ -21,6 +21,7 @@ Labels: **Implemented** - **Partial** - **Designed** - **Deferred**
 | SIR 1 interchange | - | Self-hosted writer + C/SURU readers (`docs/ir/sir-interchange-1.md`) |
 | SIR CLI | - | `suru sir-dump` / `sir-verify` / `sir-build` |
 | Native gate from SIR | - | All 54 corpus programs build from SIR at `-O0`/`-O1` and behave identically to `suru build` |
+| Integrated driver | - | `--emit=ast\|sem\|ir\|ir-verified\|optimized\|sir`; differential parity with the C references, `sir` mode with stage exit codes |
 
 ## Partial
 

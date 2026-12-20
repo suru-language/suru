@@ -68,6 +68,7 @@ contracts, and the SIR 1 interchange format with a native backend adapter
 | Process builtins | Implemented (`argument_count`, `argument`, `fail_with`, `file_exists`; `spec-0.9.md`) |
 | SIR 1 interchange | Implemented (writer + C/SURU readers; `sir-dump`/`sir-verify`/`sir-build` CLI) |
 | Self-hosted native gate | Implemented (all corpus programs build from SIR at `-O0`/`-O1` and behave identically) |
+| Integrated self-hosted driver | Implemented (`--emit=ast\|sem\|ir\|ir-verified\|optimized\|sir`, `-O0/-O1`) |
 | 0.2.0 release | Released (`v0.2.0`) |
 | 0.3.0 release | Released (`v0.3.0`) |
 | 0.4.0 release | Released (`v0.4.0`) |

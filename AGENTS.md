@@ -146,6 +146,18 @@ Extra harnesses (also run by CTest):
   `selfhost_native`: all 54 corpus programs build from SIR at `-O0` and `-O1`
   and behave identically to `suru build` (stdout/stderr/exit compared, line
   prefix normalised)).
+- v0.9.0 M9 Integrated driver: done (`compiler/selfhost/driver/main.suru`,
+  `units.driver.manifest` = union of stage libraries; one entry file with
+  `--emit=ast|sem|ir|ir-verified|optimized|sir` and `-O0/-O1`; real module
+  load -> semantic -> IR -> verify -> (O1) optimize -> verify -> emit.
+  Differential modes reproduce the C reference stream byte-for-byte
+  (`--emit=ast` == `c_parser_dump`, `--emit=sem` == `c_semantic_dump`,
+  `--emit=ir`/`optimized` == `suru ir`[` --optimized`] over the 54-program
+  corpus, `ir-verified` == `ir`, deterministic). The `sir` mode is the
+  production handoff: diagnosed failures `fail_with` with stage exit codes
+  (1 invalid_source/semantic_failure, 3 verify_failure, 2 usage) and a
+  one-line class on stderr. `scripts/check-selfhost-driver.sh`, CTest
+  `selfhost_driver`, `docs/compiler/selfhost-pipeline-0.9.md` CLI table).
 
 ## Conventions
 

@@ -1,6 +1,6 @@
 # SURU 0.9 Self-Hosted Pipeline
 
-Status: in progress (M1 and M2 complete). This document defines the stage
+Status: in progress (M1 through M9 complete). This document defines the stage
 contracts for the integrated self-hosted compiler. Stages that are still
 prototypes are marked as such; nothing here claims full self-hosting.
 
@@ -126,7 +126,49 @@ Real mode details:
   fixtures that intentionally differ (for example `mod_mid.suru` with
   `use m_mid`) do not resolve on disk.
 
-## 6. What is implemented in 0.9.0 so far
+## 6. Integrated driver CLI (M9)
+
+`compiler/selfhost/driver/main.suru` (built from `units.driver.manifest`, the
+union of the stage libraries) orchestrates the whole pipeline for one entry
+file:
+
+```
+<driver> <file.suru> [--emit=ast|sem|ir|ir-verified|optimized|sir] [-O0|-O1]
+```
+
+Defaults: `--emit=sir`, `-O0`.
+
+| `--emit` | Output | Reference |
+|---|---|---|
+| `ast` | `FILE <path>` + `OK <sexpr>` / `ERROR <line> <col>` | `c_parser_dump` |
+| `sem` | `FILE <path>` + `REF ...` / `SEMERR <class>` | `c_semantic_dump` |
+| `ir` | canonical IR dump (optimized at `-O1`) | `suru ir` / `suru ir --optimized` |
+| `ir-verified` | identical to `ir` (verify is explicit) | `--emit=ir` |
+| `optimized` | optimized IR dump | `suru ir --optimized` |
+| `sir` | SIR 1 text | `suru sir-build` |
+
+The differential modes reproduce the C reference stream contract
+byte-for-byte: a diagnosed source/semantic/verify failure prints the
+reference's error record to stdout and exits `0`, so the harness can diff
+against `c_parser_dump`, `c_semantic_dump`, and `suru ir`. The `sir` mode is
+the production handoff: a diagnosed failure calls `fail_with` with the stage
+exit code and a one-line class on stderr, and no later stage runs.
+
+Exit codes (production `sir` mode and usage):
+
+| Class / case | Exit |
+|---|---|
+| usage error / unknown emit mode | 2 |
+| `invalid_source` (module/lex/parse) | 1 |
+| `semantic_failure` | 1 |
+| `verify_failure` | 3 |
+| success | 0 |
+
+`scripts/check-selfhost-driver.sh` (CTest `selfhost_driver`) checks every
+mode against the C reference over the shared corpora plus determinism and the
+`sir` failure contract.
+
+## 7. What is implemented in 0.9.0 so far
 
 - The four process builtins (arguments, exit, file test) end to end: runtime,
   backend entry, IR ops, verifier rules, optimizer effect classification, C and
@@ -135,15 +177,18 @@ Real mode details:
 - Directory-relative (`--real`) module loading in the self-hosted semantic and
   IR frontends, with defined classes for missing modules, cycles, duplicate
   imports, unknown modules, unimported modules, and private access.
-- Self-hosted lexer, parser, semantic analyzer, and IR prototype remain
-  byte-identical to the C reference over their corpora, now including the
-  process builtins and real-mode module graphs.
+- Self-hosted lexer, parser, semantic analyzer, IR prototype, verifier,
+  optimizer, and SIR writer/reader remain byte-identical to the C reference
+  over their corpora, now including the process builtins, real-mode module
+  graphs, and the integrated driver (`--emit=ast|sem|ir|ir-verified|optimized|sir`).
+- The integrated driver (M9) runs the whole pipeline with real module loading
+  and emits every artifact; see section 6.
 
-Deferred to later 0.9.0 milestones: the semantic-to-IR handoff, the structured
-IR model, the SURU verifier and optimizer, SIR 1, the C SIR adapter, and the
-integrated driver CLI.
+Deferred to later 0.9.0 milestones: the native `suru sir-build` front end is
+done; remaining work is the M10-M14 hardening, documentation, and release
+milestones.
 
-## 7. Ownership (compiler structures)
+## 8. Ownership (compiler structures)
 
 Stage data is owned by the stage that creates it and released at the end of
 that stage or handed to the next stage with a clear owner:

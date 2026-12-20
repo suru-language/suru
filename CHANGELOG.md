@@ -30,6 +30,15 @@ All notable changes to SURU will be documented in this file.
   `suru build`). SIR deliberately omits source `line` numbers, so SIR-built
   runtime diagnostics report line 0; the native gate normalises the location
   prefix.
+- Integrated self-hosted driver (`compiler/selfhost/driver/main.suru`): one
+  entry file runs the whole pipeline (real module load -> semantic -> IR ->
+  verify -> optimize -> verify) and emits any artifact via
+  `--emit=ast|sem|ir|ir-verified|optimized|sir` with `-O0/-O1`. Differential
+  modes reproduce the C reference stream byte-for-byte (`c_parser_dump`,
+  `c_semantic_dump`, `suru ir`); the `sir` mode is the production handoff with
+  `fail_with` stage exit codes. `scripts/check-selfhost-driver.sh` (CTest
+  `selfhost_driver`) checks every mode over the shared corpora plus
+  determinism.
 
 ### Changed
 
