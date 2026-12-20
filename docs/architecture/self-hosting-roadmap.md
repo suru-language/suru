@@ -9,13 +9,13 @@ component on shared fixtures.
 |-------|-----------|---------------|
 | 1 | Lexer | **Prototype complete.** `compiler/selfhost/lexer` matches the C lexer's canonical output, including `use`/`share` keywords, `.`, and the 0.9 process builtins. |
 | 2 | Parser | **Prototype complete.** `compiler/selfhost/parser` covers the 0.8 grammar (`use`, `share`, dotted module references) and the 0.9 builtins, and matches the C parser's canonical AST records on the shared corpus. |
-| 3 | Type checker / semantic analysis | **Prototype complete.** `compiler/selfhost/semantic` matches the C analyzer's canonical semantic records on the shared corpus, including `use`/`share` module resolution over a corpus-supplied registry and the process builtins. |
-| 4 | IR construction | **Prototype in progress.** `compiler/selfhost/ir` emits canonical IR text that is byte-identical to `suru ir` over the shared corpus: expressions, typed functions, globals, `repeat while`/`repeat each`, `choose`, builtins (including `args.count`, `args.arg`, `fail_with`, `file.exists`), collection mutation, module programs (`use`/`share`), and scope-exact ownership releases (`give`, `leave`/`skip`, function end, entry end, hidden loop slots, parameter releases). |
-| 5 | IR verification | Not started |
-| 6 | Optimization | Not started |
-| 7 | Backend interface | Not started |
-| 8 | Compiler driver | Not started |
-| 9 | Bootstrap | Not started |
+| 3 | Type checker / semantic analysis | **Prototype complete.** `compiler/selfhost/semantic` matches the C analyzer's canonical semantic records on the shared corpus, including `use`/`share` module resolution (corpus registry and real filesystem modes) and the process builtins; the semantic-to-IR handoff store is populated (M3). |
+| 4 | IR construction | **Prototype complete.** `compiler/selfhost/ir` emits canonical IR text that is byte-identical to `suru ir` over the shared corpus: expressions, typed functions, globals, `repeat while`/`repeat each`, `choose`, builtins (including `args.count`, `args.arg`, `fail_with`, `file.exists`), collection mutation, module programs (`use`/`share`), and scope-exact ownership releases (`give`, `leave`/`skip`, function end, entry end, hidden loop slots, parameter releases). |
+| 5 | IR verification | **Prototype complete.** `compiler/selfhost/verify` accepts the whole corpus and classifies 12 malformed in-memory fixtures with canonical error classes (M5). |
+| 6 | Optimization | **Prototype complete.** `compiler/selfhost/optimizer` ports the C passes and produces byte-identical `-O1` IR to `suru ir --optimized` (M6). |
+| 7 | Backend interface | **Prototype complete via SIR.** `suru sir-build` reads SIR 1 into the C `IrModule`, then runs the C verifier, optimizer, and LLVM backend with no C front end (M7/M8). |
+| 8 | Compiler driver | **Prototype complete.** `compiler/selfhost/driver/main.suru` runs the whole pipeline on one entry file and emits `ast\|sem\|ir\|ir-verified\|optimized\|sir` with `-O0/-O1`, reproducing the C reference streams byte-for-byte (M9). |
+| 9 | Bootstrap | **Not started.** The SURU pipeline is still compiled by the C bootstrap compiler (`scripts/build-selfhost.sh`). A SURU-written driver invoking the SURU stages as one executable exists, but self-compilation (the compiler compiled by itself) is deferred. |
 
 ## Ground rules
 
