@@ -34,6 +34,10 @@ All notable changes to SURU will be documented in this file.
   `selfhost_pipeline`): every `--emit` mode of the integrated driver
   (ast/sem/ir/ir-verified/optimized/sir) is byte-identical across repeated
   runs over the shared corpora.
+- Sanitized C SIR adapter/verifier target (`tests/selfhost/c_sir_sanitized.c`,
+  CTest `sir_sanitized`): ASan+UBSan over the checked-in valid + invalid SIR
+  fixtures; this surfaced and fixed a real leak in `ir_free` (the module
+  globals table and its `slot`/`name` strings were never freed).
 - Integrated self-hosted driver (`compiler/selfhost/driver/main.suru`): one
   entry file runs the whole pipeline (real module load -> semantic -> IR ->
   verify -> optimize -> verify) and emits any artifact via
