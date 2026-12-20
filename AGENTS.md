@@ -197,23 +197,28 @@ Extra harnesses (also run by CTest):
   list-index argument materialization order; B0->B1->B2 produces byte-identical
   SIR, B1==B2 executable).
 - v0.10.0 M1 Bootstrap script: done (`scripts/bootstrap-0.10.sh`: deterministic
-  manifest concatenation, B0/B1/B2, cross-generation SIR gate, corpus
-  differential, `-O1` evidence, `build/bootstrap/record.json` with digests and
-  stage provenance).
+  manifest concatenation, B0/B1/B2, cross-generation SIR gate, B1==B2
+  executable fixpoint, `-O1` evidence verified against `suru ir --optimized`,
+  corpus differential, candidates promoted only after every gate,
+  `build/bootstrap/record.json` with digests and stage provenance).
 - v0.10.0 M2 Harness: done (`scripts/check-bootstrap-0.10.sh`, CTest
   `bootstrap_0_10`: two-run reproducibility, B1==B2 executable fixpoint,
-  record fields, corpus differential, leak check, sanitized C SIR adapter over
-  the full B1 SIR; 23 checks).
+  record fields, corpus differential, leak check, manifest validation
+  (missing/duplicate), failure recovery, invalid source, invalid SIR,
+  repeated invocations, sanitized C SIR adapter over the full B1 SIR;
+  35 checks with two runs / 31 in fast mode).
 - v0.10.0 M3 Provenance / M4 Memory: done (`stage_handoff` in `record.json`;
-  `SURU_RUNTIME_LEAK_CHECK=1` on B1/B2 corpus, 8/8 clean;
-  `c_sir_sanitized --valid combined.b1.sir` ASan+UBSan+leak clean).
+  `SURU_RUNTIME_LEAK_CHECK=1` on B1/B2 corpus, 8/8 clean; repeated B1/B2
+  invocations leak-free; `c_sir_sanitized --valid combined.b1.sir`
+  ASan+UBSan+leak clean).
 - v0.10.0 M5 Benchmark: done (`scripts/bench-bootstrap-0.10.sh`,
-  `reports/bench-bootstrap-0.10.md`; scaling gate linear 342 -> 812 ms).
+  `reports/bench-bootstrap-0.10.md`; stage timings, peak RSS, scaling gate,
+  0.9.0 comparison).
 - v0.10.0 M6 Docs: done (`spec-0.10.md`, `features-0.10.md`, bootstrap
   architecture/procedure/manifest/verification, compiler-dependencies,
   decisions, roadmap stage 9, CHANGELOG, AGENTS).
 - v0.10.0 M7 Release prep: done (final report
-  `reports/SURU-0.10.0_Final_Development_Report.md`,
+  `reports/SURU_0.10.0_Final_Development_Report.md`,
   `scripts/test-v0100-baseline.sh`, version `0.10.0`, CHANGELOG dated
   2026-12-20, full CTest 38/38). Annotated `v0.10.0` tag created after
   explicit approval (`scripts/test-v0100-baseline.sh` green).
