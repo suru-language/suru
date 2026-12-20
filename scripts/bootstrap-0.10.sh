@@ -86,7 +86,7 @@ step b0-opt "$B0" "$COMBINED" --emit=optimized -O1
 step sir-verify-b0-opt "$SURU" sir-verify "$DIR/b0-opt.log" 2>/dev/null || true
 
 # ---- 7. B1/B2 corpus differential (working-driver evidence) ------------
-CORPUS="examples/hello.suru examples/lists.suru examples/functions.suru examples/maps.suru tests/selfhost/fixtures/ir_global_in_fn.suru tests/selfhost/fixtures/ir_loop_while.suru tests/selfhost/fixtures/ir_choose_merge.suru"
+CORPUS="examples/hello.suru examples/lists.suru examples/functions.suru examples/maps.suru tests/selfhost/fixtures/ir_global_in_fn.suru tests/selfhost/fixtures/ir_repeat_while.suru tests/selfhost/fixtures/ir_choose_nested.suru"
 for bin in "$B1" "$B2"; do
     for f in $CORPUS; do
         "$bin" "$f" --emit=ir > "$DIR/corpus.out" 2>&1
