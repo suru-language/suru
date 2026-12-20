@@ -2,6 +2,32 @@
 
 All notable changes to SURU will be documented in this file.
 
+## [Unreleased] - 0.10.0
+
+### Added
+
+- Reproducible bootstrap (`docs/language/spec-0.10.md`): the self-hosted
+  driver compiles the whole compiler source to canonical SIR and
+  `suru sir-build` turns that SIR into an executable with no C front end.
+  Three generations B0 (C seed) -> B1 -> B2 are produced; B0/B1/B2 SIR is
+  byte-identical and B1/B2 executables are byte-identical.
+- `scripts/bootstrap-0.10.sh`: deterministic manifest concatenation, B0 -> B1
+  -> B2, cross-generation SIR gate, corpus differential, `-O1` evidence, and
+  `build/bootstrap/record.json` (revisions, digests, environment).
+- `scripts/check-bootstrap-0.10.sh` (CTest `bootstrap_0_10`): two-run
+  reproducibility, executable fixpoint, record fields, corpus differential,
+  leak check, and the sanitized C SIR adapter over the full B1 SIR.
+- `scripts/bench-bootstrap-0.10.sh` + `reports/bench-bootstrap-0.10.md`:
+  bootstrap stage timings and a predictable-scaling gate.
+- Compiler fixes surfaced by self-compilation: parenthesized nested-invoke
+  argument depth reset (parser), scope-stacked locals for shadowing (IR),
+  module-global registration for nested entry/loop globals (IR), prefix-aware
+  element types (IR), statement-level call result temps and types (IR), and
+  left-to-right argument materialization for builtins and list indexing (IR).
+- `docs/compiler/bootstrap-{architecture,procedure,manifest,verification}
+  -0.10.md`, `docs/compiler/compiler-dependencies-0.10.md`,
+  `docs/decisions/2026-12-20_suru-0.10-bootstrap-decisions.md`.
+
 ## [0.9.0] - 2026-12-20
 
 ### Added

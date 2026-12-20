@@ -15,7 +15,7 @@ component on shared fixtures.
 | 6 | Optimization | **Prototype complete.** `compiler/selfhost/optimizer` ports the C passes and produces byte-identical `-O1` IR to `suru ir --optimized` (M6). |
 | 7 | Backend interface | **Prototype complete via SIR.** `suru sir-build` reads SIR 1 into the C `IrModule`, then runs the C verifier, optimizer, and LLVM backend with no C front end (M7/M8). |
 | 8 | Compiler driver | **Prototype complete.** `compiler/selfhost/driver/main.suru` runs the whole pipeline on one entry file and emits `ast\|sem\|ir\|ir-verified\|optimized\|sir` with `-O0/-O1`, reproducing the C reference streams byte-for-byte (M9). |
-| 9 | Bootstrap | **Not started.** The SURU pipeline is still compiled by the C bootstrap compiler (`scripts/build-selfhost.sh`). A SURU-written driver invoking the SURU stages as one executable exists, but self-compilation (the compiler compiled by itself) is deferred. |
+| 9 | Bootstrap | **Prototype complete (0.10).** The self-hosted driver compiles the whole compiler source (the manifest union) to SIR, and `suru sir-build` turns that SIR into an executable with no C front end. Three generations B0 (C seed) → B1 → B2 are produced; B0/B1/B2 SIR is byte-identical and B1/B2 executables are byte-identical, proving reproducible self-recompilation. The C/LLVM backend (`suru sir-build`) remains a dependency. |
 
 ## Ground rules
 
@@ -62,14 +62,25 @@ component on shared fixtures.
   checked against `c_parser_dump`, `c_semantic_dump`, and `suru ir`, plus the
   SIR 1 interchange format and `suru sir-build` backend handoff.
 
+## Prerequisites added in 0.10
+
+- Manifest concatenation bootstrap (`scripts/bootstrap-0.10.sh`): the
+  canonical compiler source is the deterministic union of
+  `compiler/selfhost/units.driver.manifest`, processed by B0/B1/B2.
+- Cross-generation gates: B0==B1==B2 SIR byte equality, B1==B2 executable
+  fixpoint, B1/B2 corpus differential, cross-run reproducibility
+  (`scripts/check-bootstrap-0.10.sh`, CTest `bootstrap_0_10`).
+- Memory evidence: leak-checked B1/B2 corpus passes and the sanitized C SIR
+  adapter over the full B1 SIR.
+- Bootstrap benchmark with a predictable-scaling gate
+  (`scripts/bench-bootstrap-0.10.sh`, `reports/bench-bootstrap-0.10.md`).
+
 ## Next step
 
-Stages 1-8 are prototype-complete and differentially green over the shared
-corpus; the compiler is not yet self-hosting because it is still *built by*
-the C bootstrap compiler. The remaining work for full self-hosting is stage 9
-(bootstrap): have the SURU-written driver compile the SURU stage sources to a
-native executable (or through `suru sir-build`), then compile itself. The
-self-hosted driver can already build its own stage sources via `--emit=sir` +
-`suru sir-build`; the bootstrap milestone is to replace the C-built
-`build-selfhost.sh` output with that round trip and prove it reproducible.
+Stages 1-9 are prototype-complete: the self-hosted driver recompiles the whole
+compiler source to SIR and `suru sir-build` produces B1/B2, byte-identical to
+each other. The C/LLVM backend adapter (`suru sir-build`) is still a
+dependency, so a fully C-free compiler (self-hosted backend) is the remaining
+work; bootstrap reproducibility, not backend elimination, is what 0.10
+establishes.
 
