@@ -179,8 +179,15 @@ Extra harnesses (also run by CTest):
 - v0.9.0 M12 Performance: done (`scripts/bench-selfhost.sh`): generates a
   synthetic N-function program, records counts (files/modules/functions/AST
   nodes/IR instrs) and best-of-3 stage timings (`--emit=ast|sem|ir|optimized|
-  sir`) into `reports/bench-selfhost-0.9.md`, with a predictable-scaling gate
+  sir`) into   `reports/bench-selfhost-0.9.md`, with a predictable-scaling gate
   (2N <= 3.5x+100ms of N on `--emit=ir`).
+- v0.9.0 M13 Documentation: done. `spec-0.9.md`, `features-0.9.md`,
+  `selfhost-pipeline-0.9.md` (CLI/exit-code table, ownership, sanitizer notes),
+  `selfhost-ir-contract/verifier/optimizer-0.9.md`, `ir-effects-0.9.md`,
+  `docs/ir/sir-interchange-1.md`, and the self-hosting roadmap (stages 1-8
+  prototype-complete, stage 9 bootstrap not started) all distinguish SURU vs C
+  vs LLVM vs SIR and mark parity vs prototype vs deferred; no full-self-hosting
+  claims.
 
 ## Conventions
 
