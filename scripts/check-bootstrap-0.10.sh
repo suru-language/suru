@@ -73,6 +73,12 @@ if ! grep -q '"bootstrap_generation": "B0-B1-B2"' "$RUN/record.json"; then
 else
     note "ok: record.json generation field"
 fi
+checks=$((checks + 1))
+if ! grep -q '"stage_handoff"' "$RUN/record.json"; then
+    failcheck "record.json lacks stage_handoff provenance"
+else
+    note "ok: record.json stage_handoff provenance"
+fi
 for key in source_manifest_sha256 combined_b0_sir_sha256 \
            combined_b1_sir_sha256 combined_b2_sir_sha256 \
            b1_executable_sha256 b2_executable_sha256; do
