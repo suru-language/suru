@@ -215,8 +215,8 @@ Extra harnesses (also run by CTest):
 - v0.10.0 M7 Release prep: done (final report
   `reports/SURU-0.10.0_Final_Development_Report.md`,
   `scripts/test-v0100-baseline.sh`, version `0.10.0`, CHANGELOG dated
-  2026-12-20, full CTest 38/38). Annotated `v0.10.0` tag pending explicit
-  approval.
+  2026-12-20, full CTest 38/38). Annotated `v0.10.0` tag created after
+  explicit approval (`scripts/test-v0100-baseline.sh` green).
 
 ## Conventions
 
