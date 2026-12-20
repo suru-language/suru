@@ -1,0 +1,284 @@
+note{ SURU 0.9.0 M9 integrated driver. }
+note{ Orchestrates the whole self-hosted pipeline for one entry file: }
+note{   modules (real mode) -> semantic -> IR -> verify -> (O1) optimize -> verify }
+note{ and emits the selected artifact. }
+note{ Usage: <driver> <file.suru> [--emit=ast|sem|ir|ir-verified|optimized|sir] }
+note{                [-O0|-O1] }
+note{ Defaults: --emit=sir, -O0. }
+note{ Differential modes (ast, sem, ir, ir-verified, optimized) reproduce the }
+note{ C reference stream contract byte-for-byte (error records on stdout, }
+note{ exit 0), so the harness can diff against c_parser_dump, c_semantic_dump, }
+note{ and `suru ir`. The sir mode is the production handoff: a diagnosed }
+note{ failure calls fail_with with the stage exit code and a one-line class on }
+note{ stderr, and no later stage runs. }
+
+note{ ---- node_sexpr: canonical AST S-expression (matches c_parser_dump). ---- }
+weave node_sexpr taking id as Int gives Text
+    vary parts as empty List of Text
+    invoke append using parts, text{(} 
+    hold kind as invoke node_kind using id
+    invoke append using parts, kind
+    hold name as invoke node_name using id
+    choose
+        when (invoke length using name) above 0
+            invoke append using parts, text{ "}
+            invoke append using parts, invoke escape_node_attr using name
+            invoke append using parts, text{"}
+    finish choose
+    choose
+        when kind is text{FUNC_DECL}
+            invoke append using parts, text{ }
+            invoke append using parts, invoke text_of using invoke node_line using id
+            invoke append using parts, text{ }
+            invoke append using parts, invoke text_of using invoke node_column using id
+            hold ret as invoke node_type using id
+            choose
+                when (invoke length using ret) above 0
+                    invoke append using parts, text{ "}
+                    invoke append using parts, invoke escape_node_attr using ret
+                    invoke append using parts, text{"}
+            finish choose
+        otherwise
+            hold value as invoke node_value using id
+            choose
+                when (invoke length using value) above 0
+                    invoke append using parts, text{ "}
+                    invoke append using parts, invoke escape_node_attr using value
+                    invoke append using parts, text{"}
+            finish choose
+            hold node_type as invoke node_type using id
+            choose
+                when (invoke length using node_type) above 0
+                    invoke append using parts, text{ "}
+                    invoke append using parts, invoke escape_node_attr using node_type
+                    invoke append using parts, text{"}
+            finish choose
+            hold op as invoke node_op using id
+            choose
+                when (invoke length using op) above 0
+                    invoke append using parts, text{ "}
+                    invoke append using parts, invoke escape_node_attr using op
+                    invoke append using parts, text{"}
+            finish choose
+            invoke append using parts, text{ }
+            invoke append using parts, invoke text_of using invoke node_line using id
+            invoke append using parts, text{ }
+            invoke append using parts, invoke text_of using invoke node_column using id
+    finish choose
+    hold children as invoke node_children using id
+    repeat each child in children
+        invoke append using parts, text{ }
+        invoke append using parts, invoke node_sexpr using child
+    finish repeat
+    invoke append using parts, text{)}
+    give invoke gather using parts
+finish weave
+
+note{ ---- emit_ast: lex + parse one file; print FILE + OK/ERROR. ---- }
+weave emit_ast taking path as Text
+    show invoke join using text{FILE }, path
+    choose
+        when not (invoke file_exists using path)
+            show text{ERROR 0 0}
+            give
+    finish choose
+    hold source as invoke read_text using path
+    hold tokens as invoke lex_tokens_of using source
+    vary had_error as false
+    vary err_token as empty Map of Text to Text
+    repeat each tok in tokens
+        hold kind as invoke get using tok, text{kind}
+        choose
+            when kind is text{ERROR} and not had_error
+                set had_error to true
+                set err_token to tok
+        finish choose
+    finish repeat
+    choose
+        when had_error
+            hold line as invoke get using err_token, text{line}
+            hold column as invoke get using err_token, text{column}
+            show invoke join using text{ERROR }, line, text{ }, column
+        otherwise
+            invoke parser_reset using tokens, path
+            hold root as invoke parse_program
+            choose
+                when ps_failed
+                    hold eline as invoke text_of using ps_error_line
+                    hold ecol as invoke text_of using ps_error_column
+                    show invoke join using text{ERROR }, eline, text{ }, ecol
+                otherwise
+                    show invoke join using text{OK }, invoke node_sexpr using root
+            finish choose
+    finish choose
+finish weave
+
+note{ ---- analyze_file_real: real module load + semantic check. ---- }
+note{ Returns true when semantic analysis succeeded; sem_refs then holds }
+note{ the canonical REF records. Loader failures print SEMERR parse and }
+note{ analysis failures print SEMERR <class>, matching c_semantic_dump. }
+weave analyze_file_real taking path as Text
+    vary ok as invoke resolve_modules_real using path
+    choose
+        when ok
+            hold root as invoke build_merged
+            invoke check_program using root
+            choose
+                when sem_failed
+                    show invoke join using text{SEMERR }, sem_error_class
+                otherwise
+                    repeat each record in sem_refs
+                        show record
+                    finish repeat
+            finish choose
+        otherwise
+            show text{SEMERR parse}
+    finish choose
+finish weave
+
+note{ ---- opt_render_fn: print one optimized function's canonical dump. ---- }
+weave opt_render_fn taking fname as Text
+    choose
+        when invoke contains using ir_mod_header, fname
+            show invoke get using ir_mod_header, fname
+        otherwise
+            show invoke join using text{fn }, fname, text{(}
+    finish choose
+    repeat each label in invoke opt_order_of using fname
+        show invoke join using label, text{:}
+        hold instrs as invoke opt_blocks_of using fname, label
+        repeat each rec in instrs
+            show invoke render_instr using rec
+        finish repeat
+    finish repeat
+    show text{}
+finish weave
+
+note{ opt_render_module: print the snapshot in canonical order (declared }
+note{ functions, then the synthetic entry function last). }
+weave opt_render_module
+    repeat each fname in ir_mod_fns
+        choose
+            when fname differs from text{_suru_entry}
+                invoke opt_render_fn using fname
+        finish choose
+    finish repeat
+    choose
+        when invoke contains using ir_mod_ret, text{_suru_entry}
+            invoke opt_render_fn using text{_suru_entry}
+    finish choose
+finish weave
+
+note{ ---- emit_ir: real load -> semantic -> lower -> verify -> (O1) opt -> }
+note{ verify -> canonical dump (matches `suru ir` / `suru ir --optimized`). }
+weave emit_ir taking path as Text, level as Int
+    vary ok as invoke resolve_modules_real using path
+    choose
+        when ok
+            hold merged as invoke build_merged
+            invoke check_program using merged
+            choose
+                when sem_failed
+                    show invoke join using text{ERROR }, sem_error_class
+                otherwise
+                    invoke lower_program using merged
+                    choose
+                        when invoke verify_module
+                            invoke opt_run using level
+                            choose
+                                when invoke verify_module
+                                    invoke opt_render_module
+                                otherwise
+                                    show invoke join using text{ERROR verify }, vfy_class
+                            finish choose
+                        otherwise
+                            show invoke join using text{ERROR verify }, vfy_class
+                    finish choose
+            finish choose
+        otherwise
+            show text{ERROR parse}
+    finish choose
+finish weave
+
+note{ ---- emit_sir: production handoff. Real load -> semantic -> lower -> }
+note{ verify -> (O1) opt -> verify -> SIR text. A diagnosed failure calls }
+note{ fail_with with the stage exit code and a one-line class on stderr; no }
+note{ later stage runs. }
+weave emit_sir taking path as Text, level as Int
+    vary ok as invoke resolve_modules_real using path
+    choose
+        when ok
+            hold merged as invoke build_merged
+            invoke check_program using merged
+            choose
+                when sem_failed
+                    invoke fail_with using 1, text{semantic_failure}
+                otherwise
+                    invoke lower_program using merged
+                    choose
+                        when invoke verify_module
+                            invoke opt_run using level
+                            choose
+                                when invoke verify_module
+                                    set sir_lines to empty List of Text
+                                    invoke sir_emit using path
+                                    repeat each line in sir_lines
+                                        show line
+                                    finish repeat
+                                otherwise
+                                    invoke fail_with using 3, text{verify_failure}
+                            finish choose
+                        otherwise
+                            invoke fail_with using 3, text{verify_failure}
+                    finish choose
+            finish choose
+        otherwise
+            invoke fail_with using 1, text{invalid_source}
+    finish choose
+finish weave
+
+note{ ---- main dispatch ---- }
+hold nargs as invoke argument_count using
+vary file as text{}
+vary mode as text{sir}
+vary level as 0
+vary i as 0
+repeat while i below nargs
+    hold arg as invoke argument using i
+    choose
+        when arg is text{-O0}
+            set level to 0
+        when arg is text{-O1}
+            set level to 1
+        when (invoke length using arg) above 7 and (invoke type_substring using arg, 0, 7) is text{--emit=}
+            set mode to invoke type_substring using arg, 7, (invoke length using arg) minus 7
+        otherwise
+            choose
+                when (invoke length using file) is 0
+                    set file to arg
+            finish choose
+    finish choose
+    set i to i plus 1
+finish repeat
+choose
+    when (invoke length using file) is 0
+        invoke fail_with using 2, text{usage: <driver> <file.suru> [--emit=ast|sem|ir|ir-verified|optimized|sir] [-O0|-O1]}
+finish choose
+invoke mod_reset
+choose
+    when mode is text{ast}
+        invoke emit_ast using file
+    when mode is text{sem}
+        show invoke join using text{FILE }, file
+        invoke analyze_file_real using file
+    when mode is text{ir}
+        invoke emit_ir using file, level
+    when mode is text{ir-verified}
+        invoke emit_ir using file, level
+    when mode is text{optimized}
+        invoke emit_ir using file, 1
+    when mode is text{sir}
+        invoke emit_sir using file, level
+    otherwise
+        invoke fail_with using 2, invoke join using text{unknown emit mode: }, mode
+finish choose
