@@ -38,6 +38,9 @@ All notable changes to SURU will be documented in this file.
   CTest `sir_sanitized`): ASan+UBSan over the checked-in valid + invalid SIR
   fixtures; this surfaced and fixed a real leak in `ir_free` (the module
   globals table and its `slot`/`name` strings were never freed).
+- Performance benchmark (`scripts/bench-selfhost.sh`): generates a synthetic
+  N-function program, records counts and best-of-3 stage timings into
+  `reports/bench-selfhost-0.9.md`, with a predictable-scaling gate.
 - Integrated self-hosted driver (`compiler/selfhost/driver/main.suru`): one
   entry file runs the whole pipeline (real module load -> semantic -> IR ->
   verify -> optimize -> verify) and emits any artifact via
