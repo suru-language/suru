@@ -12,11 +12,16 @@ All notable changes to SURU will be documented in this file.
   Three generations B0 (C seed) -> B1 -> B2 are produced; B0/B1/B2 SIR is
   byte-identical and B1/B2 executables are byte-identical.
 - `scripts/bootstrap-0.10.sh`: deterministic manifest concatenation, B0 -> B1
-  -> B2, cross-generation SIR gate, corpus differential, `-O1` evidence, and
-  `build/bootstrap/record.json` (revisions, digests, environment).
+  -> B2, cross-generation SIR gate, B1==B2 executable fixpoint, corpus
+  differential, `-O1` evidence verified against `suru ir --optimized`,
+  candidate artifacts promoted only after every gate, and
+  `build/bootstrap/record.json` (revisions, LLVM/toolchain identity, digests,
+  `stage_handoff` provenance).
 - `scripts/check-bootstrap-0.10.sh` (CTest `bootstrap_0_10`): two-run
   reproducibility, executable fixpoint, record fields, corpus differential,
-  leak check, and the sanitized C SIR adapter over the full B1 SIR.
+  manifest validation (missing/duplicate units), failure recovery, invalid
+  source, invalid SIR, repeated invocations, leak check, and the sanitized
+  C SIR adapter over the full B1 SIR; 35 checks with two runs.
 - `scripts/bench-bootstrap-0.10.sh` + `reports/bench-bootstrap-0.10.md`:
   bootstrap stage timings and a predictable-scaling gate.
 - Compiler fixes surfaced by self-compilation: parenthesized nested-invoke
