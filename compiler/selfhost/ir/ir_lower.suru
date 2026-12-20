@@ -933,11 +933,19 @@ weave lower_builtin taking id as Int, name as Text
             set ir_rtype to lty
         when name is text{union} or name is text{intersection} or name is text{difference}
             invoke lower_expr using (kids at 0)
+            hold a0k as ir_rkind
+            hold a0t as ir_rt
+            hold a0w as ir_rslot
+            hold a0i as ir_rimm
             hold aty as ir_rtype
-            hold a as invoke materialize_expr
             invoke lower_expr using (kids at 1)
+            hold b0k as ir_rkind
+            hold b0t as ir_rt
+            hold b0w as ir_rslot
+            hold b0i as ir_rimm
             hold bty as ir_rtype
-            hold b as invoke materialize_expr
+            hold a as invoke materialize_saved using a0k, a0t, a0w, a0i, aty
+            hold b as invoke materialize_saved using b0k, b0t, b0w, b0i, bty
             hold t as invoke new_temp
             vary rec as invoke instr_binary using (invoke join using text{set.}, name), (invoke temp_text using a), (invoke temp_text using b)
             set rec to invoke instr_types using rec, aty, bty, aty
@@ -947,11 +955,19 @@ weave lower_builtin taking id as Int, name as Text
             set ir_rtype to aty
         when name is text{contains}
             invoke lower_expr using (kids at 0)
+            hold a0k as ir_rkind
+            hold a0t as ir_rt
+            hold a0w as ir_rslot
+            hold a0i as ir_rimm
             hold cty as ir_rtype
-            hold c as invoke materialize_expr
             invoke lower_expr using (kids at 1)
+            hold b0k as ir_rkind
+            hold b0t as ir_rt
+            hold b0w as ir_rslot
+            hold b0i as ir_rimm
             hold kty as ir_rtype
-            hold k as invoke materialize_expr
+            hold c as invoke materialize_saved using a0k, a0t, a0w, a0i, cty
+            hold k as invoke materialize_saved using b0k, b0t, b0w, b0i, kty
             hold t as invoke new_temp
             vary op as text{set.contains}
             choose
