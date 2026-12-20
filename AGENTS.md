@@ -176,6 +176,11 @@ Extra harnesses (also run by CTest):
   surfaced a real leak in `ir_free` (module globals were never freed), now
   fixed. Ownership/sanitizer notes in `docs/compiler/selfhost-pipeline-0.9.md`
   (§8-§9).
+- v0.9.0 M12 Performance: done (`scripts/bench-selfhost.sh`): generates a
+  synthetic N-function program, records counts (files/modules/functions/AST
+  nodes/IR instrs) and best-of-3 stage timings (`--emit=ast|sem|ir|optimized|
+  sir`) into `reports/bench-selfhost-0.9.md`, with a predictable-scaling gate
+  (2N <= 3.5x+100ms of N on `--emit=ir`).
 
 ## Conventions
 
