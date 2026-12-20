@@ -168,6 +168,14 @@ Extra harnesses (also run by CTest):
   differential (M5, `verify_expected.txt`) rather than a SIR class diff: the
   reader/verifier split means the SURU SIR reader already rejects the
   semantic-error fixtures. Baselines v0.1-v0.8 re-run green.
+- v0.9.0 M11 Memory/sanitizers: done. `SURU_RUNTIME_LEAK_CHECK=1` over the
+  driver's `--emit` modes on the corpora reports zero leaks; a sanitized C
+  target (`tests/selfhost/c_sir_sanitized.c`, CTest `sir_sanitized`) runs the
+  C SIR reader + verifier + optimizer under ASan+UBSan over the checked-in
+  `tests/selfhost/sir_valid/*.sir` + `sir_invalid/*.sir` fixtures — this
+  surfaced a real leak in `ir_free` (module globals were never freed), now
+  fixed. Ownership/sanitizer notes in `docs/compiler/selfhost-pipeline-0.9.md`
+  (§8-§9).
 
 ## Conventions
 
