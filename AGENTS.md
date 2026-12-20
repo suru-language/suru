@@ -212,8 +212,11 @@ Extra harnesses (also run by CTest):
 - v0.10.0 M6 Docs: done (`spec-0.10.md`, `features-0.10.md`, bootstrap
   architecture/procedure/manifest/verification, compiler-dependencies,
   decisions, roadmap stage 9, CHANGELOG, AGENTS).
-- v0.10.0 M7 Release: pending (final report, `test-v0100-baseline.sh`, gates,
-  version bump, annotated `v0.10.0` tag only after explicit approval).
+- v0.10.0 M7 Release prep: done (final report
+  `reports/SURU-0.10.0_Final_Development_Report.md`,
+  `scripts/test-v0100-baseline.sh`, version `0.10.0`, CHANGELOG dated
+  2026-12-20, full CTest 38/38). Annotated `v0.10.0` tag pending explicit
+  approval.
 
 ## Conventions
 

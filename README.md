@@ -156,7 +156,8 @@ show invoke join using text{tags: }, invoke text_of using 1
 Top-level statements are the program body (no `main` function). Functions are
 declared with `weave` and ended with `finish weave`.
 
-See `docs/language/spec-0.9.md` for the full specification.
+See `docs/language/spec-0.9.md` for the language specification and
+`docs/language/spec-0.10.md` for the bootstrap architecture and gates.
 
 ## Repository layout
 
