@@ -237,6 +237,26 @@ weave emit_sir taking path as Text, level as Int
     finish choose
 finish weave
 
+note{ ---- emit_ir_raw: lower and render WITHOUT verification (debug). ---- }
+weave emit_ir_raw taking path as Text, level as Int
+    vary ok as invoke resolve_modules_real using path
+    choose
+        when ok
+            hold merged as invoke build_merged
+            invoke check_program using merged
+            choose
+                when sem_failed
+                    show invoke join using text{ERROR }, sem_error_class
+                otherwise
+                    invoke lower_program using merged
+                    invoke opt_run using level
+                    invoke opt_render_module
+            finish choose
+        otherwise
+            show text{ERROR parse}
+    finish choose
+finish weave
+
 note{ ---- main dispatch ---- }
 hold nargs as invoke argument_count using
 vary file as text{}
