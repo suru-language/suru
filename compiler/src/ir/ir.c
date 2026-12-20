@@ -1708,6 +1708,11 @@ void ir_free(IrModule *m) {
         free(fn->blocks);
     }
     free(m->functions);
+    for (int i = 0; i < m->n_globals; i++) {
+        free(m->globals[i].slot);
+        free(m->globals[i].name);
+    }
+    free(m->globals);
     free(m->source_file);
     free(m);
 }
