@@ -280,5 +280,5 @@ choose
     when mode is text{sir}
         invoke emit_sir using file, level
     otherwise
-        invoke fail_with using 2, invoke join using text{unknown emit mode: }, mode
+        invoke fail_with using 2, (invoke join using text{unknown emit mode: }, mode)
 finish choose
