@@ -158,6 +158,16 @@ Extra harnesses (also run by CTest):
   (1 invalid_source/semantic_failure, 3 verify_failure, 2 usage) and a
   one-line class on stderr. `scripts/check-selfhost-driver.sh`, CTest
   `selfhost_driver`, `docs/compiler/selfhost-pipeline-0.9.md` CLI table).
+- v0.9.0 M10 Differential + regression harnesses: done. Every self-hosted
+  stage has a CTest harness that reports counts: `selfhost_lexer/parser/
+  semantic/ir/real/verify/opt/sir/native/driver` plus
+  `scripts/check-selfhost-pipeline.sh` (CTest `selfhost_pipeline`) proving all
+  six `--emit` modes (ast/sem/ir/ir-verified/optimized/sir) are byte-identical
+  across runs. `check-cli.sh` covers `sir-dump`/`sir-verify`/`sir-build`
+  usage/exit codes. Verifier error classes stay the in-memory fixture
+  differential (M5, `verify_expected.txt`) rather than a SIR class diff: the
+  reader/verifier split means the SURU SIR reader already rejects the
+  semantic-error fixtures. Baselines v0.1-v0.8 re-run green.
 
 ## Conventions
 
