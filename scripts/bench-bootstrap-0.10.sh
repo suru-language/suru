@@ -1,14 +1,14 @@
 #!/bin/sh
 # SURU 0.10.0 bootstrap performance benchmark.
 #
-# Times the individual bootstrap stages (combined source build, SIR emit,
-# SIR verify, SIR -> executable via sir-build) on the canonical compiler
-# source and records counts + best-of-3 timings into
-# reports/bench-bootstrap-0.10.md, then prints the table.
+# Records the real bootstrap stage timings on the canonical compiler source
+# (B0 seed build, B0 SIR emit, B0 optimized emit, B1 sir-build) plus counts,
+# and runs a predictable-scaling gate on the self-hosted driver using valid
+# synthetic programs at N and 2N (the same gate as bench-selfhost: the
+# compiler source is a single self-contained program and cannot be halved
+# while remaining valid).
 #
-# A superlinear regression guard compares the full B0 pipeline against a
-# reduced source (first half of the manifest); the full run must stay under
-# ~2.5x the half run + 500ms.
+# Output goes to reports/bench-bootstrap-0.10.md and is printed.
 set -eu
 cd "$(dirname "$0")/.."
 SURU="${SURU_BIN:-./build/compiler/suru}"
@@ -17,7 +17,7 @@ TMP="$(mktemp -d /tmp/kilo/suru-bench-bootstrap.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 REPORT="reports/bench-bootstrap-0.10.md"
 
-# ---- build combined sources: full + reduced (first half of the manifest) --
+# ---- canonical compiler source ------------------------------------------
 make_combined() { # manifest out
     : > "$2"
     while IFS= read -r unit || [ -n "$unit" ]; do
@@ -26,13 +26,11 @@ make_combined() { # manifest out
         printf '\n' >> "$2"
     done < "$1"
 }
-make_combined "$MANIFEST" "$TMP/full.suru"
-nunits_all=$(grep -vc '^#' "$MANIFEST" | awk '{print $1-0}')
-head -n $((nunits_all / 2)) "$MANIFEST" | grep -v '^#' > "$TMP/half.manifest"
-make_combined "$TMP/half.manifest" "$TMP/half.suru"
+make_combined "$MANIFEST" "$TMP/combined.suru"
+nunits=$(grep -vc '^#' "$MANIFEST" | awk '{print $1-0}')
+nlines=$(wc -l < "$TMP/combined.suru")
 
-step_time() { # label cmd... -> prints "label = N ms" to a timing file
-    label="$1"; shift
+step_time() { # cmd... -> best-of-3 wall ms
     best=999999999
     r=0
     while [ "$r" -lt 3 ]; do
@@ -46,19 +44,38 @@ step_time() { # label cmd... -> prints "label = N ms" to a timing file
     echo "$best"
 }
 
-# ---- counts ---------------------------------------------------------------
-nunits=$(grep -vc '^#' "$MANIFEST" | awk '{print $1-0}')
-nlines=$(wc -l < "$TMP/full.suru")
+# ---- B0 seed --------------------------------------------------------------
 b0_seed="$TMP/b0-seed"
-"$SURU" build "$TMP/full.suru" -o "$b0_seed" > /dev/null 2>&1
-t_b0build=$(step_time "B0 seed build" "$SURU" build "$TMP/full.suru" -o "$b0_seed")
-"$b0_seed" "$TMP/full.suru" --emit=sir -O0 > "$TMP/full.sir" 2>/dev/null
-t_b0emit=$(step_time "B0 SIR emit" "$b0_seed" "$TMP/full.suru" --emit=sir -O0)
-t_b0opt=$(step_time "B0 optimized emit" "$b0_seed" "$TMP/full.suru" --emit=optimized -O1)
-t_b1build=$(step_time "B1 sir-build" "$SURU" sir-build "$TMP/full.sir" -o "$TMP/b1" -O0)
+"$SURU" build "$TMP/combined.suru" -o "$b0_seed" > /dev/null 2>&1
+t_b0build=$(step_time "$SURU" build "$TMP/combined.suru" -o "$b0_seed")
+t_b0emit=$(step_time "$b0_seed" "$TMP/combined.suru" --emit=sir -O0)
+t_b0opt=$(step_time "$b0_seed" "$TMP/combined.suru" --emit=optimized -O1)
 
-# reduced run for the scaling gate
-t_half_b0emit=$(step_time "half B0 SIR emit" "$b0_seed" "$TMP/half.suru" --emit=sir -O0)
+# ---- B1 sir-build (one SIR handoff, reused for the timing) ----------------
+"$b0_seed" "$TMP/combined.suru" --emit=sir -O0 > "$TMP/combined.sir" 2>/dev/null
+t_b1build=$(step_time "$SURU" sir-build "$TMP/combined.sir" -o "$TMP/b1" -O0)
+
+# ---- scaling gate: valid synthetic programs at N and 2N -------------------
+N="${N:-200}"
+gen() { # n -> valid program with n functions + n show statements
+    i=1
+    while [ "$i" -le "$1" ]; do
+        echo "weave fn$i taking x as Int gives Int"
+        echo "    give x plus $i"
+        echo "finish weave"
+        i=$((i + 1))
+    done
+    i=1
+    while [ "$i" -le "$1" ]; do
+        echo "vary v$i as $i"
+        echo "show invoke fn$i using v$i"
+        i=$((i + 1))
+    done
+}
+gen "$N" > "$TMP/p.suru"
+gen $((N * 2)) > "$TMP/p2.suru"
+t_n=$(step_time "$b0_seed" "$TMP/p.suru" --emit=sir -O0)
+t_2n=$(step_time "$b0_seed" "$TMP/p2.suru" --emit=sir -O0)
 
 cat > "$REPORT" <<EOF
 # Bootstrap benchmark (0.10 M5)
@@ -73,7 +90,7 @@ Input: canonical compiler source (units.driver.manifest).
 | source units | $nunits |
 | combined source lines | $nlines |
 
-## Stage timings (best of 3, ms)
+## Bootstrap stage timings (best of 3, ms)
 
 | Stage | ms |
 |---|---|
@@ -81,17 +98,21 @@ Input: canonical compiler source (units.driver.manifest).
 | B0 SIR emit (--emit=sir -O0) | $t_b0emit |
 | B0 optimized emit (--emit=optimized -O1) | $t_b0opt |
 | B1 SIR -> executable (sir-build) | $t_b1build |
-| half-source B0 SIR emit | $t_half_b0emit |
 
-## Scaling guard (full vs half source, --emit=sir)
+## Self-hosted driver scaling (--emit=sir, synthetic)
 
-The gate requires full <= 2.5x half + 500ms (linear would be ~2x).
+| Functions | ms |
+|---|---|
+| $N | $t_n |
+| $((N * 2)) | $t_2n |
+
+The scaling gate requires 2N <= 3.5x + 100ms of N (linear would be ~2x).
 EOF
 
 cat "$REPORT"
 
-if [ "$t_half_b0emit" -gt 0 ] && [ "$t_b0emit" -gt $(( t_half_b0emit * 25 / 10 + 500 )) ]; then
-    echo "FAIL: B0 SIR emit does not scale predictably (half=${t_half_b0emit}ms full=${t_b0emit}ms)" >&2
+if [ "$t_n" -gt 0 ] && [ "$t_2n" -gt $(( t_n * 35 / 10 + 100 )) ]; then
+    echo "FAIL: self-hosted driver does not scale predictably (N=${t_n}ms 2N=${t_2n}ms)" >&2
     exit 1
 fi
 echo "bench bootstrap: OK (scaling linear)"
