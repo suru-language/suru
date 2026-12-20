@@ -57,12 +57,19 @@ component on shared fixtures.
   test paths, and exit with a status.
 - Stage status/exit-code contract for the integrated pipeline
   (`docs/compiler/selfhost-pipeline-0.9.md`).
+- The integrated driver (`compiler/selfhost/driver/main.suru`) with
+  `--emit=ast|sem|ir|ir-verified|optimized|sir` and `-O0/-O1`, differentially
+  checked against `c_parser_dump`, `c_semantic_dump`, and `suru ir`, plus the
+  SIR 1 interchange format and `suru sir-build` backend handoff.
 
 ## Next step
 
-Stage 4 continues. The prototype covers the IR the current corpus exercises
-(including full scope-aware release ordering); the remaining work is the IR
-slices for constructs not yet in the corpus and the semantic-to-IR handoff, so
-the IR prototype consumes the self-hosted parser/analyzer rather than the
-shared AST node store. Stage 5 (IR verification) follows.
+Stages 1-8 are prototype-complete and differentially green over the shared
+corpus; the compiler is not yet self-hosting because it is still *built by*
+the C bootstrap compiler. The remaining work for full self-hosting is stage 9
+(bootstrap): have the SURU-written driver compile the SURU stage sources to a
+native executable (or through `suru sir-build`), then compile itself. The
+self-hosted driver can already build its own stage sources via `--emit=sir` +
+`suru sir-build`; the bootstrap milestone is to replace the C-built
+`build-selfhost.sh` output with that round trip and prove it reproducible.
 
