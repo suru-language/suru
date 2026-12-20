@@ -34,4 +34,5 @@ compiler/selfhost/optimizer/block_cleanup.suru
 compiler/selfhost/optimizer/optimizer.suru
 compiler/selfhost/sir/sir_model.suru
 compiler/selfhost/sir/writer.suru
+compiler/selfhost/sir/reader.suru
 compiler/selfhost/driver/main.suru
