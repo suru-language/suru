@@ -216,6 +216,12 @@ add_test(NAME selfhost_driver
 set_tests_properties(selfhost_driver PROPERTIES
     ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru;C_PARSER_BIN=${CMAKE_BINARY_DIR}/tests/c_parser_dump;C_SEMANTIC_BIN=${CMAKE_BINARY_DIR}/tests/c_semantic_dump")
 
+# ---- 0.9 integrated pipeline determinism (all emit modes) ------------
+add_test(NAME selfhost_pipeline
+         COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-selfhost-pipeline.sh)
+set_tests_properties(selfhost_pipeline PROPERTIES
+    ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru")
+
 # ---- 0.4 runtime memory tests (sanitized where available) -----------
 include(CheckCSourceCompiles)
 check_c_source_compiles("int main(void){return 0;}" SURU_HAVE_SANITIZE)
