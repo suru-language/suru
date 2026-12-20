@@ -204,5 +204,24 @@ that stage or handed to the next stage with a clear owner:
 | optimizer worklists | optimize | at the end of the pass |
 | SIR buffer | sir | after the backend consumes it |
 
+The IR module owns its functions and blocks (freed by `ir_free`) plus the
+program-scope globals table: `ir_free` releases every global's `slot` and
+`name` and the `globals` array. The SIR reader (`compiler/src/sir/sir.c`)
+allocates the globals table it fills into a module, so `ir_free` is the single
+owner of that memory.
+
 The runtime's `SURU_RUNTIME_LEAK_CHECK` and the sanitizer suite are the
 authority for ownership errors; see `docs/decisions/2026-12-12_memory-management.md`.
+
+## 9. Memory / sanitizer verification (M11)
+
+- `SURU_RUNTIME_LEAK_CHECK=1` over the integrated driver's `--emit=ast|sem|ir|
+  optimized|sir` runs on the shared corpora reports **zero** live allocations
+  at shutdown (no leaks in the SURU-compiled pipeline).
+- `tests/selfhost/c_sir_sanitized.c` (CTest `sir_sanitized`) builds the C SIR
+  adapter + verifier + optimizer with ASan+UBSan and processes every checked-in
+  SIR file (`tests/selfhost/sir_valid/*.sir` + `tests/selfhost/sir_invalid/*.sir`):
+  `sir_read_file` -> `ir_verify` -> `ir_free` on each, asserting valid files
+  read+verify cleanly and invalid files are rejected. This is what surfaced and
+  fixed the missing-globals-free in `ir_free`.
+- The runtime's own ASan+UBSan coverage lives in `runtime_memory` (CTest).
