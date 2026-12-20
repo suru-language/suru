@@ -293,6 +293,8 @@ choose
         invoke analyze_file_real using file
     when mode is text{ir}
         invoke emit_ir using file, level
+    when mode is text{ir-raw}
+        invoke emit_ir_raw using file, level
     when mode is text{ir-verified}
         invoke emit_ir using file, level
     when mode is text{optimized}
