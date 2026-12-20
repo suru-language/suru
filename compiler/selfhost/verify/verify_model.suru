@@ -6,6 +6,7 @@ note{ structures. The first failure wins: vfy_fail only records the first }
 note{ canonical error class. }
 
 vary vfy_class as text{}
+vary vfy_cur_rec as empty Map of Text to Text
 vary vfy_fn as text{}
 vary vfy_ret as text{}
 vary vfy_def_block as empty Map of Text to Int
@@ -54,7 +55,7 @@ note{ vfy_fail: record the first error class (later failures are ignored). }
 weave vfy_fail taking cls as Text
     choose
         when (invoke length using vfy_class) is 0
-            show invoke join using text{DIAG vfy }, vfy_fn, text{ : }, cls
+            show invoke join using text{DIAG vfy }, vfy_fn, text{ : }, cls, text{ : }, (invoke render_instr using vfy_cur_rec), text{ [op=}, (invoke vfy_op using vfy_cur_rec), text{ aty=}, (invoke vfy_field using vfy_cur_rec, text{a_type}), text{ bty=}, (invoke vfy_field using vfy_cur_rec, text{b_type}), text{ dty=}, (invoke vfy_field using vfy_cur_rec, text{dest_type}), text{ a=}, (invoke vfy_field using vfy_cur_rec, text{a}), text{]}
             set vfy_class to cls
     finish choose
 finish weave

@@ -168,6 +168,7 @@ weave instruction_pass taking fname as Text, order as List of Text
             repeat each arg in argi
                 invoke check_temp_use using arg, text{}, bi, k
             finish repeat
+            set vfy_cur_rec to rec
             invoke check_instr_types using rec
             invoke check_ownership using rec
             invoke check_br_cond_bool using rec

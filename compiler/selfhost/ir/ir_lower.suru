@@ -574,11 +574,14 @@ weave type_prefix_text taking t as Text gives Text
     give k
 finish weave
 
-note{ lower_each: snapshot/index hidden slots, cond/body/step/exit blocks. }
+note{ type_element_of: the element type of a List/Set (the whole element, }
+note{ so a nested "Map of K to V" keeps its " to "), or the key type of a }
+note{ Map (before the first top-level " to "). Matches C suru_type_element }
+note{ (List/Set -> element) and suru_type_key (Map -> key). }
 weave type_element_of taking t as Text gives Text
     hold n as invoke length using t
+    hold prefix as invoke type_prefix_text using t
     vary start as 0
-    vary stop as n
     vary i as 0
     repeat while i plus 3 below n
         choose
@@ -588,15 +591,19 @@ weave type_element_of taking t as Text gives Text
         finish choose
         set i to i plus 1
     finish repeat
-    vary j as start
-    repeat while j plus 3 below n
-        choose
-            when (invoke at using t, j) is text{ } and (invoke at using t, j plus 1) is text{t} and (invoke at using t, j plus 2) is text{o} and (invoke at using t, j plus 3) is text{ }
-                set stop to j
-                leave repeat
-        finish choose
-        set j to j plus 1
-    finish repeat
+    vary stop as n
+    choose
+        when prefix is text{Map}
+            vary j as start
+            repeat while j plus 3 below n
+                choose
+                    when (invoke at using t, j) is text{ } and (invoke at using t, j plus 1) is text{t} and (invoke at using t, j plus 2) is text{o} and (invoke at using t, j plus 3) is text{ }
+                        set stop to j
+                        leave repeat
+                finish choose
+                set j to j plus 1
+            finish repeat
+    finish choose
     vary out as empty List of Text
     vary k as start
     repeat while k below stop
