@@ -30,6 +30,10 @@ All notable changes to SURU will be documented in this file.
   `suru build`). SIR deliberately omits source `line` numbers, so SIR-built
   runtime diagnostics report line 0; the native gate normalises the location
   prefix.
+- Pipeline determinism harness (`scripts/check-selfhost-pipeline.sh`, CTest
+  `selfhost_pipeline`): every `--emit` mode of the integrated driver
+  (ast/sem/ir/ir-verified/optimized/sir) is byte-identical across repeated
+  runs over the shared corpora.
 - Integrated self-hosted driver (`compiler/selfhost/driver/main.suru`): one
   entry file runs the whole pipeline (real module load -> semantic -> IR ->
   verify -> optimize -> verify) and emits any artifact via
