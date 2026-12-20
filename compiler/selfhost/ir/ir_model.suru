@@ -40,8 +40,8 @@ vary ir_release_lines as empty List of Map of Text to Text
 vary ir_scope_marks as empty List of Int
 vary ir_loop_marks as empty List of Int
 vary ir_params as empty Map of Text to Text
-vary ir_locals as empty Map of Text to Int
-vary ir_local_types as empty Map of Text to Text
+vary ir_locals as empty List of Map of Text to Int
+vary ir_local_types as empty List of Map of Text to Text
 vary ir_fn_ret as empty Map of Text to Text
 vary ir_in_fn as false
 vary ir_local_slot as 1000
@@ -91,8 +91,8 @@ weave ir_reset_temps
     set ir_exit_labels to empty List of Text
     set ir_continue_labels to empty List of Text
     set ir_params to empty Map of Text to Text
-    set ir_locals to empty Map of Text to Int
-    set ir_local_types to empty Map of Text to Text
+    set ir_locals to empty List of Map of Text to Int
+    set ir_local_types to empty List of Map of Text to Text
     set ir_release_lines to empty List of Map of Text to Text
     set ir_scope_marks to empty List of Int
     set ir_loop_marks to empty List of Int
@@ -489,6 +489,8 @@ note{ release entries begin in ir_release_lines (a flat, declaration-order }
 note{ list); leaving a scope emits its entries in reverse order. }
 weave enter_scope
     invoke append using ir_scope_marks, (invoke length using ir_release_lines)
+    invoke append using ir_locals, empty Map of Text to Int
+    invoke append using ir_local_types, empty Map of Text to Text
 finish weave
 
 weave declare_release taking rec as Map of Text to Text
@@ -510,7 +512,9 @@ weave emit_releases_from taking mark as Int
 finish weave
 
 note{ leave_scope: emit the current scope's releases (unless the block is }
-note{ already terminated), then drop them and pop the scope. }
+note{ already terminated), then drop them, pop the scope, and pop the }
+note{ locals declared in it (so an inner `hold` shadowing an outer name }
+note{ does not leak its slot binding out of the scope). }
 weave leave_scope
     choose
         when (invoke length using ir_scope_marks) above 0
@@ -521,6 +525,11 @@ weave leave_scope
                     invoke emit_releases_from using mark
             finish choose
             invoke drop_releases using mark
+    finish choose
+    choose
+        when (invoke length using ir_locals) above 0
+            invoke remove using ir_locals, (invoke length using ir_locals) minus 1
+            invoke remove using ir_local_types, (invoke length using ir_local_types) minus 1
     finish choose
 finish weave
 
@@ -833,15 +842,76 @@ weave hidden_slot taking prefix as Text gives Text
     give invoke join using prefix, text{$}, (invoke text_of using s)
 finish weave
 
-weave user_var taking name as Text, t as Text gives Int
+note{ ir_local_has: whether `name` is a live local in any open scope }
+note{ (innermost first). Locals are scoped so an inner declaration }
+note{ shadowing an outer name does not hide the outer binding forever. }
+weave ir_local_has taking name as Text gives Bool
+    vary i as (invoke length using ir_locals) minus 1
+    repeat while i at least 0
+        choose
+            when invoke contains using (ir_locals at i), name
+                give true
+        finish choose
+        set i to i minus 1
+    finish repeat
+    give false
+finish weave
+
+note{ ir_local_slot_of: the innermost live slot for a local name, or -1. }
+weave ir_local_slot_of taking name as Text gives Int
+    vary i as (invoke length using ir_locals) minus 1
+    repeat while i at least 0
+        choose
+            when invoke contains using (ir_locals at i), name
+                give invoke get using (ir_locals at i), name
+        finish choose
+        set i to i minus 1
+    finish repeat
+    give (0 minus 1)
+finish weave
+
+note{ ir_local_type_of: the innermost live type for a local name, or empty. }
+weave ir_local_type_of taking name as Text gives Text
+    vary i as (invoke length using ir_local_types) minus 1
+    repeat while i at least 0
+        choose
+            when invoke contains using (ir_local_types at i), name
+                give invoke get using (ir_local_types at i), name
+        finish choose
+        set i to i minus 1
+    finish repeat
+    give text{}
+finish weave
+
+note{ ir_declare_local: allocate a fresh slot for a local and bind it in }
+note{ the current scope. Returns the slot number. }
+weave ir_declare_local taking name as Text, t as Text gives Int
     hold s as invoke alloc_slot
     choose
-        when invoke contains using ir_locals, name
-            invoke replace using ir_locals, name, s
-            invoke replace using ir_local_types, name, t
+        when (invoke length using ir_locals) above 0
+            vary top as ir_locals at ((invoke length using ir_locals) minus 1)
+            vary topt as ir_local_types at ((invoke length using ir_local_types) minus 1)
+            choose
+                when invoke contains using top, name
+                    invoke replace using top, name, s
+                    invoke replace using topt, name, t
+                otherwise
+                    invoke insert using top, name, s
+                    invoke insert using topt, name, t
+            finish choose
+            invoke replace using ir_locals, (invoke length using ir_locals) minus 1, top
+            invoke replace using ir_local_types, (invoke length using ir_local_types) minus 1, topt
         otherwise
-            invoke insert using ir_locals, name, s
-            invoke insert using ir_local_types, name, t
+            vary top2 as empty Map of Text to Int
+            invoke insert using top2, name, s
+            invoke append using ir_locals, top2
+            vary topt2 as empty Map of Text to Text
+            invoke insert using topt2, name, t
+            invoke append using ir_local_types, topt2
     finish choose
     give s
+finish weave
+
+weave user_var taking name as Text, t as Text gives Int
+    give invoke ir_declare_local using name, t
 finish weave

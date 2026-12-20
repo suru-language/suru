@@ -165,7 +165,7 @@ weave lower_expr taking id as Int
             choose
                 when storage is text{local} or storage is text{each}
                     choose
-                        when not (invoke contains using ir_locals, name)
+                        when not (invoke ir_local_has using name)
                             set storage to text{}
                     finish choose
                 when storage is text{param}
@@ -181,10 +181,10 @@ weave lower_expr taking id as Int
                     set ir_rtype to stored
                 when storage is text{local} or storage is text{each}
                     choose
-                        when invoke contains using ir_locals, name
+                        when invoke ir_local_has using name
                             set ir_rkind to text{var}
-                            set ir_rslot to invoke slot_text using name, (invoke get using ir_locals, name)
-                            set ir_rtype to invoke get using ir_local_types, name
+                            set ir_rslot to invoke slot_text using name, (invoke ir_local_slot_of using name)
+                            set ir_rtype to invoke ir_local_type_of using name
                     finish choose
                 when storage is text{global}
                     vary s as invoke slot_of using name
@@ -212,10 +212,10 @@ weave lower_expr taking id as Int
                             set ir_rkind to text{var}
                             set ir_rslot to name
                             set ir_rtype to invoke get using ir_params, name
-                        when invoke contains using ir_locals, name
+                        when invoke ir_local_has using name
                             set ir_rkind to text{var}
-                            set ir_rslot to invoke slot_text using name, (invoke get using ir_locals, name)
-                            set ir_rtype to invoke get using ir_local_types, name
+                            set ir_rslot to invoke slot_text using name, (invoke ir_local_slot_of using name)
+                            set ir_rtype to invoke ir_local_type_of using name
                         otherwise
                             vary s2 as invoke slot_of using name
                             vary ty2 as invoke slot_type using name
@@ -441,14 +441,11 @@ weave lower_stmt taking id as Int
             hold t as invoke materialize_expr
             hold ty as ir_rtype
             choose
-                when ir_in_fn
-                    hold slot as ir_local_slot
-                    set ir_local_slot to ir_local_slot plus 1
-                    invoke insert using ir_locals, name, slot
-                    invoke insert using ir_local_types, name, ty
-                    vary srec as invoke instr_store using text{store}, (invoke slot_text using name, slot), (invoke temp_text using t)
-                    set srec to invoke instr_types using srec, ty, text{}, text{}
-                    invoke emit using srec
+            when ir_in_fn
+                hold slot as invoke ir_declare_local using name, ty
+                vary srec as invoke instr_store using text{store}, (invoke slot_text using name, slot), (invoke temp_text using t)
+                set srec to invoke instr_types using srec, ty, text{}, text{}
+                invoke emit using srec
                     choose
                         when invoke ir_type_is_ref using ty
                             invoke declare_release using (invoke release_record using (invoke slot_text using name, slot), ty)
@@ -480,8 +477,8 @@ weave lower_stmt taking id as Int
             hold aty as ir_rtype
             hold t as invoke materialize_expr
             choose
-                when invoke contains using ir_locals, name
-                    vary asrec as invoke instr_store using text{store}, (invoke slot_text using name, (invoke get using ir_locals, name)), (invoke temp_text using t)
+                when invoke ir_local_has using name
+                    vary asrec as invoke instr_store using text{store}, (invoke slot_text using name, (invoke ir_local_slot_of using name)), (invoke temp_text using t)
                     set asrec to invoke instr_types using asrec, aty, text{}, text{}
                     invoke emit using asrec
                 otherwise
@@ -719,9 +716,9 @@ weave lower_mutation taking id as Int, op as Text
     vary slot as text{}
     vary ty as text{}
     choose
-        when invoke contains using ir_locals, target
-            set slot to invoke slot_text using target, (invoke get using ir_locals, target)
-            set ty to invoke get using ir_local_types, target
+        when invoke ir_local_has using target
+            set slot to invoke slot_text using target, (invoke ir_local_slot_of using target)
+            set ty to invoke ir_local_type_of using target
         otherwise
             vary s2 as invoke slot_of using target
             choose

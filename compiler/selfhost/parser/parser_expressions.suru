@@ -212,17 +212,22 @@ weave parse_primary gives Int
             hold result as invoke node_new using text{IDENT}, name, text{}, text{}, text{}, line, column
             give result
         when k is text{TOK_LPAREN}
+            hold saved_depth as ps_depth
             invoke advance_token
+            set ps_depth to 0
             hold inner as invoke parse_or
             choose
                 when inner below 0
+                    set ps_depth to saved_depth
                     give (0 minus 1)
             finish choose
             choose
                 when invoke expect_kind using text{TOK_RPAREN}, text{)}
-                give inner
-            otherwise
-                give (0 minus 1)
+                    set ps_depth to saved_depth
+                    give inner
+                otherwise
+                    set ps_depth to saved_depth
+                    give (0 minus 1)
             finish choose
         when k is text{TOK_INVOKE}
             give invoke parse_invocation
