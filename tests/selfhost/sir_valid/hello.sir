@@ -1,0 +1,8 @@
+sir 1
+source examples/hello.suru
+fn _suru_entry Nothing
+block entry
+i op=const.text dest=%t0 dest_type=Text imm=Hello,\sSURU!
+i op=show a=%t0 a_type=Text
+i op=ret
+end

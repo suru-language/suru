@@ -1,0 +1,53 @@
+sir 1
+source examples/lists.suru
+global scores$0 scores List\sof\sInt immutable
+global names$1 names List\sof\sText immutable
+global flags$2 flags List\sof\sBool immutable
+fn _suru_entry Nothing
+block entry
+i op=const.i64 dest=%t0 dest_type=Int imm=80
+i op=const.i64 dest=%t1 dest_type=Int imm=90
+i op=const.i64 dest=%t2 dest_type=Int imm=75
+i op=const.i64 dest=%t3 dest_type=Int imm=95
+i op=list.make dest=%t4 dest_type=List\sof\sInt a_type=Int args=%t0,\s%t1,\s%t2,\s%t3
+i op=global.init a=%t4 a_type=List\sof\sInt slot=scores$0
+i op=global.load dest=%t5 dest_type=List\sof\sInt slot=scores$0
+i op=show a=%t5 a_type=List\sof\sInt
+i op=global.load dest=%t6 dest_type=List\sof\sInt slot=scores$0
+i op=const.i64 dest=%t7 dest_type=Int imm=0
+i op=list.at dest=%t8 dest_type=Int a=%t6 a_type=List\sof\sInt b=%t7 b_type=Int
+i op=show a=%t8 a_type=Int
+i op=global.load dest=%t9 dest_type=List\sof\sInt slot=scores$0
+i op=const.i64 dest=%t10 dest_type=Int imm=3
+i op=list.at dest=%t11 dest_type=Int a=%t9 a_type=List\sof\sInt b=%t10 b_type=Int
+i op=show a=%t11 a_type=Int
+i op=global.load dest=%t12 dest_type=List\sof\sInt slot=scores$0
+i op=collection.len dest=%t13 dest_type=Int a=%t12 a_type=List\sof\sInt
+i op=show a=%t13 a_type=Int
+i op=const.text dest=%t14 dest_type=Text imm=Amina
+i op=const.text dest=%t15 dest_type=Text imm=Brian
+i op=const.text dest=%t16 dest_type=Text imm=Chris
+i op=list.make dest=%t17 dest_type=List\sof\sText a_type=Text args=%t14,\s%t15,\s%t16
+i op=global.init a=%t17 a_type=List\sof\sText slot=names$1
+i op=global.load dest=%t18 dest_type=List\sof\sText slot=names$1
+i op=show a=%t18 a_type=List\sof\sText
+i op=global.load dest=%t19 dest_type=List\sof\sText slot=names$1
+i op=const.i64 dest=%t20 dest_type=Int imm=1
+i op=list.at dest=%t21 dest_type=Text a=%t19 a_type=List\sof\sText b=%t20 b_type=Int
+i op=show a=%t21 a_type=Text
+i op=const.bool dest=%t22 dest_type=Bool imm=true
+i op=const.bool dest=%t23 dest_type=Bool imm=false
+i op=const.bool dest=%t24 dest_type=Bool imm=true
+i op=list.make dest=%t25 dest_type=List\sof\sBool a_type=Bool args=%t22,\s%t23,\s%t24
+i op=global.init a=%t25 a_type=List\sof\sBool slot=flags$2
+i op=global.load dest=%t26 dest_type=List\sof\sBool slot=flags$2
+i op=show a=%t26 a_type=List\sof\sBool
+i op=global.load dest=%t27 dest_type=List\sof\sBool slot=flags$2
+i op=const.i64 dest=%t28 dest_type=Int imm=2
+i op=list.at dest=%t29 dest_type=Bool a=%t27 a_type=List\sof\sBool b=%t28 b_type=Int
+i op=show a=%t29 a_type=Bool
+i op=collection.release slot=flags$2 ty=List\sof\sBool
+i op=collection.release slot=names$1 ty=List\sof\sText
+i op=collection.release slot=scores$0 ty=List\sof\sInt
+i op=ret
+end

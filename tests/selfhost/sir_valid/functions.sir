@@ -1,0 +1,15 @@
+sir 1
+source examples/functions.suru
+fn greet Nothing
+block entry
+i op=const.text dest=%t0 dest_type=Text imm=Hello\sfrom\sa\scrafted\sfunction!
+i op=show a=%t0 a_type=Text
+i op=ret
+end
+fn _suru_entry Nothing
+block entry
+i op=call name=greet a_type=Nothing
+i op=const.text dest=%t0 dest_type=Text imm=done
+i op=show a=%t0 a_type=Text
+i op=ret
+end

@@ -1,0 +1,35 @@
+sir 1
+source tests/selfhost/fixtures/ir_global_in_fn.suru
+global g$0 g Int mutable
+fn f1 Int
+param a Int
+block entry
+i op=global.load dest=%t0 dest_type=Int slot=g$0
+i op=load dest=%t1 dest_type=Int a_type=Int slot=a
+i op=binop dest=%t2 dest_type=Int name=add a=%t1 a_type=Int b=%t0 b_type=Int
+i op=store a=%t2 a_type=Int slot=x$1000
+i op=load dest=%t3 dest_type=Int a_type=Int slot=x$1000
+i op=ret a=%t3 a_type=Int
+end
+fn f2 Int
+param b Int
+block entry
+i op=load dest=%t0 dest_type=Int a_type=Int slot=b
+i op=const.i64 dest=%t1 dest_type=Int imm=2
+i op=binop dest=%t2 dest_type=Int name=mul a=%t0 a_type=Int b=%t1 b_type=Int
+i op=store a=%t2 a_type=Int slot=y$1000
+i op=load dest=%t3 dest_type=Int a_type=Int slot=y$1000
+i op=ret a=%t3 a_type=Int
+end
+fn _suru_entry Nothing
+block entry
+i op=const.i64 dest=%t0 dest_type=Int imm=5
+i op=global.init a=%t0 a_type=Int slot=g$0
+i op=const.i64 dest=%t1 dest_type=Int imm=1
+i op=call dest=%t2 dest_type=Int name=f1 a_type=Int args=%t1
+i op=show a=%t2 a_type=Int
+i op=const.i64 dest=%t3 dest_type=Int imm=2
+i op=call dest=%t4 dest_type=Int name=f2 a_type=Int args=%t3
+i op=show a=%t4 a_type=Int
+i op=ret
+end

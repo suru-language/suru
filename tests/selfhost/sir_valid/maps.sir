@@ -1,0 +1,53 @@
+sir 1
+source examples/maps.suru
+global ages$0 ages Map\sof\sText\sto\sInt mutable
+global digits$1 digits Map\sof\sInt\sto\sText immutable
+fn _suru_entry Nothing
+block entry
+i op=map.make dest=%t0 dest_type=Map\sof\sText\sto\sInt a_type=Text b_type=Int
+i op=global.init a=%t0 a_type=Map\sof\sText\sto\sInt slot=ages$0
+i op=collection.detach slot=ages$0 ty=Map\sof\sText\sto\sInt
+i op=const.text dest=%t1 dest_type=Text imm=Amina
+i op=const.i64 dest=%t2 dest_type=Int imm=24
+i op=map.insert a_type=Map\sof\sText\sto\sInt args=%t1,\s%t2 slot=ages$0
+i op=collection.detach slot=ages$0 ty=Map\sof\sText\sto\sInt
+i op=const.text dest=%t3 dest_type=Text imm=Brian
+i op=const.i64 dest=%t4 dest_type=Int imm=29
+i op=map.insert a_type=Map\sof\sText\sto\sInt args=%t3,\s%t4 slot=ages$0
+i op=global.load dest=%t5 dest_type=Map\sof\sText\sto\sInt slot=ages$0
+i op=show a=%t5 a_type=Map\sof\sText\sto\sInt
+i op=global.load dest=%t6 dest_type=Map\sof\sText\sto\sInt slot=ages$0
+i op=const.text dest=%t7 dest_type=Text imm=Amina
+i op=map.contains dest=%t8 dest_type=Bool a=%t6 a_type=Map\sof\sText\sto\sInt b=%t7 b_type=Text
+i op=show a=%t8 a_type=Bool
+i op=global.load dest=%t9 dest_type=Map\sof\sText\sto\sInt slot=ages$0
+i op=const.text dest=%t10 dest_type=Text imm=Amina
+i op=map.get dest=%t11 dest_type=Int a=%t9 a_type=Map\sof\sText\sto\sInt b=%t10 b_type=Text
+i op=show a=%t11 a_type=Int
+i op=collection.detach slot=ages$0 ty=Map\sof\sText\sto\sInt
+i op=const.text dest=%t12 dest_type=Text imm=Amina
+i op=const.i64 dest=%t13 dest_type=Int imm=25
+i op=map.replace a_type=Map\sof\sText\sto\sInt args=%t12,\s%t13 slot=ages$0
+i op=global.load dest=%t14 dest_type=Map\sof\sText\sto\sInt slot=ages$0
+i op=show a=%t14 a_type=Map\sof\sText\sto\sInt
+i op=collection.detach slot=ages$0 ty=Map\sof\sText\sto\sInt
+i op=const.text dest=%t15 dest_type=Text imm=Brian
+i op=map.remove a_type=Map\sof\sText\sto\sInt args=%t15 slot=ages$0
+i op=global.load dest=%t16 dest_type=Map\sof\sText\sto\sInt slot=ages$0
+i op=show a=%t16 a_type=Map\sof\sText\sto\sInt
+i op=const.i64 dest=%t17 dest_type=Int imm=1
+i op=const.text dest=%t18 dest_type=Text imm=one
+i op=const.i64 dest=%t19 dest_type=Int imm=2
+i op=const.text dest=%t20 dest_type=Text imm=two
+i op=map.make dest=%t21 dest_type=Map\sof\sInt\sto\sText a_type=Int b_type=Text args=%t17\sto\s%t18,\s%t19\sto\s%t20
+i op=global.init a=%t21 a_type=Map\sof\sInt\sto\sText slot=digits$1
+i op=global.load dest=%t22 dest_type=Map\sof\sInt\sto\sText slot=digits$1
+i op=show a=%t22 a_type=Map\sof\sInt\sto\sText
+i op=global.load dest=%t23 dest_type=Map\sof\sInt\sto\sText slot=digits$1
+i op=const.i64 dest=%t24 dest_type=Int imm=2
+i op=map.get dest=%t25 dest_type=Text a=%t23 a_type=Map\sof\sInt\sto\sText b=%t24 b_type=Int
+i op=show a=%t25 a_type=Text
+i op=collection.release slot=digits$1 ty=Map\sof\sInt\sto\sText
+i op=collection.release slot=ages$0 ty=Map\sof\sText\sto\sInt
+i op=ret
+end
