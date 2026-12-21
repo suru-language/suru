@@ -321,12 +321,21 @@ weave sir_check_instr_refs taking rec as Map of Text to Text
             invoke sir_check_ref using (invoke instr_field using rec, text{l1}), text{label}
             invoke sir_check_ref using (invoke instr_field using rec, text{l2}), text{label}
         when op is text{call}
+            note{ forward calls are legal; check after all functions parse }
             hold callee as invoke instr_field using rec, text{name}
-            choose
-                when (invoke sir_fn_known using callee) is false
-                    set sir_error to invoke join using text{bad-call }, callee
-            finish choose
+            invoke append using sir_pending_calls, callee
     finish choose
+finish weave
+
+note{ sir_check_pending_calls: every deferred callee must be a declared fn. }
+weave sir_check_pending_calls
+    repeat each callee in sir_pending_calls
+        choose
+            when (invoke length using sir_error) is 0 and not (invoke sir_fn_known using callee)
+                set sir_error to invoke join using text{bad-call }, callee
+        finish choose
+    finish repeat
+    set sir_pending_calls to empty List of Text
 finish weave
 
 note{ sir_fn_known: whether a callee name was declared before use. }
@@ -476,6 +485,10 @@ weave sir_read taking text as Text gives Bool
     choose
         when in_fn and (invoke length using sir_error) is 0
             set sir_error to text{unterminated-fn}
+    finish choose
+    choose
+        when (invoke length using sir_error) is 0
+            invoke sir_check_pending_calls
     finish choose
     give (invoke length using sir_error) is 0
 finish weave

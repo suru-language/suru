@@ -11,38 +11,34 @@ weave llvm_emit_binop taking rec as Map of Text to Text
     hold lty as invoke llvm_type_of using aty
     vary r as text{}
     choose
-        when name is text{plus}
+        when name is text{add}
             set r to invoke llvm_emit_genbinop using text{add}, lty, lhs, rhs
-        when name is text{minus}
+        when name is text{sub}
             set r to invoke llvm_emit_genbinop using text{sub}, lty, lhs, rhs
-        when name is text{times}
+        when name is text{mul}
             set r to invoke llvm_emit_genbinop using text{mul}, lty, lhs, rhs
-        when name is text{divided by}
+        when name is text{div}
             set r to invoke llvm_emit_genbinop using text{sdiv}, lty, lhs, rhs
-        when name is text{remainder of}
+        when name is text{mod}
             set r to invoke llvm_emit_genbinop using text{srem}, lty, lhs, rhs
-        when name is text{above}
+        when name is text{gt}
             set r to invoke llvm_emit_genbinop using text{icmp sgt}, lty, lhs, rhs
-        when name is text{below}
+        when name is text{lt}
             set r to invoke llvm_emit_genbinop using text{icmp slt}, lty, lhs, rhs
-        when name is text{at_least}
+        when name is text{ge}
             set r to invoke llvm_emit_genbinop using text{icmp sge}, lty, lhs, rhs
-        when name is text{at_most}
+        when name is text{le}
             set r to invoke llvm_emit_genbinop using text{icmp sle}, lty, lhs, rhs
         when name is text{and}
             set r to invoke llvm_emit_genbinop using text{and}, lty, lhs, rhs
         when name is text{or}
             set r to invoke llvm_emit_genbinop using text{or}, lty, lhs, rhs
-        when name is text{is}
+        when name is text{eq}
             set r to invoke llvm_emit_eq using rec, lhs, rhs, aty, false
-        when name is text{differs_from}
+        when name is text{ne}
             set r to invoke llvm_emit_eq using rec, lhs, rhs, aty, true
         otherwise
             invoke fail_with using 3, (invoke join using text{unknown-binop }, name)
-    finish choose
-    choose
-        when llvm_operand_owned
-            invoke llvm_release using lhs
     finish choose
     invoke llvm_bind_temp using dest, r
 finish weave
@@ -123,13 +119,24 @@ weave llvm_emit_call taking rec as Map of Text to Text
         when (invoke length using dty) above 0
             set retty to invoke llvm_type_of using dty
     finish choose
+    vary targs as empty List of Text
+    vary ai as 0
+    repeat while ai below (invoke length using args)
+        vary aty as text{i64}
+        choose
+            when ai below (invoke length using ptypes)
+                set aty to invoke llvm_type_of using (ptypes at ai)
+        finish choose
+        invoke append using targs, (invoke llvm_arg_text using aty, (args at ai))
+        set ai to ai plus 1
+    finish repeat
     hold callee as invoke llvm_fn_ll_name using fname
     choose
         when (invoke length using dest) above 0
-            hold r as invoke llvm_rt_call using retty, callee, args
+            hold r as invoke llvm_raw_call using retty, callee, targs
             invoke llvm_bind_temp using dest, r
         otherwise
-            invoke llvm_rt_call_void using callee, args
+            invoke llvm_raw_call_void using callee, targs
     finish choose
     repeat each v in retained
         invoke llvm_release using v

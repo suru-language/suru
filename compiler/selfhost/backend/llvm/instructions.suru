@@ -34,9 +34,9 @@ weave llvm_operand_a taking rec as Map of Text to Text gives Text
             hold imm as invoke instr_field using rec, text{imm}
             choose
                 when aty is text{Int}
-                    give invoke join using text{i64 }, imm
+                    give imm
                 when aty is text{Bool}
-                    give invoke join using text{i1 }, imm
+                    give imm
                 otherwise
                     set llvm_operand_owned to true
                     hold r as invoke llvm_new_reg

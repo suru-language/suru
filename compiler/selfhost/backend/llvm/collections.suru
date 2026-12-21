@@ -124,11 +124,12 @@ weave llvm_emit_map_make taking rec as Map of Text to Text
     invoke append using a0, (invoke llvm_rt_kind_const using kt)
     invoke append using a0, (invoke llvm_rt_kind_const using vt)
     hold mp as invoke llvm_rt_call using text{ptr}, text{suru_map_empty}, a0
-    hold args as invoke llvm_args_operands using rec
+    hold rawparts as invoke vfy_split_args using (invoke instr_field using rec, text{args})
     vary i as 0
-    repeat while i below (invoke length using args)
-        hold key as args at i
-        hold val as args at (i plus 1)
+    repeat while i below (invoke length using rawparts)
+        hold pair as invoke llvm_split_pair using (rawparts at i)
+        hold key as invoke llvm_temp_reg using (pair at 0)
+        hold val as invoke llvm_temp_reg using (pair at 1)
         invoke llvm_key_pair using key, kt
         hold ki as llvm_pair_i
         hold ks as llvm_pair_s
@@ -152,9 +153,36 @@ weave llvm_emit_map_make taking rec as Map of Text to Text
             when (invoke llvm_is_ref using vt)
                 invoke llvm_release using val
         finish choose
-        set i to i plus 2
+        set i to i plus 1
     finish repeat
     invoke llvm_bind_temp using dest, mp
+finish weave
+
+note{ llvm_split_pair: split a map literal entry "k to v" into [k, v]. }
+weave llvm_split_pair taking part as Text gives List of Text
+    vary out as empty List of Text
+    hold n as invoke length using part
+    vary i as 0
+    vary atd as 0 minus 1
+    repeat while i below n
+        choose
+            when (invoke at using part, i) is text{ }
+                choose
+                    when (invoke length using part) above (i plus 3) and (invoke type_substring using part, i, 4) is text{ to }
+                        set atd to i
+                        leave repeat
+                finish choose
+        finish choose
+        set i to i plus 1
+    finish repeat
+    choose
+        when atd at least 0
+            invoke append using out, (invoke type_substring using part, 0, atd)
+            invoke append using out, (invoke type_substring using part, atd plus 4, n minus (atd plus 4))
+        otherwise
+            invoke append using out, part
+    finish choose
+    give out
 finish weave
 
 note{ llvm_emit_list_at: dest = list.at(container, index). }

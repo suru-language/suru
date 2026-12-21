@@ -23,7 +23,7 @@ weave llvm_pre_scan_fn taking fname as Text
                     when invoke contains using ir_mod_param_types, key
                         set pty to invoke get using ir_mod_param_types, key
                 finish choose
-                invoke llvm_slot_reg using pname, pty
+                hold slotp1 as invoke llvm_slot_reg using pname, pty
             finish repeat
     finish choose
     choose
@@ -44,11 +44,11 @@ weave llvm_pre_scan_fn taking fname as Text
                                         when (invoke length using ty) is 0
                                             set ty to invoke instr_field using rec, text{dest_type}
                                     finish choose
-                                    invoke llvm_slot_reg using slot, ty
+                                    hold slotp2 as invoke llvm_slot_reg using slot, ty
                                 when op is text{collection.detach} or op is text{collection.release}
-                                    invoke llvm_slot_reg using (invoke instr_field using rec, text{slot}), (invoke instr_field using rec, text{ty})
+                                    hold slotp3 as invoke llvm_slot_reg using (invoke instr_field using rec, text{slot}), (invoke instr_field using rec, text{ty})
                                 when op is text{list.append} or op is text{list.replace} or op is text{list.remove} or op is text{map.insert} or op is text{map.replace} or op is text{map.remove} or op is text{set.add} or op is text{set.discard}
-                                    invoke llvm_slot_reg using (invoke instr_field using rec, text{slot}), (invoke instr_field using rec, text{a_type})
+                                    hold slotp4 as invoke llvm_slot_reg using (invoke instr_field using rec, text{slot}), (invoke instr_field using rec, text{a_type})
                             finish choose
                         finish repeat
                 finish choose
@@ -56,18 +56,24 @@ weave llvm_pre_scan_fn taking fname as Text
     finish choose
 finish weave
 
-note{ llvm_emit_signature: the LLVM function declaration line. }
+note{ llvm_emit_signature: the LLVM function declaration line. The IR entry }
+note{ function becomes main(i32, ptr) -> i32, matching the C backend. }
 weave llvm_emit_signature taking fname as Text
-    hold retll as invoke llvm_type_of using llvm_cur_ret
-    hold ptypes as invoke llvm_param_types_of using fname
-    vary ptext as empty List of Text
-    vary i as 0
-    repeat while i below (invoke length using ptypes)
-        hold lty as invoke llvm_type_of using (ptypes at i)
-        invoke append using ptext, (invoke join using lty, text{ %arg}, (invoke text_of using i))
-        set i to i plus 1
-    finish repeat
-    invoke llvm_emit using (invoke join using text{define }, retll, text{ @}, (invoke llvm_fn_ll_name using fname), text{(}, (invoke join_list using ptext), text{) \{})
+    choose
+        when fname is text{_suru_entry}
+            invoke llvm_emit using text{define i32 @main(i32 %arg0, ptr %arg1) \{}
+        otherwise
+            hold retll as invoke llvm_type_of using llvm_cur_ret
+            hold ptypes as invoke llvm_param_types_of using fname
+            vary ptext as empty List of Text
+            vary i as 0
+            repeat while i below (invoke length using ptypes)
+                hold lty as invoke llvm_type_of using (ptypes at i)
+                invoke append using ptext, (invoke join using lty, text{ %arg}, (invoke text_of using i))
+                set i to i plus 1
+            finish repeat
+            invoke llvm_emit using (invoke join using text{define }, retll, text{ @}, (invoke llvm_fn_ll_name using fname), text{(}, (invoke join_list using ptext), text{) \{})
+    finish choose
 finish weave
 
 note{ llvm_emit_function: emit one IR function as an LLVM function. }
@@ -99,10 +105,8 @@ weave llvm_emit_function taking fname as Text
                 set pi to pi plus 1
             finish repeat
     finish choose
-    invoke llvm_emit using text{entry:}
-    repeat each pline in llvm_preamble
-        invoke llvm_emit using pline
-    finish repeat
+    hold outer as llvm_lines
+    set llvm_lines to empty List of Text
     choose
         when invoke contains using ir_mod_order, fname
             hold order as invoke get using ir_mod_order, fname
@@ -121,5 +125,14 @@ weave llvm_emit_function taking fname as Text
                 finish choose
             finish repeat
     finish choose
-    invoke llvm_emit using text{}
+    hold body as llvm_lines
+    set llvm_lines to outer
+    invoke llvm_emit using text{entry:}
+    repeat each pline in llvm_preamble
+        invoke llvm_emit using pline
+    finish repeat
+    repeat each bline in body
+        invoke llvm_emit using bline
+    finish repeat
+    invoke llvm_emit using text{\}}
 finish weave

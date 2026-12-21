@@ -55,10 +55,10 @@ weave llvm_emit_preamble taking s as Text
     invoke append using llvm_preamble, s
 finish weave
 
-note{ llvm_new_reg: the next numbered SSA register name "vK". }
+note{ llvm_new_reg: the next numbered SSA register name "%vK". }
 weave llvm_new_reg gives Text
     set llvm_reg_n to llvm_reg_n plus 1
-    give invoke join using text{v}, (invoke text_of using llvm_reg_n)
+    give invoke join using text{%v}, (invoke text_of using llvm_reg_n)
 finish weave
 
 note{ llvm_temp_reg: the LLVM register text for a "%tN" temp, allocating a }

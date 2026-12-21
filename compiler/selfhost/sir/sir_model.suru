@@ -8,6 +8,7 @@ vary sir_defs as empty Map of Text to Bool
 vary sir_labels as empty Map of Text to Bool
 vary sir_in_block as false
 vary sir_pending_labels as empty List of Text
+vary sir_pending_calls as empty List of Text
 vary sir_cur_fn as text{}
 vary sir_cur_block as text{}
 vary ir_mod_source as text{}
@@ -22,6 +23,7 @@ weave sir_reset
     set sir_labels to empty Map of Text to Bool
     set sir_in_block to false
     set sir_pending_labels to empty List of Text
+    set sir_pending_calls to empty List of Text
     set sir_cur_fn to text{}
     set sir_cur_block to text{}
 finish weave

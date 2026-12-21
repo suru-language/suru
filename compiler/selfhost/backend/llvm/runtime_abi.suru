@@ -136,17 +136,144 @@ weave llvm_emit_guard taking gname as Text
     invoke llvm_emit using (invoke join using text{guok}, n, text{:})
 finish weave
 
+note{ llvm_rt_arg_types: LLVM argument types for a runtime function, in }
+note{ declaration order ("i64, ptr, i64" style, split on ", "). }
+weave llvm_rt_arg_types taking fname as Text gives List of Text
+    vary spec as text{}
+    choose
+        when fname is text{suru_show_int}
+            set spec to text{i64}
+        when fname is text{suru_show_text}
+            set spec to text{ptr}
+        when fname is text{suru_show_bool}
+            set spec to text{i1}
+        when fname is text{strcmp}
+            set spec to text{ptr, ptr}
+        when fname is text{suru_show_list}
+            set spec to text{ptr}
+        when fname is text{suru_list_int} or fname is text{suru_list_text} or fname is text{suru_list_bool}
+            set spec to text{i64, ptr}
+        when fname is text{suru_list_length}
+            set spec to text{ptr}
+        when fname is text{suru_list_at_int} or fname is text{suru_list_at_text} or fname is text{suru_list_at_bool} or fname is text{suru_list_at_ref}
+            set spec to text{ptr, i64, ptr, i64}
+        when fname is text{suru_retain} or fname is text{suru_release} or fname is text{suru_prepare_mutation}
+            set spec to text{ptr}
+        when fname is text{suru_runtime_init} or fname is text{suru_runtime_shutdown} or fname is text{suru_args_count}
+            set spec to text{}
+        when fname is text{suru_runtime_set_args}
+            set spec to text{i32, ptr}
+        when fname is text{suru_arg_text}
+            set spec to text{i64, ptr, i64}
+        when fname is text{suru_fail_with}
+            set spec to text{i64, ptr}
+        when fname is text{suru_file_exists} or fname is text{suru_map_length} or fname is text{suru_show_map} or fname is text{suru_set_length} or fname is text{suru_show_set} or fname is text{suru_text_length} or fname is text{suru_text_gather} or fname is text{suru_text_byte_length} or fname is text{suru_set_sorted} or fname is text{suru_map_sorted_keys}
+            set spec to text{ptr}
+        when fname is text{suru_map_empty}
+            set spec to text{i32, i32}
+        when fname is text{suru_set_empty}
+            set spec to text{i32}
+        when fname is text{suru_set_add_int} or fname is text{suru_set_add_bool} or fname is text{suru_set_discard_int} or fname is text{suru_set_discard_bool} or fname is text{suru_set_contains_int} or fname is text{suru_set_contains_bool}
+            set spec to text{ptr, i64}
+        when fname is text{suru_set_add_text} or fname is text{suru_set_add_ref} or fname is text{suru_set_discard_text} or fname is text{suru_set_discard_ref} or fname is text{suru_set_contains_text} or fname is text{suru_set_contains_ref} or fname is text{suru_set_union} or fname is text{suru_set_intersection} or fname is text{suru_set_difference} or fname is text{suru_text_join}
+            set spec to text{ptr, ptr}
+        when fname is text{suru_text_from_cstr}
+            set spec to text{ptr}
+        when fname is text{suru_set_at_int} or fname is text{suru_set_at_bool} or fname is text{suru_set_at_text} or fname is text{suru_set_at_ref}
+            set spec to text{ptr, i64, ptr, i64}
+        when fname is text{suru_text_of_int}
+            set spec to text{i64}
+        when fname is text{suru_text_of_bool}
+            set spec to text{i32}
+        when fname is text{suru_text_at} or fname is text{suru_text_char_at_byte}
+            set spec to text{ptr, i64, ptr, i64}
+        when fname is text{suru_text_read_file}
+            set spec to text{ptr, ptr, i64}
+        when fname is text{suru_text_advance}
+            set spec to text{ptr, i64}
+        when fname is text{suru_global_uninitialized}
+            set spec to text{ptr, ptr, i64}
+        when fname is text{suru_equal_ref}
+            set spec to text{i32, ptr, ptr}
+        when fname is text{suru_map_contains}
+            set spec to text{ptr, i64, ptr}
+        when fname is text{suru_map_get}
+            set spec to text{ptr, i64, ptr, ptr, ptr, ptr, i64}
+        when fname is text{suru_map_insert} or fname is text{suru_map_replace}
+            set spec to text{ptr, i64, ptr, i64, ptr, ptr, i64}
+        when fname is text{suru_map_key_at}
+            set spec to text{ptr, i64, ptr, ptr, ptr, i64}
+        when fname is text{suru_map_remove}
+            set spec to text{ptr, i64, ptr, ptr, i64}
+        when fname is text{suru_list_append_int} or fname is text{suru_list_append_bool}
+            set spec to text{ptr, i64}
+        when fname is text{suru_list_append_text} or fname is text{suru_list_append_ref}
+            set spec to text{ptr, ptr}
+        when fname is text{suru_list_replace_int} or fname is text{suru_list_replace_bool}
+            set spec to text{ptr, i64, i64, ptr, i64}
+        when fname is text{suru_list_replace_text} or fname is text{suru_list_replace_ref}
+            set spec to text{ptr, i64, ptr, ptr, i64}
+        when fname is text{suru_list_remove}
+            set spec to text{ptr, i64, ptr, i64}
+        when fname is text{suru_list_ref_kind}
+            set spec to text{i32, i64, ptr}
+        when fname is text{suru_char_code}
+            set spec to text{ptr, ptr, i64}
+    finish choose
+    give invoke vfy_split_args using spec
+finish weave
+
+note{ llvm_arg_text: one call argument, prefixed with its LLVM type unless }
+note{ the operand text already carries a type (a literal or "ptr @..."). }
+weave llvm_arg_text taking ty as Text, v as Text gives Text
+    choose
+        when (invoke length using v) above 0 and ((invoke at using v, 0) is text{%} or (invoke at using v, 0) is text{@})
+            give invoke join using ty, text{ }, v
+    finish choose
+    give v
+finish weave
+
+note{ llvm_raw_call: emit a call to an already-typed argument list. }
+weave llvm_raw_call taking retty as Text, fname as Text, targs as List of Text gives Text
+    hold r as invoke llvm_new_reg
+    invoke llvm_emit using (invoke join using text{  }, r, text{ = call }, retty, text{ @}, fname, text{(}, (invoke join_list using targs), text{)})
+    give r
+finish weave
+
+note{ llvm_raw_call_void: emit a void call to an already-typed argument list. }
+weave llvm_raw_call_void taking fname as Text, targs as List of Text
+    invoke llvm_emit using (invoke join using text{  call void @}, fname, text{(}, (invoke join_list using targs), text{)})
+finish weave
+
+note{ llvm_type_args: type-prefix a runtime call's operand list using the }
+note{ runtime signature table. }
+weave llvm_type_args taking fname as Text, args as List of Text gives List of Text
+    hold types as invoke llvm_rt_arg_types using fname
+    vary out as empty List of Text
+    vary i as 0
+    repeat while i below (invoke length using args)
+        vary ty as text{i64}
+        choose
+            when i below (invoke length using types)
+                set ty to types at i
+        finish choose
+        invoke append using out, (invoke llvm_arg_text using ty, (args at i))
+        set i to i plus 1
+    finish repeat
+    give out
+finish weave
+
 note{ llvm_rt_call: emit one runtime call with a result register. Returns the }
 note{ register text. }
 weave llvm_rt_call taking retty as Text, fname as Text, args as List of Text gives Text
-    hold r as invoke llvm_new_reg
-    invoke llvm_emit using (invoke join using text{  }, r, text{ = call }, retty, text{ @}, fname, text{(}, (invoke join_list using args), text{)})
-    give r
+    hold targs as invoke llvm_type_args using fname, args
+    give invoke llvm_raw_call using retty, fname, targs
 finish weave
 
 note{ llvm_rt_call_void: emit a void runtime call. }
 weave llvm_rt_call_void taking fname as Text, args as List of Text
-    invoke llvm_emit using (invoke join using text{  call void @}, fname, text{(}, (invoke join_list using args), text{)})
+    hold targs as invoke llvm_type_args using fname, args
+    invoke llvm_raw_call_void using fname, targs
 finish weave
 
 note{ llvm_retain / llvm_release: ownership calls. }
