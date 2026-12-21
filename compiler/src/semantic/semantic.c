@@ -837,6 +837,25 @@ static SuruType type_of_builtin(SemAnalyzer *sa, const AstNode *call,
         return want_value ? TYPE_BOOL : TYPE_NOTHING;
     }
 
+    /* char_code: Text -> Int (code point of the first character; -1 empty) */
+    if (strcmp(name, "char_code") == 0) {
+        if (n != 1) {
+            set_error(sa, call->line, call->column,
+                      "char_code expects 1 argument (a Text), got %d", n);
+            for (int i = 0; i < n; i++) (void)type_arg(sa, call, i);
+            return TYPE_ERROR;
+        }
+        SuruType ct = type_arg(sa, call, 0);
+        if (ct == TYPE_ERROR) return TYPE_ERROR;
+        if (suru_type_kind(ct) != SURU_TYPE_TEXT) {
+            set_error(sa, call->args[0]->line, call->args[0]->column,
+                      "char_code requires a Text argument (got %s)",
+                      suru_type_to_string(ct));
+            return TYPE_ERROR;
+        }
+        return want_value ? TYPE_INT : TYPE_NOTHING;
+    }
+
     return TYPE_NONE; /* not a builtin */
 }
 
