@@ -35,7 +35,7 @@ the whole compiler source to SIR and `suru sir-build` rebuilds it; B0/B1/B2
 SIR is byte-identical and B1/B2 executables are byte-identical, proving
 self-recompilation (`spec-0.10.md`).
 
-## Status (0.10.0; last release 0.9.0)
+## Status (0.10.0; last release 0.10.0)
 
 | Area | Status |
 |------|--------|
@@ -85,7 +85,7 @@ self-recompilation (`spec-0.10.md`).
 | 0.7.0 release | Released (`v0.7.0`) |
 | 0.8.0 release | Released (`v0.8.0`) |
 | 0.9.0 release | Released (`v0.9.0`) |
-| 0.10.0 release | Pending |
+| 0.10.0 release | Released (`v0.10.0`) |
 
 ## Building
 
