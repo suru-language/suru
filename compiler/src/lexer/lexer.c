@@ -80,6 +80,7 @@ static const Keyword KEYWORDS[] = {
     {"argument",   TOK_ARGUMENT},
     {"fail_with",  TOK_FAIL_WITH},
     {"file_exists", TOK_FILE_EXISTS},
+    {"char_code",   TOK_CHAR_CODE},
     {"append",     TOK_APPEND},
     {"insert",     TOK_INSERT},
     {"remove",     TOK_REMOVE},
