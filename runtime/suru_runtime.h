@@ -41,6 +41,7 @@ long long suru_args_count(void);
 SuruText *suru_arg_text(long long index, const char *file, long long line);
 void suru_fail_with(long long code, const SuruText *message);
 long long suru_file_exists(const SuruText *path);
+long long suru_char_code(const SuruText *t, const char *file, long long line);
 
 /* ---- reference management (Text/List/Map/Set) ---- */
 void suru_retain(SuruObject *object);

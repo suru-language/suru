@@ -1,0 +1,625 @@
+note{ SURU LLVM backend: list/set/map codegen. }
+note{ Ports the C backend's collection cases exactly (runtime calls, }
+note{ element-array allocas, entry-array and scratch allocas, ownership). }
+
+note{ llvm_entry_arr: an array alloca for the entry block prologue. }
+weave llvm_entry_arr taking elemty as Text, count as Int gives Text
+    hold r as invoke llvm_new_reg
+    invoke llvm_emit_preamble using (invoke join using text{  }, r, text{ = alloca }, elemty, text{, i64 }, (invoke text_of using count), text{, align 8})
+    give r
+finish weave
+
+note{ llvm_store_elem: store one list/set element into an entry array. }
+weave llvm_store_elem taking elemty as Text, arr as Text, idx as Int, v as Text
+    hold p as invoke llvm_new_reg
+    invoke llvm_emit using (invoke join using text{  }, p, text{ = getelementptr }, elemty, text{, ptr }, arr, text{, i64 }, (invoke text_of using idx))
+    invoke llvm_emit using (invoke join using text{  store }, elemty, text{ }, v, text{, ptr }, p, text{, align 8})
+finish weave
+
+note{ llvm_emit_list_make: dest = list of elements. }
+weave llvm_emit_list_make taking rec as Map of Text to Text
+    hold dest as invoke instr_field using rec, text{dest}
+    hold dty as invoke instr_field using rec, text{dest_type}
+    hold elem as invoke type_element using dty
+    hold args as invoke llvm_args_operands using rec
+    hold n as invoke length using args
+    vary elemty as text{i64}
+    choose
+        when (invoke llvm_is_ref using elem)
+            set elemty to text{ptr}
+    finish choose
+    hold arr as invoke llvm_entry_arr using elemty, n
+    vary i as 0
+    repeat while i below n
+        vary v as args at i
+        choose
+            when elem is text{Bool}
+                hold z as invoke llvm_new_reg
+                invoke llvm_emit using (invoke join using text{  }, z, text{ = zext i1 }, v, text{ to i64})
+                set v to z
+        finish choose
+        invoke llvm_store_elem using elemty, arr, i, v
+        set i to i plus 1
+    finish repeat
+    vary r as text{}
+    choose
+        when (invoke llvm_is_collection using elem)
+            hold k as invoke llvm_rt_kind_const using elem
+            vary a2 as empty List of Text
+            invoke append using a2, k
+            invoke append using a2, (invoke join using text{i64 }, (invoke text_of using n))
+            invoke append using a2, arr
+            set r to invoke llvm_rt_call using text{ptr}, text{suru_list_ref_kind}, a2
+            vary j as 0
+            repeat while j below n
+                invoke llvm_release using (args at j)
+                set j to j plus 1
+            finish repeat
+        otherwise
+            vary fn as text{suru_list_int}
+            choose
+                when elem is text{Text}
+                    set fn to text{suru_list_text}
+                when elem is text{Bool}
+                    set fn to text{suru_list_bool}
+            finish choose
+            vary a1 as empty List of Text
+            invoke append using a1, (invoke join using text{i64 }, (invoke text_of using n))
+            invoke append using a1, arr
+            set r to invoke llvm_rt_call using text{ptr}, fn, a1
+            choose
+                when (invoke llvm_is_ref using elem)
+                    vary j2 as 0
+                    repeat while j2 below n
+                        invoke llvm_release using (args at j2)
+                        set j2 to j2 plus 1
+                    finish repeat
+            finish choose
+    finish choose
+    invoke llvm_bind_temp using dest, r
+finish weave
+
+note{ llvm_emit_set_make: dest = set of elements. }
+weave llvm_emit_set_make taking rec as Map of Text to Text
+    hold dest as invoke instr_field using rec, text{dest}
+    hold dty as invoke instr_field using rec, text{dest_type}
+    hold elem as invoke type_element using dty
+    vary a0 as empty List of Text
+    invoke append using a0, (invoke llvm_rt_kind_const using elem)
+    hold setv as invoke llvm_rt_call using text{ptr}, text{suru_set_empty}, a0
+    hold args as invoke llvm_args_operands using rec
+    vary i as 0
+    repeat while i below (invoke length using args)
+        hold v as args at i
+        hold s as invoke llvm_as_rt_scalar using v, elem
+        vary fn as text{suru_set_add_int}
+        choose
+            when elem is text{Text}
+                set fn to text{suru_set_add_text}
+            when (invoke llvm_is_collection using elem)
+                set fn to text{suru_set_add_ref}
+            when elem is text{Bool}
+                set fn to text{suru_set_add_bool}
+        finish choose
+        vary a2 as empty List of Text
+        invoke append using a2, setv
+        invoke append using a2, s
+        invoke llvm_rt_call_void using fn, a2
+        choose
+            when (invoke llvm_is_ref using elem)
+                invoke llvm_release using v
+        finish choose
+        set i to i plus 1
+    finish repeat
+    invoke llvm_bind_temp using dest, setv
+finish weave
+
+note{ llvm_emit_map_make: dest = map built from "K to V" argument pairs. }
+weave llvm_emit_map_make taking rec as Map of Text to Text
+    hold dest as invoke instr_field using rec, text{dest}
+    hold dty as invoke instr_field using rec, text{dest_type}
+    hold kt as invoke type_key using dty
+    hold vt as invoke type_value using dty
+    vary a0 as empty List of Text
+    invoke append using a0, (invoke llvm_rt_kind_const using kt)
+    invoke append using a0, (invoke llvm_rt_kind_const using vt)
+    hold mp as invoke llvm_rt_call using text{ptr}, text{suru_map_empty}, a0
+    hold args as invoke llvm_args_operands using rec
+    vary i as 0
+    repeat while i below (invoke length using args)
+        hold key as args at i
+        hold val as args at (i plus 1)
+        invoke llvm_key_pair using key, kt
+        hold ki as llvm_pair_i
+        hold ks as llvm_pair_s
+        invoke llvm_value_pair using val, vt
+        hold vi as llvm_pair_i
+        hold vs as llvm_pair_s
+        vary a7 as empty List of Text
+        invoke append using a7, mp
+        invoke append using a7, ki
+        invoke append using a7, ks
+        invoke append using a7, vi
+        invoke append using a7, vs
+        invoke append using a7, (invoke llvm_srcfile_ref)
+        invoke append using a7, text{i64 0}
+        invoke llvm_rt_call_void using text{suru_map_insert}, a7
+        choose
+            when (invoke llvm_is_ref using kt)
+                invoke llvm_release using key
+        finish choose
+        choose
+            when (invoke llvm_is_ref using vt)
+                invoke llvm_release using val
+        finish choose
+        set i to i plus 2
+    finish repeat
+    invoke llvm_bind_temp using dest, mp
+finish weave
+
+note{ llvm_emit_list_at: dest = list.at(container, index). }
+weave llvm_emit_list_at taking rec as Map of Text to Text
+    hold dest as invoke instr_field using rec, text{dest}
+    hold dty as invoke instr_field using rec, text{dest_type}
+    hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+    hold b as invoke llvm_temp_reg using (invoke instr_field using rec, text{b})
+    vary a4 as empty List of Text
+    invoke append using a4, a
+    invoke append using a4, b
+    invoke append using a4, (invoke llvm_srcfile_ref)
+    invoke append using a4, text{i64 0}
+    vary fn as text{suru_list_at_int}
+    vary retty as text{i64}
+    choose
+        when dty is text{Text}
+            set fn to text{suru_list_at_text}
+            set retty to text{ptr}
+        when dty is text{Bool}
+            set fn to text{suru_list_at_bool}
+        when (invoke llvm_is_collection using dty)
+            set fn to text{suru_list_at_ref}
+            set retty to text{ptr}
+    finish choose
+    vary r as invoke llvm_rt_call using retty, fn, a4
+    invoke llvm_release using a
+    choose
+        when dty is text{Bool}
+            hold t as invoke llvm_new_reg
+            invoke llvm_emit using (invoke join using text{  }, t, text{ = trunc i64 }, r, text{ to i1})
+            set r to t
+    finish choose
+    invoke llvm_bind_temp using dest, r
+finish weave
+
+note{ llvm_emit_len: dest = collection/text length. }
+weave llvm_emit_len taking rec as Map of Text to Text
+    hold dest as invoke instr_field using rec, text{dest}
+    hold aty as invoke instr_field using rec, text{a_type}
+    hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+    vary fn as text{suru_list_length}
+    choose
+        when (invoke llvm_is_map using aty)
+            set fn to text{suru_map_length}
+        when (invoke llvm_is_set using aty)
+            set fn to text{suru_set_length}
+        when (invoke llvm_is_text using aty)
+            set fn to text{suru_text_length}
+    finish choose
+    vary a1 as empty List of Text
+    invoke append using a1, a
+    hold r as invoke llvm_rt_call using text{i64}, fn, a1
+    invoke llvm_release using a
+    invoke llvm_bind_temp using dest, r
+finish weave
+
+note{ llvm_emit_set_contains: dest = set.contains(set, elem). }
+weave llvm_emit_set_contains taking rec as Map of Text to Text
+    hold dest as invoke instr_field using rec, text{dest}
+    hold aty as invoke instr_field using rec, text{a_type}
+    hold elem as invoke type_element using aty
+    hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+    hold b as invoke llvm_temp_reg using (invoke instr_field using rec, text{b})
+    hold s as invoke llvm_as_rt_scalar using b, elem
+    vary fn as text{suru_set_contains_int}
+    choose
+        when elem is text{Text}
+            set fn to text{suru_set_contains_text}
+        when (invoke llvm_is_collection using elem)
+            set fn to text{suru_set_contains_ref}
+        when elem is text{Bool}
+            set fn to text{suru_set_contains_bool}
+    finish choose
+    vary a2 as empty List of Text
+    invoke append using a2, a
+    invoke append using a2, s
+    hold r as invoke llvm_rt_call using text{i64}, fn, a2
+    choose
+        when (invoke llvm_is_ref using elem)
+            invoke llvm_release using b
+    finish choose
+    invoke llvm_release using a
+    hold t as invoke llvm_new_reg
+    invoke llvm_emit using (invoke join using text{  }, t, text{ = trunc i64 }, r, text{ to i1})
+    invoke llvm_bind_temp using dest, t
+finish weave
+
+note{ llvm_emit_set_at: dest = set.at(set, index). }
+weave llvm_emit_set_at taking rec as Map of Text to Text
+    hold dest as invoke instr_field using rec, text{dest}
+    hold aty as invoke instr_field using rec, text{a_type}
+    hold elem as invoke type_element using aty
+    hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+    hold b as invoke llvm_temp_reg using (invoke instr_field using rec, text{b})
+    vary a4 as empty List of Text
+    invoke append using a4, a
+    invoke append using a4, b
+    invoke append using a4, (invoke llvm_srcfile_ref)
+    invoke append using a4, text{i64 0}
+    vary fn as text{suru_set_at_int}
+    vary retty as text{i64}
+    choose
+        when elem is text{Text}
+            set fn to text{suru_set_at_text}
+            set retty to text{ptr}
+        when (invoke llvm_is_collection using elem)
+            set fn to text{suru_set_at_ref}
+            set retty to text{ptr}
+        when elem is text{Bool}
+            set fn to text{suru_set_at_bool}
+    finish choose
+    vary r as invoke llvm_rt_call using retty, fn, a4
+    invoke llvm_release using a
+    choose
+        when elem is text{Bool}
+            hold t as invoke llvm_new_reg
+            invoke llvm_emit using (invoke join using text{  }, t, text{ = trunc i64 }, r, text{ to i1})
+            set r to t
+    finish choose
+    invoke llvm_bind_temp using dest, r
+finish weave
+
+note{ llvm_emit_set_algebra: dest = set union/intersection/difference. }
+weave llvm_emit_set_algebra taking rec as Map of Text to Text, opname as Text
+    hold dest as invoke instr_field using rec, text{dest}
+    hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+    hold b as invoke llvm_temp_reg using (invoke instr_field using rec, text{b})
+    vary fn as text{suru_set_union}
+    choose
+        when opname is text{set.intersection}
+            set fn to text{suru_set_intersection}
+        when opname is text{set.difference}
+            set fn to text{suru_set_difference}
+    finish choose
+    vary a2 as empty List of Text
+    invoke append using a2, a
+    invoke append using a2, b
+    hold r as invoke llvm_rt_call using text{ptr}, fn, a2
+    invoke llvm_release using a
+    invoke llvm_release using b
+    invoke llvm_bind_temp using dest, r
+finish weave
+
+note{ llvm_emit_map_contains: dest = map.contains(map, key). }
+weave llvm_emit_map_contains taking rec as Map of Text to Text
+    hold dest as invoke instr_field using rec, text{dest}
+    hold aty as invoke instr_field using rec, text{a_type}
+    hold kt as invoke type_key using aty
+    hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+    hold b as invoke llvm_temp_reg using (invoke instr_field using rec, text{b})
+    invoke llvm_key_pair using b, kt
+    hold ki as llvm_pair_i
+    hold ks as llvm_pair_s
+    vary a3 as empty List of Text
+    invoke append using a3, a
+    invoke append using a3, ki
+    invoke append using a3, ks
+    hold r as invoke llvm_rt_call using text{i64}, text{suru_map_contains}, a3
+    choose
+        when (invoke llvm_is_ref using kt)
+            invoke llvm_release using b
+    finish choose
+    invoke llvm_release using a
+    hold t as invoke llvm_new_reg
+    invoke llvm_emit using (invoke join using text{  }, t, text{ = trunc i64 }, r, text{ to i1})
+    invoke llvm_bind_temp using dest, t
+finish weave
+
+note{ llvm_emit_map_get: dest = map.get(map, key). }
+weave llvm_emit_map_get taking rec as Map of Text to Text
+    hold dest as invoke instr_field using rec, text{dest}
+    hold aty as invoke instr_field using rec, text{a_type}
+    hold dty as invoke instr_field using rec, text{dest_type}
+    hold kt as invoke type_key using aty
+    hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+    hold b as invoke llvm_temp_reg using (invoke instr_field using rec, text{b})
+    invoke llvm_key_pair using b, kt
+    hold ki as llvm_pair_i
+    hold ks as llvm_pair_s
+    set llvm_scratch_n to llvm_scratch_n plus 1
+    hold si as invoke join using text{mgeti.}, (invoke text_of using llvm_scratch_n)
+    hold ss as invoke join using text{mgets.}, (invoke text_of using llvm_scratch_n)
+    hold si_reg as invoke llvm_slot_reg using si, text{Int}
+    hold ss_reg as invoke llvm_slot_reg using ss, text{Text}
+    vary a7 as empty List of Text
+    invoke append using a7, a
+    invoke append using a7, ki
+    invoke append using a7, ks
+    invoke append using a7, si_reg
+    invoke append using a7, ss_reg
+    invoke append using a7, (invoke llvm_srcfile_ref)
+    invoke append using a7, text{i64 0}
+    invoke llvm_rt_call_void using text{suru_map_get}, a7
+    vary r as text{}
+    choose
+        when (invoke llvm_is_ref using dty)
+            hold r1 as invoke llvm_new_reg
+            invoke llvm_emit using (invoke join using text{  }, r1, text{ = load ptr, ptr }, ss_reg, text{, align 8})
+            set r to r1
+        otherwise
+            hold r2 as invoke llvm_new_reg
+            invoke llvm_emit using (invoke join using text{  }, r2, text{ = load i64, ptr }, si_reg, text{, align 8})
+            set r to r2
+            choose
+                when dty is text{Bool}
+                    hold t as invoke llvm_new_reg
+                    invoke llvm_emit using (invoke join using text{  }, t, text{ = trunc i64 }, r, text{ to i1})
+                    set r to t
+            finish choose
+    finish choose
+    choose
+        when (invoke llvm_is_ref using kt)
+            invoke llvm_release using b
+    finish choose
+    invoke llvm_release using a
+    invoke llvm_bind_temp using dest, r
+finish weave
+
+note{ llvm_emit_map_key_at: dest = map.key_at(map, index). }
+weave llvm_emit_map_key_at taking rec as Map of Text to Text
+    hold dest as invoke instr_field using rec, text{dest}
+    hold dty as invoke instr_field using rec, text{dest_type}
+    hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+    hold b as invoke llvm_temp_reg using (invoke instr_field using rec, text{b})
+    set llvm_scratch_n to llvm_scratch_n plus 1
+    hold si as invoke join using text{mkgi.}, (invoke text_of using llvm_scratch_n)
+    hold ss as invoke join using text{mkgs.}, (invoke text_of using llvm_scratch_n)
+    hold si_reg as invoke llvm_slot_reg using si, text{Int}
+    hold ss_reg as invoke llvm_slot_reg using ss, text{Text}
+    vary a6 as empty List of Text
+    invoke append using a6, a
+    invoke append using a6, b
+    invoke append using a6, si_reg
+    invoke append using a6, ss_reg
+    invoke append using a6, (invoke llvm_srcfile_ref)
+    invoke append using a6, text{i64 0}
+    invoke llvm_rt_call_void using text{suru_map_key_at}, a6
+    vary r as text{}
+    choose
+        when (invoke llvm_is_ref using dty)
+            hold r1 as invoke llvm_new_reg
+            invoke llvm_emit using (invoke join using text{  }, r1, text{ = load ptr, ptr }, ss_reg, text{, align 8})
+            set r to r1
+        otherwise
+            hold r2 as invoke llvm_new_reg
+            invoke llvm_emit using (invoke join using text{  }, r2, text{ = load i64, ptr }, si_reg, text{, align 8})
+            set r to r2
+            choose
+                when dty is text{Bool}
+                    hold t as invoke llvm_new_reg
+                    invoke llvm_emit using (invoke join using text{  }, t, text{ = trunc i64 }, r, text{ to i1})
+                    set r to t
+            finish choose
+    finish choose
+    invoke llvm_release using a
+    invoke llvm_bind_temp using dest, r
+finish weave
+
+note{ llvm_mut_slot_load: load the container from a mutation slot. }
+weave llvm_mut_slot_load taking rec as Map of Text to Text gives Text
+    hold slot as invoke instr_field using rec, text{slot}
+    hold aty as invoke instr_field using rec, text{a_type}
+    hold ptr as invoke llvm_slot_reg using slot, aty
+    hold r as invoke llvm_new_reg
+    invoke llvm_emit using (invoke join using text{  }, r, text{ = load ptr, ptr }, ptr, text{, align 8})
+    give r
+finish weave
+
+note{ llvm_emit_list_append: list.append into a variable slot. }
+weave llvm_emit_list_append taking rec as Map of Text to Text
+    hold aty as invoke instr_field using rec, text{a_type}
+    hold elem as invoke type_element using aty
+    hold listv as invoke llvm_mut_slot_load using rec
+    hold args as invoke llvm_args_operands using rec
+    hold v as args at 0
+    hold s as invoke llvm_as_rt_scalar using v, elem
+    vary fn as text{suru_list_append_int}
+    choose
+        when elem is text{Text}
+            set fn to text{suru_list_append_text}
+        when (invoke llvm_is_collection using elem)
+            set fn to text{suru_list_append_ref}
+        when elem is text{Bool}
+            set fn to text{suru_list_append_bool}
+    finish choose
+    vary a2 as empty List of Text
+    invoke append using a2, listv
+    invoke append using a2, s
+    invoke llvm_rt_call_void using fn, a2
+    choose
+        when (invoke llvm_is_ref using elem)
+            invoke llvm_release using v
+    finish choose
+finish weave
+
+note{ llvm_emit_list_replace: list.replace(slot, index, value). }
+weave llvm_emit_list_replace taking rec as Map of Text to Text
+    hold aty as invoke instr_field using rec, text{a_type}
+    hold elem as invoke type_element using aty
+    hold listv as invoke llvm_mut_slot_load using rec
+    hold args as invoke llvm_args_operands using rec
+    hold idx as args at 0
+    hold v as args at 1
+    hold s as invoke llvm_as_rt_scalar using v, elem
+    vary fn as text{suru_list_replace_int}
+    choose
+        when elem is text{Text}
+            set fn to text{suru_list_replace_text}
+        when (invoke llvm_is_collection using elem)
+            set fn to text{suru_list_replace_ref}
+        when elem is text{Bool}
+            set fn to text{suru_list_replace_bool}
+    finish choose
+    vary a5 as empty List of Text
+    invoke append using a5, listv
+    invoke append using a5, idx
+    invoke append using a5, s
+    invoke append using a5, (invoke llvm_srcfile_ref)
+    invoke append using a5, text{i64 0}
+    invoke llvm_rt_call_void using fn, a5
+    choose
+        when (invoke llvm_is_ref using elem)
+            invoke llvm_release using v
+    finish choose
+finish weave
+
+note{ llvm_emit_list_remove: list.remove(slot, index). }
+weave llvm_emit_list_remove taking rec as Map of Text to Text
+    hold listv as invoke llvm_mut_slot_load using rec
+    hold args as invoke llvm_args_operands using rec
+    hold idx as args at 0
+    vary a4 as empty List of Text
+    invoke append using a4, listv
+    invoke append using a4, idx
+    invoke append using a4, (invoke llvm_srcfile_ref)
+    invoke append using a4, text{i64 0}
+    invoke llvm_rt_call_void using text{suru_list_remove}, a4
+finish weave
+
+note{ llvm_emit_map_mutate: map.insert/map.replace(slot, key, value). }
+weave llvm_emit_map_mutate taking rec as Map of Text to Text, opname as Text
+    hold aty as invoke instr_field using rec, text{a_type}
+    hold kt as invoke type_key using aty
+    hold vt as invoke type_value using aty
+    hold mapv as invoke llvm_mut_slot_load using rec
+    hold args as invoke llvm_args_operands using rec
+    hold key as args at 0
+    hold val as args at 1
+    invoke llvm_key_pair using key, kt
+    hold ki as llvm_pair_i
+    hold ks as llvm_pair_s
+    invoke llvm_value_pair using val, vt
+    hold vi as llvm_pair_i
+    hold vs as llvm_pair_s
+    vary fn as text{suru_map_insert}
+    choose
+        when opname is text{map.replace}
+            set fn to text{suru_map_replace}
+    finish choose
+    vary a7 as empty List of Text
+    invoke append using a7, mapv
+    invoke append using a7, ki
+    invoke append using a7, ks
+    invoke append using a7, vi
+    invoke append using a7, vs
+    invoke append using a7, (invoke llvm_srcfile_ref)
+    invoke append using a7, text{i64 0}
+    invoke llvm_rt_call_void using fn, a7
+    choose
+        when (invoke llvm_is_ref using kt)
+            invoke llvm_release using key
+    finish choose
+    choose
+        when (invoke llvm_is_ref using vt)
+            invoke llvm_release using val
+    finish choose
+finish weave
+
+note{ llvm_emit_map_remove: map.remove(slot, key). }
+weave llvm_emit_map_remove taking rec as Map of Text to Text
+    hold aty as invoke instr_field using rec, text{a_type}
+    hold kt as invoke type_key using aty
+    hold mapv as invoke llvm_mut_slot_load using rec
+    hold args as invoke llvm_args_operands using rec
+    hold key as args at 0
+    invoke llvm_key_pair using key, kt
+    hold ki as llvm_pair_i
+    hold ks as llvm_pair_s
+    vary a5 as empty List of Text
+    invoke append using a5, mapv
+    invoke append using a5, ki
+    invoke append using a5, ks
+    invoke append using a5, (invoke llvm_srcfile_ref)
+    invoke append using a5, text{i64 0}
+    invoke llvm_rt_call_void using text{suru_map_remove}, a5
+    choose
+        when (invoke llvm_is_ref using kt)
+            invoke llvm_release using key
+    finish choose
+finish weave
+
+note{ llvm_emit_set_mutate: set.add/set.discard(slot, elem). }
+weave llvm_emit_set_mutate taking rec as Map of Text to Text, opname as Text
+    hold aty as invoke instr_field using rec, text{a_type}
+    hold elem as invoke type_element using aty
+    hold setv as invoke llvm_mut_slot_load using rec
+    hold args as invoke llvm_args_operands using rec
+    hold v as args at 0
+    hold s as invoke llvm_as_rt_scalar using v, elem
+    vary fn as text{suru_set_add_int}
+    choose
+        when opname is text{set.discard}
+            set fn to text{suru_set_discard_int}
+    finish choose
+    choose
+        when elem is text{Text}
+            choose
+                when opname is text{set.discard}
+                    set fn to text{suru_set_discard_text}
+                otherwise
+                    set fn to text{suru_set_add_text}
+            finish choose
+        when (invoke llvm_is_collection using elem)
+            choose
+                when opname is text{set.discard}
+                    set fn to text{suru_set_discard_ref}
+                otherwise
+                    set fn to text{suru_set_add_ref}
+            finish choose
+        when elem is text{Bool}
+            choose
+                when opname is text{set.discard}
+                    set fn to text{suru_set_discard_bool}
+                otherwise
+                    set fn to text{suru_set_add_bool}
+            finish choose
+    finish choose
+    vary a2 as empty List of Text
+    invoke append using a2, setv
+    invoke append using a2, s
+    invoke llvm_rt_call_void using fn, a2
+    choose
+        when (invoke llvm_is_ref using elem)
+            invoke llvm_release using v
+    finish choose
+finish weave
+
+note{ llvm_emit_detach: collection.detach(slot). }
+weave llvm_emit_detach taking rec as Map of Text to Text
+    hold slot as invoke instr_field using rec, text{slot}
+    hold ty as invoke instr_field using rec, text{ty}
+    hold ptr as invoke llvm_slot_reg using slot, ty
+    vary a1 as empty List of Text
+    invoke append using a1, ptr
+    invoke llvm_rt_call_void using text{suru_prepare_mutation}, a1
+finish weave
+
+note{ llvm_emit_coll_release: collection.release(slot). }
+weave llvm_emit_coll_release taking rec as Map of Text to Text
+    hold slot as invoke instr_field using rec, text{slot}
+    hold ty as invoke instr_field using rec, text{ty}
+    hold ptr as invoke llvm_slot_reg using slot, ty
+    hold old as invoke llvm_new_reg
+    invoke llvm_emit using (invoke join using text{  }, old, text{ = load ptr, ptr }, ptr, text{, align 8})
+    invoke llvm_release using old
+    invoke llvm_emit using (invoke join using text{  store ptr null, ptr }, ptr, text{, align 8})
+finish weave

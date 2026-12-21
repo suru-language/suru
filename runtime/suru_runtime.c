@@ -472,6 +472,32 @@ long long suru_file_exists(const SuruText *path) {
     return 1;
 }
 
+/* Code point of the first character of t, or -1 when empty. */
+long long suru_char_code(const SuruText *t, const char *file, long long line) {
+    if (!t) runtime_error(file, line, "char_code on a null text");
+    if (t->u.text.len == 0) return -1;
+    const unsigned char *s = (const unsigned char *)t->u.text.bytes;
+    size_t remaining = t->u.text.len;
+    unsigned char c = s[0];
+    if (c < 0x80) return (long long)c;
+    size_t n;
+    unsigned int cp;
+    if ((c & 0xE0) == 0xC0) { n = 2; cp = c & 0x1F; }
+    else if ((c & 0xF0) == 0xE0) { n = 3; cp = c & 0x0F; }
+    else if ((c & 0xF8) == 0xF0) { n = 4; cp = c & 0x07; }
+    else return -1;
+    if (n > remaining) return -1;
+    for (size_t i = 1; i < n; i++) {
+        if ((s[i] & 0xC0) != 0x80) return -1;
+        cp = (cp << 6) | (s[i] & 0x3F);
+    }
+    if ((n == 2 && cp < 0x80) || (n == 3 && cp < 0x800) ||
+        (n == 4 && cp < 0x10000)) return -1;      /* overlong */
+    if (cp >= 0xD800 && cp <= 0xDFFF) return -1;  /* surrogate */
+    if (cp > 0x10FFFF) return -1;
+    return (long long)cp;
+}
+
 SuruText *suru_text_at(const SuruText *t, long long index,
                        const char *file, long long line) {
     if (!t) runtime_error(file, line, "at on a null text");

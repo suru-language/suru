@@ -41,6 +41,8 @@ weave builtin_type taking name as Text gives Text
             give text{Text}
         when name is text{file_exists}
             give text{Bool}
+        when name is text{char_code}
+            give text{Int}
     finish choose
     give text{}
 finish weave
@@ -787,7 +789,7 @@ finish weave
 
 
 weave is_builtin taking name as Text gives Bool
-    give name is text{length} or name is text{get} or name is text{join} or name is text{text_of} or name is text{at} or name is text{gather} or name is text{sorted} or name is text{sorted_keys} or name is text{union} or name is text{intersection} or name is text{difference} or name is text{contains} or name is text{read_text} or name is text{argument_count} or name is text{argument} or name is text{fail_with} or name is text{file_exists}
+    give name is text{length} or name is text{get} or name is text{join} or name is text{text_of} or name is text{at} or name is text{gather} or name is text{sorted} or name is text{sorted_keys} or name is text{union} or name is text{intersection} or name is text{difference} or name is text{contains} or name is text{read_text} or name is text{argument_count} or name is text{argument} or name is text{fail_with} or name is text{file_exists} or name is text{char_code}
 finish weave
 
 note{ lower_builtin: emit the canonical op for a builtin call expression. }
@@ -1041,6 +1043,17 @@ weave lower_builtin taking id as Int, name as Text
             set ir_rt to t
             set ir_rkind to text{temp}
             set ir_rtype to text{Bool}
+        when name is text{char_code}
+            invoke lower_expr using (kids at 0)
+            hold aty2 as ir_rtype
+            hold a2 as invoke materialize_expr
+            hold t2 as invoke new_temp
+            vary rec2 as invoke instr_unary using text{text.char_code}, (invoke temp_text using a2)
+            set rec2 to invoke instr_types using rec2, aty2, text{}, text{Int}
+            invoke emit using (invoke instr_with_dest using rec2, (invoke temp_text using t2))
+            set ir_rt to t2
+            set ir_rkind to text{temp}
+            set ir_rtype to text{Int}
     finish choose
 finish weave
 

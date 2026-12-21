@@ -514,6 +514,18 @@ weave type_of_builtin taking call as Int, want_value as Bool gives Text
                     finish choose
                     set out to text{Bool}
             finish choose
+        when name is text{char_code}
+            choose
+                when not (n is 1)
+                    invoke sem_fail using text{call_arity}
+                otherwise
+                    hold qt as invoke arg_type using call, 0
+                    choose
+                        when not (invoke type_is_error using qt) and not (invoke type_is_text using qt)
+                            invoke sem_fail using text{argument_type}
+                    finish choose
+                    set out to text{Int}
+            finish choose
     finish choose
 
     choose

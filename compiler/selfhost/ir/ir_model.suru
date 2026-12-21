@@ -418,7 +418,7 @@ weave render_instr taking rec as Map of Text to Text gives Text
             set out to invoke join using out, dest, text{ = args.count}
         when op is text{args.arg}
             set out to invoke join using out, dest, text{ = args.arg }, a
-        when op is text{text.gather} or op is text{text.read} or op is text{set.sorted} or op is text{map.sorted_keys} or op is text{file.exists}
+        when op is text{text.gather} or op is text{text.read} or op is text{set.sorted} or op is text{map.sorted_keys} or op is text{file.exists} or op is text{text.char_code}
             set out to invoke join using out, dest, text{ = }, op, text{ }, a
         when op is text{collection.release}
             set out to invoke join using out, text{collection.release }, (invoke instr_field using rec, text{slot}), text{ (}, ty, text{)}

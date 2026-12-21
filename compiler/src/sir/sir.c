@@ -204,6 +204,7 @@ static int sir_known_op(const char *op) {
         "set.sorted", "map.sorted_keys", "map.key_at", "text.join",
         "text.of", "text.byte_len", "text.char_at_byte", "text.advance",
         "args.count", "args.arg", "fail_with", "file.exists", "global.load",
+        "text.char_code",
         "global.init", "global.store", "collection.detach",
         "collection.release", "br", "br_cond", "ret", "unreachable",
         NULL
@@ -259,6 +260,7 @@ static IrOp sir_op_of(const char *op) {
     if (strcmp(op, "args.arg") == 0) return IR_ARG;
     if (strcmp(op, "fail_with") == 0) return IR_FAIL_WITH;
     if (strcmp(op, "file.exists") == 0) return IR_FILE_EXISTS;
+    if (strcmp(op, "text.char_code") == 0) return IR_TEXT_CHAR_CODE;
     if (strcmp(op, "global.load") == 0) return IR_GLOBAL_LOAD;
     if (strcmp(op, "global.init") == 0) return IR_GLOBAL_INIT;
     if (strcmp(op, "global.store") == 0) return IR_GLOBAL_STORE;

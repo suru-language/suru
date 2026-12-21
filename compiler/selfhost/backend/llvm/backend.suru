@@ -1,0 +1,64 @@
+note{ SURU LLVM backend: module driver. }
+
+note{ llvm_fn_list: declared IR functions then _suru_entry. }
+weave llvm_fn_list gives List of Text
+    vary out as empty List of Text
+    repeat each fname in ir_mod_fns
+        choose
+            when fname differs from text{_suru_entry}
+                invoke append using out, fname
+        finish choose
+    finish repeat
+    choose
+        when invoke contains using ir_mod_ret, text{_suru_entry}
+            invoke append using out, text{_suru_entry}
+    finish choose
+    give out
+finish weave
+
+note{ llvm_collect_strings: register srcfile, every const.text payload, and }
+note{ every global name so @.str.K indexes are assigned deterministically }
+note{ and the constants can be emitted at the top of the module. }
+weave llvm_collect_strings
+    invoke llvm_str_index using llvm_srcfile
+    repeat each fname in invoke llvm_fn_list
+        choose
+            when invoke contains using ir_mod_order, fname
+                hold order as invoke get using ir_mod_order, fname
+                repeat each label in order
+                    hold key as invoke join using fname, text{|}, label
+                    choose
+                        when invoke contains using ir_mod_blocks, key
+                            hold instrs as invoke get using ir_mod_blocks, key
+                            repeat each rec in instrs
+                                hold op as invoke instr_field using rec, text{op}
+                                choose
+                                    when op is text{const.text}
+                                        invoke llvm_str_index using (invoke instr_field using rec, text{imm})
+                                    when op is text{global.load} or op is text{global.init} or op is text{global.store}
+                                        invoke llvm_str_index using (invoke llvm_global_name_of using (invoke instr_field using rec, text{slot}))
+                                finish choose
+                            finish repeat
+                    finish choose
+                finish repeat
+        finish choose
+    finish repeat
+finish weave
+
+note{ emit_llvm: generate the full LLVM IR module text and print it. The }
+note{ ir_mod_* snapshot must already be verified (and optimized for -O1). }
+weave emit_llvm taking source as Text
+    invoke llvm_reset
+    set llvm_srcfile to source
+    invoke llvm_collect_strings
+    invoke llvm_emit_header
+    invoke llvm_emit_rt_decls
+    invoke llvm_emit_str_consts
+    invoke llvm_emit_globals
+    repeat each fname in invoke llvm_fn_list
+        invoke llvm_emit_function using fname
+    finish repeat
+    repeat each line in llvm_lines
+        show line
+    finish repeat
+finish weave

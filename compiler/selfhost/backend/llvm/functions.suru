@@ -1,0 +1,125 @@
+note{ SURU LLVM backend: function skeleton and block emission. }
+
+note{ llvm_ret_type_of: the return type of an IR function. }
+weave llvm_ret_type_of taking fname as Text gives Text
+    choose
+        when invoke contains using ir_mod_ret, fname
+            give invoke get using ir_mod_ret, fname
+    finish choose
+    give text{Nothing}
+finish weave
+
+note{ llvm_pre_scan_fn: register every variable-slot alloca of a function }
+note{ (params plus every load/store/mutation/detach/release target) into the }
+note{ entry preamble, so all allocas live in the entry block. }
+weave llvm_pre_scan_fn taking fname as Text
+    choose
+        when invoke contains using ir_mod_param_order, fname
+            hold porder as invoke get using ir_mod_param_order, fname
+            repeat each pname in porder
+                hold key as invoke join using fname, text{|}, pname
+                vary pty as text{Int}
+                choose
+                    when invoke contains using ir_mod_param_types, key
+                        set pty to invoke get using ir_mod_param_types, key
+                finish choose
+                invoke llvm_slot_reg using pname, pty
+            finish repeat
+    finish choose
+    choose
+        when invoke contains using ir_mod_order, fname
+            hold order as invoke get using ir_mod_order, fname
+            repeat each label in order
+                hold key as invoke join using fname, text{|}, label
+                choose
+                    when invoke contains using ir_mod_blocks, key
+                        hold instrs as invoke get using ir_mod_blocks, key
+                        repeat each rec in instrs
+                            hold op as invoke instr_field using rec, text{op}
+                            choose
+                                when op is text{load} or op is text{store}
+                                    hold slot as invoke instr_field using rec, text{slot}
+                                    vary ty as invoke instr_field using rec, text{a_type}
+                                    choose
+                                        when (invoke length using ty) is 0
+                                            set ty to invoke instr_field using rec, text{dest_type}
+                                    finish choose
+                                    invoke llvm_slot_reg using slot, ty
+                                when op is text{collection.detach} or op is text{collection.release}
+                                    invoke llvm_slot_reg using (invoke instr_field using rec, text{slot}), (invoke instr_field using rec, text{ty})
+                                when op is text{list.append} or op is text{list.replace} or op is text{list.remove} or op is text{map.insert} or op is text{map.replace} or op is text{map.remove} or op is text{set.add} or op is text{set.discard}
+                                    invoke llvm_slot_reg using (invoke instr_field using rec, text{slot}), (invoke instr_field using rec, text{a_type})
+                            finish choose
+                        finish repeat
+                finish choose
+            finish repeat
+    finish choose
+finish weave
+
+note{ llvm_emit_signature: the LLVM function declaration line. }
+weave llvm_emit_signature taking fname as Text
+    hold retll as invoke llvm_type_of using llvm_cur_ret
+    hold ptypes as invoke llvm_param_types_of using fname
+    vary ptext as empty List of Text
+    vary i as 0
+    repeat while i below (invoke length using ptypes)
+        hold lty as invoke llvm_type_of using (ptypes at i)
+        invoke append using ptext, (invoke join using lty, text{ %arg}, (invoke text_of using i))
+        set i to i plus 1
+    finish repeat
+    invoke llvm_emit using (invoke join using text{define }, retll, text{ @}, (invoke llvm_fn_ll_name using fname), text{(}, (invoke join_list using ptext), text{) \{})
+finish weave
+
+note{ llvm_emit_function: emit one IR function as an LLVM function. }
+weave llvm_emit_function taking fname as Text
+    invoke llvm_fn_reset
+    set llvm_cur_fn to fname
+    set llvm_cur_ret to invoke llvm_ret_type_of using fname
+    set llvm_cur_main to fname is text{_suru_entry}
+    invoke llvm_emit_signature using fname
+    invoke llvm_pre_scan_fn using fname
+    choose
+        when llvm_cur_main
+            invoke llvm_emit_preamble using text{  call void @suru_runtime_init()}
+            invoke llvm_emit_preamble using text{  call void @suru_runtime_set_args(i32 %arg0, ptr %arg1)}
+    finish choose
+    choose
+        when invoke contains using ir_mod_param_order, fname
+            hold porder as invoke get using ir_mod_param_order, fname
+            vary pi as 0
+            repeat each pname in porder
+                hold key as invoke join using fname, text{|}, pname
+                vary pty as text{Int}
+                choose
+                    when invoke contains using ir_mod_param_types, key
+                        set pty to invoke get using ir_mod_param_types, key
+                finish choose
+                hold ptr as invoke llvm_slot_reg using pname, pty
+                invoke llvm_emit_preamble using (invoke join using text{  store }, (invoke llvm_type_of using pty), text{ %arg}, (invoke text_of using pi), text{, ptr }, ptr, text{, align 8})
+                set pi to pi plus 1
+            finish repeat
+    finish choose
+    invoke llvm_emit using text{entry:}
+    repeat each pline in llvm_preamble
+        invoke llvm_emit using pline
+    finish repeat
+    choose
+        when invoke contains using ir_mod_order, fname
+            hold order as invoke get using ir_mod_order, fname
+            repeat each label in order
+                choose
+                    when label differs from text{entry}
+                        invoke llvm_emit using (invoke join using label, text{:})
+                finish choose
+                hold key as invoke join using fname, text{|}, label
+                choose
+                    when invoke contains using ir_mod_blocks, key
+                        hold instrs as invoke get using ir_mod_blocks, key
+                        repeat each rec in instrs
+                            invoke llvm_emit_instr using rec
+                        finish repeat
+                finish choose
+            finish repeat
+    finish choose
+    invoke llvm_emit using text{}
+finish weave

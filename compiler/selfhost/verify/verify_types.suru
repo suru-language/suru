@@ -295,6 +295,15 @@ weave check_instr_types taking rec as Map of Text to Text
                 when (invoke length using dty) above 0 and dty differs from text{Bool}
                     invoke vfy_fail using vfy_type_mismatch
             finish choose
+        when op is text{text.char_code}
+            choose
+                when (invoke length using aty) above 0 and aty differs from text{Text}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
+            choose
+                when (invoke length using dty) above 0 and dty differs from text{Int}
+                    invoke vfy_fail using vfy_type_mismatch
+            finish choose
         when op is text{text.join}
             choose
                 when (invoke length using aty) above 0 and aty differs from text{Text}

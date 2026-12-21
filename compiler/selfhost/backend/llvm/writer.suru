@@ -1,0 +1,273 @@
+note{ SURU LLVM backend: text emission state and helpers. }
+note{ Module-global state mirrors the other self-hosted stages: it is reset }
+note{ once per module and threaded through helper weaves. Output lines are }
+note{ collected in llvm_lines and printed by the driver after the whole }
+note{ module is generated, so the backend is deterministic. }
+
+vary llvm_lines as empty List of Text
+vary llvm_preamble as empty List of Text
+vary llvm_temps as empty Map of Text to Text
+vary llvm_slots as empty Map of Text to Text
+vary llvm_strs as empty Map of Text to Text
+vary llvm_str_order as empty List of Text
+vary llvm_srcfile as text{}
+vary llvm_reg_n as 0
+vary llvm_guard_n as 0
+vary llvm_scratch_n as 0
+vary llvm_cur_fn as text{}
+vary llvm_cur_main as false
+vary llvm_cur_ret as text{Nothing}
+vary llvm_operand_owned as false
+
+note{ llvm_reset: clear all emission state (once per module). }
+weave llvm_reset
+    set llvm_lines to empty List of Text
+    set llvm_preamble to empty List of Text
+    set llvm_temps to empty Map of Text to Text
+    set llvm_slots to empty Map of Text to Text
+    set llvm_strs to empty Map of Text to Text
+    set llvm_str_order to empty List of Text
+    set llvm_srcfile to text{}
+    set llvm_reg_n to 0
+    set llvm_guard_n to 0
+    set llvm_scratch_n to 0
+    set llvm_cur_fn to text{}
+    set llvm_cur_main to false
+    set llvm_cur_ret to text{Nothing}
+    set llvm_operand_owned to false
+finish weave
+
+note{ llvm_fn_reset: clear per-function emission state. }
+weave llvm_fn_reset
+    set llvm_preamble to empty List of Text
+    set llvm_temps to empty Map of Text to Text
+    set llvm_slots to empty Map of Text to Text
+    set llvm_reg_n to 0
+    set llvm_operand_owned to false
+finish weave
+
+weave llvm_emit taking s as Text
+    invoke append using llvm_lines, s
+finish weave
+
+note{ llvm_emit_preamble: one line for the entry block prologue. }
+weave llvm_emit_preamble taking s as Text
+    invoke append using llvm_preamble, s
+finish weave
+
+note{ llvm_new_reg: the next numbered SSA register name "vK". }
+weave llvm_new_reg gives Text
+    set llvm_reg_n to llvm_reg_n plus 1
+    give invoke join using text{v}, (invoke text_of using llvm_reg_n)
+finish weave
+
+note{ llvm_temp_reg: the LLVM register text for a "%tN" temp, allocating a }
+note{ fresh register the first time it is seen. }
+weave llvm_temp_reg taking t as Text gives Text
+    choose
+        when invoke contains using llvm_temps, t
+            give invoke get using llvm_temps, t
+    finish choose
+    hold r as invoke llvm_new_reg
+    invoke insert using llvm_temps, t, r
+    give r
+finish weave
+
+note{ llvm_slot_reg: the alloca register (or global storage text) for a }
+note{ variable slot text. A fresh alloca is created on first use; pointer }
+note{ allocas are null-initialized so the first release-previous is safe. }
+weave llvm_slot_reg taking slot as Text, ty as Text gives Text
+    choose
+        when invoke contains using llvm_slots, slot
+            give invoke get using llvm_slots, slot
+    finish choose
+    hold g as invoke llvm_global_name_of using slot
+    choose
+        when (invoke length using g) above 0
+            hold gtext as invoke join using text{@g_}, g
+            invoke insert using llvm_slots, slot, gtext
+            give gtext
+    finish choose
+    hold r as invoke llvm_new_reg
+    hold lty as invoke llvm_type_of using ty
+    invoke llvm_emit_preamble using (invoke join using text{  }, r, text{ = alloca }, lty, text{, align 8})
+    choose
+        when (invoke llvm_is_ref using ty)
+            invoke llvm_emit_preamble using (invoke join using text{  store }, lty, text{ null, ptr }, r, text{, align 8})
+    finish choose
+    invoke insert using llvm_slots, slot, r
+    give r
+finish weave
+
+note{ llvm_list_has: membership test over a List of Text. }
+weave llvm_list_has taking ls as List of Text, x as Text gives Bool
+    vary found as false
+    repeat each e in ls
+        choose
+            when e is x
+                set found to true
+                leave repeat
+        finish choose
+    finish repeat
+    give found
+finish weave
+
+note{ llvm_global_name_of: strip the "$index" suffix from a slot text and }
+note{ return the plain module-global name, or "" when it is not a global. }
+weave llvm_global_name_of taking slot as Text gives Text
+    hold n as invoke length using slot
+    vary i as 0
+    vary atd as 0 minus 1
+    repeat while i below n
+        choose
+            when (invoke at using slot, i) is text{$}
+                set atd to i
+                leave repeat
+        finish choose
+        set i to i plus 1
+    finish repeat
+    vary name as slot
+    choose
+        when atd at least 0
+            set name to invoke type_substring using slot, 0, atd
+    finish choose
+    choose
+        when invoke llvm_list_has using ir_mod_globals, name
+            give name
+    finish choose
+    give text{}
+finish weave
+
+note{ llvm_str_index: index of a string constant, registering it on first }
+note{ use. Indexes are assigned in discovery order for deterministic output. }
+weave llvm_str_index taking s as Text gives Text
+    choose
+        when invoke contains using llvm_strs, s
+            give invoke get using llvm_strs, s
+    finish choose
+    hold k as invoke text_of using (invoke length using llvm_str_order)
+    invoke insert using llvm_strs, s, k
+    invoke append using llvm_str_order, s
+    give k
+finish weave
+
+note{ llvm_hex_digit: one hex digit for a nibble 0..15. }
+weave llvm_hex_digit taking n as Int gives Text
+    choose
+        when n below 10
+            give invoke text_of using n
+        when n is 10
+            give text{A}
+        when n is 11
+            give text{B}
+        when n is 12
+            give text{C}
+        when n is 13
+            give text{D}
+        when n is 14
+            give text{E}
+    finish choose
+    give text{F}
+finish weave
+
+note{ llvm_byte_esc: one LLVM byte escape "\XX" for a byte value 0..255. }
+weave llvm_byte_esc taking b as Int gives Text
+    hold hi as b divided by 16
+    hold lo as b remainder of 16
+    give invoke join using text{\\}, (invoke llvm_hex_digit using hi), (invoke llvm_hex_digit using lo)
+finish weave
+
+note{ llvm_utf8_esc: the LLVM byte escapes for the UTF-8 encoding of cp. }
+weave llvm_utf8_esc taking cp as Int gives Text
+    choose
+        when cp below 128
+            give invoke llvm_byte_esc using cp
+        when cp below 2048
+            hold b0 as 192 plus (cp divided by 64)
+            hold b1 as 128 plus (cp remainder of 64)
+            give invoke join using (invoke llvm_byte_esc using b0), (invoke llvm_byte_esc using b1)
+        when cp below 65536
+            hold c0 as 224 plus (cp divided by 4096)
+            hold c1 as 128 plus ((cp divided by 64) remainder of 64)
+            hold c2 as 128 plus (cp remainder of 64)
+            give invoke join using (invoke llvm_byte_esc using c0), (invoke llvm_byte_esc using c1), (invoke llvm_byte_esc using c2)
+        otherwise
+            hold d0 as 240 plus (cp divided by 262144)
+            hold d1 as 128 plus ((cp divided by 4096) remainder of 64)
+            hold d2 as 128 plus ((cp divided by 64) remainder of 64)
+            hold d3 as 128 plus (cp remainder of 64)
+            give invoke join using (invoke llvm_byte_esc using d0), (invoke llvm_byte_esc using d1), (invoke llvm_byte_esc using d2), (invoke llvm_byte_esc using d3)
+    finish choose
+finish weave
+
+note{ llvm_utf8_len: bytes used by one UTF-8 code point. }
+weave llvm_utf8_len taking cp as Int gives Int
+    choose
+        when cp below 128
+            give 1
+        when cp below 2048
+            give 2
+        when cp below 65536
+            give 3
+        otherwise
+            give 4
+    finish choose
+finish weave
+
+note{ llvm_str_byte_len: byte length of s plus the trailing NUL. }
+weave llvm_str_byte_len taking s as Text gives Int
+    vary n as 1
+    repeat each c in s
+        set n to n plus (invoke llvm_utf8_len using (invoke char_code using c))
+    finish repeat
+    give n
+finish weave
+
+note{ llvm_escape: LLVM C-style escape for one string constant payload. }
+note{ ASCII printable bytes pass through; control and non-ASCII bytes are }
+note{ emitted as \XX hex escapes (computed from code points via char_code). }
+weave llvm_escape taking s as Text gives Text
+    vary out as empty List of Text
+    repeat each c in s
+        hold cp as invoke char_code using c
+        choose
+            when cp is 92
+                invoke append using out, text{\\5C}
+            when cp is 34
+                invoke append using out, text{\\22}
+            when cp is 10
+                invoke append using out, text{\\0A}
+            when cp is 9
+                invoke append using out, text{\\09}
+            when cp is 13
+                invoke append using out, text{\\0D}
+            when cp at least 32 and cp at most 126
+                invoke append using out, c
+            otherwise
+                invoke append using out, (invoke llvm_utf8_esc using cp)
+        finish choose
+    finish repeat
+    give invoke gather using out
+finish weave
+
+note{ llvm_emit_str_consts: emit every discovered string constant. }
+weave llvm_emit_str_consts
+    vary k as 0
+    repeat each s in llvm_str_order
+        hold esc as invoke llvm_escape using s
+        hold len as invoke text_of using (invoke llvm_str_byte_len using s)
+        invoke llvm_emit using (invoke join using text{@.str.}, (invoke text_of using k), text{ = private unnamed_addr constant [}, len, text{ x i8] c"}, esc, text{\\00"}, text{, align 1})
+        set k to k plus 1
+    finish repeat
+finish weave
+
+note{ llvm_str_ref: the pointer operand text for a string pool entry. }
+weave llvm_str_ref taking s as Text gives Text
+    give invoke join using text{ptr @.str.}, (invoke llvm_str_index using s)
+finish weave
+
+note{ llvm_srcfile_ref: the @srcfile string is pool index 0 (registered in }
+note{ the pre-pass). }
+weave llvm_srcfile_ref gives Text
+    give invoke llvm_str_ref using llvm_srcfile
+finish weave

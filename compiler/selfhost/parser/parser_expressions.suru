@@ -86,6 +86,8 @@ weave builtin_call_name gives Text
             give text{fail_with}
         when k is text{TOK_FILE_EXISTS}
             give text{file_exists}
+        when k is text{TOK_CHAR_CODE}
+            give text{char_code}
         when k is text{TOK_AT}
             give text{at}
         otherwise

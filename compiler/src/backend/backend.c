@@ -984,6 +984,16 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
                      LLVMBuildTrunc(be->builder, r, be->ty_i1, "existsb"));
             return 0;
         }
+        case IR_TEXT_CHAR_CODE: {
+            LLVMValueRef a = temp_get(g, in->a_temp);
+            if (!a) return 1;
+            LLVMValueRef args[3] = { a, src_file_ptr(g), line_const(g, in->line) };
+            LLVMValueRef r = rt_call(be, "suru_char_code", args, 3, "charcode");
+            if (!r) return 1;
+            rt_release(be, a);
+            temp_set(g, in->dest, r);
+            return 0;
+        }
         case IR_GLOBAL_LOAD: {
             LLVMValueRef flag = NULL;
             const char *gname = NULL;
@@ -1497,6 +1507,10 @@ int backend_emit_object(const IrModule *m, const char *object_path,
             LLVMTypeRef ty_exists = LLVMFunctionType(be.ty_i64, p_exists, 1, 0);
             fn_type_put(&be, "suru_file_exists", ty_exists);
             LLVMAddFunction(be.module, "suru_file_exists", ty_exists);
+            LLVMTypeRef p_char[3] = { be.ty_ptr, be.ty_ptr, be.ty_i64 };
+            LLVMTypeRef ty_char = LLVMFunctionType(be.ty_i64, p_char, 3, 0);
+            fn_type_put(&be, "suru_char_code", ty_char);
+            LLVMAddFunction(be.module, "suru_char_code", ty_char);
         }
         /* map length / show map */
         LLVMTypeRef ty_len = LLVMFunctionType(be.ty_i64, p1, 1, 0);

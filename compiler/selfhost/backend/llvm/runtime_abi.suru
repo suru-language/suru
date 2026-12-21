@@ -1,0 +1,206 @@
+note{ SURU LLVM backend: runtime ABI, module header, globals, main wrapper, }
+note{ and per-call helpers. Mirrors the C backend's module section and }
+note{ calling convention (backend-runtime-abi-0.11.md). }
+
+note{ llvm_emit_header: module header lines. }
+weave llvm_emit_header
+    invoke llvm_emit using text{; ModuleID = 'suru'}
+    invoke llvm_emit using text{source_filename = "suru"}
+finish weave
+
+note{ llvm_rt_decls: the fixed list of runtime function declarations. }
+weave llvm_rt_decls gives List of Text
+    vary d as empty List of Text
+    invoke append using d, text{declare void @suru_show_int(i64)}
+    invoke append using d, text{declare void @suru_show_text(ptr)}
+    invoke append using d, text{declare void @suru_show_bool(i1)}
+    invoke append using d, text{declare i32 @strcmp(ptr, ptr)}
+    invoke append using d, text{declare void @suru_show_list(ptr)}
+    invoke append using d, text{declare ptr @suru_list_int(i64, ptr)}
+    invoke append using d, text{declare ptr @suru_list_text(i64, ptr)}
+    invoke append using d, text{declare ptr @suru_list_bool(i64, ptr)}
+    invoke append using d, text{declare i64 @suru_list_length(ptr)}
+    invoke append using d, text{declare i64 @suru_list_at_int(ptr, i64, ptr, i64)}
+    invoke append using d, text{declare ptr @suru_list_at_text(ptr, i64, ptr, i64)}
+    invoke append using d, text{declare i64 @suru_list_at_bool(ptr, i64, ptr, i64)}
+    invoke append using d, text{declare ptr @suru_list_at_ref(ptr, i64, ptr, i64)}
+    invoke append using d, text{declare void @suru_retain(ptr)}
+    invoke append using d, text{declare void @suru_release(ptr)}
+    invoke append using d, text{declare ptr @suru_prepare_mutation(ptr)}
+    invoke append using d, text{declare void @suru_runtime_init()}
+    invoke append using d, text{declare void @suru_runtime_shutdown()}
+    invoke append using d, text{declare void @suru_runtime_set_args(i32, ptr)}
+    invoke append using d, text{declare i64 @suru_args_count()}
+    invoke append using d, text{declare ptr @suru_arg_text(i64, ptr, i64)}
+    invoke append using d, text{declare void @suru_fail_with(i64, ptr)}
+    invoke append using d, text{declare i64 @suru_file_exists(ptr)}
+    invoke append using d, text{declare i64 @suru_map_length(ptr)}
+    invoke append using d, text{declare void @suru_show_map(ptr)}
+    invoke append using d, text{declare ptr @suru_map_empty(i32, i32)}
+    invoke append using d, text{declare ptr @suru_set_empty(i32)}
+    invoke append using d, text{declare i64 @suru_set_length(ptr)}
+    invoke append using d, text{declare void @suru_show_set(ptr)}
+    invoke append using d, text{declare void @suru_set_add_int(ptr, i64)}
+    invoke append using d, text{declare void @suru_set_add_bool(ptr, i64)}
+    invoke append using d, text{declare void @suru_set_discard_int(ptr, i64)}
+    invoke append using d, text{declare void @suru_set_discard_bool(ptr, i64)}
+    invoke append using d, text{declare void @suru_set_add_text(ptr, ptr)}
+    invoke append using d, text{declare void @suru_set_add_ref(ptr, ptr)}
+    invoke append using d, text{declare void @suru_set_discard_text(ptr, ptr)}
+    invoke append using d, text{declare void @suru_set_discard_ref(ptr, ptr)}
+    invoke append using d, text{declare i64 @suru_set_contains_int(ptr, i64)}
+    invoke append using d, text{declare i64 @suru_set_contains_bool(ptr, i64)}
+    invoke append using d, text{declare i64 @suru_set_contains_text(ptr, ptr)}
+    invoke append using d, text{declare i64 @suru_set_contains_ref(ptr, ptr)}
+    invoke append using d, text{declare ptr @suru_set_union(ptr, ptr)}
+    invoke append using d, text{declare ptr @suru_set_intersection(ptr, ptr)}
+    invoke append using d, text{declare ptr @suru_set_difference(ptr, ptr)}
+    invoke append using d, text{declare i64 @suru_set_at_int(ptr, i64, ptr, i64)}
+    invoke append using d, text{declare i64 @suru_set_at_bool(ptr, i64, ptr, i64)}
+    invoke append using d, text{declare ptr @suru_set_at_text(ptr, i64, ptr, i64)}
+    invoke append using d, text{declare ptr @suru_set_at_ref(ptr, i64, ptr, i64)}
+    invoke append using d, text{declare ptr @suru_text_from_cstr(ptr)}
+    invoke append using d, text{declare ptr @suru_list_ref_kind(i32, i64, ptr)}
+    invoke append using d, text{declare ptr @suru_text_join(ptr, ptr)}
+    invoke append using d, text{declare ptr @suru_text_of_int(i64)}
+    invoke append using d, text{declare ptr @suru_text_of_bool(i32)}
+    invoke append using d, text{declare i64 @suru_text_length(ptr)}
+    invoke append using d, text{declare ptr @suru_text_at(ptr, i64, ptr, i64)}
+    invoke append using d, text{declare ptr @suru_text_gather(ptr)}
+    invoke append using d, text{declare ptr @suru_text_read_file(ptr, ptr, i64)}
+    invoke append using d, text{declare i64 @suru_text_byte_length(ptr)}
+    invoke append using d, text{declare ptr @suru_text_char_at_byte(ptr, i64, ptr, i64)}
+    invoke append using d, text{declare i64 @suru_text_advance(ptr, i64)}
+    invoke append using d, text{declare void @suru_global_uninitialized(ptr, ptr, i64)}
+    invoke append using d, text{declare ptr @suru_set_sorted(ptr)}
+    invoke append using d, text{declare ptr @suru_map_sorted_keys(ptr)}
+    invoke append using d, text{declare i64 @suru_equal_ref(i32, ptr, ptr)}
+    invoke append using d, text{declare i64 @suru_map_contains(ptr, i64, ptr)}
+    invoke append using d, text{declare void @suru_map_get(ptr, i64, ptr, ptr, ptr, ptr, i64)}
+    invoke append using d, text{declare void @suru_map_insert(ptr, i64, ptr, i64, ptr, ptr, i64)}
+    invoke append using d, text{declare void @suru_map_replace(ptr, i64, ptr, i64, ptr, ptr, i64)}
+    invoke append using d, text{declare void @suru_map_key_at(ptr, i64, ptr, ptr, ptr, i64)}
+    invoke append using d, text{declare void @suru_map_remove(ptr, i64, ptr, ptr, i64)}
+    invoke append using d, text{declare void @suru_list_append_int(ptr, i64)}
+    invoke append using d, text{declare void @suru_list_append_bool(ptr, i64)}
+    invoke append using d, text{declare void @suru_list_append_text(ptr, ptr)}
+    invoke append using d, text{declare void @suru_list_append_ref(ptr, ptr)}
+    invoke append using d, text{declare void @suru_list_replace_int(ptr, i64, i64, ptr, i64)}
+    invoke append using d, text{declare void @suru_list_replace_bool(ptr, i64, i64, ptr, i64)}
+    invoke append using d, text{declare void @suru_list_replace_text(ptr, i64, ptr, ptr, i64)}
+    invoke append using d, text{declare void @suru_list_replace_ref(ptr, i64, ptr, ptr, i64)}
+    invoke append using d, text{declare void @suru_list_remove(ptr, i64, ptr, i64)}
+    invoke append using d, text{declare i64 @suru_char_code(ptr, ptr, i64)}
+    give d
+finish weave
+
+weave llvm_emit_rt_decls
+    repeat each line in invoke llvm_rt_decls
+        invoke llvm_emit using line
+    finish repeat
+finish weave
+
+note{ llvm_emit_globals: internal storage + initialized flag per global. }
+weave llvm_emit_globals
+    repeat each gname in ir_mod_globals
+        vary gty as text{Int}
+        choose
+            when invoke contains using ir_mod_global_types, gname
+                set gty to invoke get using ir_mod_global_types, gname
+        finish choose
+        hold lty as invoke llvm_type_of using gty
+        vary zero as text{0}
+        choose
+            when lty is text{ptr}
+                set zero to text{null}
+            when lty is text{i1}
+                set zero to text{false}
+        finish choose
+        invoke llvm_emit using (invoke join using text{@g_}, gname, text{ = internal global }, lty, text{ }, zero)
+        invoke llvm_emit using (invoke join using text{@g_init_}, gname, text{ = internal global i1 false})
+    finish repeat
+finish weave
+
+note{ llvm_emit_guard: the init guard for one global read/store site. }
+note{ Branches from the current block to unique gufail/guok labels and leaves }
+note{ the builder positioned in guok. }
+weave llvm_emit_guard taking gname as Text
+    set llvm_guard_n to llvm_guard_n plus 1
+    hold n as invoke text_of using llvm_guard_n
+    invoke llvm_emit using (invoke join using text{  %gready}, n, text{ = load i1, ptr @g_init_}, gname, text{, align 1})
+    invoke llvm_emit using (invoke join using text{  %gnot}, n, text{ = xor i1 %gready}, n, text{, true})
+    invoke llvm_emit using (invoke join using text{  br i1 %gnot}, n, text{, label %gufail}, n, text{, label %guok}, n)
+    invoke llvm_emit using (invoke join using text{gufail}, n, text{:})
+    invoke llvm_emit using (invoke join using text{  call void @suru_global_uninitialized(ptr @.str.}, (invoke llvm_str_index using gname), text{, }, (invoke llvm_srcfile_ref), text{, i64 0)})
+    invoke llvm_emit using text{  unreachable}
+    invoke llvm_emit using (invoke join using text{guok}, n, text{:})
+finish weave
+
+note{ llvm_rt_call: emit one runtime call with a result register. Returns the }
+note{ register text. }
+weave llvm_rt_call taking retty as Text, fname as Text, args as List of Text gives Text
+    hold r as invoke llvm_new_reg
+    invoke llvm_emit using (invoke join using text{  }, r, text{ = call }, retty, text{ @}, fname, text{(}, (invoke join_list using args), text{)})
+    give r
+finish weave
+
+note{ llvm_rt_call_void: emit a void runtime call. }
+weave llvm_rt_call_void taking fname as Text, args as List of Text
+    invoke llvm_emit using (invoke join using text{  call void @}, fname, text{(}, (invoke join_list using args), text{)})
+finish weave
+
+note{ llvm_retain / llvm_release: ownership calls. }
+weave llvm_retain taking v as Text
+    vary a as empty List of Text
+    invoke append using a, v
+    invoke llvm_rt_call_void using text{suru_retain}, a
+finish weave
+
+weave llvm_release taking v as Text
+    vary a as empty List of Text
+    invoke append using a, v
+    invoke llvm_rt_call_void using text{suru_release}, a
+finish weave
+
+note{ llvm_as_rt_scalar: Bool (i1) widened to i64 for runtime scalar slots. }
+weave llvm_as_rt_scalar taking v as Text, ty as Text gives Text
+    choose
+        when ty is text{Bool}
+            hold r as invoke llvm_new_reg
+            invoke llvm_emit using (invoke join using text{  }, r, text{ = zext i1 }, v, text{ to i64})
+            give r
+    finish choose
+    give v
+finish weave
+
+note{ llvm_rt_kind_const: the i32 kind literal text for a type. }
+weave llvm_rt_kind_const taking ty as Text gives Text
+    give invoke join using text{i32 }, (invoke llvm_kind_const using ty)
+finish weave
+
+note{ llvm_key_pair: the two runtime slot texts for a logical key (i64, ptr). }
+note{ Sets llvm_pair_i and llvm_pair_s. }
+vary llvm_pair_i as text{0}
+vary llvm_pair_s as text{null}
+
+weave llvm_key_pair taking key as Text, kt as Text
+    choose
+        when (invoke llvm_is_ref using kt)
+            set llvm_pair_i to text{i64 0}
+            set llvm_pair_s to key
+        otherwise
+            set llvm_pair_i to invoke llvm_as_rt_scalar using key, kt
+            set llvm_pair_s to text{ptr null}
+    finish choose
+finish weave
+
+weave llvm_value_pair taking val as Text, vt as Text
+    choose
+        when (invoke llvm_is_ref using vt)
+            set llvm_pair_i to text{i64 0}
+            set llvm_pair_s to val
+        otherwise
+            set llvm_pair_i to invoke llvm_as_rt_scalar using val, vt
+            set llvm_pair_s to text{ptr null}
+    finish choose
+finish weave

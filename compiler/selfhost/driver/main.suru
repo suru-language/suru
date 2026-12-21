@@ -257,6 +257,68 @@ weave emit_ir_raw taking path as Text, level as Int
     finish choose
 finish weave
 
+note{ ---- emit_llvm_suru: real load -> semantic -> lower -> verify -> }
+note{ (O1) opt -> verify -> LLVM IR text (production handoff, like emit_sir). }
+weave emit_llvm_suru taking path as Text, level as Int
+    vary ok as invoke resolve_modules_real using path
+    choose
+        when ok
+            hold merged as invoke build_merged
+            invoke check_program using merged
+            choose
+                when sem_failed
+                    invoke fail_with using 1, text{semantic_failure}
+                otherwise
+                    invoke lower_program using merged
+                    choose
+                        when invoke verify_module
+                            invoke opt_run using level
+                            choose
+                                when invoke verify_module
+                                    invoke emit_llvm using path
+                                otherwise
+                                    invoke fail_with using 3, text{verify_failure}
+                            finish choose
+                        otherwise
+                            invoke fail_with using 3, text{verify_failure}
+                    finish choose
+            finish choose
+        otherwise
+            invoke fail_with using 1, text{invalid_source}
+    finish choose
+finish weave
+
+note{ ---- emit_llvm_sir: read SIR 1 -> sir_read -> verify -> (O1) opt -> }
+note{ verify -> LLVM IR text. This is the explicit SIR-input contract. }
+weave emit_llvm_sir taking path as Text, level as Int
+    choose
+        when not (invoke file_exists using path)
+            invoke fail_with using 1, text{cannot-read}
+    finish choose
+    hold source as invoke read_text using path
+    choose
+        when (invoke length using source) is 0
+            invoke fail_with using 1, text{invalid_sir}
+    finish choose
+    choose
+        when invoke sir_read using source
+            choose
+                when invoke verify_module
+                    invoke opt_run using level
+                    choose
+                        when invoke verify_module
+                            invoke emit_llvm using ir_mod_source
+                        otherwise
+                            invoke fail_with using 3, text{verify_failure}
+                    finish choose
+                otherwise
+                    invoke fail_with using 3, text{verify_failure}
+            finish choose
+        otherwise
+            invoke fail_with using 1, text{invalid_sir}
+    finish choose
+finish weave
+
 note{ ---- main dispatch ---- }
 hold nargs as invoke argument_count using
 vary file as text{}
@@ -282,7 +344,7 @@ repeat while i below nargs
 finish repeat
 choose
     when (invoke length using file) is 0
-        invoke fail_with using 2, text{usage: <driver> <file.suru> [--emit=ast|sem|ir|ir-verified|optimized|sir] [-O0|-O1]}
+        invoke fail_with using 2, text{usage: <driver> <file.suru|.sir> [--emit=ast|sem|ir|ir-verified|optimized|sir|llvm] [-O0|-O1]}
 finish choose
 invoke mod_reset
 choose
@@ -301,6 +363,13 @@ choose
         invoke emit_ir using file, 1
     when mode is text{sir}
         invoke emit_sir using file, level
+    when mode is text{llvm}
+        choose
+            when (invoke length using file) above 4 and (invoke type_substring using file, (invoke length using file) minus 4, 4) is text{.sir}
+                invoke emit_llvm_sir using file, level
+            otherwise
+                invoke emit_llvm_suru using file, level
+        finish choose
     otherwise
         invoke fail_with using 2, (invoke join using text{unknown emit mode: }, mode)
 finish choose

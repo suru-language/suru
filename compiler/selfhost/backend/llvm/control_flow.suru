@@ -1,0 +1,33 @@
+note{ SURU LLVM backend: control flow codegen (br, br_cond, ret). }
+
+weave llvm_emit_br taking rec as Map of Text to Text
+    invoke llvm_emit using (invoke join using text{  br label %}, (invoke instr_field using rec, text{label}))
+finish weave
+
+weave llvm_emit_br_cond taking rec as Map of Text to Text
+    hold cond as invoke llvm_operand_a using rec
+    choose
+        when llvm_operand_owned
+            invoke llvm_release using cond
+    finish choose
+    invoke llvm_emit using (invoke join using text{  br i1 }, cond, text{, label %}, (invoke instr_field using rec, text{l1}), text{, label %}, (invoke instr_field using rec, text{l2}))
+finish weave
+
+note{ llvm_emit_ret: return (main -> shutdown + ret 0). }
+weave llvm_emit_ret taking rec as Map of Text to Text
+    choose
+        when llvm_cur_main
+            invoke llvm_rt_call_void using text{suru_runtime_shutdown}, empty List of Text
+            invoke llvm_emit using text{  ret i32 0}
+        otherwise
+            hold a as invoke instr_field using rec, text{a}
+            choose
+                when (invoke length using a) above 0
+                    hold v as invoke llvm_temp_reg using a
+                    hold retty as invoke llvm_type_of using llvm_cur_ret
+                    invoke llvm_emit using (invoke join using text{  ret }, retty, text{ }, v)
+                otherwise
+                    invoke llvm_emit using text{  ret void}
+            finish choose
+    finish choose
+finish weave

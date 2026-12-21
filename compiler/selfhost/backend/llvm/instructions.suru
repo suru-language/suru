@@ -1,0 +1,261 @@
+note{ SURU LLVM backend: per-opcode LLVM IR emission. }
+note{ Ports compiler/src/backend/backend.c gen_instr exactly: same runtime }
+note{ calls, same retain/release ownership, same operand handling (including }
+note{ optimizer inline immediates via the "%t-1" marker + imm field). }
+
+note{ llvm_bind_temp: bind a dest temp text to an already-created register. }
+weave llvm_bind_temp taking dest as Text, r as Text
+    choose
+        when (invoke length using dest) above 0
+            choose
+                when not (invoke contains using llvm_temps, dest)
+                    invoke insert using llvm_temps, dest, r
+            finish choose
+    finish choose
+finish weave
+
+note{ llvm_fn_ll_name: the LLVM function name for an IR function. }
+weave llvm_fn_ll_name taking fname as Text gives Text
+    choose
+        when fname is text{_suru_entry}
+            give text{main}
+    finish choose
+    give fname
+finish weave
+
+note{ llvm_operand_a: operand text for the "a" field; handles an optimizer }
+note{ inline immediate ("%t-1"). Sets llvm_operand_owned for owned text. }
+weave llvm_operand_a taking rec as Map of Text to Text gives Text
+    set llvm_operand_owned to false
+    hold a as invoke instr_field using rec, text{a}
+    choose
+        when a is text{%t-1}
+            hold aty as invoke instr_field using rec, text{a_type}
+            hold imm as invoke instr_field using rec, text{imm}
+            choose
+                when aty is text{Int}
+                    give invoke join using text{i64 }, imm
+                when aty is text{Bool}
+                    give invoke join using text{i1 }, imm
+                otherwise
+                    set llvm_operand_owned to true
+                    hold r as invoke llvm_new_reg
+                    invoke llvm_emit using (invoke join using text{  }, r, text{ = call ptr @suru_text_from_cstr(ptr @.str.}, (invoke llvm_str_index using imm), text{)})
+                    give r
+            finish choose
+        otherwise
+            give invoke llvm_temp_reg using a
+    finish choose
+finish weave
+
+note{ llvm_operand_b: operand text for the "b" field (always a temp). }
+weave llvm_operand_b taking rec as Map of Text to Text gives Text
+    give invoke llvm_temp_reg using (invoke instr_field using rec, text{b})
+finish weave
+
+note{ llvm_args_operands: operand texts for the comma-joined "args" field. }
+weave llvm_args_operands taking rec as Map of Text to Text gives List of Text
+    hold parts as invoke vfy_split_args using (invoke instr_field using rec, text{args})
+    vary out as empty List of Text
+    repeat each part in parts
+        invoke append using out, (invoke llvm_temp_reg using part)
+    finish repeat
+    give out
+finish weave
+
+note{ llvm_param_types_of: the parameter type list of an IR function. }
+weave llvm_param_types_of taking fname as Text gives List of Text
+    vary out as empty List of Text
+    choose
+        when invoke contains using ir_mod_param_order, fname
+            hold porder as invoke get using ir_mod_param_order, fname
+            repeat each pname in porder
+                hold key as invoke join using fname, text{|}, pname
+                vary pty as text{Int}
+                choose
+                    when invoke contains using ir_mod_param_types, key
+                        set pty to invoke get using ir_mod_param_types, key
+                finish choose
+                invoke append using out, pty
+            finish repeat
+    finish choose
+    give out
+finish weave
+
+note{ llvm_emit_load: "%r = load ty, ptr ptr" + retain for references. }
+weave llvm_emit_load taking ty as Text, ptr as Text gives Text
+    hold r as invoke llvm_new_reg
+    invoke llvm_emit using (invoke join using text{  }, r, text{ = load }, (invoke llvm_type_of using ty), text{, ptr }, ptr, text{, align 8})
+    choose
+        when (invoke llvm_is_ref using ty)
+            invoke llvm_retain using r
+    finish choose
+    give r
+finish weave
+
+note{ llvm_emit_store: store + release-previous for references. }
+weave llvm_emit_store taking ty as Text, ptr as Text, v as Text
+    vary old as text{}
+    choose
+        when (invoke llvm_is_ref using ty)
+            set old to invoke llvm_new_reg
+            invoke llvm_emit using (invoke join using text{  }, old, text{ = load ptr, ptr }, ptr, text{, align 8})
+    finish choose
+    invoke llvm_emit using (invoke join using text{  store }, (invoke llvm_type_of using ty), text{ }, v, text{, ptr }, ptr, text{, align 8})
+    choose
+        when (invoke length using old) above 0
+            invoke llvm_release using old
+    finish choose
+finish weave
+
+note{ llvm_emit_genbinop: arithmetic/comparison binop result into a fresh }
+note{ register. }
+weave llvm_emit_genbinop taking opname as Text, lty as Text, lhs as Text, rhs as Text gives Text
+    hold r as invoke llvm_new_reg
+    invoke llvm_emit using (invoke join using text{  }, r, text{ = }, opname, text{ }, lty, text{ }, lhs, text{, }, rhs)
+    give r
+finish weave
+
+weave llvm_emit_const taking lty as Text, imm as Text gives Text
+    hold r as invoke llvm_new_reg
+    invoke llvm_emit using (invoke join using text{  }, r, text{ = add }, lty, text{ 0, }, imm)
+    give r
+finish weave
+
+note{ llvm_emit_instr: emit one instruction record at the current position. }
+weave llvm_emit_instr taking rec as Map of Text to Text
+    hold op as invoke instr_field using rec, text{op}
+    hold dest as invoke instr_field using rec, text{dest}
+    choose
+        when op is text{const.i64}
+            hold imm as invoke instr_field using rec, text{imm}
+            hold r as invoke llvm_emit_const using text{i64}, imm
+            invoke llvm_bind_temp using dest, r
+        when op is text{const.bool}
+            hold imm as invoke instr_field using rec, text{imm}
+            hold r as invoke llvm_new_reg
+            invoke llvm_emit using (invoke join using text{  }, r, text{ = icmp eq i1 true, }, imm)
+            invoke llvm_bind_temp using dest, r
+        when op is text{const.text}
+            hold imm as invoke instr_field using rec, text{imm}
+            hold r as invoke llvm_new_reg
+            invoke llvm_emit using (invoke join using text{  }, r, text{ = call ptr @suru_text_from_cstr(ptr @.str.}, (invoke llvm_str_index using imm), text{)})
+            invoke llvm_bind_temp using dest, r
+        when op is text{load}
+            hold slot as invoke instr_field using rec, text{slot}
+            vary ty as invoke instr_field using rec, text{a_type}
+            choose
+                when (invoke length using ty) is 0
+                    set ty to invoke instr_field using rec, text{dest_type}
+            finish choose
+            hold ptr as invoke llvm_slot_reg using slot, ty
+            hold r as invoke llvm_emit_load using ty, ptr
+            invoke llvm_bind_temp using dest, r
+        when op is text{store}
+            hold slot as invoke instr_field using rec, text{slot}
+            hold ty as invoke instr_field using rec, text{a_type}
+            hold v as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+            hold ptr as invoke llvm_slot_reg using slot, ty
+            invoke llvm_emit_store using ty, ptr, v
+        when op is text{binop}
+            invoke llvm_emit_binop using rec
+        when op is text{unop}
+            invoke llvm_emit_unop using rec
+        when op is text{call}
+            invoke llvm_emit_call using rec
+        when op is text{show}
+            invoke llvm_emit_show using rec
+        when op is text{list.make}
+            invoke llvm_emit_list_make using rec
+        when op is text{set.make}
+            invoke llvm_emit_set_make using rec
+        when op is text{map.make}
+            invoke llvm_emit_map_make using rec
+        when op is text{list.at}
+            invoke llvm_emit_list_at using rec
+        when op is text{collection.len}
+            invoke llvm_emit_len using rec
+        when op is text{map.get}
+            invoke llvm_emit_map_get using rec
+        when op is text{map.contains}
+            invoke llvm_emit_map_contains using rec
+        when op is text{map.key_at}
+            invoke llvm_emit_map_key_at using rec
+        when op is text{set.contains}
+            invoke llvm_emit_set_contains using rec
+        when op is text{set.at}
+            invoke llvm_emit_set_at using rec
+        when op is text{set.union}
+            invoke llvm_emit_set_algebra using rec, text{set.union}
+        when op is text{set.intersection}
+            invoke llvm_emit_set_algebra using rec, text{set.intersection}
+        when op is text{set.difference}
+            invoke llvm_emit_set_algebra using rec, text{set.difference}
+        when op is text{text.at}
+            invoke llvm_emit_text_at using rec
+        when op is text{text.join}
+            invoke llvm_emit_text_join using rec
+        when op is text{text.char_at_byte}
+            invoke llvm_emit_char_at_byte using rec
+        when op is text{text.advance}
+            invoke llvm_emit_text_advance using rec
+        when op is text{text.byte_len}
+            invoke llvm_emit_text_byte_len using rec
+        when op is text{text.gather}
+            invoke llvm_emit_text_gather using rec
+        when op is text{text.read}
+            invoke llvm_emit_text_read using rec
+        when op is text{text.of}
+            invoke llvm_emit_text_of using rec
+        when op is text{text.char_code}
+            invoke llvm_emit_char_code using rec
+        when op is text{set.sorted}
+            invoke llvm_emit_sorted using rec, text{set.sorted}
+        when op is text{map.sorted_keys}
+            invoke llvm_emit_sorted using rec, text{map.sorted_keys}
+        when op is text{file.exists}
+            invoke llvm_emit_file_exists using rec
+        when op is text{args.count}
+            invoke llvm_emit_args_count using rec
+        when op is text{args.arg}
+            invoke llvm_emit_arg using rec
+        when op is text{fail_with}
+            invoke llvm_emit_fail_with using rec
+        when op is text{list.append}
+            invoke llvm_emit_list_append using rec
+        when op is text{list.replace}
+            invoke llvm_emit_list_replace using rec
+        when op is text{list.remove}
+            invoke llvm_emit_list_remove using rec
+        when op is text{map.insert}
+            invoke llvm_emit_map_mutate using rec, text{map.insert}
+        when op is text{map.replace}
+            invoke llvm_emit_map_mutate using rec, text{map.replace}
+        when op is text{map.remove}
+            invoke llvm_emit_map_remove using rec
+        when op is text{set.add}
+            invoke llvm_emit_set_mutate using rec, text{set.add}
+        when op is text{set.discard}
+            invoke llvm_emit_set_mutate using rec, text{set.discard}
+        when op is text{collection.detach}
+            invoke llvm_emit_detach using rec
+        when op is text{collection.release}
+            invoke llvm_emit_coll_release using rec
+        when op is text{global.load}
+            invoke llvm_emit_global_load using rec
+        when op is text{global.init}
+            invoke llvm_emit_global_init using rec
+        when op is text{global.store}
+            invoke llvm_emit_global_store using rec
+        when op is text{br}
+            invoke llvm_emit_br using rec
+        when op is text{br_cond}
+            invoke llvm_emit_br_cond using rec
+        when op is text{ret}
+            invoke llvm_emit_ret using rec
+        when op is text{unreachable}
+            invoke llvm_emit using text{  unreachable}
+        otherwise
+            invoke fail_with using 3, (invoke join using text{unsupported-op }, op)
+    finish choose
+finish weave
