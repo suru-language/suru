@@ -2677,6 +2677,10 @@ void ir_dump(const IrModule *m) {
                         printf("%%t%d = file.exists %%t%d",
                                in->dest, in->a_temp);
                         break;
+                    case IR_TEXT_CHAR_CODE:
+                        printf("%%t%d = text.char_code %%t%d",
+                               in->dest, in->a_temp);
+                        break;
                     case IR_GLOBAL_LOAD:
                         printf("%%t%d = global.load %s (%s)", in->dest,
                                in->target ? in->target : "?",
