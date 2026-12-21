@@ -67,6 +67,9 @@ typedef enum {
     TOK_FAIL_WITH,
     TOK_FILE_EXISTS,
 
+    /* Text introspection builtin (0.11 backend support) */
+    TOK_CHAR_CODE,
+
     /* Type names */
     TOK_INT_TYPE,     /* Int */
     TOK_TEXT_TYPE,    /* Text */
