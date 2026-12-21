@@ -595,6 +595,24 @@ static Value lower_call(LowerCtx *c, const AstNode *call) {
         in->line = call->line;
         return val_temp(t, TYPE_BOOL);
     }
+    if (strcmp(name, "char_code") == 0) {
+        if (call->n_args != 1) {
+            lerr(c, call->line, call->column, "char_code arity");
+            return bad;
+        }
+        Value a = lower_expr(c, call->args[0]);
+        if (c->fail) return bad;
+        int at = materialize(c, a);
+        int t = new_temp(c);
+        IrInstr *in = block_add_instr(cur_block(c));
+        in->op = IR_TEXT_CHAR_CODE;
+        in->dest = t;
+        in->dest_type = TYPE_INT;
+        in->a_temp = at;
+        in->a_type = a.type;
+        in->line = call->line;
+        return val_temp(t, TYPE_INT);
+    }
     if (strcmp(name, "fail_with") == 0) {
         if (call->n_args != 2) {
             lerr(c, call->line, call->column, "fail_with arity");
