@@ -61,6 +61,7 @@ typedef enum {
     IR_ARG,             /* dest = Text; a_temp = Int user argument index */
     IR_FAIL_WITH,       /* a_temp = Int exit code, b_temp = Text message */
     IR_FILE_EXISTS,     /* dest = Bool; a_temp = Text path */
+    IR_TEXT_CHAR_CODE,   /* dest = Int; a_temp = Text (first char code point) */
     IR_GLOBAL_LOAD,     /* dest = value; target = global slot */
     IR_GLOBAL_INIT,     /* target = global slot; a_temp = value */
     IR_GLOBAL_STORE,    /* target = global slot; a_temp = value (requires init) */
