@@ -2184,6 +2184,13 @@ int ir_verify(const IrModule *m, char **err_out) {
                         return fail_v(err_out, "file.exists requires a Text path");
                     }
                 }
+                if (in->op == IR_TEXT_CHAR_CODE) {
+                    if (in->a_type != TYPE_TEXT || in->dest_type != TYPE_INT) {
+                        free(temp_types); free(def_block); free(def_idx);
+                        free(reachable); free(pred); free(dom);
+                        return fail_v(err_out, "text.char_code requires a Text");
+                    }
+                }
                 if (in->op == IR_GLOBAL_LOAD || in->op == IR_GLOBAL_INIT ||
                     in->op == IR_GLOBAL_STORE) {
                     const IrGlobal *gdecl = NULL;
