@@ -126,14 +126,17 @@ weave llvm_global_name_of taking slot as Text gives Text
         finish choose
         set i to i plus 1
     finish repeat
-    vary name as slot
     choose
         when atd at least 0
-            set name to invoke type_substring using slot, 0, atd
-    finish choose
-    choose
-        when invoke llvm_list_has using ir_mod_globals, name
-            give name
+            choose
+                when invoke contains using ir_mod_globals, slot
+                    give invoke type_substring using slot, 0, atd
+            finish choose
+        otherwise
+            choose
+                when invoke contains using ir_mod_globals, slot
+                    give slot
+            finish choose
     finish choose
     give text{}
 finish weave
