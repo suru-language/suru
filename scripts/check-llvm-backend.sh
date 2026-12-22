@@ -91,7 +91,8 @@ else
 fi
 # Compare stdout/stderr/exit with suru build
 out_ll="$("$TMP/hello_exe" 2>/dev/null)"; ll_rc=$?
-out_c="$("$SURU" build examples/hello.suru -o "$TMP/hello_c_exe" 2>/dev/null && "$TMP/hello_c_exe" 2>/dev/null)"; c_rc=$?
+"$SURU" build examples/hello.suru -o "$TMP/hello_c_exe" >/dev/null 2>&1
+out_c="$(cd "$TMP" && ./hello_c_exe 2>/dev/null)"; c_rc=$?
 checks=$((checks + 1))
 if [ "$out_ll" != "$out_c" ] || [ "$ll_rc" != "$c_rc" ]; then
     echo "FAIL: hello.suru output mismatch"
