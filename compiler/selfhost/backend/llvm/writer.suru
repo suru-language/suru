@@ -128,13 +128,21 @@ weave llvm_global_name_of taking slot as Text gives Text
     finish repeat
     choose
         when atd at least 0
+            hold suffix as invoke type_substring using slot, (atd plus 1), (n minus atd minus 1)
+            hold idx as invoke text_to_int using suffix
             choose
-                when invoke contains using ir_mod_globals, slot
-                    give invoke type_substring using slot, 0, atd
+                when idx at least 1000
+                    give text{}
+                otherwise
+                    hold name as invoke type_substring using slot, 0, atd
+                    choose
+                        when invoke llvm_list_has using ir_mod_globals, name
+                            give name
+                    finish choose
             finish choose
         otherwise
             choose
-                when invoke contains using ir_mod_globals, slot
+                when invoke llvm_list_has using ir_mod_globals, slot
                     give slot
             finish choose
     finish choose
