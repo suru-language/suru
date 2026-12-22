@@ -20,7 +20,7 @@ note{ llvm_collect_strings: register srcfile, every const.text payload, and }
 note{ every global name so @.str.K indexes are assigned deterministically }
 note{ and the constants can be emitted at the top of the module. }
 weave llvm_collect_strings
-    invoke llvm_str_index using llvm_srcfile
+    hold stridx1 as invoke llvm_str_index using llvm_srcfile
     repeat each fname in invoke llvm_fn_list
         choose
             when invoke contains using ir_mod_order, fname
@@ -34,14 +34,14 @@ weave llvm_collect_strings
                                 hold op as invoke instr_field using rec, text{op}
                                 choose
                                     when op is text{const.text}
-                                        invoke llvm_str_index using (invoke instr_field using rec, text{imm})
+                                        hold stridx2 as invoke llvm_str_index using (invoke instr_field using rec, text{imm})
                                     when op is text{global.load} or op is text{global.init} or op is text{global.store}
-                                        invoke llvm_str_index using (invoke llvm_global_name_of using (invoke instr_field using rec, text{slot}))
+                                        hold stridx3 as invoke llvm_str_index using (invoke llvm_global_name_of using (invoke instr_field using rec, text{slot}))
                                     when op is text{text.of}
                                         hold tot as invoke instr_field using rec, text{a_type}
                                         choose
                                             when tot is text{Text}
-                                                invoke llvm_str_index using text{}
+                                                hold strempty1 as invoke llvm_str_index using text{}
                                         finish choose
                                 finish choose
                                 hold reca as invoke instr_field using rec, text{a}
@@ -50,7 +50,7 @@ weave llvm_collect_strings
                                         hold inmty as invoke instr_field using rec, text{a_type}
                                         choose
                                             when inmty differs from text{Int} and inmty differs from text{Bool}
-                                                invoke llvm_str_index using (invoke instr_field using rec, text{imm})
+                                                hold strimm as invoke llvm_str_index using (invoke instr_field using rec, text{imm})
                                         finish choose
                                 finish choose
                             finish repeat
