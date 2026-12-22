@@ -222,6 +222,23 @@ Extra harnesses (also run by CTest):
   `scripts/test-v0100-baseline.sh`, version `0.10.0`, CHANGELOG dated
   2026-12-20, full CTest 38/38). Annotated `v0.10.0` tag created after
   explicit approval (`scripts/test-v0100-baseline.sh` green).
+- v0.11 M0 LLVM baseline audit: done (self-compilation surfaces parser
+  paren-depth reset, scope-stacked locals, nested-global registration,
+  prefix-aware element types, statement-call result temps/types, and builtin/
+  list-index argument materialization order; B0->B1->B2 produces byte-identical
+  SIR, B1==B2 executable).
+- v0.11 M1 LLVM backend basics: done (`compiler/selfhost/backend/llvm/`,
+  types/writer/runtime_abi/collections/control_flow/misc/functions/instructions/
+  backend, emit_llvm_suru/emit_llvm_sir entry points, `scripts/build-llvm-backend.sh`,
+  83K-line LLVM IR emission verified).
+- v0.11 M2 Self-hosted semantic analyzer: done (byte-identical canonical
+  records on shared corpus including use/share module resolution).
+- v0.11 M3 Self-hosted IR construction: done (prototype complete for shared
+  corpus, entry-first global slot allocation, scope-exact releases).
+- v0.11 M4 Self-build with LLVM backend: done (compiler-new (1st-gen LLVM)
+  and compiler-new-2 (2nd-gen LLVM) built; third-generation self-hosting
+  verified; `build/compiler/compiler-new-2 --emit=llvm` on combined.suru
+  produces 83,607-line .ll verified by opt; all 11 selfhost CTests pass).
 
 ## Conventions
 
