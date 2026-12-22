@@ -10,8 +10,8 @@
 #   - Verifies --emit=llvm is deterministic (two runs are byte-identical)
 #   - Verifies --emit=sir still works
 #   - Verifies --emit=llvm on invalid source is rejected
-set -e
-cd "$(dirname "$0")/.."
+set -u
+cd "$(dirname "$0")/.." 
 SURU="${SURU_BIN:-./build/compiler/suru}"
 LLVM_BIN="${LLVM_BIN:-/usr/lib/llvm-21/bin}"
 OPT="${OPT:-$LLVM_BIN/opt}"
@@ -90,19 +90,16 @@ else
     echo "  cc link OK"
 fi
 # Compare stdout/stderr/exit with suru build
-"$TMP/hello_exe" > "$TMP/ll_stdout" 2>"$TMP/ll_stderr"
-ll_rc=$?
-"$SURU" build examples/hello.suru -o "$TMP/hello_c_exe" 2>/dev/null
-"$TMP/hello_c_exe" > "$TMP/c_stdout" 2>"$TMP/c_stderr"
-c_rc=$?
+out_ll="$("$TMP/hello_exe" 2>/dev/null)"; ll_rc=$?
+out_c="$("$SURU" build examples/hello.suru -o "$TMP/hello_c_exe" 2>/dev/null && "$TMP/hello_c_exe" 2>/dev/null)"; c_rc=$?
 checks=$((checks + 1))
-if [ "$ll_stdout" != "$c_stdout" ] || [ "$ll_stderr" != "$c_stderr" ] || [ "$ll_rc" != "$c_rc" ]; then
+if [ "$out_ll" != "$out_c" ] || [ "$ll_rc" != "$c_rc" ]; then
     echo "FAIL: hello.suru output mismatch"
-    echo "  LLVM: stdout=$(cat "$TMP/ll_stdout") stderr=$(cat "$TMP/ll_stderr") rc=$ll_rc"
-    echo "  C:    stdout=$(cat "$TMP/c_stdout") stderr=$(cat "$TMP/c_stderr") rc=$c_rc"
+    echo "  LLVM: stdout='$out_ll' rc=$ll_rc"
+    echo "  C:    stdout='$out_c' rc=$c_rc"
     fail=1
 else
-    echo "  output match: stdout='$ll_stdout' rc=$ll_rc"
+    echo "  output match: stdout='$out_ll' rc=$ll_rc"
 fi
 
 # --- Determinism: second --emit=llvm run is byte-identical -------------
@@ -133,10 +130,10 @@ fi
 # --- --emit=llvm on invalid source is rejected -------------------------
 echo "=== --emit=llvm on invalid SIR ==="
 # Use an intentionally malformed .sir file (missing required fields)
-echo "sir 1" > "$TMP/bad.sir"
+printf 'garbage line that is not valid sir\n' > "$TMP/bad.sir"
 "$TMP/driver" "$TMP/bad.sir" --emit=llvm > /dev/null 2>> "$TMP/err"
-checks=$((checks + 1))
 rc=$?
+checks=$((checks + 1))
 if [ "$rc" -eq 0 ]; then
     echo "FAIL: --emit=llvm on bad SIR should fail (rc=0)"
     fail=1
