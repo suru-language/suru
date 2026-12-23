@@ -5,7 +5,7 @@ compiler written in SURU. It is directional; a stage is complete only when its
 implementation is compiled by SURU, tested, and shown equivalent to the C
 component on shared fixtures.
 
-| Stage | Component | Status in 0.9 |
+| Stage | Component | Status in 0.11 |
 |-------|-----------|---------------|
 | 1 | Lexer | **Prototype complete.** `compiler/selfhost/lexer` matches the C lexer's canonical output, including `use`/`share` keywords, `.`, and the 0.9 process builtins. |
 | 2 | Parser | **Prototype complete.** `compiler/selfhost/parser` covers the 0.8 grammar (`use`, `share`, dotted module references) and the 0.9 builtins, and matches the C parser's canonical AST records on the shared corpus. |
@@ -16,6 +16,7 @@ component on shared fixtures.
 | 7 | Backend interface | **Prototype complete via SIR.** `suru sir-build` reads SIR 1 into the C `IrModule`, then runs the C verifier, optimizer, and LLVM backend with no C front end (M7/M8). |
 | 8 | Compiler driver | **Prototype complete.** `compiler/selfhost/driver/main.suru` runs the whole pipeline on one entry file and emits `ast\|sem\|ir\|ir-verified\|optimized\|sir` with `-O0/-O1`, reproducing the C reference streams byte-for-byte (M9). |
 | 9 | Bootstrap | **Prototype complete (0.10).** The self-hosted driver compiles the whole compiler source (the manifest union) to SIR, and `suru sir-build` turns that SIR into an executable with no C front end. Three generations B0 (C seed) → B1 → B2 are produced; B0/B1/B2 SIR is byte-identical and B1/B2 executables are byte-identical, proving reproducible self-recompilation. The C/LLVM backend (`suru sir-build`) remains a dependency. |
+| 10 | Backend (LLVM IR generation) | **Complete (0.11).** `compiler/selfhost/backend/llvm/` (9 units) is a SURU-written LLVM IR emitter consuming the verified `ir_mod_*` snapshot; the driver gains `--emit=llvm` for `.suru` and `.sir`. Every SIR 1 opcode is implemented; the 54-program corpus matches `suru build` at `-O0`/`-O1`; the compiler builds through the new backend from combined SIR, reproduces reference SIR, and `compiler-new --emit=llvm` reproduces the `.ll` it was built from (fixpoint). C bootstrap, C reference backend, LLVM tools, and C runtime remain dependencies. |
 
 ## Ground rules
 
@@ -75,12 +76,33 @@ component on shared fixtures.
 - Bootstrap benchmark with a predictable-scaling gate
   (`scripts/bench-bootstrap-0.10.sh`, `reports/bench-bootstrap-0.10.md`).
 
+## Prerequisites added in 0.11
+
+- A SURU-written LLVM IR backend (`compiler/selfhost/backend/llvm/`) with full
+  SIR 1 opcode coverage, driver `--emit=llvm` (`.suru` and `.sir`), and
+  `scripts/build-llvm-backend.sh` orchestrating `opt`/`llc`/`cc`.
+- Differential harness (`scripts/check-llvm-backend.sh`, CTest `llvm_backend`):
+  54-program native equivalence at `-O0`/`-O1`, opt/llc validation,
+  determinism, failure contracts, global/param shadowing regression.
+- Self-build gate (`scripts/check-llvm-selfbuild.sh`, CTest
+  `llvm_selfbuild`): compiler built through the SURU backend, SIR and driver
+  differentials, second-generation `.ll` fixpoint, third-generation compiler,
+  `build/backend/record.json`.
+- Reliability harness (`scripts/check-llvm-reliability.sh`, CTest
+  `llvm_reliability`): leak checks, sanitized C SIR adapter over combined SIR,
+  failure paths, atomic output promotion.
+- Benchmark (`scripts/bench-llvm-backend.sh`,
+  `reports/bench-llvm-backend-0.11.md`) with a scaling gate and documented
+  ~60x wall-clock regression versus the C reference backend.
+
 ## Next step
 
-Stages 1-9 are prototype-complete: the self-hosted driver recompiles the whole
-compiler source to SIR and `suru sir-build` produces B1/B2, byte-identical to
-each other. The C/LLVM backend adapter (`suru sir-build`) is still a
-dependency, so a fully C-free compiler (self-hosted backend) is the remaining
-work; bootstrap reproducibility, not backend elimination, is what 0.10
-establishes.
+Stages 1-10 are complete at prototype/implementation level: the compiler source
+is processed by the SURU front/middle end to SIR, the SURU-written LLVM backend
+turns SIR into LLVM IR, and a compiler built through that backend reproduces
+its own `.ll` and reference SIR. Remaining dependencies are the C bootstrap
+compiler (trust anchor), the C reference backend, LLVM 21 tools, the host
+linker, and the C runtime. A fully C-free compiler or generated runtime is
+future work; performance parity with the C backend is also deferred (§D9 of the
+0.11 decisions).
 

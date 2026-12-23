@@ -1,7 +1,8 @@
 # SURU Backend Type Mapping (0.11)
 
-Status: draft (M0). How each SURU type is represented in the emitted LLVM IR.
-This exactly preserves the C backend's mapping (`backend.c` `llvm_type_of`).
+Status: complete (0.11). How each SURU type is represented in the emitted
+LLVM IR. This exactly preserves the C backend's mapping (`backend.c`
+`llvm_type_of`) as implemented in `compiler/selfhost/backend/llvm/types.suru`.
 
 ## 1. Scalar and reference mapping
 
@@ -16,8 +17,7 @@ This exactly preserves the C backend's mapping (`backend.c` `llvm_type_of`).
 | `Nothing` | `void` | only function return type / void call |
 | nested collections | `i8*` | any reference type is a single pointer |
 
-`i8*` is the opaque pointer used throughout (LLVM 21 typed pointers are
-opaque). All reference kinds (Text/List/Map/Set) share `i8*`; the runtime
+`i8*` (emitted as opaque `ptr`; LLVM 21 typed pointers are opaque) is used throughout. All reference kinds (Text/List/Map/Set) share `i8*`; the runtime
 distinguishes them by `SuruValueKind` (kind constants: Int=1, Text=2, Bool=3,
 List=4, Map=5, Set=6).
 
@@ -37,6 +37,13 @@ globals:
 
 - `@g_<name> = internal global <ty> zeroinitializer`
 - `@g_init_<name> = internal global i1 false`
+
+The emitted name uses the plain base name after stripping a `$index` suffix
+with index < 1000 (`llvm_global_name_of`). Unindexed slot names are function
+parameters/locals and never resolve to a module global, even when the plain
+name matches a global (e.g. parameter `arg` vs global `arg$169`); locals use
+`$1000+` indices and get entry-block allocas. See
+`backend-architecture-0.11.md` §5.
 
 Every read of a global emits an init guard: load the flag, if false branch to
 a block that calls `suru_global_uninitialized(@g_<name>.str, @srcfile, 0)` and

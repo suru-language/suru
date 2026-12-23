@@ -1,9 +1,10 @@
 # SURU Backend Architecture (0.11)
 
-Status: draft (M0). The 0.11.0 milestone adds a **SURU-written LLVM IR code
-generator** that consumes verified SIR 1 and emits LLVM textual IR, replacing
-the code-generation responsibility of the C backend (`backend.c`) while
-keeping the C backend as the reference and fallback.
+Status: complete (0.11). The 0.11.0 milestone adds a **SURU-written LLVM IR
+code generator** that consumes verified SIR 1 and emits LLVM textual IR,
+replacing the code-generation responsibility of the C backend (`backend.c`)
+for programs built through the new backend, while keeping the C backend as the
+reference and fallback.
 
 ## 1. Pipeline position
 
@@ -132,15 +133,51 @@ guards, retain/release ownership, and the runtime ABI (see
 
 ## 3. Components
 
-`compiler/selfhost/backend/llvm/` (all SURU):
-`types.suru`, `values.suru`, `runtime_abi.suru`, `functions.suru`,
-`instructions.suru`, `control_flow.suru`, `collections.suru`, `globals.suru`,
-`writer.suru`, `diagnostics.suru`, `driver.suru` (see the plan for
-responsibilities). Units are added to `units.driver.manifest` so the bootstrap
-B0/B1/B2 build them.
+`compiler/selfhost/backend/llvm/` (all SURU, 9 units, 2,246 lines):
+
+| Unit | Responsibility |
+|---|---|
+| `backend.suru` | module driver: function order, string-table collection, header/decl/const/global/function emission, `emit_llvm` |
+| `types.suru` | SURU->LLVM type mapping (`llvm_type_of`), kind constants, reference predicates |
+| `writer.suru` | emission state, `llvm_reset`/`llvm_fn_reset`, line/preamble/reg/temp/slot helpers, string table, escaping, global-name resolution (`llvm_global_name_of`) |
+| `runtime_abi.suru` | runtime function declarations, `llvm_rt_call*` text builders, retain/release helpers, `suru_global_uninitialized` guard support |
+| `functions.suru` | function signature, entry-block prescan (allocas), parameter stores, block/instruction emission, entry/exit framing |
+| `instructions.suru` | per-opcode dispatch; operand/argument materialization; load/store/binop/unop/const/arg emission |
+| `misc.suru` | scalar/call/show/text/process/`fail_with`/`global.load|init|store` emission |
+| `collections.suru` | list/set/map constructors, element arrays, scalar/ref pairs, mutations, length/read/gather/sorted, detach/release |
+| `control_flow.suru` | `br`/`br_cond`/`ret`/`unreachable` and default terminators |
+
+All units are listed in `compiler/selfhost/units.driver.manifest`, so the
+bootstrap B0/B1/B2 driver builds them.
 
 ## 4. Determinism
 
 Emission is deterministic: declared functions then `_suru_entry`; blocks in
-`ir_mod_order`; instructions in list order; no `Map` iteration. Verified by
-double-emission `cmp`.
+`ir_mod_order`; instructions in list order; the string table is populated in
+discovery order (srcfile, then each function/block/instruction in canonical
+order); no `Map` iteration. Verified by double-emission `cmp` over the corpus
+(`scripts/check-llvm-backend.sh`) and across compiler generations
+(`scripts/check-llvm-selfbuild.sh`).
+
+## 5. Global vs local slot resolution
+
+IR slot texts follow the SIR convention: module globals are `name$idx`
+(idx < 1000, base name listed in `ir_mod_globals`); function params are plain
+names (`arg`, `file`, `level`, ...); locals are `name$idx` with idx >= 1000.
+`llvm_global_name_of` resolves a slot to a module global only when it carries
+the indexed form; an unindexed slot is always a parameter/local and gets its
+own entry-block alloca. This is the same rule as the C backend
+(`backend_global_storage` matches the exact slot). An earlier draft treated a
+bare slot whose name collided with a module global as that global
+(`@g_<name>`); the 0.11 leak fix removed that fallback (`writer.suru`), which
+had caused same-named parameters (e.g. `check_arg_def_type`'s `arg`, or a
+driver `file` parameter) to overwrite module globals without releasing them.
+The regression is covered by `scripts/check-llvm-backend.sh`
+(global/param shadowing case).
+
+## 6. Scope of support
+
+All SIR 1 opcodes listed in §2 are implemented; none is silently ignored. A
+malformed SIR file is rejected by the SURU reader (`invalid_sir`, exit 1),
+unverifiable SIR fails verification (`verify_failure`, exit 3), and a missing
+input fails with `cannot-read` (exit 1).

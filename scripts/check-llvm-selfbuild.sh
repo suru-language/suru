@@ -23,6 +23,7 @@ LLVM_BIN="${LLVM_BIN:-/usr/lib/llvm-21/bin}"
 OPT="${OPT:-$LLVM_BIN/opt}"
 LLC="${LLC:-$LLVM_BIN/llc}"
 CC="${CC:-cc}"
+RT="${SURU_RUNTIME_ARCHIVE:-./build/runtime/libsuru-runtime.a}"
 DIR="${LLVM_SELF_BUILD_DIR:-build/backend}"
 mkdir -p "$DIR"
 DIR="$(cd "$DIR" && pwd)"
@@ -158,7 +159,7 @@ if [ "${LLVM_SELF_BUILD_GEN2:-1}" = "1" ]; then
     if [ "$fail" = 0 ]; then
         if "$OPT" -passes=verify -disable-output "$DIR/combined.gen2.ll" 2>/dev/null &&
            "$LLC" -relocation-model=pic -filetype=obj "$DIR/combined.gen2.ll" -o "$DIR/combined.gen2.o" 2>/dev/null &&
-           "$CC" "$DIR/combined.gen2.o" ./build/runtime/libsuru-runtime.a -o "$DIR/compiler-new-2" 2>/dev/null; then
+           "$CC" "$DIR/combined.gen2.o" "$RT" -o "$DIR/compiler-new-2" 2>/dev/null; then
             "$DIR/compiler-new-2" examples/hello.suru --emit=sir > "$DIR/hello.gen3.sir" 2>/dev/null
             "$DIR/compiler-new" examples/hello.suru --emit=sir > "$DIR/hello.gen1.sir" 2>/dev/null
             checks=$((checks + 1))

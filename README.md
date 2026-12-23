@@ -34,8 +34,13 @@ self-hosted output without the C front end.
 the whole compiler source to SIR and `suru sir-build` rebuilds it; B0/B1/B2
 SIR is byte-identical and B1/B2 executables are byte-identical, proving
 self-recompilation (`spec-0.10.md`).
+**SURU 0.11.0** adds a SURU-written LLVM IR backend: the self-hosted driver
+emits LLVM IR (`--emit=llvm`) from `.suru` or `.sir`, the 54-program corpus
+matches `suru build` at `-O0`/`-O1`, and a compiler built through the new
+backend reproduces reference SIR and its own `.ll` (fixpoint); C bootstrap,
+LLVM tools, and the C runtime remain dependencies (`spec-0.11.md`).
 
-## Status (0.10.0; last release 0.10.0)
+## Status (0.11.0; last release 0.10.0)
 
 | Area | Status |
 |------|--------|
@@ -77,6 +82,11 @@ self-recompilation (`spec-0.10.md`).
 | Sanitizers | Implemented (ASan+UBSan C SIR adapter/verifier; leak-checked SURU pipeline) |
 | Bootstrap (B0->B1->B2) | Implemented (`scripts/bootstrap-0.10.sh`; byte-identical cross-gen SIR, B1==B2 executable) |
 | Bootstrap harness | Implemented (`scripts/check-bootstrap-0.10.sh`, CTest `bootstrap_0_10`) |
+| LLVM backend (SURU-written) | Implemented (`compiler/selfhost/backend/llvm/`; `--emit=llvm`; 9 units, all SIR 1 opcodes) |
+| LLVM backend differential | Implemented (`scripts/check-llvm-backend.sh`, CTest `llvm_backend`; 54 programs x `-O0`/`-O1`) |
+| LLVM backend self-build | Implemented (`scripts/check-llvm-selfbuild.sh`, CTest `llvm_selfbuild`; `build/backend/record.json`) |
+| LLVM backend reliability | Implemented (`scripts/check-llvm-reliability.sh`, CTest `llvm_reliability`) |
+| LLVM backend benchmark | Recorded (`reports/bench-llvm-backend-0.11.md`) |
 | 0.2.0 release | Released (`v0.2.0`) |
 | 0.3.0 release | Released (`v0.3.0`) |
 | 0.4.0 release | Released (`v0.4.0`) |
@@ -86,6 +96,7 @@ self-recompilation (`spec-0.10.md`).
 | 0.8.0 release | Released (`v0.8.0`) |
 | 0.9.0 release | Released (`v0.9.0`) |
 | 0.10.0 release | Released (`v0.10.0`) |
+| 0.11.0 release | Prepared (version 0.11.0; tag pending approval) |
 
 ## Building
 
@@ -156,8 +167,9 @@ show invoke join using text{tags: }, invoke text_of using 1
 Top-level statements are the program body (no `main` function). Functions are
 declared with `weave` and ended with `finish weave`.
 
-See `docs/language/spec-0.9.md` for the language specification and
-`docs/language/spec-0.10.md` for the bootstrap architecture and gates.
+See `docs/language/spec-0.9.md` for the language specification,
+`docs/language/spec-0.10.md` for the bootstrap architecture and gates, and
+`docs/language/spec-0.11.md` for the LLVM backend.
 
 ## Repository layout
 

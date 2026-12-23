@@ -2,6 +2,58 @@
 
 All notable changes to SURU will be documented in this file.
 
+## [0.11.0] - 2026-12-23
+
+### Added
+
+- SURU-written LLVM IR backend (`compiler/selfhost/backend/llvm/`, 9 units):
+  consumes the verified `ir_mod_*` snapshot and emits LLVM textual IR;
+  complete SIR 1 opcode coverage with C-backend type mapping, runtime ABI,
+  ownership, globals/guards, and default terminators
+  (`docs/compiler/backend-llvm-ir-generation-0.11.md`).
+- Driver `--emit=llvm` for both `.suru` and `.sir` inputs, `-O0`/`-O1`, with
+  the stage failure contract (`cannot-read`/`invalid_sir`/`invalid_source`/
+  `semantic_failure` -> exit 1, `verify_failure` -> exit 3, usage -> exit 2).
+- `scripts/build-llvm-backend.sh`: `.ll` -> `opt -passes=verify` -> `llc` ->
+  `cc` with a private temp dir and atomic promotion of the output/`.ll`.
+- `scripts/check-llvm-backend.sh` (CTest `llvm_backend`): 54-program corpus
+  native differential at `-O0`/`-O1` (108/108 equivalent, `:LINE:`-normalized
+  stderr, leak-checked new binaries), `.ll` opt/llc validation, emission
+  determinism (`.suru` == `.sir`, double emit), malformed-SIR and
+  unverifiable-SIR rejection, missing-input contract, and a global/param
+  slot-shadowing regression.
+- `scripts/check-llvm-selfbuild.sh` (CTest `llvm_selfbuild`): builds
+  `compiler-new` through the LLVM backend from combined SIR; `compiler-new`
+  reproduces reference SIR and passes `--emit=ast|sem|ir|sir` differentials
+  against `c_parser_dump`/`c_semantic_dump`/`suru ir`/reference driver;
+  second-generation `--emit=llvm` is byte-identical (fixpoint); third
+  generation matches; leak-free; writes `build/backend/record.json`.
+- `scripts/check-llvm-reliability.sh` (CTest `llvm_reliability`): leak-free
+  driver runs over the corpus and combined source, repeated invocations,
+  leak-checked LLVM-built executable, sanitized C SIR adapter over combined
+  SIR, failure-path classes, and atomic output preservation.
+- `scripts/bench-llvm-backend.sh` + `reports/bench-llvm-backend-0.11.md`:
+  stage timings, peak RSS, C-reference comparison, and synthetic scaling
+  gate; documents the ~60x wall-clock regression (LLVM IR generation in
+  SURU dominates).
+- Docs: `docs/language/spec-0.11.md`, `features-0.11.md`,
+  `docs/compiler/backend-{architecture,llvm-ir-generation,type-mapping,
+  runtime-abi,bootstrap,differential-testing,dependencies}-0.11.md`,
+  `docs/decisions/2026-12-22_suru-0.11-llvm-backend-decisions.md`, roadmap
+  backend stage.
+- Fix: `llvm_global_name_of` no longer treats an unindexed parameter/local
+  slot as a module global when its plain name matches one (`arg`, `file`,
+  `level`, ...). This alias caused same-named parameters to overwrite
+  `@g_<name>` without releasing the old value (the LLVM-built compiler's
+  2-allocation shutdown leak) and miscompiled shadowing (`show` saw `null`).
+
+### Notes
+
+- No language surface changes; `spec-0.10.md` and earlier remain in force.
+- Still C/LLVM-backed: C bootstrap compiler, C reference backend
+  (`suru sir-build`), LLVM 21 tools (`opt`, `llc`), host linker, C runtime.
+  No full-self-hosting claim.
+
 ## [0.10.0] - 2026-12-20
 
 ### Added

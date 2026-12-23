@@ -1,17 +1,19 @@
 # SURU Backend Runtime ABI (0.11)
 
-Status: draft (M0). The emitted LLVM IR calls the existing C runtime
+Status: complete (0.11). The emitted LLVM IR calls the existing C runtime
 (`runtime/suru_runtime.h`) through a fixed ABI, exactly as the C backend does.
+Implemented in `compiler/selfhost/backend/llvm/runtime_abi.suru` and the
+instruction emitters.
 
 ## 1. Process lifecycle and main wrapper
 
 The IR entry function `_suru_entry` becomes LLVM `main`:
 
 ```
-define i32 @main(i32 %argc, i8** %argv) {
+define i32 @main(i32 %arg0, ptr %arg1) {
 entry:
   call void @suru_runtime_init()
-  call void @suru_runtime_set_args(i32 %argc, i8** %argv)
+  call void @suru_runtime_set_args(i32 %arg0, ptr %arg1)
   ...
   call void @suru_runtime_shutdown()
   ret i32 0
@@ -32,6 +34,9 @@ Other IR functions map by name with the mapped signature
   reference must be shared.
 - `suru_prepare_mutation(ptr*)` copies-on-write a slot before mutation.
 - A backend optimization must not change lifetime or ownership behavior.
+- Ownership mirrors `backend.c` instruction for instruction (see
+  `backend-differential-testing-0.11.md` for the native differential and leak
+  gates); `SURU_RUNTIME_LEAK_CHECK=1` reports any live allocation at shutdown.
 
 ## 3. Runtime function signatures (emitted declarations)
 

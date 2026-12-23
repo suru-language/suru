@@ -238,7 +238,7 @@ Extra harnesses (also run by CTest):
 - v0.11 M4 Self-build with LLVM backend: done (compiler-new (1st-gen LLVM)
   and compiler-new-2 (2nd-gen LLVM) built; third-generation self-hosting
   verified; `build/compiler/compiler-new-2 --emit=llvm` on combined.suru
-  produces 83,607-line .ll verified by opt; all 11 selfhost CTests pass).
+  produces 84,042-line .ll verified by opt; all 11 selfhost CTests pass).
 - v0.11 M4 leak fix: fixed the LLVM backend's `llvm_global_name_of`
   (writer.suru) treating an unindexed parameter/local slot whose plain name
   collides with a module global (e.g. `arg`, `file`, `level`) as that global
@@ -246,9 +246,39 @@ Extra harnesses (also run by CTest):
   the LLVM-built compiler's 2-allocation shutdown leak (module global
   overwritten by a same-named parameter without release). Same-name
   shadowing now emits a local alloca like the C backend; regression added to
-  `scripts/check-llvm-backend.sh` (6 checks). LLVM-built compiler is leak-free
+  `scripts/check-llvm-backend.sh`. LLVM-built compiler is leak-free
   on the full combined emit and corpus, emits byte-identical LLVM across
   generations, all 11 selfhost CTests pass.
+- v0.11 M3 differential harness: done (`scripts/check-llvm-backend.sh`, CTest
+  `llvm_backend`, 7 checks: 54 corpus programs x `-O0`/`-O1` = 108/108 native
+  equivalent via SIR -> `--emit=llvm` -> llc -> cc with leak-checked new
+  binaries; `.ll` opt-verify/llc/determinism (`.suru` == `.sir`, double emit);
+  15 malformed SIR + unverifiable SIR + missing input contracts; global/param
+  shadowing regression; `--emit=sir` regression).
+- v0.11 M4 self-build gate: done (`scripts/check-llvm-selfbuild.sh`, CTest
+  `llvm_selfbuild`, 8 checks: driver from manifest -> combined SIR ->
+  `build-llvm-backend.sh` -> `compiler-new`; reproduces reference SIR on
+  combined; `--emit=ast|sem|ir|sir` match `c_parser_dump`/`c_semantic_dump`/
+  `suru ir`/driver; second-generation `.ll` byte-identical fixpoint;
+  third-generation compiler matches; leak-free; writes
+  `build/backend/record.json`).
+- v0.11 M5 reliability: done (`scripts/check-llvm-reliability.sh`, CTest
+  `llvm_reliability`, 21 checks: leak-free driver over corpus and combined
+  source (`--emit=llvm`/`--emit=sir`), repeated invocations, leak-checked
+  LLVM-built executable, `c_sir_sanitized --valid` over combined SIR, failure
+  contracts (missing input, 15 malformed SIR, unsupported opcode, type/bad
+  release/global/immutable/bad return/signature/terminator -> exit 3, invalid
+  source/semantic failure -> exit 1), atomic output preservation/promotion).
+- v0.11 M6 benchmark + docs: done (`scripts/bench-llvm-backend.sh`,
+  `reports/bench-llvm-backend-0.11.md`: 80.6s LLVM path vs 1.33s C reference
+  `sir-build` on combined, dominated by SURU LLVM emission; scaling gate
+  PASS; `spec-0.11.md`, `features-0.11.md`, `docs/compiler/backend-*0.11*.md`,
+  decisions record, roadmap, README, CHANGELOG).
+- v0.11 M7 release prep: done (version 0.11.0, CHANGELOG dated 2026-12-23,
+  final report `reports/SURU_0.11.0_Final_Development_Report.md`,
+  `scripts/test-v0110-baseline.sh`, full CTest 41/41, baselines
+  v0.1.0-v0.10.0 green, warning-free rebuild). Annotated `v0.11.0` tag
+  pending explicit approval.
 
 ## Conventions
 
@@ -259,4 +289,5 @@ Extra harnesses (also run by CTest):
   Int64-min/-1; the optimizer must never fold trapping cases.
 - When a milestone is completed, update this file, README status, CHANGELOG,
   and the feature matrix (`docs/language/features-0.2.md`).
-  For 0.10.0, use `docs/language/features-0.10.md`.
+  For 0.10.0, use `docs/language/features-0.10.md`; for 0.11.0, use
+  `docs/language/features-0.11.md`.

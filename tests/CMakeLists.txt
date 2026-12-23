@@ -229,6 +229,20 @@ set_tests_properties(llvm_backend PROPERTIES
     ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru"
     TIMEOUT 1800)
 
+# ---- 0.11 LLVM backend compiler self-build gate -----------------------
+add_test(NAME llvm_selfbuild
+         COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-llvm-selfbuild.sh)
+set_tests_properties(llvm_selfbuild PROPERTIES
+    ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru;C_PARSER_BIN=${CMAKE_BINARY_DIR}/tests/c_parser_dump;C_SEMANTIC_BIN=${CMAKE_BINARY_DIR}/tests/c_semantic_dump;LLVM_SELF_BUILD_DIR=${CMAKE_BINARY_DIR}/backend"
+    TIMEOUT 2400)
+
+# ---- 0.11 LLVM backend memory/reliability + failure paths -------------
+add_test(NAME llvm_reliability
+         COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-llvm-reliability.sh)
+set_tests_properties(llvm_reliability PROPERTIES
+    ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru;C_SIR_SANITIZED=${CMAKE_BINARY_DIR}/tests/c_sir_sanitized"
+    TIMEOUT 1800)
+
 
 # ---- 0.10 bootstrap reproducibility (B0 -> B1 -> B2, two runs) --------
 add_test(NAME bootstrap_0_10
