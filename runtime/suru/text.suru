@@ -3,8 +3,8 @@ note{ Compiled by the SURU-written LLVM backend and linked behind the C }
 note{ bridge in runtime/runtime_bridge.c. Text values are runtime objects }
 note{ (ptr); List of Text is a runtime list object. }
 
-note{ rt_digit_text: the one-character Text for a digit 0..9 (defaults 0). }
-weave rt_digit_text taking digit as Int gives Text
+note{ suru_rt_digit_text: the one-character Text for a digit 0..9 (defaults 0). }
+weave suru_rt_digit_text taking digit as Int gives Text
     choose
         when digit is 1
             give text{1}
@@ -28,9 +28,9 @@ weave rt_digit_text taking digit as Int gives Text
     give text{0}
 finish weave
 
-note{ rt_digits_low_first: the decimal digits of a non-negative value as }
-note{ single-character Text items, least significant first (0 yields "0"). }
-weave rt_digits_low_first taking value as Int gives List of Text
+note{ suru_rt_text_digits_low_first: decimal digits of a non-negative value as }
+note{ single-character Texts, least significant first (0 yields "0"). }
+weave suru_rt_text_digits_low_first taking value as Int gives List of Text
     vary out as empty List of Text
     vary n as value
     choose
@@ -40,30 +40,30 @@ weave rt_digits_low_first taking value as Int gives List of Text
     finish choose
     repeat while n above 0
         hold digit as n remainder of 10
-        invoke append using out, (invoke rt_digit_text using digit)
+        invoke append using out, (invoke suru_rt_digit_text using digit)
         set n to n divided by 10
     finish repeat
     give out
 finish weave
 
-note{ rt_digits_of_negative: the unsigned decimal digits of a negative }
-note{ value, least significant first. Remainders are in -9..0, so 0 minus }
-note{ rem is 0..9, and n divided by 10 stays negative until the final }
-note{ iteration reaches 0: INT64_MIN never needs a positive counterpart. }
-weave rt_digits_of_negative taking value as Int gives List of Text
+note{ suru_rt_text_digits_negative: unsigned decimal digits of a negative value, }
+note{ least significant first. Remainders are in -9..0, so 0 minus rem is }
+note{ 0..9, and n divided by 10 stays negative until the final iteration }
+note{ reaches 0: INT64_MIN never needs a positive counterpart. }
+weave suru_rt_text_digits_negative taking value as Int gives List of Text
     vary out as empty List of Text
     vary n as value
     repeat while n below 0
         hold rem as n remainder of 10
         hold digit as 0 minus rem
-        invoke append using out, (invoke rt_digit_text using digit)
+        invoke append using out, (invoke suru_rt_digit_text using digit)
         set n to n divided by 10
     finish repeat
     give out
 finish weave
 
-note{ rt_text_of_int: decimal text for a signed 64-bit integer. }
-weave rt_text_of_int taking value as Int gives Text
+note{ suru_rt_text_of_int: decimal text for a signed 64-bit integer. }
+weave suru_rt_text_of_int taking value as Int gives Text
     vary out as empty List of Text
     vary digs as empty List of Text
     choose
@@ -72,9 +72,9 @@ weave rt_text_of_int taking value as Int gives Text
             give invoke gather using out
         when value below 0
             invoke append using out, text{-}
-            set digs to invoke rt_digits_of_negative using value
+            set digs to invoke suru_rt_text_digits_negative using value
         otherwise
-            set digs to invoke rt_digits_low_first using value
+            set digs to invoke suru_rt_text_digits_low_first using value
     finish choose
     vary j as (invoke length using digs) minus 1
     repeat while j at least 0
@@ -84,8 +84,8 @@ weave rt_text_of_int taking value as Int gives Text
     give invoke gather using out
 finish weave
 
-note{ rt_text_of_bool: "true" or "false". }
-weave rt_text_of_bool taking value as Int gives Text
+note{ suru_rt_text_of_bool: "true" or "false". }
+weave suru_rt_text_of_bool taking value as Int gives Text
     choose
         when value is 0
             give text{false}
@@ -93,8 +93,8 @@ weave rt_text_of_bool taking value as Int gives Text
     give text{true}
 finish weave
 
-note{ rt_text_join: concatenation of two Text objects. }
-weave rt_text_join taking a as Text, b as Text gives Text
+note{ suru_rt_text_join: concatenation of two Text objects. }
+weave suru_rt_text_join taking a as Text, b as Text gives Text
     vary parts as empty List of Text
     invoke append using parts, a
     invoke append using parts, b
