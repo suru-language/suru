@@ -325,6 +325,7 @@ weave emit_llvm_suru_lib taking path as Text, level as Int
                                                 choose
                                                     when i_lib is 1 and eop_lib is text{ret}
                                                         set elibrary to true
+                                                finish choose
                                             finish repeat
                                     finish choose
                                     choose
