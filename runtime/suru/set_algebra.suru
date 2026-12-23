@@ -1,0 +1,111 @@
+note{ SURU runtime: migrated Set algebra (0.12). }
+note{ Union preserves a's order then unseen b items; intersection and }
+note{ difference preserve a's order. Operands are never mutated. }
+
+note{ rt_set_union_int: set union for Set of Int. }
+weave rt_set_union_int taking a as Set of Int, b as Set of Int gives Set of Int
+    vary r as empty Set of Int
+    repeat each x in a
+        invoke add using r, x
+    finish repeat
+    repeat each y in b
+        invoke add using r, y
+    finish repeat
+    give r
+finish weave
+
+note{ rt_set_union_bool: set union for Set of Bool. }
+weave rt_set_union_bool taking a as Set of Bool, b as Set of Bool gives Set of Bool
+    vary r as empty Set of Bool
+    repeat each x in a
+        invoke add using r, x
+    finish repeat
+    repeat each y in b
+        invoke add using r, y
+    finish repeat
+    give r
+finish weave
+
+note{ rt_set_union_text: set union for Set of Text. }
+weave rt_set_union_text taking a as Set of Text, b as Set of Text gives Set of Text
+    vary r as empty Set of Text
+    repeat each x in a
+        invoke add using r, x
+    finish repeat
+    repeat each y in b
+        invoke add using r, y
+    finish repeat
+    give r
+finish weave
+
+note{ rt_set_intersection_int: set intersection for Set of Int. }
+weave rt_set_intersection_int taking a as Set of Int, b as Set of Int gives Set of Int
+    vary r as empty Set of Int
+    repeat each x in a
+        choose
+            when invoke contains using b, x
+                invoke add using r, x
+        finish choose
+    finish repeat
+    give r
+finish weave
+
+note{ rt_set_intersection_bool: set intersection for Set of Bool. }
+weave rt_set_intersection_bool taking a as Set of Bool, b as Set of Bool gives Set of Bool
+    vary r as empty Set of Bool
+    repeat each x in a
+        choose
+            when invoke contains using b, x
+                invoke add using r, x
+        finish choose
+    finish repeat
+    give r
+finish weave
+
+note{ rt_set_intersection_text: set intersection for Set of Text. }
+weave rt_set_intersection_text taking a as Set of Text, b as Set of Text gives Set of Text
+    vary r as empty Set of Text
+    repeat each x in a
+        choose
+            when invoke contains using b, x
+                invoke add using r, x
+        finish choose
+    finish repeat
+    give r
+finish weave
+
+note{ rt_set_difference_int: set difference for Set of Int. }
+weave rt_set_difference_int taking a as Set of Int, b as Set of Int gives Set of Int
+    vary r as empty Set of Int
+    repeat each x in a
+        choose
+            when not (invoke contains using b, x)
+                invoke add using r, x
+        finish choose
+    finish repeat
+    give r
+finish weave
+
+note{ rt_set_difference_bool: set difference for Set of Bool. }
+weave rt_set_difference_bool taking a as Set of Bool, b as Set of Bool gives Set of Bool
+    vary r as empty Set of Bool
+    repeat each x in a
+        choose
+            when not (invoke contains using b, x)
+                invoke add using r, x
+        finish choose
+    finish repeat
+    give r
+finish weave
+
+note{ rt_set_difference_text: set difference for Set of Text. }
+weave rt_set_difference_text taking a as Set of Text, b as Set of Text gives Set of Text
+    vary r as empty Set of Text
+    repeat each x in a
+        choose
+            when not (invoke contains using b, x)
+                invoke add using r, x
+        finish choose
+    finish repeat
+    give r
+finish weave

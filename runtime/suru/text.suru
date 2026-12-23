@@ -1,0 +1,100 @@
+note{ SURU runtime: migrated Text constructors (0.12). }
+note{ Compiled by the SURU-written LLVM backend and linked behind the C }
+note{ bridge in runtime/runtime_bridge.c. Functions take/return runtime }
+note{ object pointers; Text values are runtime objects (ptr). }
+
+note{ rt_digit_text: the one-character Text for a digit 0..9 (defaults 0). }
+weave rt_digit_text taking digit as Int gives Text
+    choose
+        when digit is 1
+            give text{1}
+        when digit is 2
+            give text{2}
+        when digit is 3
+            give text{3}
+        when digit is 4
+            give text{4}
+        when digit is 5
+            give text{5}
+        when digit is 6
+            give text{6}
+        when digit is 7
+            give text{7}
+        when digit is 8
+            give text{8}
+        when digit is 9
+            give text{9}
+    finish choose
+    give text{0}
+finish weave
+
+note{ rt_text_of_digits: append the decimal digits of a non-negative value }
+note{ to out, least significant first (0 yields "0"). }
+weave rt_text_of_digits taking value as Int, out as List of Text gives List of Text
+    vary n as value
+    choose
+        when n is 0
+            invoke append using out, text{0}
+            give out
+    finish choose
+    repeat while n above 0
+        hold digit as n remainder of 10
+        invoke append using out, (invoke rt_digit_text using digit)
+        set n to n divided by 10
+    finish repeat
+    give out
+finish weave
+
+note{ rt_append_negative_digits: append the unsigned decimal digits of a }
+note{ negative value to dst, most significant first. Remainders are in }
+note{ -9..0, so 0 minus rem is 0..9, and n divided by 10 stays negative }
+note{ until the final iteration reaches 0: INT64_MIN never needs a positive }
+note{ counterpart. }
+weave rt_append_negative_digits taking dst as List of Text, value as Int gives List of Text
+    vary n as value
+    vary digs as empty List of Text
+    repeat while n below 0
+        hold rem as n remainder of 10
+        hold dig as 0 minus rem
+        invoke append using digs, (invoke rt_digit_text using dig)
+        set n to n divided by 10
+    finish repeat
+    vary j as (invoke length using digs) minus 1
+    repeat while j at least 0
+        invoke append using dst, (digs at j)
+        set j to j minus 1
+    finish repeat
+    give dst
+finish weave
+
+note{ rt_text_of_int: decimal text for a signed 64-bit integer. }
+weave rt_text_of_int taking value as Int gives Text
+    vary out as empty List of Text
+    choose
+        when value is 0
+            invoke append using out, text{0}
+        when value below 0
+            invoke append using out, text{-}
+            invoke rt_append_negative_digits using out, value
+        otherwise
+            invoke rt_text_of_digits using value, out
+    finish choose
+    give invoke gather using out
+finish weave
+
+note{ rt_text_of_bool: "true" or "false". }
+weave rt_text_of_bool taking value as Int gives Text
+    choose
+        when value is 0
+            give text{false}
+    finish choose
+    give text{true}
+finish weave
+
+note{ rt_text_join: concatenation of two Text objects. }
+weave rt_text_join taking a as Text, b as Text gives Text
+    vary parts as empty List of Text
+    invoke append using parts, a
+    invoke append using parts, b
+    give invoke gather using parts
+finish weave

@@ -288,6 +288,62 @@ weave emit_llvm_suru taking path as Text, level as Int
     finish choose
 finish weave
 
+note{ ---- emit_llvm_suru_lib: library emission for SURU-written runtime }
+note{ units (0.12): same front end/IR/verify/opt pipeline, but the backend }
+note{ omits _suru_entry/main and the runtime entry preamble so the output }
+note{ links as a library object. Top-level statements/globals are rejected }
+note{ (library units define functions only). }
+weave emit_llvm_suru_lib taking path as Text, level as Int
+    vary ok as invoke resolve_modules_real using path
+    choose
+        when ok
+            hold merged as invoke build_merged
+            invoke check_program using merged
+            choose
+                when sem_failed
+                    invoke fail_with using 1, text{semantic_failure}
+                otherwise
+                    invoke lower_program using merged
+                    choose
+                        when invoke verify_module
+                            invoke opt_run using level
+                            choose
+                                when invoke verify_module
+                                    choose
+                                        when (invoke length using ir_mod_globals) above 0
+                                            invoke fail_with using 1, text{library_has_globals}
+                                    finish choose
+                                    hold eorder as invoke opt_order_of using text{_suru_entry}
+                                    vary elibrary as false
+                                    choose
+                                        when (invoke length using eorder) is 1 and ((eorder at 0) is text{entry})
+                                            vary einstrs as invoke opt_blocks_of using text{_suru_entry}, text{entry}
+                                            vary i_lib as 0
+                                            repeat each erec in einstrs
+                                                hold eop_lib as invoke instr_field using erec, text{op}
+                                                set i_lib to i_lib plus 1
+                                                choose
+                                                    when i_lib is 1 and eop_lib is text{ret}
+                                                        set elibrary to true
+                                            finish repeat
+                                    finish choose
+                                    choose
+                                        when not elibrary
+                                            invoke fail_with using 1, text{library_has_entry_statements}
+                                    finish choose
+                                    invoke emit_llvm_library using path
+                                otherwise
+                                    invoke fail_with using 3, text{verify_failure}
+                            finish choose
+                        otherwise
+                            invoke fail_with using 3, text{verify_failure}
+                    finish choose
+            finish choose
+        otherwise
+            invoke fail_with using 1, text{invalid_source}
+    finish choose
+finish weave
+
 note{ ---- emit_llvm_sir: read SIR 1 -> sir_read -> verify -> (O1) opt -> }
 note{ verify -> LLVM IR text. This is the explicit SIR-input contract. }
 weave emit_llvm_sir taking path as Text, level as Int
@@ -344,7 +400,7 @@ repeat while i below nargs
 finish repeat
 choose
     when (invoke length using file) is 0
-        invoke fail_with using 2, text{usage: <driver> <file.suru|.sir> [--emit=ast|sem|ir|ir-verified|optimized|sir|llvm] [-O0|-O1]}
+        invoke fail_with using 2, text{usage: <driver> <file.suru|.sir> [--emit=ast|sem|ir|ir-verified|optimized|sir|llvm|llvm-lib] [-O0|-O1]}
 finish choose
 invoke mod_reset
 choose
@@ -363,6 +419,8 @@ choose
         invoke emit_ir using file, 1
     when mode is text{sir}
         invoke emit_sir using file, level
+    when mode is text{llvm-lib}
+        invoke emit_llvm_suru_lib using file, level
     when mode is text{llvm}
         choose
             when (invoke length using file) above 4 and (invoke type_substring using file, (invoke length using file) minus 4, 4) is text{.sir}

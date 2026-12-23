@@ -16,12 +16,25 @@ weave llvm_fn_list gives List of Text
     give out
 finish weave
 
-note{ llvm_collect_strings: register srcfile, every const.text payload, and }
-note{ every global name so @.str.K indexes are assigned deterministically }
-note{ and the constants can be emitted at the top of the module. }
-weave llvm_collect_strings
+note{ llvm_fn_list_lib: library emission includes declared functions only; }
+note{ the synthetic entry function (top-level statements) is omitted. }
+weave llvm_fn_list_lib gives List of Text
+    vary out as empty List of Text
+    repeat each fname in ir_mod_fns
+        choose
+            when fname differs from text{_suru_entry}
+                invoke append using out, fname
+        finish choose
+    finish repeat
+    give out
+finish weave
+
+note{ llvm_collect_strings_for: register srcfile, every const.text payload, }
+note{ and every global name over the given function list so @.str.K indexes }
+note{ are assigned deterministically and constants emit at the top. }
+weave llvm_collect_strings_for taking fns as List of Text
     hold stridx1 as invoke llvm_str_index using llvm_srcfile
-    repeat each fname in invoke llvm_fn_list
+    repeat each fname in fns
         choose
             when invoke contains using ir_mod_order, fname
                 hold order as invoke get using ir_mod_order, fname
@@ -60,6 +73,11 @@ weave llvm_collect_strings
     finish repeat
 finish weave
 
+note{ llvm_collect_strings: registers strings for the full module. }
+weave llvm_collect_strings
+    invoke llvm_collect_strings_for using (invoke llvm_fn_list)
+finish weave
+
 note{ emit_llvm: generate the full LLVM IR module text and print it. The }
 note{ ir_mod_* snapshot must already be verified (and optimized for -O1). }
 weave emit_llvm taking source as Text
@@ -71,6 +89,24 @@ weave emit_llvm taking source as Text
     invoke llvm_emit_str_consts
     invoke llvm_emit_globals
     repeat each fname in invoke llvm_fn_list
+        invoke llvm_emit_function using fname
+    finish repeat
+    repeat each line in llvm_lines
+        show line
+    finish repeat
+finish weave
+
+note{ emit_llvm_library: generate LLVM IR for a runtime library: declared }
+note{ functions only, no _suru_entry/main and no runtime entry preamble. }
+weave emit_llvm_library taking source as Text
+    invoke llvm_reset
+    set llvm_srcfile to source
+    invoke llvm_collect_strings_for using (invoke llvm_fn_list_lib)
+    invoke llvm_emit_header
+    invoke llvm_emit_rt_decls
+    invoke llvm_emit_str_consts
+    invoke llvm_emit_globals
+    repeat each fname in invoke llvm_fn_list_lib
         invoke llvm_emit_function using fname
     finish repeat
     repeat each line in llvm_lines
