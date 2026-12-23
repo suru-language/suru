@@ -2,16 +2,25 @@
 # LLVM backend differential harness (0.11 M3).
 #
 # Builds the self-hosted driver from units.driver.manifest (using the current
-# SURU compiler), then:
-#   - Runs --emit=llvm on every program in tests/programs/valid/ and verifies
-#     opt -passes=verify accepts every .ll
-#   - Compiles one representative program through llc+cc and verifies it
-#     behaves identically to `suru build`
-#   - Verifies --emit=llvm is deterministic (two runs are byte-identical)
-#   - Verifies --emit=sir still works
-#   - Verifies --emit=llvm on invalid source is rejected
+# SURU compiler), then proves the SURU-written LLVM backend on the shared
+# corpus (tests/selfhost/ir_corpus.txt):
+#   1. Native differential: for every corpus program at -O0 and -O1, build
+#      the reference with `suru build` and the new backend from the emitted
+#      SIR (driver --emit=sir -> driver --emit=llvm -> llc -> cc); require
+#      identical stdout, exit code, and `:LINE:`-normalized stderr.
+#   2. LLVM validation: every emitted `.ll` passes `opt -passes=verify` and
+#      `llc` object emission succeeds (also enforced by build-llvm-backend.sh).
+#   3. Determinism: double emission is byte-identical, and `.suru` and `.sir`
+#      inputs emit identical LLVM text.
+#   4. Failure contract: malformed SIR fixtures are rejected with exit 1
+#      (invalid_sir); a parseable but unverifiable SIR fails with exit 3
+#      (verify_failure); a missing input fails with exit 1 (cannot-read).
+#   5. Global/param slot shadowing regression (unindexed param/local slots
+#      must not alias @g_<name> module globals).
+#   6. `--emit=sir` on a valid file still works, and a malformed SIR input
+#      is rejected by the LLVM mode.
 set -u
-cd "$(dirname "$0")/.." 
+cd "$(dirname "$0")/.."
 SURU="${SURU_BIN:-./build/compiler/suru}"
 LLVM_BIN="${LLVM_BIN:-/usr/lib/llvm-21/bin}"
 OPT="${OPT:-$LLVM_BIN/opt}"
@@ -21,6 +30,7 @@ RT="${SURU_RUNTIME_ARCHIVE:-./build/runtime/libsuru-runtime.a}"
 TMP="$(mktemp -d /tmp/kilo/suru-llvm-backend.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 fail=0; checks=0
+n_corpus=54
 
 # Build self-hosted driver from current source
 if ! SURU_BIN="$SURU" MANIFEST=compiler/selfhost/units.driver.manifest \
@@ -31,95 +41,140 @@ if ! SURU_BIN="$SURU" MANIFEST=compiler/selfhost/units.driver.manifest \
 fi
 echo "driver: $TMP/driver built"
 
-# Collect valid SURU programs
-PROGRAMS=""
-for f in tests/programs/valid/*.suru; do
-    [ -f "$f" ] || continue
-    PROGRAMS="$PROGRAMS $f"
-done
-if [ -z "$PROGRAMS" ]; then
-    echo "FAIL: no valid programs found in tests/programs/valid/"
-    exit 1
+norm() { sed -E 's/:[0-9][0-9]*:/:LINE:/' "$1"; }
+
+# --- 1. Corpus native differential (-O0/-O1 via SIR input) ---------------
+echo "=== corpus native differential (SIR -> LLVM backend) ==="
+n=0; npass=0
+while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    n=$((n + 1))
+    base="$(basename "$f" .suru)"
+    "$TMP/driver" "$f" --emit=sir > "$TMP/$base.sir" 2> "$TMP/emit.err"
+    erc=$?
+    if [ "$erc" -ne 0 ] || [ -s "$TMP/emit.err" ]; then
+        echo "  FAIL: emit SIR $f (rc=$erc): $(head -1 "$TMP/emit.err")"
+        fail=1; continue
+    fi
+    for lvl in 0 1; do
+        if ! "$SURU" build "$f" -o "$TMP/ref" "-O$lvl" > /dev/null 2> "$TMP/refb.err"; then
+            echo "  FAIL: reference build -O$lvl $f: $(head -1 "$TMP/refb.err")"
+            fail=1; continue
+        fi
+        if ! LLVM_DRIVER="$TMP/driver" ./scripts/build-llvm-backend.sh \
+                "$TMP/$base.sir" -o "$TMP/llv" "-O$lvl" \
+                > /dev/null 2> "$TMP/llvb.err"; then
+            echo "  FAIL: llvm build -O$lvl $f: $(head -1 "$TMP/llvb.err")"
+            fail=1; continue
+        fi
+        (cd "$(pwd)" && ./"$TMP/ref" > "$TMP/ref.out" 2> "$TMP/ref.err"); rr=$?
+        (cd "$(pwd)" && SURU_RUNTIME_LEAK_CHECK=1 ./"$TMP/llv" > "$TMP/llv.out" 2> "$TMP/llv.err"); lr=$?
+        norm "$TMP/ref.err" > "$TMP/ref.err.n"
+        norm "$TMP/llv.err" > "$TMP/llv.err.n"
+        if [ "$rr" -ne "$lr" ] ||
+           ! cmp -s "$TMP/ref.out" "$TMP/llv.out" ||
+           ! cmp -s "$TMP/ref.err.n" "$TMP/llv.err.n"; then
+            echo "  FAIL: -O$lvl $f (ref_exit=$rr llvm_exit=$lr)"
+            echo "    stdout:"; diff "$TMP/ref.out" "$TMP/llv.out" | head -5
+            echo "    stderr:"; diff "$TMP/ref.err.n" "$TMP/llv.err.n" | head -5
+            fail=1
+        else
+            npass=$((npass + 1))
+        fi
+    done
+done < tests/selfhost/ir_corpus.txt
+checks=$((checks + 1))
+if [ "$n" != "$n_corpus" ]; then
+    echo "FAIL: expected $n_corpus corpus programs (got $n)"; fail=1
+fi
+if [ "$fail" = 0 ]; then
+    echo "  corpus: $n_corpus programs x 2 levels, $npass equivalent"
 fi
 
-# --- --emit=llvm on all valid programs, opt verification -----------------
-echo "=== LLVM emission + opt verification ==="
-errors=0
-for f in $PROGRAMS; do
-    name="$(basename "$f")"
-    "$TMP/driver" "$f" --emit=llvm > "$TMP/$name.ll" 2>> "$TMP/err"
+# --- 2+3. LLVM validation + determinism over the corpus -------------------
+echo "=== LLVM emission validation + determinism ==="
+emerrors=0
+while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    base="$(basename "$f" .suru)"
+    "$TMP/driver" "$f" --emit=llvm > "$TMP/$base.a.ll" 2>> "$TMP/emit.err"
     rc=$?
-    if [ "$rc" -ne 0 ]; then
-        echo "  FAIL: $f --emit=llvm (rc=$rc)"
-        cat "$TMP/err" | head -3
-        errors=$((errors + 1))
-        continue
+    "$TMP/driver" "$f" --emit=llvm > "$TMP/$base.b.ll" 2>> "$TMP/emit.err"
+    rc2=$?
+    if [ "$rc" -ne 0 ] || [ "$rc2" -ne 0 ]; then
+        echo "  FAIL: $f --emit=llvm (rc=$rc/$rc2)"; emerrors=$((emerrors + 1)); continue
     fi
-    if ! "$OPT" -passes=verify -disable-output "$TMP/$name.ll" 2>> "$TMP/opt_err"; then
-        echo "  FAIL: $f opt -passes=verify"
-        cat "$TMP/opt_err" | head -3
-        errors=$((errors + 1))
-        continue
+    if ! cmp -s "$TMP/$base.a.ll" "$TMP/$base.b.ll"; then
+        echo "  FAIL: $f --emit=llvm not deterministic"; emerrors=$((emerrors + 1))
     fi
-    printf "  OK: %s\n" "$name"
+    if ! cmp -s "$TMP/$base.a.ll" "$TMP/$base.sir.ll" 2>/dev/null; then
+        "$TMP/driver" "$TMP/$base.sir" --emit=llvm > "$TMP/$base.sir.ll" 2>/dev/null
+        if ! cmp -s "$TMP/$base.a.ll" "$TMP/$base.sir.ll"; then
+            echo "  FAIL: $f .suru and .sir emissions differ"; emerrors=$((emerrors + 1))
+        fi
+    fi
+    if ! "$OPT" -passes=verify -disable-output "$TMP/$base.a.ll" 2>> "$TMP/opt.err"; then
+        echo "  FAIL: $f opt -passes=verify"; emerrors=$((emerrors + 1))
+    fi
+    if ! "$LLC" -relocation-model=pic -filetype=obj "$TMP/$base.a.ll" -o "$TMP/$base.o" 2>> "$TMP/llc.err"; then
+        echo "  FAIL: $f llc"; emerrors=$((emerrors + 1))
+    fi
+done < tests/selfhost/ir_corpus.txt
+checks=$((checks + 1))
+if [ "$emerrors" -gt 0 ]; then
+    echo "FAIL: $emerrors --emit=llvm/validation/determinism failures"; fail=1
+else
+    echo "  emission + opt verify + llc + determinism: all passed"
+fi
+
+# --- 4. Invalid SIR rejection ---------------------------------------------
+echo "=== malformed SIR rejection ==="
+badok=0; badn=0
+for fx in tests/selfhost/sir_invalid/*.sir; do
+    [ -f "$fx" ] || continue
+    badn=$((badn + 1))
+    "$TMP/driver" "$fx" --emit=llvm > "$TMP/rej.out" 2> "$TMP/rej.err"
+    rc=$?
+    if [ "$rc" -eq 0 ] || [ ! -s "$TMP/rej.err" ]; then
+        echo "  FAIL: $fx not rejected (rc=$rc)"
+    else
+        badok=$((badok + 1))
+    fi
 done
 checks=$((checks + 1))
-if [ "$errors" -gt 0 ]; then
-    echo "FAIL: $errors --emit=llvm/opt failures"
-    fail=1
+if [ "$badn" != 15 ] || [ "$badok" != "$badn" ]; then
+    echo "FAIL: malformed SIR rejection ($badok/$badn)"; fail=1
 else
-    echo "  --emit=llvm + opt: all passed"
+    echo "  malformed SIR: $badok/$badn rejected"
 fi
 
-# --- Compile hello.suru through llc+cc and verify stdout/stderr/exit ---
-echo "=== hello.suru end-to-end ==="
-"$TMP/driver" examples/hello.suru --emit=llvm > "$TMP/hello.ll" 2>/dev/null
-if ! "$OPT" -passes=verify -disable-output "$TMP/hello.ll" 2>/dev/null; then
-    echo "FAIL: hello.ll opt verification"; fail=1
-else
-    echo "  opt OK"
-fi
-if ! "$LLC" -relocation-model=pic -filetype=obj "$TMP/hello.ll" -o "$TMP/hello.o" 2>/dev/null; then
-    echo "FAIL: llc"; fail=1
-else
-    echo "  llc OK"
-fi
-if ! "$CC" "$TMP/hello.o" "$RT" -o "$TMP/hello_exe" 2>/dev/null; then
-    echo "FAIL: cc link"; fail=1
-else
-    echo "  cc link OK"
-fi
-# Compare stdout/stderr/exit with suru build
-out_ll="$("$TMP/hello_exe" 2>/dev/null)"; ll_rc=$?
-"$SURU" build examples/hello.suru -o "$TMP/hello_c_exe" >/dev/null 2>&1
-out_c="$(cd "$TMP" && ./hello_c_exe 2>/dev/null)"; c_rc=$?
+# parseable but unverifiable SIR -> verify_failure (exit 3)
+printf 'sir 1\nfn f Int\nparam x Int\nblock entry\ni op=ret\nend\n' > "$TMP/vfy_bad.sir"
+"$TMP/driver" "$TMP/vfy_bad.sir" --emit=llvm > /dev/null 2> "$TMP/vfy.err"
+rc=$?
 checks=$((checks + 1))
-if [ "$out_ll" != "$out_c" ] || [ "$ll_rc" != "$c_rc" ]; then
-    echo "FAIL: hello.suru output mismatch"
-    echo "  LLVM: stdout='$out_ll' rc=$ll_rc"
-    echo "  C:    stdout='$out_c' rc=$c_rc"
+if [ "$rc" -ne 3 ] || ! grep -q '^verify_failure$' "$TMP/vfy.err"; then
+    echo "FAIL: unverifiable SIR -> expected exit 3 verify_failure (rc=$rc, err=$(cat "$TMP/vfy.err"))"
     fail=1
 else
-    echo "  output match: stdout='$out_ll' rc=$ll_rc"
+    echo "  unverifiable SIR rejected (exit 3 verify_failure)"
 fi
 
-# --- Determinism: second --emit=llvm run is byte-identical -------------
-echo "=== determinism ==="
-"$TMP/driver" examples/hello.suru --emit=llvm > "$TMP/hello2.ll" 2>/dev/null
+# missing input -> cannot-read (exit 1)
+"$TMP/driver" "$TMP/does-not-exist.sir" --emit=llvm > /dev/null 2> "$TMP/miss.err"
+rc=$?
 checks=$((checks + 1))
-if ! cmp -s "$TMP/hello.ll" "$TMP/hello2.ll"; then
-    echo "FAIL: --emit=llvm is not deterministic"
-    diff "$TMP/hello.ll" "$TMP/hello2.ll" | head -10
+if [ "$rc" -ne 1 ] || ! grep -q '^cannot-read$' "$TMP/miss.err"; then
+    echo "FAIL: missing input -> expected exit 1 cannot-read (rc=$rc, err=$(cat "$TMP/miss.err"))"
     fail=1
 else
-    echo "  determinism OK"
+    echo "  missing input rejected (exit 1 cannot-read)"
 fi
 
-# --- Param/local slot shadowing a module global -------------------------
+# --- 5. Global/param slot shadowing regression ----------------------------
 # A function parameter or local with the same plain name as a module global
 # (e.g. the driver's global `arg` and check_arg_def_type's parameter `arg`)
-# must still live in its own alloca, not alias @g_<name>. Regression for the
-# self-hosted LLVM backend's global-slot lookup.
+# must still live in its own alloca, not alias @g_<name>.
 echo "=== global/param slot shadowing ==="
 cat > "$TMP/shadow.suru" <<'EOF'
 weave f taking arg as Text
@@ -147,7 +202,7 @@ else
     fi
 fi
 
-# --- --emit=sir on valid file still works -------------------------------
+# --- 6. --emit=sir on valid file still works ------------------------------
 echo "=== --emit=sir regression ==="
 "$TMP/driver" examples/hello.suru --emit=sir > "$TMP/sir.out" 2>/dev/null
 checks=$((checks + 1))
@@ -160,23 +215,9 @@ else
     echo "  --emit=sir OK"
 fi
 
-# --- --emit=llvm on invalid source is rejected -------------------------
-echo "=== --emit=llvm on invalid SIR ==="
-# Use an intentionally malformed .sir file (missing required fields)
-printf 'garbage line that is not valid sir\n' > "$TMP/bad.sir"
-"$TMP/driver" "$TMP/bad.sir" --emit=llvm > /dev/null 2>> "$TMP/err"
-rc=$?
-checks=$((checks + 1))
-if [ "$rc" -eq 0 ]; then
-    echo "FAIL: --emit=llvm on bad SIR should fail (rc=0)"
-    fail=1
-else
-    echo "  bad SIR rejected (rc=$rc)"
-fi
-
-# --- Final report ------------------------------------------------------
+# --- Final report --------------------------------------------------------
 echo ""
 if [ "$fail" = 0 ]; then
-    echo "llvm backend: $checks checks passed"
+    echo "llvm backend: $checks checks passed ($n_corpus programs, $((n_corpus * 2)) native builds)"
 fi
 exit "$fail"
