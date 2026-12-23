@@ -952,17 +952,46 @@ void suru_map_get(SuruMap *m, long long ki, const char *ks,
     }
 }
 
+static void map_buckets_ensure(SuruObject *m, long long need) {
+    long long old_cap = m->u.map.bucket_cap;
+    long long cap = old_cap ? old_cap : 16;
+    if (old_cap == 0) {
+        /* fall through to allocate the initial table */
+    } else if (cap * 3 / 4 >= need) {
+        return;
+    }
+    while (cap * 3 / 4 < need) cap *= 2;
+    checked_free(m->u.map.buckets);
+    m->u.map.buckets = (long long *)checked_alloc((size_t)cap, sizeof(long long));
+    m->u.map.bucket_cap = cap;
+    for (long long i = 0; i < cap; i++) m->u.map.buckets[i] = -1;
+    long long mask = cap - 1;
+    for (long long e = 0; e < m->u.map.length; e++) {
+        uint64_t h = v_hash(m->u.map.entries[e].key);
+        long long idx = (long long)(h & (uint64_t)mask);
+        while (m->u.map.buckets[idx] != -1) idx = (idx + 1) & mask;
+        m->u.map.buckets[idx] = e;
+    }
+}
+
 static void map_insert_v(SuruObject *m, V key, V val, const char *f, long long ln) {
     if (!m || m->obj_kind != OBJ_MAP) runtime_error(f, ln, "insert on a non-map");
     if (m->refs != 1) runtime_error(f, ln, "insert on shared storage");
     if (map_find_v(m, key) >= 0) runtime_error(f, ln, "insert of a duplicate map key");
     map_reserve(m, m->u.map.length + 1);
-    MapEntry *e = &m->u.map.entries[m->u.map.length++];
+    map_buckets_ensure(m, m->u.map.length + 1);
+    long long slot = m->u.map.length;
+    MapEntry *e = &m->u.map.entries[slot];
     e->key = key;
     e->val = val;
     v_retain(key);
     v_retain(val);
-    map_rebuild(m);
+    long long mask = m->u.map.bucket_cap - 1;
+    uint64_t h = v_hash(key);
+    long long idx = (long long)(h & (uint64_t)mask);
+    while (m->u.map.buckets[idx] != -1) idx = (idx + 1) & mask;
+    m->u.map.buckets[idx] = slot;
+    m->u.map.length++;
 }
 
 void suru_map_insert(SuruMap *m, long long ki, const char *ks,
