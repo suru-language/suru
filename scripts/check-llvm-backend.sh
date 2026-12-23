@@ -107,11 +107,9 @@ while IFS= read -r f; do
     if ! cmp -s "$TMP/$base.a.ll" "$TMP/$base.b.ll"; then
         echo "  FAIL: $f --emit=llvm not deterministic"; emerrors=$((emerrors + 1))
     fi
-    if ! cmp -s "$TMP/$base.a.ll" "$TMP/$base.sir.ll" 2>/dev/null; then
-        "$TMP/driver" "$TMP/$base.sir" --emit=llvm > "$TMP/$base.sir.ll" 2>/dev/null
-        if ! cmp -s "$TMP/$base.a.ll" "$TMP/$base.sir.ll"; then
-            echo "  FAIL: $f .suru and .sir emissions differ"; emerrors=$((emerrors + 1))
-        fi
+    "$TMP/driver" "$TMP/$base.sir" --emit=llvm > "$TMP/$base.sir.ll" 2>/dev/null
+    if ! cmp -s "$TMP/$base.a.ll" "$TMP/$base.sir.ll"; then
+        echo "  FAIL: $f .suru and .sir emissions differ"; emerrors=$((emerrors + 1))
     fi
     if ! "$OPT" -passes=verify -disable-output "$TMP/$base.a.ll" 2>> "$TMP/opt.err"; then
         echo "  FAIL: $f opt -passes=verify"; emerrors=$((emerrors + 1))
