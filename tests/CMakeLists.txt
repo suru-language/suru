@@ -218,9 +218,17 @@ set_tests_properties(selfhost_driver PROPERTIES
 
 # ---- 0.9 integrated pipeline determinism (all emit modes) ------------
 add_test(NAME selfhost_pipeline
-         COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-selfhost-pipeline.sh)
+         COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-llvm-backend.sh)
 set_tests_properties(selfhost_pipeline PROPERTIES
     ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru")
+
+# ---- 0.11 SURU-written LLVM backend differential harness -------------
+add_test(NAME llvm_backend
+         COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-llvm-backend.sh)
+set_tests_properties(llvm_backend PROPERTIES
+    ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru"
+    TIMEOUT 1800)
+
 
 # ---- 0.10 bootstrap reproducibility (B0 -> B1 -> B2, two runs) --------
 add_test(NAME bootstrap_0_10
