@@ -295,7 +295,7 @@ Extra harnesses (also run by CTest):
   `main.1` by the C reference backend and the SURU LLVM backend (the native
   entry stays `main`), preventing `invalid redefinition of function 'main'`;
   `test_runtime_values.c` covers 59 checks; `check-runtime-differential.sh`
-  passes 28 checks (value differential, C/LLVM program paths, sanitizer
+  passes 30 checks (value differential, C/LLVM program paths, sanitizer
   variant, bootstrap direct link, failure contracts).
 - v0.12 M3 tests: `tests/CMakeLists.txt` registers `runtime_values`
   (sanitized), `runtime_inventory`, `runtime_differential`; `runtime_memory`

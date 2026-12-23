@@ -27,7 +27,7 @@ it migrates selected runtime behavior to SURU behind the unchanged ABI, adds
 |---|---|---|
 | Runtime inventory CTest | Done | `runtime_inventory` (6 checks) |
 | Runtime values CTest (sanitized) | Done | `runtime_values` (59 checks; ASan+UBSan+leak) |
-| Runtime differential CTest | Done | `runtime_differential` (28 checks): C-only vs mixed value test, 6 C-backend + 7 LLVM-backend program differentials, runtime-error fixtures, sanitizer variant, bootstrap direct link, llvm-lib/runtime-build failure contracts |
+| Runtime differential CTest | Done | `runtime_differential` (30 checks): C-only vs mixed value test, 7 C-backend + 8 LLVM-backend program differentials, runtime-error fixtures, sanitizer variant, bootstrap direct link, llvm-lib/runtime-build failure contracts |
 | Existing runtime memory CTest | Done | `runtime_memory` (556 checks) still green on layered sources |
 | Runtime/ownership/ABI/platform/bootstrap/migration/testing docs | Done | `docs/runtime/*-0.12.md` |
 

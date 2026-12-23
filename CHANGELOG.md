@@ -32,7 +32,7 @@ All notable changes to SURU will be documented in this file.
 - `tests/runtime/test_runtime_values.c` (59 checks) + CTest `runtime_values`
   (ASan+UBSan+leak), `scripts/check-runtime-inventory.sh` + CTest
   `runtime_inventory` (6 checks), `scripts/check-runtime-differential.sh` +
-  CTest `runtime_differential` (28 checks: C-only vs mixed value test, C and
+  CTest `runtime_differential` (30 checks: C-only vs mixed value test, C and
   LLVM backend program differentials, runtime-error fixtures, sanitizer
   variant, bootstrap direct link, `--emit=llvm-lib`/runtime-build failure
   contracts).

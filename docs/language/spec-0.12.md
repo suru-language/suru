@@ -74,8 +74,8 @@ backend as `--emit=llvm`, but emits only declared functions:
 symbol emitted for top-level statements is `main`. Both the C reference
 backend and the SURU LLVM backend therefore mangle a user-declared function
 named `main` to `main.1` in native object code, so a user function `main`
-can never collide with the entry point. Other function names are emitted
-unchanged.
+can never collide with the entry point, and calls to it resolve to `main.1`
+in both backends. Other function names are emitted unchanged.
 
 ## 5. Verification, ownership, and tests
 
@@ -91,7 +91,7 @@ unchanged.
   C-only vs mixed archive over the value test, C-backend and LLVM-backend
   program paths, runtime error fixtures, sanitized C layers with the SURU
   object, direct bootstrap linking, archive ABI checks, and `--emit=llvm-lib`
-  / runtime-build failure contracts (28 checks).
+  / runtime-build failure contracts (30 checks).
 - `runtime_memory` (existing 556-check suite) remains green.
 
 The bridge retains borrowed reference inputs on the SURU path so callee

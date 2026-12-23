@@ -16,7 +16,7 @@ gates and what each proves.
 
 The harness builds a self-hosted driver against the C-only archive, builds
 the mixed archive in a private temp dir via `scripts/build-suru-runtime.sh`,
-then performs 28 checks across these groups:
+then performs 30 checks across these groups:
 
 1. **Archive/ABI gates:** mixed archive reports SURU symbols, emitted
    `runtime.ll` defines no `main`/`_suru_entry`, passes `opt -passes=verify`,
@@ -27,13 +27,13 @@ then performs 28 checks across these groups:
    against both archives and compares stdout/stderr/exit with
    `SURU_RUNTIME_LEAK_CHECK=1`; the same mixed binary is run twice and output
    must repeat.
-3. **Program differential (C backend):** six synthetic programs exercising
+3. **Program differential (C backend):** seven synthetic programs exercising
    `text_of` edge values, Text join, Int/Bool/Text set algebra (including
    operand immutability), nested fallback sets, and runtime error paths
    (`get` missing key, invalid `at` index). Built with `suru build` against
    both archives; stdout, exit codes, and `:LINE:`-normalized stderr must
    match and programs run leak-checked.
-4. **LLVM backend path:** seven programs (the value/set fixtures plus
+4. **LLVM backend path:** eight programs (the value/set fixtures plus a user function named `main`, and
    `examples/text.suru`, `examples/set_algebra.suru`) are emitted from SIR
    via driver `--emit=llvm`, verified with `opt`, objectified with `llc`, and
    linked with each archive; output/exit/diagnostics are compared against the
@@ -55,7 +55,7 @@ then performs 28 checks across these groups:
    manifest entry (`invalid unit path`) and a duplicate manifest entry
    (`duplicate source unit`).
 
-All 28 checks pass on the 0.12.0 tree (see the final development report for
+All 30 checks pass on the 0.12.0 tree (see the final development report for
 the recorded run).
 
 ## 3. What is not covered
