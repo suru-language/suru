@@ -218,7 +218,7 @@ set_tests_properties(selfhost_driver PROPERTIES
 
 # ---- 0.9 integrated pipeline determinism (all emit modes) ------------
 add_test(NAME selfhost_pipeline
-         COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-llvm-backend.sh)
+         COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-selfhost-pipeline.sh)
 set_tests_properties(selfhost_pipeline PROPERTIES
     ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru")
 
