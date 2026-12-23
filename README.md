@@ -46,7 +46,7 @@ a mixed runtime archive, and fixes LLVM emission performance (~5x faster on
 combined compiler source with byte-identical `.ll`); the C runtime
 core/platform and LLVM tools remain dependencies (`spec-0.12.md`).
 
-## Status (0.12.0; release prepared, tag pending approval)
+## Status (0.12.0; last release 0.12.0)
 
 | Area | Status |
 |------|--------|
@@ -107,7 +107,7 @@ core/platform and LLVM tools remain dependencies (`spec-0.12.md`).
 | 0.9.0 release | Released (`v0.9.0`) |
 | 0.10.0 release | Released (`v0.10.0`) |
 | 0.11.0 release | Released (`v0.11.0`) |
-| 0.12.0 release | Prepared (`v0.12.0` tag pending approval) |
+| 0.12.0 release | Released (`v0.12.0`) |
 
 ## Building
 
