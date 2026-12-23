@@ -239,6 +239,16 @@ Extra harnesses (also run by CTest):
   and compiler-new-2 (2nd-gen LLVM) built; third-generation self-hosting
   verified; `build/compiler/compiler-new-2 --emit=llvm` on combined.suru
   produces 83,607-line .ll verified by opt; all 11 selfhost CTests pass).
+- v0.11 M4 leak fix: fixed the LLVM backend's `llvm_global_name_of`
+  (writer.suru) treating an unindexed parameter/local slot whose plain name
+  collides with a module global (e.g. `arg`, `file`, `level`) as that global
+  (`@g_<name>`); globals must carry a `$index` suffix. This was the source of
+  the LLVM-built compiler's 2-allocation shutdown leak (module global
+  overwritten by a same-named parameter without release). Same-name
+  shadowing now emits a local alloca like the C backend; regression added to
+  `scripts/check-llvm-backend.sh` (6 checks). LLVM-built compiler is leak-free
+  on the full combined emit and corpus, emits byte-identical LLVM across
+  generations, all 11 selfhost CTests pass.
 
 ## Conventions
 
