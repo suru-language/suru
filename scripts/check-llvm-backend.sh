@@ -49,8 +49,8 @@ n=0; npass=0
 while IFS= read -r f; do
     [ -n "$f" ] || continue
     n=$((n + 1))
-    base="$(basename "$f" .suru)"
-    "$TMP/driver" "$f" --emit=sir > "$TMP/$base.sir" 2> "$TMP/emit.err"
+    tag="c$n"
+    "$TMP/driver" "$f" --emit=sir > "$TMP/$tag.sir" 2> "$TMP/emit.err"
     erc=$?
     if [ "$erc" -ne 0 ] || [ -s "$TMP/emit.err" ]; then
         echo "  FAIL: emit SIR $f (rc=$erc): $(head -1 "$TMP/emit.err")"
@@ -62,7 +62,7 @@ while IFS= read -r f; do
             fail=1; continue
         fi
         if ! LLVM_DRIVER="$TMP/driver" ./scripts/build-llvm-backend.sh \
-                "$TMP/$base.sir" -o "$TMP/llv" "-O$lvl" \
+                "$TMP/$tag.sir" -o "$TMP/llv" "-O$lvl" \
                 > /dev/null 2> "$TMP/llvb.err"; then
             echo "  FAIL: llvm build -O$lvl $f: $(head -1 "$TMP/llvb.err")"
             fail=1; continue
@@ -94,27 +94,29 @@ fi
 # --- 2+3. LLVM validation + determinism over the corpus -------------------
 echo "=== LLVM emission validation + determinism ==="
 emerrors=0
+m=0
 while IFS= read -r f; do
     [ -n "$f" ] || continue
-    base="$(basename "$f" .suru)"
-    "$TMP/driver" "$f" --emit=llvm > "$TMP/$base.a.ll" 2>> "$TMP/emit.err"
+    m=$((m + 1))
+    tag="c$m"
+    "$TMP/driver" "$f" --emit=llvm > "$TMP/$tag.a.ll" 2>> "$TMP/emit.err"
     rc=$?
-    "$TMP/driver" "$f" --emit=llvm > "$TMP/$base.b.ll" 2>> "$TMP/emit.err"
+    "$TMP/driver" "$f" --emit=llvm > "$TMP/$tag.b.ll" 2>> "$TMP/emit.err"
     rc2=$?
     if [ "$rc" -ne 0 ] || [ "$rc2" -ne 0 ]; then
         echo "  FAIL: $f --emit=llvm (rc=$rc/$rc2)"; emerrors=$((emerrors + 1)); continue
     fi
-    if ! cmp -s "$TMP/$base.a.ll" "$TMP/$base.b.ll"; then
+    if ! cmp -s "$TMP/$tag.a.ll" "$TMP/$tag.b.ll"; then
         echo "  FAIL: $f --emit=llvm not deterministic"; emerrors=$((emerrors + 1))
     fi
-    "$TMP/driver" "$TMP/$base.sir" --emit=llvm > "$TMP/$base.sir.ll" 2>/dev/null
-    if ! cmp -s "$TMP/$base.a.ll" "$TMP/$base.sir.ll"; then
+    "$TMP/driver" "$TMP/$tag.sir" --emit=llvm > "$TMP/$tag.sir.ll" 2>/dev/null
+    if ! cmp -s "$TMP/$tag.a.ll" "$TMP/$tag.sir.ll"; then
         echo "  FAIL: $f .suru and .sir emissions differ"; emerrors=$((emerrors + 1))
     fi
-    if ! "$OPT" -passes=verify -disable-output "$TMP/$base.a.ll" 2>> "$TMP/opt.err"; then
+    if ! "$OPT" -passes=verify -disable-output "$TMP/$tag.a.ll" 2>> "$TMP/opt.err"; then
         echo "  FAIL: $f opt -passes=verify"; emerrors=$((emerrors + 1))
     fi
-    if ! "$LLC" -relocation-model=pic -filetype=obj "$TMP/$base.a.ll" -o "$TMP/$base.o" 2>> "$TMP/llc.err"; then
+    if ! "$LLC" -relocation-model=pic -filetype=obj "$TMP/$tag.a.ll" -o "$TMP/$tag.o" 2>> "$TMP/llc.err"; then
         echo "  FAIL: $f llc"; emerrors=$((emerrors + 1))
     fi
 done < tests/selfhost/ir_corpus.txt
