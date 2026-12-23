@@ -115,6 +115,38 @@ else
     echo "  determinism OK"
 fi
 
+# --- Param/local slot shadowing a module global -------------------------
+# A function parameter or local with the same plain name as a module global
+# (e.g. the driver's global `arg` and check_arg_def_type's parameter `arg`)
+# must still live in its own alloca, not alias @g_<name>. Regression for the
+# self-hosted LLVM backend's global-slot lookup.
+echo "=== global/param slot shadowing ==="
+cat > "$TMP/shadow.suru" <<'EOF'
+weave f taking arg as Text
+    show arg
+finish weave
+vary arg as text{global}
+invoke f using text{param}
+show arg
+EOF
+"$TMP/driver" "$TMP/shadow.suru" --emit=llvm > "$TMP/shadow.ll" 2>/dev/null
+checks=$((checks + 1))
+if ! "$OPT" -passes=verify -disable-output "$TMP/shadow.ll" 2>/dev/null; then
+    echo "FAIL: shadow.ll opt verification"; fail=1
+elif ! "$LLC" -relocation-model=pic -filetype=obj "$TMP/shadow.ll" -o "$TMP/shadow.o" 2>/dev/null \
+     || ! "$CC" "$TMP/shadow.o" "$RT" -o "$TMP/shadow_exe" 2>/dev/null; then
+    echo "FAIL: shadow build"; fail=1
+else
+    out_sh="$(SURU_RUNTIME_LEAK_CHECK=1 "$TMP/shadow_exe" 2>&1)"; sh_rc=$?
+    if [ "$sh_rc" -ne 0 ] || [ "$out_sh" != "$(printf 'param\nglobal')" ]; then
+        echo "FAIL: shadow output mismatch (rc=$sh_rc)"
+        echo "$out_sh" | sed 's/^/  /'
+        fail=1
+    else
+        echo "  shadow OK"
+    fi
+fi
+
 # --- --emit=sir on valid file still works -------------------------------
 echo "=== --emit=sir regression ==="
 "$TMP/driver" examples/hello.suru --emit=sir > "$TMP/sir.out" 2>/dev/null

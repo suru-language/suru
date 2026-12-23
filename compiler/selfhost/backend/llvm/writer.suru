@@ -141,10 +141,7 @@ weave llvm_global_name_of taking slot as Text gives Text
                     finish choose
             finish choose
         otherwise
-            choose
-                when invoke llvm_list_has using ir_mod_globals, slot
-                    give slot
-            finish choose
+            give text{}
     finish choose
     give text{}
 finish weave
