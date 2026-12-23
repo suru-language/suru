@@ -310,8 +310,9 @@ Extra harnesses (also run by CTest):
 - v0.12 M5 docs/release: done (`spec-0.12.md`, `features-0.12.md`,
   `docs/runtime/*-0.12.md`, `docs/compiler/{llvm-backend-performance,
   compiler-dependencies}-0.12.md`, 0.12 ADR, README/CHANGELOG/roadmap/AGENTS,
-  `scripts/test-v0120-baseline.sh`, version `0.12.0`). Annotated `v0.12.0` tag
-  created after explicit approval.
+  `scripts/test-v0120-baseline.sh`, version `0.12.0`). Full CTest 44/44;
+  baselines v0.1.0-v0.11.0 green; annotated `v0.12.0` tag pending explicit
+  approval.
 
 ## Conventions
 
