@@ -279,6 +279,8 @@ check_c_source_compiles("int main(void){return 0;}" SURU_HAVE_SANITIZE)
 add_executable(test_runtime_memory
     runtime/test_runtime_memory.c
     ${PROJECT_SOURCE_DIR}/runtime/suru_runtime.c
+    ${PROJECT_SOURCE_DIR}/runtime/runtime_platform.c
+    ${PROJECT_SOURCE_DIR}/runtime/runtime_bridge.c
 )
 target_include_directories(test_runtime_memory PRIVATE
     ${PROJECT_SOURCE_DIR}/runtime)
