@@ -67,8 +67,8 @@ while IFS= read -r f; do
             echo "  FAIL: llvm build -O$lvl $f: $(head -1 "$TMP/llvb.err")"
             fail=1; continue
         fi
-        (cd "$(pwd)" && ./"$TMP/ref" > "$TMP/ref.out" 2> "$TMP/ref.err"); rr=$?
-        (cd "$(pwd)" && SURU_RUNTIME_LEAK_CHECK=1 ./"$TMP/llv" > "$TMP/llv.out" 2> "$TMP/llv.err"); lr=$?
+        (cd "$(pwd)" && "$TMP/ref" > "$TMP/ref.out" 2> "$TMP/ref.err"); rr=$?
+        (cd "$(pwd)" && SURU_RUNTIME_LEAK_CHECK=1 "$TMP/llv" > "$TMP/llv.out" 2> "$TMP/llv.err"); lr=$?
         norm "$TMP/ref.err" > "$TMP/ref.err.n"
         norm "$TMP/llv.err" > "$TMP/llv.err.n"
         if [ "$rr" -ne "$lr" ] ||
