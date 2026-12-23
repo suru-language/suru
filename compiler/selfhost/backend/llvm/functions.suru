@@ -105,8 +105,10 @@ weave llvm_emit_function taking fname as Text
                 set pi to pi plus 1
             finish repeat
     finish choose
-    hold outer as llvm_lines
-    set llvm_lines to empty List of Text
+    invoke llvm_emit using text{entry:}
+    repeat each pline in llvm_preamble
+        invoke llvm_emit using pline
+    finish repeat
     choose
         when invoke contains using ir_mod_order, fname
             hold order as invoke get using ir_mod_order, fname
@@ -125,14 +127,5 @@ weave llvm_emit_function taking fname as Text
                 finish choose
             finish repeat
     finish choose
-    hold body as llvm_lines
-    set llvm_lines to outer
-    invoke llvm_emit using text{entry:}
-    repeat each pline in llvm_preamble
-        invoke llvm_emit using pline
-    finish repeat
-    repeat each bline in body
-        invoke llvm_emit using bline
-    finish repeat
     invoke llvm_emit using text{\}}
 finish weave
