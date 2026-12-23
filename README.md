@@ -39,8 +39,14 @@ emits LLVM IR (`--emit=llvm`) from `.suru` or `.sir`, the 54-program corpus
 matches `suru build` at `-O0`/`-O1`, and a compiler built through the new
 backend reproduces reference SIR and its own `.ll` (fixpoint); C bootstrap,
 LLVM tools, and the C runtime remain dependencies (`spec-0.11.md`).
+**SURU 0.12.0** migrates selected runtime behavior (Text constructors/join
+and Int/Bool/Text set algebra) into SURU source compiled by the LLVM backend
+behind the unchanged `suru_*` ABI via a C bridge, adds `--emit=llvm-lib` and
+a mixed runtime archive, and fixes LLVM emission performance (~5x faster on
+combined compiler source with byte-identical `.ll`); the C runtime
+core/platform and LLVM tools remain dependencies (`spec-0.12.md`).
 
-## Status (0.11.0; last release 0.11.0)
+## Status (0.12.0; last release 0.12.0)
 
 | Area | Status |
 |------|--------|
@@ -86,7 +92,11 @@ LLVM tools, and the C runtime remain dependencies (`spec-0.11.md`).
 | LLVM backend differential | Implemented (`scripts/check-llvm-backend.sh`, CTest `llvm_backend`; 54 programs x `-O0`/`-O1`) |
 | LLVM backend self-build | Implemented (`scripts/check-llvm-selfbuild.sh`, CTest `llvm_selfbuild`; `build/backend/record.json`) |
 | LLVM backend reliability | Implemented (`scripts/check-llvm-reliability.sh`, CTest `llvm_reliability`) |
-| LLVM backend benchmark | Recorded (`reports/bench-llvm-backend-0.11.md`) |
+| LLVM backend benchmark | Recorded (`reports/bench-llvm-backend-0.12.md`; ~5x emission speedup vs 0.11, byte-identical `.ll`) |
+| Runtime layering + bridge | Implemented (`runtime/runtime_platform.*`, `runtime/runtime_bridge.c`, C-only + mixed archives) |
+| SURU runtime subset | Implemented (`runtime/suru/{text,set_algebra}.suru`; Text constructors/join, Int/Bool/Text set algebra behind unchanged ABI) |
+| `--emit=llvm-lib` | Implemented (declared functions only; rejects entry statements/globals) |
+| Runtime tests | Implemented (`runtime_values`, `runtime_inventory`, `runtime_differential`; `runtime_memory` green) |
 | 0.2.0 release | Released (`v0.2.0`) |
 | 0.3.0 release | Released (`v0.3.0`) |
 | 0.4.0 release | Released (`v0.4.0`) |
@@ -97,6 +107,7 @@ LLVM tools, and the C runtime remain dependencies (`spec-0.11.md`).
 | 0.9.0 release | Released (`v0.9.0`) |
 | 0.10.0 release | Released (`v0.10.0`) |
 | 0.11.0 release | Released (`v0.11.0`) |
+| 0.12.0 release | Released (`v0.12.0`) |
 
 ## Building
 
@@ -169,7 +180,9 @@ declared with `weave` and ended with `finish weave`.
 
 See `docs/language/spec-0.9.md` for the language specification,
 `docs/language/spec-0.10.md` for the bootstrap architecture and gates, and
-`docs/language/spec-0.11.md` for the LLVM backend.
+`docs/language/spec-0.11.md` for the LLVM backend, and
+`docs/language/spec-0.12.md` for the runtime migration and performance work
+(see `docs/runtime/` for runtime architecture/ownership/bootstrap/testing).
 
 ## Repository layout
 

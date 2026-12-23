@@ -5,6 +5,8 @@
 set -e
 cd "$(dirname "$0")/.."
 SURU="${SURU_BIN:-./build/compiler/suru}"
+SURU_RUNTIME_ARCHIVE="${SURU_RUNTIME_ARCHIVE:-$PWD/build/runtime/libsuru-runtime.a}"
+export SURU_RUNTIME_ARCHIVE
 TMP="$(mktemp -d /tmp/kilo/suru-o-eq.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 

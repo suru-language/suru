@@ -12,6 +12,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 SURU="${SURU_BIN:-./build/compiler/suru}"
+SURU_RUNTIME_ARCHIVE="${SURU_RUNTIME_ARCHIVE:-$PWD/build/runtime/libsuru-runtime.a}"
+export SURU_RUNTIME_ARCHIVE
 MANIFEST="${MANIFEST:-compiler/selfhost/units.driver.manifest}"
 TMP="$(mktemp -d /tmp/kilo/suru-bench-bootstrap.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT

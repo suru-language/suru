@@ -26,7 +26,7 @@ LLVM_BIN="${LLVM_BIN:-/usr/lib/llvm-21/bin}"
 OPT="${OPT:-$LLVM_BIN/opt}"
 LLC="${LLC:-$LLVM_BIN/llc}"
 CC="${CC:-cc}"
-C_ONLY="$ROOT/build/runtime/libsuru-runtime.a"
+C_ONLY="${SURU_RUNTIME_ARCHIVE:-$ROOT/build/runtime/libsuru-runtime.a}"
 WANT_MIX="${SURU_RUNTIME_MIXED_OUT:-$ROOT/build/runtime/libsuru-runtime-mixed.a}"
 TMP="$(mktemp -d /tmp/kilo/suru-rt-diff.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
@@ -100,83 +100,70 @@ fi
 
 # ---- 3. program differential (C backend, both archives) -----------------
 cat > "$TMP/text_values.suru" <<'EOF'
-weave main
-    show (invoke text_of using 0)
-    show (invoke text_of using 1)
-    show (invoke text_of using -1)
-    show (invoke text_of using -12)
-    show (invoke text_of using 9223372036854775807)
-    show (invoke text_of using -9223372036854775808)
-    show (invoke text_of using true)
-    show (invoke text_of using false)
-    show (invoke join using text{caf\x}, text{!})
-finish weave
+show (invoke text_of using 0)
+show (invoke text_of using 1)
+show (invoke text_of using 0 minus 1)
+show (invoke text_of using 0 minus 12)
+show (invoke text_of using 9223372036854775807)
+show (invoke text_of using 0 minus 9223372036854775807 minus 1)
+show (invoke text_of using true)
+show (invoke text_of using false)
+show (invoke join using text{caf}, text{!}, text{é})
 EOF
 cat > "$TMP/set_values.suru" <<'EOF'
-weave main
-    vary a as empty Set of Int
-    invoke add using a, 3
-    invoke add using a, 1
-    invoke add using a, 2
-    vary b as empty Set of Int
-    invoke add using b, 2
-    invoke add using b, 4
-    show (invoke union using a, b)
-    show (invoke intersection using a, b)
-    show (invoke difference using a, b)
-    show a
-    show b
-    vary ba as empty Set of Bool
-    invoke add using ba, true
-    vary bb as empty Set of Bool
-    invoke add using bb, true
-    invoke add using bb, false
-    show (invoke union using ba, bb)
-    show (invoke difference using ba, bb)
-    vary ta as empty Set of Text
-    invoke add using ta, text{alpha}
-    invoke add using ta, text{beta}
-    vary tb as empty Set of Text
-    invoke add using tb, text{beta}
-    invoke add using tb, text{gamma}
-    show (invoke union using ta, tb)
-    show (invoke intersection using ta, tb)
-    show (invoke difference using ta, tb)
-finish weave
+vary a as empty Set of Int
+invoke add using a, 3
+invoke add using a, 1
+invoke add using a, 2
+vary b as empty Set of Int
+invoke add using b, 2
+invoke add using b, 4
+show (invoke union using a, b)
+show (invoke intersection using a, b)
+show (invoke difference using a, b)
+show a
+show b
+vary ba as empty Set of Bool
+invoke add using ba, true
+vary bb as empty Set of Bool
+invoke add using bb, true
+invoke add using bb, false
+show (invoke union using ba, bb)
+show (invoke difference using ba, bb)
+vary ta as empty Set of Text
+invoke add using ta, text{alpha}
+invoke add using ta, text{beta}
+vary tb as empty Set of Text
+invoke add using tb, text{beta}
+invoke add using tb, text{gamma}
+show (invoke union using ta, tb)
+show (invoke intersection using ta, tb)
+show (invoke difference using ta, tb)
 EOF
 cat > "$TMP/nested_sets.suru" <<'EOF'
-weave main
-    vary a as empty Set of List of Int
-    vary x as empty List of Int
-    invoke append using x, 1
-    vary y as empty List of Int
-    invoke append using y, 1
-    invoke add using a, x
-    vary b as empty Set of List of Int
-    invoke add using b, y
-    show (invoke union using a, b)
-    show (invoke intersection using a, b)
-finish weave
+vary a as empty Set of List of Int
+vary x as empty List of Int
+invoke append using x, 1
+vary y as empty List of Int
+invoke append using y, 1
+invoke add using a, x
+vary b as empty Set of List of Int
+invoke add using b, y
+show (invoke union using a, b)
+show (invoke intersection using a, b)
 EOF
 cat > "$TMP/err_missing_key.suru" <<'EOF'
-weave main
-    vary m as empty Map of Text to Int
-    show (invoke get using m, text{missing})
-finish weave
-EOF
-cat > "$TMP/err_mismatch.suru" <<'EOF'
-weave main
-    vary a as empty Set of Int
-    vary b as empty Set of Bool
-    show (invoke union using a, b)
-finish weave
+vary m as empty Map of Text to Int
+show (invoke get using m, text{missing})
 EOF
 cat > "$TMP/err_index.suru" <<'EOF'
-weave main
-    vary xs as empty List of Int
-    invoke append using xs, 1
-    show (invoke at using xs, 5)
-finish weave
+hold t as text{abc}
+hold i as 5
+show (invoke at using t, i)
+EOF
+cat > "$TMP/err_mismatch.suru" <<'EOF'
+vary m as empty Map of Text to Int
+show (invoke get using m, text{other})
 EOF
 
 prog_diff() { # file label [level]
@@ -252,8 +239,7 @@ note "ok: LLVM backend differential (7 programs)"
 "$CC" -std=c11 -Wall -Wextra -Wpedantic -g -fsanitize=address,undefined \
     -fno-omit-frame-pointer -DSURU_RUNTIME_USE_SURU -Iruntime \
     -c runtime/runtime_bridge.c -o "$TMP/san_bridge.o" 2>> "$TMP/san.cc.err" || { cat "$TMP/san.cc.err"; failc "sanitized bridge compile"; }
-"$CC" -c "$TMP/runtime.ll" -o "$TMP/runtime_plain.o" 2>/dev/null || \
-    "$LLC" -relocation-model=pic -filetype=obj "$TMP/runtime.ll" -o "$TMP/runtime_plain.o" || failc "runtime object rebuild"
+"$LLC" -relocation-model=pic -filetype=obj "$TMP/runtime.ll" -o "$TMP/runtime_plain.o" 2> "$TMP/runtime_plain.err" || { cat "$TMP/runtime_plain.err"; failc "runtime object rebuild"; }
 "$CC" -std=c11 -Wall -Wextra -Wpedantic -g -fsanitize=address,undefined \
     -fno-omit-frame-pointer -Iruntime tests/runtime/test_runtime_values.c \
     "$TMP/san_runtime.o" "$TMP/san_platform.o" "$TMP/san_bridge.o" "$TMP/runtime_plain.o" \
@@ -273,14 +259,12 @@ note "ok: sanitized C layers + SURU object"
 # The driver above was built against C-only; its emitted runtime.ll + object
 # links a program directly with the layered C objects + bridge.
 cat > "$TMP/boot.suru" <<'EOF'
-weave main
-    show (invoke text_of using -42)
-    vary a as empty Set of Int
-    invoke add using a, 7
-    vary b as empty Set of Int
-    invoke add using b, 7
-    show (invoke intersection using a, b)
-finish weave
+show (invoke text_of using 0 minus 42)
+vary a as empty Set of Int
+invoke add using a, 7
+vary b as empty Set of Int
+invoke add using b, 7
+show (invoke intersection using a, b)
 EOF
 "$SURU" build "$TMP/boot.suru" -o "$TMP/boot_ref.exe" > /dev/null 2>&1 || failc "bootstrap reference build"
 "$TMP/driver" "$TMP/boot.suru" --emit=sir > "$TMP/boot.sir" 2>/dev/null

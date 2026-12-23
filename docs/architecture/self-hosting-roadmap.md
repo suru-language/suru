@@ -5,7 +5,7 @@ compiler written in SURU. It is directional; a stage is complete only when its
 implementation is compiled by SURU, tested, and shown equivalent to the C
 component on shared fixtures.
 
-| Stage | Component | Status in 0.11 |
+| Stage | Component | Status in 0.12 |
 |-------|-----------|---------------|
 | 1 | Lexer | **Prototype complete.** `compiler/selfhost/lexer` matches the C lexer's canonical output, including `use`/`share` keywords, `.`, and the 0.9 process builtins. |
 | 2 | Parser | **Prototype complete.** `compiler/selfhost/parser` covers the 0.8 grammar (`use`, `share`, dotted module references) and the 0.9 builtins, and matches the C parser's canonical AST records on the shared corpus. |
@@ -95,14 +95,37 @@ component on shared fixtures.
   `reports/bench-llvm-backend-0.11.md`) with a scaling gate and documented
   ~60x wall-clock regression versus the C reference backend.
 
+## Prerequisites added in 0.12
+
+- Runtime layering (`runtime/runtime_platform.{c,h}`,
+  `runtime/runtime_internal.h`, `runtime/runtime_bridge.c`) with the C-only
+  reference archive and a mixed archive built by
+  `scripts/build-suru-runtime.sh` (`--emit=llvm-lib`, `opt`, `llc`, C layers
+  with `SURU_RUNTIME_USE_SURU`).
+- SURU-written runtime subset (`runtime/suru/text.suru`,
+  `set_algebra.suru`): `suru_text_of_int`, `suru_text_of_bool`,
+  `suru_text_join`, and Int/Bool/Text `suru_set_union`/`intersection`/
+  `difference` behind the unchanged public `suru_*` ABI; C reference fallback
+  for null/mismatched/non-migrated cases.
+- Driver `--emit=llvm-lib` (declared functions only; rejects top-level entry
+  statements and module globals); user function `main` mangled to `main.1`
+  in both backends.
+- Runtime differential/ownership tests (`runtime_inventory`,
+  `runtime_values`, `runtime_differential`; `runtime_memory` green), runtime
+  docs (`docs/runtime/*-0.12.md`).
+- LLVM emission performance (~5x on combined compiler source, byte-identical
+  `.ll`; `reports/bench-llvm-backend-0.12.md`).
+
 ## Next step
 
 Stages 1-10 are complete at prototype/implementation level: the compiler source
 is processed by the SURU front/middle end to SIR, the SURU-written LLVM backend
 turns SIR into LLVM IR, and a compiler built through that backend reproduces
-its own `.ll` and reference SIR. Remaining dependencies are the C bootstrap
-compiler (trust anchor), the C reference backend, LLVM 21 tools, the host
-linker, and the C runtime. A fully C-free compiler or generated runtime is
-future work; performance parity with the C backend is also deferred (§D9 of the
-0.11 decisions).
+its own `.ll` and reference SIR. 0.12 adds a SURU-written subset of the
+runtime behind the unchanged C ABI and removes the LLVM emission bottleneck.
+Remaining dependencies are the C bootstrap compiler (trust anchor), the C
+reference backend, LLVM 21 tools, the host linker, and the C runtime
+core/platform (including all non-migrated runtime functions). A fully C-free
+compiler or runtime is future work; performance parity with the C backend is
+still deferred.
 

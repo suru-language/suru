@@ -19,6 +19,8 @@ weave llvm_fn_ll_name taking fname as Text gives Text
     choose
         when fname is text{_suru_entry}
             give text{main}
+        when fname is text{main}
+            give text{main.1}
     finish choose
     give fname
 finish weave

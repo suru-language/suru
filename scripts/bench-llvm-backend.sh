@@ -1,5 +1,5 @@
 #!/bin/sh
-# SURU 0.11.0 LLVM backend performance benchmark.
+# SURU 0.12.0 LLVM backend performance benchmark (0.12 M4).
 #
 # Measures the SURU-written LLVM backend pipeline on the canonical compiler
 # source (driver --emit=sir -> SIR -> driver --emit=llvm -> opt verify -> llc
@@ -7,10 +7,15 @@
 # same SIR, reports peak RSS where /usr/bin/time -v is available, and runs a
 # predictable-scaling gate on synthetic programs at N and 2N.
 #
-# Output goes to reports/bench-llvm-backend-0.11.md and is printed.
+# Output goes to reports/bench-llvm-backend-0.12.md and is printed.
+# The historical 0.11.0 baseline (reports/bench-llvm-backend-0.11.md, same
+# combined input) recorded 79206 ms for SIR -> LLVM emission; the 0.12
+# speedup is reported against that recorded figure.
 set -eu
 cd "$(dirname "$0")/.."
 SURU="${SURU_BIN:-./build/compiler/suru}"
+SURU_RUNTIME_ARCHIVE="${SURU_RUNTIME_ARCHIVE:-$PWD/build/runtime/libsuru-runtime.a}"
+export SURU_RUNTIME_ARCHIVE
 LLVM_BIN="${LLVM_BIN:-/usr/lib/llvm-21/bin}"
 OPT="${OPT:-$LLVM_BIN/opt}"
 LLC="${LLC:-$LLVM_BIN/llc}"
@@ -18,7 +23,8 @@ CC="${CC:-cc}"
 MANIFEST="${MANIFEST:-compiler/selfhost/units.driver.manifest}"
 TMP="$(mktemp -d /tmp/kilo/suru-bench-llvm.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
-REPORT="reports/bench-llvm-backend-0.11.md"
+REPORT="reports/bench-llvm-backend-0.12.md"
+BASE_011_LLVM_MS="${BASE_011_LLVM_MS:-79206}"
 
 # ---- build the integrated driver -----------------------------------------
 if ! SURU_BIN="$SURU" MANIFEST="$MANIFEST" \
@@ -123,9 +129,10 @@ scale_ok=1
 limit=$(( (t_n * 7) / 2 + 100 ))
 if [ "$t_2n" -gt "$limit" ]; then scale_ok=0; fi
 ratio=$(awk -v a="$t_total" -v b="$t_cbuild" 'BEGIN { if (b > 0) printf "%.1f", a / b; else print "n/a" }')
+speedup=$(awk -v old="$BASE_011_LLVM_MS" -v new="$t_llvm_gen" 'BEGIN { if (new > 0) printf "%.1f", old / new; else print "n/a" }')
 
 cat > "$REPORT" <<EOF
-# LLVM backend benchmark (0.11 M6)
+# LLVM backend benchmark (0.12 M4)
 
 Date: $(date -u +%Y-%m-%d)
 Input: canonical compiler source (units.driver.manifest), $nlines lines.
@@ -172,13 +179,22 @@ Scaling gate: require 2N <= 3.5x + 100ms of N (limit ${limit}ms): $( [ "$scale_o
 
 Emitting the compiler source through the SURU-written LLVM backend takes
 $t_total ms end to end vs $t_cbuild ms for \`suru sir-build\` (-O0) on the same
-SIR: a ${ratio}x wall-clock
-regression. The cost is dominated by LLVM IR generation in the SURU-written
-backend ($t_llvm_gen ms, driven by text/collection construction over ~$nll
-lines); external LLVM tooling is negligible (opt $t_opt ms, llc $t_llc ms,
-cc $t_cc ms). This is recorded as a known performance limitation of the 0.11
-self-hosted backend; correctness gates (opt verify, differential execution,
-self-build fixpoint) pass.
+SIR: a ${ratio}x wall-clock difference. LLVM IR generation is now $t_llvm_gen ms
+(opt $t_opt ms, llc $t_llc ms, cc $t_cc ms).
+
+## Improvement from the 0.11 baseline
+
+The recorded 0.11.0 benchmark measured ${BASE_011_LLVM_MS} ms for the same
+SIR -> LLVM emission stage on this input; 0.12 measures $t_llvm_gen ms, a
+${speedup}x speedup. The emitted LLVM text is byte-identical to the before-refactor
+emitter over the shared corpus and combined compiler source (enforced
+separately by the byte-identical gate). Two changes contributed: the LLVM
+emitter no longer aliases llvm_lines in a way that copies the growing output
+list on every append, and the SURU reference runtime's suru_map_insert
+inserts incrementally into the bucket table instead of rebuilding the whole
+map on every insert. Profiling with gprof (perf is blocked by host PMU
+permissions) identified map_rebuild inside suru_map_insert as the
+dominant cost of the remaining emission time.
 EOF
 
 cat "$REPORT"

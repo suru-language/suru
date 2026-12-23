@@ -22,6 +22,8 @@
 set -u
 cd "$(dirname "$0")/.."
 SURU="${SURU_BIN:-./build/compiler/suru}"
+SURU_RUNTIME_ARCHIVE="${SURU_RUNTIME_ARCHIVE:-$PWD/build/runtime/libsuru-runtime.a}"
+export SURU_RUNTIME_ARCHIVE
 LLVM_BIN="${LLVM_BIN:-/usr/lib/llvm-21/bin}"
 OPT="${OPT:-$LLVM_BIN/opt}"
 LLC="${LLC:-$LLVM_BIN/llc}"

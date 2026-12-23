@@ -11,7 +11,7 @@
 #include "suru/optimizer.h"
 #include "suru/backend.h"
 
-#define SURU_VERSION "0.11.0"
+#define SURU_VERSION "0.12.0"
 
 #ifndef SURU_RUNTIME_ARCHIVE
 #define SURU_RUNTIME_ARCHIVE "runtime/libsuru-runtime.a"

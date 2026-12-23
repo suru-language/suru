@@ -12,6 +12,11 @@ cd "$(dirname "$0")/.."
 
 SURU="${SURU_BIN:-./build/compiler/suru}"
 MANIFEST="${MANIFEST:-compiler/selfhost/units.manifest}"
+# Bootstrap/self-build drivers must link against the C-only reference
+# runtime explicitly so the build never depends on the mixed runtime
+# archive (which is itself produced by a C-only-linked driver).
+SURU_RUNTIME_ARCHIVE="${SURU_RUNTIME_ARCHIVE:-$(pwd)/build/runtime/libsuru-runtime.a}"
+export SURU_RUNTIME_ARCHIVE
 OUT="${1:-/tmp/kilo/selfhost_frontend}"
 WORK="$(mktemp -d /tmp/kilo/suru-selfhost.XXXXXX)"
 trap 'rm -rf "$WORK"' EXIT

@@ -2,6 +2,77 @@
 
 All notable changes to SURU will be documented in this file.
 
+## [0.12.0] - 2026-12-23
+
+### Added
+
+- Runtime layering (`runtime/runtime_platform.{c,h}`,
+  `runtime/runtime_internal.h`, `runtime/runtime_bridge.c`) with a C-only
+  reference archive (`build/runtime/libsuru-runtime.a`) and a mixed archive
+  (`build/runtime/libsuru-runtime-mixed.a`) combining C core/platform, the
+  C bridge built with `SURU_RUNTIME_USE_SURU`, and a SURU-written runtime
+  object compiled by the SURU LLVM backend.
+- SURU runtime units `runtime/suru/text.suru` and
+  `runtime/suru/set_algebra.suru` (manifest `runtime/suru/units.manifest`)
+  implementing migrated `suru_rt_text_of_int`, `suru_rt_text_of_bool`,
+  `suru_rt_text_join`, and typed `suru_rt_set_{union,intersection,difference}_
+  {int,bool,text}`.
+- `scripts/build-suru-runtime.sh`: deterministic manifest concatenation,
+  `--emit=llvm-lib` -> `opt -passes=verify` -> `llc` -> C layer objects,
+  expected `suru_rt_*` symbols, documented-primitive allowlist, public
+  `suru_*` ABI equality gate against the C-only archive, atomic archive
+  promotion, `--ll`, `--out`, `-O0/-O1`, `--c-only`, `--sanitize-c`.
+- Driver `--emit=llvm-lib` for `.suru` input: declared functions only, no
+  `main`/`_suru_entry` and no runtime entry preamble; rejects entry
+  statements (`library_has_entry_statements`) and globals
+  (`library_has_globals`) with exit 1.
+- Compiler runtime archive selection (`SURU_RUNTIME_ARCHIVE` env override;
+  else mixed archive if readable; else C-only archive); self-host/bootstrap
+  scripts pin the C-only archive.
+- `tests/runtime/test_runtime_values.c` (59 checks) + CTest `runtime_values`
+  (ASan+UBSan+leak), `scripts/check-runtime-inventory.sh` + CTest
+  `runtime_inventory` (6 checks), `scripts/check-runtime-differential.sh` +
+  CTest `runtime_differential` (28 checks: C-only vs mixed value test, C and
+  LLVM backend program differentials, runtime-error fixtures, sanitizer
+  variant, bootstrap direct link, `--emit=llvm-lib`/runtime-build failure
+  contracts).
+- Runtime docs: `docs/runtime/runtime-inventory-0.12.md`,
+  `runtime-architecture-0.12.md`, `runtime-abi-0.12.md`,
+  `memory-ownership-0.12.md`, `platform-interface-0.12.md`,
+  `runtime-bootstrap-0.12.md`, `runtime-migration-0.12.md`,
+  `runtime-differential-testing-0.12.md`; `docs/language/spec-0.12.md`,
+  `features-0.12.md`, `docs/compiler/llvm-backend-performance-0.12.md`,
+  `docs/compiler/compiler-dependencies-0.12.md`,
+  `docs/decisions/2026-12-23_suru-0.12-runtime-decisions.md`,
+  `scripts/test-v0120-baseline.sh`.
+
+### Changed
+
+- Migrated selected Text constructors/join and typed Int/Bool/Text set
+  algebra from C to SURU behind the unchanged public `suru_*` ABI; the
+  bridge retains borrowed reference inputs on the SURU path only and falls
+  back to `suru_ref_*` for null/mismatched/non-migrated cases.
+- `runtime/suru_runtime.c` map insertion now inserts buckets incrementally
+  (`map_buckets_ensure`/`map_insert_v`) instead of rebuilding the map on
+  every insert; `map_rebuild` remains for remove/clone paths.
+- LLVM backend emission performance: buffered per-function emission avoids
+  growing-list COW aliasing; combined SIR->LLVM emission dropped from the
+  recorded 0.11 figure of 79.2 s to ~15.9 s (~5x) with byte-identical `.ll`;
+  benchmark written to `reports/bench-llvm-backend-0.12.md`, scaling gate
+  PASS.
+- A user-declared function named `main` is emitted as `main.1` by both the C
+  reference backend and the SURU LLVM backend so it cannot collide with the
+  native entry symbol `main`.
+
+### Notes
+
+- No language surface changes; `spec-0.11.md` and earlier remain in force.
+- The public runtime ABI is unchanged (84 public declarations, interface
+  version 0.5); C-only and mixed archives export the same public symbol set.
+- Still C/LLVM-backed: C bootstrap compiler, C reference backend, LLVM 21
+  tools, host linker, and the C runtime core/platform (all non-migrated
+  runtime functions). No full-self-hosting claim.
+
 ## [0.11.0] - 2026-12-23
 
 ### Added

@@ -279,6 +279,39 @@ Extra harnesses (also run by CTest):
   `scripts/test-v0110-baseline.sh`, full CTest 41/41, baselines
   v0.1.0-v0.10.0 green, warning-free rebuild). Annotated `v0.11.0` tag
   created; `scripts/test-v0110-baseline.sh` green from the tag.
+- v0.12 M0-M2 runtime layering/mixed archive/llvm-lib: done
+  (`runtime/runtime_platform.{c,h}`, `runtime/runtime_internal.h`,
+  `runtime/runtime_bridge.c`, C-only + mixed archives, archive selection in
+  `compiler/src/main.c`, `--emit=llvm-lib` driven from
+  `compiler/selfhost/driver/main.suru` + `backend.suru`,
+  `runtime/suru/{text,set_algebra}.suru`, `scripts/build-suru-runtime.sh`,
+  `scripts/check-runtime-inventory.sh`, `docs/runtime/runtime-inventory-0.12.md`).
+- v0.12 M1 bridge + ownership: C reference bodies renamed `suru_ref_*`; bridge
+  validates/falls back and retains borrowed reference inputs on the SURU path
+  only; migrated set is `text_of_int`, `text_of_bool`, `text_join`, and
+  `set_union`/`set_intersection`/`set_difference` for Int/Bool/Text element
+  kinds (15 `suru_rt_*` symbols).
+- v0.12 main-mangling fix: a user function named `main` is emitted as
+  `main.1` by the C reference backend and the SURU LLVM backend (the native
+  entry stays `main`), preventing `invalid redefinition of function 'main'`;
+  `test_runtime_values.c` covers 59 checks; `check-runtime-differential.sh`
+  passes 28 checks (value differential, C/LLVM program paths, sanitizer
+  variant, bootstrap direct link, failure contracts).
+- v0.12 M3 tests: `tests/CMakeLists.txt` registers `runtime_values`
+  (sanitized), `runtime_inventory`, `runtime_differential`; `runtime_memory`
+  stays green; `scripts/build-selfhost.sh` and harnesses pin the C-only
+  archive via `SURU_RUNTIME_ARCHIVE`.
+- v0.12 M4 performance: LLVM emitter keeps buffered `llvm_emit_function`
+  (no growing-list COW clones); `runtime/suru_runtime.c` map insert uses
+  incremental bucket insertion (`map_buckets_ensure`/`map_insert_v`); combined
+  SIR->LLVM emission ~79.2 s (0.11 record) -> ~15.9 s (~5x) with
+  byte-identical `.ll`; `scripts/bench-llvm-backend.sh` writes
+  `reports/bench-llvm-backend-0.12.md`; scaling gate PASS.
+- v0.12 M5 docs/release: done (`spec-0.12.md`, `features-0.12.md`,
+  `docs/runtime/*-0.12.md`, `docs/compiler/{llvm-backend-performance,
+  compiler-dependencies}-0.12.md`, 0.12 ADR, README/CHANGELOG/roadmap/AGENTS,
+  `scripts/test-v0120-baseline.sh`, version `0.12.0`). Annotated `v0.12.0` tag
+  created after explicit approval.
 
 ## Conventions
 
@@ -290,4 +323,5 @@ Extra harnesses (also run by CTest):
 - When a milestone is completed, update this file, README status, CHANGELOG,
   and the feature matrix (`docs/language/features-0.2.md`).
   For 0.10.0, use `docs/language/features-0.10.md`; for 0.11.0, use
-  `docs/language/features-0.11.md`.
+  `docs/language/features-0.11.md`; for 0.12.0, use
+  `docs/language/features-0.12.md`.

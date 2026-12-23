@@ -1744,7 +1744,11 @@ int backend_emit_object(const IrModule *m, const char *object_path,
             if (fn->ret_type == TYPE_NOTHING) ret = be.ty_void;
             LLVMTypeRef ty = LLVMFunctionType(ret, params, (unsigned)fn->n_params, 0);
             free(params);
-            llvm_fns[i] = LLVMAddFunction(be.module, fn->name, ty);
+            /* `main` is an ordinary SURU identifier (0.2 spec); never let a
+               user function collide with the native entry symbol. */
+            const char *llvm_name = strcmp(fn->name, "main") == 0
+                ? "main.1" : fn->name;
+            llvm_fns[i] = LLVMAddFunction(be.module, llvm_name, ty);
             fn_type_put(&be, fn->name, ty);
         }
     }

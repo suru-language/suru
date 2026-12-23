@@ -17,6 +17,8 @@ set -u
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 SURU="${SURU_BIN:-./build/compiler/suru}"
+SURU_RUNTIME_ARCHIVE="${SURU_RUNTIME_ARCHIVE:-$PWD/build/runtime/libsuru-runtime.a}"
+export SURU_RUNTIME_ARCHIVE
 C_PARSER="${C_PARSER_BIN:-./build/tests/c_parser_dump}"
 C_SEMANTIC="${C_SEMANTIC_BIN:-./build/tests/c_semantic_dump}"
 LLVM_BIN="${LLVM_BIN:-/usr/lib/llvm-21/bin}"

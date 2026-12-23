@@ -295,6 +295,38 @@ add_test(NAME runtime_memory COMMAND test_runtime_memory)
 set_tests_properties(runtime_memory PROPERTIES
     ENVIRONMENT "ASAN_OPTIONS=detect_leaks=1:abort_on_error=1")
 
+# ---- 0.12 runtime values (migrated bridge/SURU semantics, sanitized) --
+add_executable(test_runtime_values
+    runtime/test_runtime_values.c
+    ${PROJECT_SOURCE_DIR}/runtime/suru_runtime.c
+    ${PROJECT_SOURCE_DIR}/runtime/runtime_platform.c
+    ${PROJECT_SOURCE_DIR}/runtime/runtime_bridge.c
+)
+target_include_directories(test_runtime_values PRIVATE
+    ${PROJECT_SOURCE_DIR}/runtime)
+target_compile_options(test_runtime_values PRIVATE -Wall -Wextra -Wpedantic)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_runtime_values PRIVATE
+        -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(test_runtime_values PRIVATE
+        -fsanitize=address,undefined)
+endif()
+add_test(NAME runtime_values COMMAND test_runtime_values)
+set_tests_properties(runtime_values PROPERTIES
+    ENVIRONMENT "ASAN_OPTIONS=detect_leaks=1:abort_on_error=1")
+
+# ---- 0.12 runtime inventory + differential harnesses ------------------
+add_test(NAME runtime_inventory
+         COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-runtime-inventory.sh)
+set_tests_properties(runtime_inventory PROPERTIES
+    ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru;SURU_RUNTIME_ARCHIVE=${CMAKE_BINARY_DIR}/runtime/libsuru-runtime.a")
+
+add_test(NAME runtime_differential
+         COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-runtime-differential.sh)
+set_tests_properties(runtime_differential PROPERTIES
+    ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru;SURU_RUNTIME_ARCHIVE=${CMAKE_BINARY_DIR}/runtime/libsuru-runtime.a"
+    TIMEOUT 1800)
+
 
 
 
