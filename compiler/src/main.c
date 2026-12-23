@@ -17,6 +17,25 @@
 #define SURU_RUNTIME_ARCHIVE "runtime/libsuru-runtime.a"
 #endif
 
+#ifndef SURU_RUNTIME_MIXED_ARCHIVE
+#define SURU_RUNTIME_MIXED_ARCHIVE "runtime/libsuru-runtime-mixed.a"
+#endif
+
+/* Resolve the runtime archive for linking.
+ * Selection order (0.12 D5): explicit SURU_RUNTIME_ARCHIVE environment
+ * override; else the mixed archive (SURU implementations + C bridge) when
+ * present; else the compiled-in C-only reference archive. */
+static const char *runtime_archive_path(void) {
+    const char *env = getenv("SURU_RUNTIME_ARCHIVE");
+    if (env && env[0]) return env;
+    FILE *mixed = fopen(SURU_RUNTIME_MIXED_ARCHIVE, "r");
+    if (mixed) {
+        fclose(mixed);
+        return SURU_RUNTIME_MIXED_ARCHIVE;
+    }
+    return SURU_RUNTIME_ARCHIVE;
+}
+
 static int cmd_tokens(const char *path) {
     Lexer *l = lexer_open(path);
     if (!l) {
@@ -160,7 +179,7 @@ static int link_module(const IrModule *ir, const char *label,
         fprintf(stderr, "%s: backend error: %s\n", label, berr);
         return 1;
     }
-    const char *rt = SURU_RUNTIME_ARCHIVE;
+    const char *rt = runtime_archive_path();
     FILE *rt_check = fopen(rt, "r");
     if (!rt_check) {
         fprintf(stderr, "suru: runtime archive not found at '%s'\n", rt);

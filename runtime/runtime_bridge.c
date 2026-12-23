@@ -16,7 +16,7 @@
 #include "runtime_internal.h"
 
 #ifdef SURU_RUNTIME_USE_SURU
-/* SURU-written runtime implementations (runtime/suru/*.suru). */
+/* SURU-written runtime implementations (runtime/suru, .suru units). */
 SuruText *suru_rt_text_of_int(long long value);
 SuruText *suru_rt_text_of_bool(long long value);
 SuruText *suru_rt_text_join(const SuruText *a, const SuruText *b);

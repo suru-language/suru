@@ -67,4 +67,5 @@ target_link_libraries(suru PRIVATE LLVM ${LLVM_LIBS_FLAGS} ${LLVM_SYS_LIBS})
 # Runtime archive location baked into the compiler so `suru build` can link
 # compiled programs from any working directory.
 target_compile_definitions(suru PRIVATE
-    SURU_RUNTIME_ARCHIVE="${CMAKE_BINARY_DIR}/runtime/libsuru-runtime.a")
+    SURU_RUNTIME_ARCHIVE="${CMAKE_BINARY_DIR}/runtime/libsuru-runtime.a"
+    SURU_RUNTIME_MIXED_ARCHIVE="${CMAKE_BINARY_DIR}/runtime/libsuru-runtime-mixed.a")
