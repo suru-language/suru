@@ -571,7 +571,11 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             /* Map IR entry fn to LLVM main for calls too (not used in
              * practice, but keep consistent). */
             const char *target = in->target;
-            LLVMValueRef callee = LLVMGetNamedFunction(be->module, target);
+            /* A user-declared function named `main` is emitted under the
+               mangled LLVM name `main.1` (the native entry is `main`). */
+            const char *llvm_target = strcmp(target, "main") == 0
+                ? "main.1" : target;
+            LLVMValueRef callee = LLVMGetNamedFunction(be->module, llvm_target);
             if (!callee) return 1;
             LLVMTypeRef callee_ty = fn_type_get(be, target);
             if (!callee_ty) return 1;
