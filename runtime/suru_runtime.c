@@ -1,115 +1,30 @@
 /*
- * suru_runtime.c - SURU runtime (0.5).
+ * suru_runtime.c - SURU C reference runtime (0.5; layered in 0.12).
  *
  * Reference-counted immutable collections (List, Set, Map) and Text, with
  * copy-on-write mutation. Containers hold tagged values and own their
  * reference-typed children. See the memory decision record.
+ *
+ * 0.12: the platform primitives live in runtime_platform.c and the migrated
+ * public entry points are bridged in runtime_bridge.c; this file provides
+ * the C reference implementations (suru_ref_*) and the remaining public
+ * runtime functions.
  */
 #include "suru_runtime.h"
+#include "runtime_platform.h"
+#include "runtime_internal.h"
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <stdarg.h>
 #include <string.h>
 #include <stdint.h>
 
-/* ------------------------------------------------------------------ */
-/*  Allocation bookkeeping                                             */
-/* ------------------------------------------------------------------ */
-static long long live_allocations = 0;
-static long long alloc_counter = 0;
-static long long alloc_fail_after = -1;
-static int runtime_initialized = 0;
-
-void suru_test_alloc_fail_after(long long n) {
-    alloc_fail_after = n;
-    alloc_counter = 0;
-}
-
-static void runtime_error(const char *file, long long line,
-                          const char *fmt, ...) {    va_list args;
-    fflush(stdout);
-    if (file && file[0]) fprintf(stderr, "%s:%lld: runtime error: ", file, line);
-    else fputs("suru runtime error: ", stderr);
-    va_start(args, fmt);
-    vfprintf(stderr, fmt, args);
-    va_end(args);
-    fputc('\n', stderr);
-    exit(1);
-}
-
-static void *checked_alloc(size_t count, size_t size) {
-    if (alloc_fail_after >= 0 && alloc_counter >= alloc_fail_after) {
-        runtime_error(NULL, 0, "simulated allocation failure");
-    }
-    alloc_counter++;
-    if (size != 0 && count > SIZE_MAX / size) {
-        runtime_error(NULL, 0, "allocation size overflow");
-    }
-    size_t total = count * size;
-    if (total == 0) total = 1;
-    void *p = malloc(total);
-    if (!p) runtime_error(NULL, 0, "out of memory");
-    live_allocations++;
-    return p;
-}
-
-static void checked_free(void *p) {
-    if (!p) return;
-    live_allocations--;
-    free(p);
-}
-
-void suru_runtime_init(void) { runtime_initialized = 1; }
-
-void suru_runtime_shutdown(void) {
-    if (!runtime_initialized) return;
-    if (live_allocations != 0) {
-        fprintf(stderr, "suru runtime: %lld allocation(s) still live at shutdown\n",
-                live_allocations);
-        if (getenv("SURU_RUNTIME_LEAK_CHECK")) { fflush(stderr); exit(1); }
-    }
-    runtime_initialized = 0;
-}
-
-long long suru_runtime_live_allocations(void) { return live_allocations; }
+/* Defined in runtime_platform.c (checked_alloc/checked_free/runtime_error). */
 
 /* ------------------------------------------------------------------ */
-/*  Value and object model                                            */
+/*  Value and object model (layout in runtime_internal.h)             */
 /* ------------------------------------------------------------------ */
-typedef struct { int kind; union { long long i; SuruObject *o; } u; } V;
 
-enum { OBJ_LIST = 1, OBJ_MAP = 2, OBJ_SET = 3, OBJ_TEXT = 4 };
-
-typedef struct { V key; V val; } MapEntry;
-
-struct SuruObject {
-    size_t refs;
-    int obj_kind;
-    union {
-        struct {
-            int elem_kind;
-            long long length;
-            long long cap;
-            V *items;
-        } seq;
-        struct {
-            int key_kind;
-            int val_kind;
-            long long length;
-            long long cap;
-            MapEntry *entries;
-            long long bucket_cap;
-            long long *buckets;
-        } map;
-        struct {
-            char *bytes;
-            size_t len;
-            size_t cp_len;
-            uint64_t hash;
-        } text;
-    } u;
-};
 
 static int kind_is_ref(int kind) {
     return kind == SURU_KIND_TEXT || kind == SURU_KIND_LIST ||
@@ -325,7 +240,7 @@ SuruText *suru_text_from_cstr(const char *bytes) {
     return text_new(bytes, strlen(bytes));
 }
 
-SuruText *suru_text_join(const SuruText *a, const SuruText *b) {
+SuruText *suru_ref_text_join(const SuruText *a, const SuruText *b) {
     if (!a) return suru_text_from_cstr(b ? b->u.text.bytes : "");
     if (!b) return suru_text_from_cstr(a->u.text.bytes);
     size_t la = a->u.text.len, lb = b->u.text.len;
@@ -344,8 +259,8 @@ static SuruText *text_of_ll(long long value) {
     return text_new(buf, (size_t)n);
 }
 
-SuruText *suru_text_of_int(long long value) { return text_of_ll(value); }
-SuruText *suru_text_of_bool(int value) {
+SuruText *suru_ref_text_of_int(long long value) { return text_of_ll(value); }
+SuruText *suru_ref_text_of_bool(int value) {
     return suru_text_from_cstr(value ? "true" : "false");
 }
 
@@ -928,13 +843,13 @@ static SuruSet *set_algebra(const SuruSet *a, const SuruSet *b, int op) {
     return r;
 }
 
-SuruSet *suru_set_union(const SuruSet *a, const SuruSet *b) {
+SuruSet *suru_ref_set_union(const SuruSet *a, const SuruSet *b) {
     return set_algebra(a, b, 0);
 }
-SuruSet *suru_set_intersection(const SuruSet *a, const SuruSet *b) {
+SuruSet *suru_ref_set_intersection(const SuruSet *a, const SuruSet *b) {
     return set_algebra(a, b, 1);
 }
-SuruSet *suru_set_difference(const SuruSet *a, const SuruSet *b) {
+SuruSet *suru_ref_set_difference(const SuruSet *a, const SuruSet *b) {
     return set_algebra(a, b, 2);
 }
 
