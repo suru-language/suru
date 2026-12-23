@@ -278,7 +278,7 @@ Extra harnesses (also run by CTest):
   final report `reports/SURU_0.11.0_Final_Development_Report.md`,
   `scripts/test-v0110-baseline.sh`, full CTest 41/41, baselines
   v0.1.0-v0.10.0 green, warning-free rebuild). Annotated `v0.11.0` tag
-  pending explicit approval.
+  created; `scripts/test-v0110-baseline.sh` green from the tag.
 
 ## Conventions
 

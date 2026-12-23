@@ -40,7 +40,7 @@ matches `suru build` at `-O0`/`-O1`, and a compiler built through the new
 backend reproduces reference SIR and its own `.ll` (fixpoint); C bootstrap,
 LLVM tools, and the C runtime remain dependencies (`spec-0.11.md`).
 
-## Status (0.11.0; last release 0.10.0)
+## Status (0.11.0; last release 0.11.0)
 
 | Area | Status |
 |------|--------|
@@ -96,7 +96,7 @@ LLVM tools, and the C runtime remain dependencies (`spec-0.11.md`).
 | 0.8.0 release | Released (`v0.8.0`) |
 | 0.9.0 release | Released (`v0.9.0`) |
 | 0.10.0 release | Released (`v0.10.0`) |
-| 0.11.0 release | Prepared (version 0.11.0; tag pending approval) |
+| 0.11.0 release | Released (`v0.11.0`) |
 
 ## Building
 
