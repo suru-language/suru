@@ -8,7 +8,8 @@
  * 0.12: the platform primitives live in runtime_platform.c and the migrated
  * public entry points are bridged in runtime_bridge.c; this file provides
  * the C reference implementations (suru_ref_*) and the remaining public
- * runtime functions.
+ * runtime functions. 0.13 stores Text bytes inline after the object header
+ * (one allocation per Text) and adds suru_ref_text_at/suru_ref_set_sorted.
  */
 #include "suru_runtime.h"
 #include "runtime_platform.h"

@@ -1,4 +1,4 @@
-# SURU-written runtime units in compilation order (0.12).
+# SURU-written runtime units in compilation order (0.13).
 # Consumed by scripts/build-suru-runtime.sh and scripts/build-selfhost.sh;
 # paths relative to the repo root. Functions only: no module globals and no
 # top-level statements (library emission, driver --emit=llvm-lib).

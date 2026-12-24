@@ -1,5 +1,5 @@
 #!/bin/sh
-# SURU 0.12 runtime differential harness.
+# SURU 0.13 runtime differential harness.
 #
 # Proves the mixed runtime archive (C bridge + SURU-written implementations
 # compiled by the SURU LLVM backend) behaves identically to the C-only
@@ -9,8 +9,8 @@
 #   2. Build tests/runtime/test_runtime_values.c against both archives; run
 #      with SURU_RUNTIME_LEAK_CHECK=1 and compare stdout/stderr/exit.
 #   3. Program differential (C backend `suru build`): text_of, set algebra,
-#      nested fallback sets and runtime error fixtures against both archives,
-#      comparing normalized output and exit codes.
+#      Text at, sorted views, nested fallback and runtime error fixtures
+#      against both archives, comparing normalized output and exit codes.
 #   4. LLVM backend path: SIR -> driver --emit=llvm -> llc -> cc with each
 #      archive; compare against the C reference build.
 #   5. Sanitized C layers (ASan+UBSan) of the value test with the SURU object.

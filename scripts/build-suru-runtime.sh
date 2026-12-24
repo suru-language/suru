@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the SURU-written runtime archive (0.12).
+# Build the SURU-written runtime archive (0.13).
 #
 # Pipeline (no C front end for the SURU runtime units; the C reference core
 # and the ABI bridge are layered C):

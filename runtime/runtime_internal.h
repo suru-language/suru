@@ -1,5 +1,5 @@
 /*
- * runtime_internal.h - SURU runtime internal object layout (0.12).
+ * runtime_internal.h - SURU runtime internal object layout (0.13).
  *
  * Shared by the C reference implementation (suru_runtime.c) and the public
  * ABI bridge (runtime_bridge.c). Not part of the public runtime interface.

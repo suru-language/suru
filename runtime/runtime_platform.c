@@ -1,5 +1,5 @@
 /*
- * runtime_platform.c - SURU runtime platform primitives (0.12).
+ * runtime_platform.c - SURU runtime platform primitives (0.13).
  *
  * Allocation bookkeeping (live count + simulated failure), diagnostic
  * termination, and runtime init/shutdown. Extracted from suru_runtime.c so
