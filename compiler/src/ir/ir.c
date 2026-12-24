@@ -2421,6 +2421,28 @@ int ir_verify(const IrModule *m, char **err_out) {
         free(pred);
         free(dom);
     }
+    {
+        char *own_cls = NULL;
+        char *own_msg = NULL;
+        if (!ir_ownership_verify(m, &own_cls, &own_msg)) {
+            size_t need = strlen(own_cls ? own_cls : "unknown-ownership") +
+                          (own_msg ? strlen(own_msg) : 0) + 32;
+            char *buf = (char *)malloc(need);
+            if (buf) {
+                snprintf(buf, need, "ownership-%s: %s",
+                         own_cls ? own_cls : "unknown-ownership",
+                         own_msg ? own_msg : "ownership verification failed");
+                *err_out = buf;
+            } else {
+                *err_out = strdup("ownership verification failed");
+            }
+            free(own_cls);
+            free(own_msg);
+            return 0;
+        }
+        free(own_cls);
+        free(own_msg);
+    }
     return 1;
 }
 

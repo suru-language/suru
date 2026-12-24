@@ -147,6 +147,25 @@ void ir_free(IrModule *m);
 /* Verify IR; returns 1 valid, 0 invalid (message in *err_out, malloc'ed). */
 int ir_verify(const IrModule *m, char **err_out);
 
+/* Compiler-internal ownership contract override (not serialized in SIR 1).
+ * Used by the 0.14 ownership fixture harness to model borrowed parameters
+ * (param_index >= 0) or a borrowed return (param_index == -1). Normal
+ * lowering uses the default owned-parameter/owned-return convention. */
+typedef struct {
+    const char *function;
+    int param_index;
+    int borrowed;
+} IrOwnershipContract;
+
+/* Ownership-only verification (C parity pass). Returns 1 when valid; on
+ * failure returns 0 and optionally provides the canonical class and a
+ * diagnostic message (both malloc'ed; caller frees). */
+int ir_ownership_verify(const IrModule *m, char **class_out, char **err_out);
+int ir_ownership_verify_with_contracts(const IrModule *m,
+                                       const IrOwnershipContract *contracts,
+                                       int n_contracts,
+                                       char **class_out, char **err_out);
+
 /* Pretty-print the module (for debugging / tests). */
 void ir_dump(const IrModule *m);
 
