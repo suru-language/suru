@@ -2,6 +2,66 @@
 
 All notable changes to SURU will be documented in this file.
 
+## [0.13.0] - 2026-12-24
+
+### Added
+
+- Migrated `suru_text_at` (Text code-point access) behind the unchanged
+  public ABI: `runtime/suru/text.suru` adds `suru_rt_text_at`; the bridge
+  prevalidates null/kind/negative/UTF-8-through-target/range and falls back
+  to `suru_ref_text_at` with original `file,line` for exact diagnostics.
+- Migrated `suru_set_sorted` for `Set of Int` and `Set of Bool`:
+  `runtime/suru/set_algebra.suru` adds `suru_rt_set_sorted_int` (insertion
+  sort) and `suru_rt_set_sorted_bool` (false before true); Text sets and
+  non-orderable/nested kinds fall back to `suru_ref_set_sorted`.
+- `docs/decisions/2026-12-24_suru-0.13-runtime-decisions.md` (D1-D12),
+  `docs/runtime/runtime-{inventory,migration,architecture,ownership,bridge,
+  abi-compatibility,testing,failure-injection}-0.13.md`,
+  `docs/language/spec-0.13.md`, `features-0.13.md`,
+  `docs/compiler/llvm-backend-performance-0.13.md`,
+  `docs/compiler/compiler-dependencies-0.13.md`.
+- Expanded `tests/runtime/test_runtime_values.c` to 803 checks (C-only vs
+  mixed byte-identical) covering Text `at`, sorted Int/Bool sets, fallback
+  paths, structural equality edge cases, allocation failure points, and a
+  fixed-seed randomized differential loop; `scripts/check-runtime-differential.sh`
+  now runs 38 checks (11 C-backend and 12 LLVM-backend program fixtures,
+  sanitized layers, bootstrap direct link, failure contracts).
+- `scripts/test-v0130-baseline.sh`; updated `scripts/bench-llvm-backend.sh`
+  and `reports/bench-llvm-backend-0.13.md` with four input categories and
+  documented gprof method.
+
+### Changed
+
+- `runtime/suru_runtime.c`: Text objects store NUL-terminated bytes inline
+  after the `SuruObject` header (`text_alloc_raw`), halving Text
+  allocation/free calls (`text_new` and `suru_text_gather`); `suru_release`
+  frees one block. Public ABI, ownership, and emitted LLVM IR are unchanged.
+- Combined compiler-source SIR->LLVM emission measured 15,986 -> 15,120 ms
+  (~1.06x) on the same host, driver peak RSS 67,372 -> 57,500 KB, scaling
+  gate PASS; fixed-input emitted `.ll` verified byte-identical.
+- `scripts/build-suru-runtime.sh` expects 18 `suru_rt_*` symbols and
+  documents the new text/list primitives; public ABI gate excludes internal
+  `suru_rt_*`/`suru_ref_*` and reports 84 public symbols;
+  `scripts/check-runtime-inventory.sh` points at the 0.13 inventory and
+  expects `suru_text_at`/`suru_set_sorted` migrated.
+- `runtime/runtime_internal.h` declares `suru_ref_text_at` and
+  `suru_ref_set_sorted`.
+
+### Notes
+
+- Structural equality (`suru_equal_int/bool/ref`) remains C reference in
+  0.13 with exact semantics documented and tested (both NULL equal through
+  identity fast path, null/kind mismatch false, raw Text bytes, ordered List,
+  unordered Set/Map, nested structural recursion, no cycles constructible).
+- Deferred with explicit reasons: `suru_text_gather` (existing SURU units use
+  the `gather` builtin which lowers to the public symbol), `suru_map_sorted_keys`
+  (typed Map value-kind specializations/generic primitive), Text/nested set
+  sorted views.
+- No language surface or SIR 1 changes; public runtime ABI remains interface
+  0.5, 84 declarations. C bootstrap compiler, C reference backend, LLVM 21
+  tools, host linker, and non-migrated C runtime/core remain dependencies.
+- Annotated tag `v0.13.0` created only after explicit approval.
+
 ## [0.12.0] - 2026-12-23
 
 ### Added

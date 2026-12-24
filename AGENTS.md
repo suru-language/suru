@@ -313,6 +313,34 @@ Extra harnesses (also run by CTest):
   `scripts/test-v0120-baseline.sh`, version `0.12.0`). Full CTest 44/44;
   baselines v0.1.0-v0.11.0 green). Annotated `v0.12.0` tag created;
   `scripts/test-v0120-baseline.sh` green from the tag.
+- v0.13 M0 docs/decisions: done (0.13 ADR D1-D12,
+  `spec-0.13.md`/`features-0.13.md`, runtime inventory/migration/architecture/
+  ownership/bridge/ABI/testing/failure-injection 0.13 docs,
+  `compiler-dependencies-0.13.md`).
+- v0.13 M1-M2 runtime migrations: done (`suru_rt_text_at` in
+  `runtime/suru/text.suru` with bridge validation/lazy-UTF-8 fallback to
+  `suru_ref_text_at`; `suru_rt_set_sorted_{int,bool}` in
+  `runtime/suru/set_algebra.suru` with bridge Int/Bool dispatch and C fallback
+  for Text/nested/null/non-set; 18 `suru_rt_*` symbols, 84 public symbols).
+  `suru_text_gather`, `suru_map_sorted_keys`, Text/nested sorted views deferred
+  with explicit reasons; structural equality kept C with exact semantics
+  documented/tested.
+- v0.13 M3 tests: done (`test_runtime_values` 803 checks C-only vs mixed,
+  including equality nesting/aliases/null/kind, failure injection, fixed-seed
+  randomized differential; `check-runtime-differential.sh` 38 checks over 11
+  C-backend and 12 LLVM-backend programs plus sanitizer layer, bootstrap
+  direct link, failure contracts; `runtime_inventory` 6 checks).
+- v0.13 M4 performance: gprof profile (perf unavailable) identified Text
+  allocation churn; Text bytes stored inline after the object in
+  `text_alloc_raw` (`suru_runtime.c`), reducing allocations/RSS;
+  combined SIR->LLVM emission 15,986 -> 15,120 ms, peak RSS 67,372 -> 57,500
+  KB, four-category benchmark and scaling gate PASS, fixed-input `.ll`
+  byte-identical; `docs/compiler/llvm-backend-performance-0.13.md` and
+  `reports/bench-llvm-backend-0.13.md`.
+- v0.13 M5 docs/release prep: version `0.13.0`,
+  `scripts/test-v0130-baseline.sh`, README/CHANGELOG/roadmap/AGENTS, final
+  report `reports/SURU_0.13.0_Final_Development_Report.md`. Annotated
+  `v0.13.0` tag requires explicit approval.
 
 ## Conventions
 
@@ -325,4 +353,5 @@ Extra harnesses (also run by CTest):
   and the feature matrix (`docs/language/features-0.2.md`).
   For 0.10.0, use `docs/language/features-0.10.md`; for 0.11.0, use
   `docs/language/features-0.11.md`; for 0.12.0, use
-  `docs/language/features-0.12.md`.
+  `docs/language/features-0.12.md`; for 0.13.0, use
+  `docs/language/features-0.13.md`.

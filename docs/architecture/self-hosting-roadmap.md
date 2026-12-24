@@ -5,7 +5,7 @@ compiler written in SURU. It is directional; a stage is complete only when its
 implementation is compiled by SURU, tested, and shown equivalent to the C
 component on shared fixtures.
 
-| Stage | Component | Status in 0.12 |
+| Stage | Component | Status in 0.13 |
 |-------|-----------|---------------|
 | 1 | Lexer | **Prototype complete.** `compiler/selfhost/lexer` matches the C lexer's canonical output, including `use`/`share` keywords, `.`, and the 0.9 process builtins. |
 | 2 | Parser | **Prototype complete.** `compiler/selfhost/parser` covers the 0.8 grammar (`use`, `share`, dotted module references) and the 0.9 builtins, and matches the C parser's canonical AST records on the shared corpus. |
@@ -116,16 +116,36 @@ component on shared fixtures.
 - LLVM emission performance (~5x on combined compiler source, byte-identical
   `.ll`; `reports/bench-llvm-backend-0.12.md`).
 
+## Prerequisites added in 0.13
+
+- Expanded SURU runtime subset: `suru_text_at` (`suru_rt_text_at`, bridge
+  prevalidation of the exact C success domain + fallback to
+  `suru_ref_text_at`) and `suru_set_sorted` Int/Bool
+  (`suru_rt_set_sorted_{int,bool}`, C fallback for Text/nested/null/non-set);
+  18 `suru_rt_*` internal symbols, unchanged 84-symbol public ABI.
+- Deferred with documented reasons: `suru_text_gather` (gather builtin
+  lowers to the public symbol used by existing SURU units),
+  `suru_map_sorted_keys` (per-value-kind typed Map specializations/generic
+  primitive), Text/nested sorted views; structural equality kept C with exact
+  semantics documented and tested.
+- Runtime tests expanded (803-check value differential, 38-check differential
+  harness over 11 C-backend + 12 LLVM-backend programs, sanitizer/bootstrap/
+  failure contracts, fixed-seed randomized differential).
+- Runtime allocation performance: Text bytes inline after the object header
+  (`text_alloc_raw`), combined SIR->LLVM emission 15,986 -> 15,120 ms, peak
+  RSS 67,372 -> 57,500 KB, fixed-input `.ll` byte-identical
+  (`docs/compiler/llvm-backend-performance-0.13.md`).
+
 ## Next step
 
 Stages 1-10 are complete at prototype/implementation level: the compiler source
 is processed by the SURU front/middle end to SIR, the SURU-written LLVM backend
 turns SIR into LLVM IR, and a compiler built through that backend reproduces
-its own `.ll` and reference SIR. 0.12 adds a SURU-written subset of the
-runtime behind the unchanged C ABI and removes the LLVM emission bottleneck.
-Remaining dependencies are the C bootstrap compiler (trust anchor), the C
-reference backend, LLVM 21 tools, the host linker, and the C runtime
-core/platform (including all non-migrated runtime functions). A fully C-free
-compiler or runtime is future work; performance parity with the C backend is
-still deferred.
+its own `.ll` and reference SIR. 0.13 extends the SURU-written runtime subset
+(Text `at`, Int/Bool sorted set views), documents exact structural equality and
+deferred runtime operations, and reduces Text allocation overhead. Remaining
+dependencies are the C bootstrap compiler (trust anchor), the C reference
+backend, LLVM 21 tools, the host linker, and the C runtime core/platform
+(including deferred/non-migrated runtime functions). A fully C-free compiler or
+runtime is future work; performance parity with the C backend is still deferred.
 
