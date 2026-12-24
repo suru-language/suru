@@ -7,7 +7,7 @@ and coverage.
 
 The same C test is compiled against the C-only and mixed archives by
 `scripts/check-runtime-differential.sh`; stdout, stderr, and exit status must
-match byte-for-byte. 0.13 grows the suite to 804 checks (from 59 in 0.12),
+match byte-for-byte. 0.13 grows the suite to 803 checks (from 59 in 0.12),
 covering:
 
 - existing 0.12 cases: Text constructors, join, set algebra, ownership,
@@ -15,7 +15,7 @@ covering:
 - `suru_text_at`: ASCII, 2/3/4-byte UTF-8, combining marks, astral emoji,
   shared operand, target before invalid trailing UTF-8, error cases (null,
   negative, empty, out-of-range, malformed UTF-8, overlong UTF-8), and
-  allocation failure at allocation points 0 and 1;
+  allocation failure at allocation point 0;
 - `suru_set_sorted`: Int ascending, duplicates, empty/singleton, extremes
   (INT64_MIN/INT64_MAX), source unchanged, Int output element kind, shared
   source; Bool false-before-true, empty/singleton, output element kind;

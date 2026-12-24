@@ -45,8 +45,13 @@ behind the unchanged `suru_*` ABI via a C bridge, adds `--emit=llvm-lib` and
 a mixed runtime archive, and fixes LLVM emission performance (~5x faster on
 combined compiler source with byte-identical `.ll`); the C runtime
 core/platform and LLVM tools remain dependencies (`spec-0.12.md`).
+**SURU 0.13.0** expands the SURU runtime subset with code-point Text `at`
+and Int/Bool sorted set views behind the unchanged ABI, documents exact
+structural-equality semantics and deferred operations, expands differential/
+failure-injection/randomized tests, and inlines Text object+bytes allocation
+for lower RSS and ~6% faster combined SIR->LLVM emission (`spec-0.13.md`).
 
-## Status (0.12.0; last release 0.12.0)
+## Status (0.13.0; last release 0.13.0)
 
 | Area | Status |
 |------|--------|
@@ -92,11 +97,12 @@ core/platform and LLVM tools remain dependencies (`spec-0.12.md`).
 | LLVM backend differential | Implemented (`scripts/check-llvm-backend.sh`, CTest `llvm_backend`; 54 programs x `-O0`/`-O1`) |
 | LLVM backend self-build | Implemented (`scripts/check-llvm-selfbuild.sh`, CTest `llvm_selfbuild`; `build/backend/record.json`) |
 | LLVM backend reliability | Implemented (`scripts/check-llvm-reliability.sh`, CTest `llvm_reliability`) |
-| LLVM backend benchmark | Recorded (`reports/bench-llvm-backend-0.12.md`; ~5x emission speedup vs 0.11, byte-identical `.ll`) |
+| LLVM backend benchmark | Recorded (`reports/bench-llvm-backend-0.13.md`; inline Text allocation: 15,986 -> 15,120 ms emission, ~57.5 MB peak RSS, scaling gate PASS) |
 | Runtime layering + bridge | Implemented (`runtime/runtime_platform.*`, `runtime/runtime_bridge.c`, C-only + mixed archives) |
-| SURU runtime subset | Implemented (`runtime/suru/{text,set_algebra}.suru`; Text constructors/join, Int/Bool/Text set algebra behind unchanged ABI) |
+| SURU runtime subset | Implemented (`runtime/suru/{text,set_algebra}.suru`; 0.12 Text constructors/join + typed set algebra; 0.13 Text `at` + Int/Bool sorted set views) |
+| Runtime tests | Implemented (`runtime_values` 803 checks, `runtime_inventory`, `runtime_differential` 38 checks; `runtime_memory` green) |
+| Deferred runtime items | Documented (`suru_text_gather`, `suru_map_sorted_keys`, Text/nested sorted views, structural equality kept C with exact semantics) |
 | `--emit=llvm-lib` | Implemented (declared functions only; rejects entry statements/globals) |
-| Runtime tests | Implemented (`runtime_values`, `runtime_inventory`, `runtime_differential`; `runtime_memory` green) |
 | 0.2.0 release | Released (`v0.2.0`) |
 | 0.3.0 release | Released (`v0.3.0`) |
 | 0.4.0 release | Released (`v0.4.0`) |
@@ -108,6 +114,7 @@ core/platform and LLVM tools remain dependencies (`spec-0.12.md`).
 | 0.10.0 release | Released (`v0.10.0`) |
 | 0.11.0 release | Released (`v0.11.0`) |
 | 0.12.0 release | Released (`v0.12.0`) |
+| 0.13.0 release | Released (`v0.13.0`) |
 
 ## Building
 
@@ -179,10 +186,12 @@ Top-level statements are the program body (no `main` function). Functions are
 declared with `weave` and ended with `finish weave`.
 
 See `docs/language/spec-0.9.md` for the language specification,
-`docs/language/spec-0.10.md` for the bootstrap architecture and gates, and
-`docs/language/spec-0.11.md` for the LLVM backend, and
-`docs/language/spec-0.12.md` for the runtime migration and performance work
-(see `docs/runtime/` for runtime architecture/ownership/bootstrap/testing).
+`docs/language/spec-0.10.md` for the bootstrap architecture and gates,
+`docs/language/spec-0.11.md` for the LLVM backend,
+`docs/language/spec-0.12.md` for the initial runtime migration, and
+`docs/language/spec-0.13.md` for expanded runtime migration and equality
+semantics (see `docs/runtime/` for runtime architecture/ownership/testing and
+`docs/decisions/2026-12-24_suru-0.13-runtime-decisions.md`).
 
 ## Repository layout
 

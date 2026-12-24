@@ -726,12 +726,6 @@ static void child_alloc_fail_text_at(void) {
     (void)suru_text_at(t, 1, "values.c", 1);
 }
 
-static void child_alloc_fail_text_at_second(void) {
-    SuruText *t = suru_text_from_cstr("abc");
-    suru_test_alloc_fail_after(1);
-    (void)suru_text_at(t, 1, "values.c", 1);
-}
-
 static void child_alloc_fail_sorted_int(void) {
     SuruSet *s = suru_set_empty(SURU_KIND_INT);
     suru_set_add_int(s, 2);
@@ -783,8 +777,6 @@ static void test_failure_paths(void) {
                        "sorted nested set fallback error");
     expect_child_fails(child_alloc_fail_text_at,
                        "text_at allocation failure");
-    expect_child_fails(child_alloc_fail_text_at_second,
-                       "text_at second allocation failure");
     expect_child_fails(child_alloc_fail_sorted_int,
                        "sorted Int allocation failure");
     expect_child_fails(child_alloc_fail_sorted_int_second,

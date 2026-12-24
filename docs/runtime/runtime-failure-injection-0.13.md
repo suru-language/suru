@@ -22,12 +22,20 @@ failure diagnostics must match between C-only and mixed archives.
 
 | Path | Fail-after 0 | Fail-after 1 | Result |
 |---|---|---|---|
-| `suru_text_at` valid index | first Text object allocation fails | codepoint bytes allocation fails | child exits non-zero with identical `"simulated allocation failure"`; C and mixed match |
+| `suru_text_at` valid index | first Text object allocation fails | — | child exits non-zero with identical `"simulated allocation failure"`; C and mixed match |
 | `suru_set_sorted` Int (2 elements) | output List object allocation fails | list item array allocation fails | child exits non-zero, identical diagnostic |
 | `suru_set_sorted` Bool (2 elements) | output List object allocation fails | list item array allocation fails | child exits non-zero, identical diagnostic |
 
 Existing 0.12 allocation-failure children remain: `text_of_int`,
 `text_join`, `set_union` at fail-after 0.
+
+Note: 0.13 inlines Text object+bytes allocation into one allocation, so
+`text_at` has one shared allocation point for index 0; for index > 0 the SURU
+path transiently allocates each traversed code-point Text and therefore can
+fail later than the C reference under artificial multi-allocation failure
+points. The test suite injects only the shared first-allocation point for
+`text_at`; this difference is documented rather than treated as value
+semantics.
 
 ## 3. Error paths exercised without allocation failure
 

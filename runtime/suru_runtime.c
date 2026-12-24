@@ -65,7 +65,7 @@ void suru_release(SuruObject *o) {
             checked_free(o->u.map.buckets);
             break;
         case OBJ_TEXT:
-            checked_free(o->u.text.bytes);
+            /* Text bytes are stored inline after the SuruObject header. */
             break;
     }
     checked_free(o);
@@ -224,12 +224,23 @@ static size_t utf8_count_codepoints(const char *bytes, size_t len) {
 
 static size_t utf8_sequence_length(const unsigned char *s, size_t remaining);
 
+static SuruObject *text_alloc_raw(size_t len) {
+    if (len > SIZE_MAX - sizeof(SuruObject) - 1)
+        runtime_error(NULL, 0, "allocation size overflow");
+    size_t total = sizeof(SuruObject) + len + 1;
+    SuruObject *t = (SuruObject *)checked_alloc(1, total);
+    memset(t, 0, sizeof(SuruObject));
+    t->refs = 1;
+    t->obj_kind = OBJ_TEXT;
+    t->u.text.bytes = (char *)(t + 1);
+    t->u.text.len = len;
+    return t;
+}
+
 static SuruObject *text_new(const char *bytes, size_t len) {
-    SuruObject *t = object_new(OBJ_TEXT);
-    t->u.text.bytes = (char *)checked_alloc(len + 1, 1);
+    SuruObject *t = text_alloc_raw(len);
     if (len) memcpy(t->u.text.bytes, bytes, len);
     t->u.text.bytes[len] = '\0';
-    t->u.text.len = len;
     t->u.text.cp_len = utf8_count_codepoints(t->u.text.bytes, len);
     t->u.text.hash = hash_bytes(t->u.text.bytes, len);
     return t;
@@ -445,8 +456,7 @@ SuruText *suru_text_gather(const SuruList *list) {
         if (n > SIZE_MAX - total) runtime_error(NULL, 0, "gathered text too large");
         total += n;
     }
-    SuruObject *r = object_new(OBJ_TEXT);
-    r->u.text.bytes = (char *)checked_alloc(total + 1, 1);
+    SuruObject *r = text_alloc_raw(total);
     size_t at = 0;
     for (long long i = 0; i < list->u.seq.length; i++) {
         SuruText *part = (SuruText *)list->u.seq.items[i].u.o;
