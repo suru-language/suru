@@ -20,11 +20,17 @@ All notable changes to SURU will be documented in this file.
   `docs/language/spec-0.13.md`, `features-0.13.md`,
   `docs/compiler/llvm-backend-performance-0.13.md`,
   `docs/compiler/compiler-dependencies-0.13.md`.
+- `scripts/build-suru-runtime.sh`: invoke the driver from its scratch
+  directory with a fixed relative input name (`runtime.suru`), so the emitted
+  LLVM diagnostic filename no longer embeds the random build directory; two
+  independent mixed-runtime builds now emit byte-identical LLVM IR and
+  archives. `scripts/check-runtime-differential.sh` gates this deterministic
+  rebuild (39 checks now, including map sorted-keys Text/Int/Bool fixtures).
 - Expanded `tests/runtime/test_runtime_values.c` to 803 checks (C-only vs
   mixed byte-identical) covering Text `at`, sorted Int/Bool sets, fallback
   paths, structural equality edge cases, allocation failure points, and a
   fixed-seed randomized differential loop; `scripts/check-runtime-differential.sh`
-  now runs 38 checks (11 C-backend and 12 LLVM-backend program fixtures,
+  now runs 39 checks (11 C-backend and 12 LLVM-backend program fixtures,
   sanitized layers, bootstrap direct link, failure contracts).
 - `scripts/test-v0130-baseline.sh`; updated `scripts/bench-llvm-backend.sh`
   and `reports/bench-llvm-backend-0.13.md` with four input categories and

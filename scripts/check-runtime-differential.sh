@@ -4,8 +4,9 @@
 # Proves the mixed runtime archive (C bridge + SURU-written implementations
 # compiled by the SURU LLVM backend) behaves identically to the C-only
 # reference archive:
-#   1. Build (or reuse) the mixed archive via scripts/build-suru-runtime.sh
-#      and record its symbol/ABI gates (no main, no undocumented undefineds).
+#   1. Build the mixed archive twice via scripts/build-suru-runtime.sh and
+#      check symbol/ABI gates (no main, no undocumented undefineds) plus
+#      byte-identical LLVM IR and archive on rebuild.
 #   2. Build tests/runtime/test_runtime_values.c against both archives; run
 #      with SURU_RUNTIME_LEAK_CHECK=1 and compare stdout/stderr/exit.
 #   3. Program differential (C backend `suru build`): text_of, set algebra,

@@ -327,9 +327,13 @@ Extra harnesses (also run by CTest):
   documented/tested.
 - v0.13 M3 tests: done (`test_runtime_values` 803 checks C-only vs mixed,
   including equality nesting/aliases/null/kind, failure injection, fixed-seed
-  randomized differential; `check-runtime-differential.sh` 38 checks over 11
+  randomized differential; `check-runtime-differential.sh` 39 checks over 11
   C-backend and 12 LLVM-backend programs plus sanitizer layer, bootstrap
-  direct link, failure contracts; `runtime_inventory` 6 checks).
+  direct link, failure contracts, and deterministic mixed-archive rebuild;
+  `runtime_inventory` 6 checks). Fixed mixed-runtime reproducibility: the
+  build script now invokes the driver with fixed relative input `runtime.suru`
+  from its scratch directory, removing the random temp path from the emitted
+  LLVM diagnostic filename so two builds produce byte-identical IR/archive.
 - v0.13 M4 performance: gprof profile (perf unavailable) identified Text
   allocation churn; Text bytes stored inline after the object in
   `text_alloc_raw` (`suru_runtime.c`), reducing allocations/RSS;
