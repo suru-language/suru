@@ -128,9 +128,10 @@ component on shared fixtures.
   `suru_map_sorted_keys` (per-value-kind typed Map specializations/generic
   primitive), Text/nested sorted views; structural equality kept C with exact
   semantics documented and tested.
-- Runtime tests expanded (803-check value differential, 38-check differential
-  harness over 11 C-backend + 12 LLVM-backend programs, sanitizer/bootstrap/
-  failure contracts, fixed-seed randomized differential).
+- Runtime tests expanded (803-check value differential, 39-check differential
+  harness over 11 C-backend + 12 LLVM-backend programs including Map
+  sorted-keys Text/Int/Bool fixtures, sanitizer/bootstrap/failure contracts,
+  fixed-seed randomized differential, deterministic mixed-archive rebuild).
 - Runtime allocation performance: Text bytes inline after the object header
   (`text_alloc_raw`), combined SIR->LLVM emission 15,986 -> 15,120 ms, peak
   RSS 67,372 -> 57,500 KB, fixed-input `.ll` byte-identical

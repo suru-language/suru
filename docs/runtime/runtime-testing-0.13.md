@@ -36,12 +36,15 @@ covering:
 
 ## 2. Program differential
 
-`scripts/check-runtime-differential.sh` compiles 11 C-backend programs and 12
-LLVM-backend programs (SIR -> `--emit=llvm` -> opt verify -> llc -> cc) against
-both archives and compares normalized output/exit with the reference build:
-existing text/set/nested/user-main/error fixtures plus `text_at_values`,
-`sorted_values`, `err_text_at_negative`, and `err_text_at_range`. The LLVM
-list also runs `examples/text.suru` and `examples/set_algebra.suru`.
+`scripts/check-runtime-differential.sh` (39 checks) compiles 11 C-backend
+programs and 12 LLVM-backend programs (SIR -> `--emit=llvm` -> opt verify ->
+llc -> cc) against both archives and compares normalized output/exit with the
+reference build: existing text/set/nested/user-main/error fixtures plus
+`text_at_values`, `sorted_values` (including Map sorted keys for Text, Int,
+and Bool keys), `err_text_at_negative`, and `err_text_at_range`. The LLVM
+list also runs `examples/text.suru` and `examples/set_algebra.suru`. The
+harness also builds the mixed archive twice from the same inputs and requires
+byte-identical emitted LLVM IR and archive (deterministic rebuild gate).
 
 ## 3. Sanitizers and bootstrap
 
@@ -53,7 +56,9 @@ list also runs `examples/text.suru` and `examples/set_algebra.suru`.
   a new-API program leak-checked and sanitizer-clean.
 - `scripts/build-suru-runtime.sh` gates: no main/entry, opt verify, expected
   18 `suru_rt_*` symbols, allowlisted undefined symbols only, public ABI
-  equality, deterministic archive promotion.
+  equality, deterministic archive promotion; the driver runs from the scratch
+  directory with input `runtime.suru` so the emitted LLVM diagnostic filename
+  is path-independent and rebuilds are byte-identical.
 - `scripts/check-runtime-inventory.sh`: 84 header symbols vs inventory doc vs
   C-only archive, owner/migration consistency, expected migrated set,
   functions-only units, allowed builtins, no calls to migrated public names.

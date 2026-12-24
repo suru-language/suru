@@ -100,7 +100,7 @@ for lower RSS and ~6% faster combined SIR->LLVM emission (`spec-0.13.md`).
 | LLVM backend benchmark | Recorded (`reports/bench-llvm-backend-0.13.md`; inline Text allocation: 15,986 -> 15,120 ms emission, ~57.5 MB peak RSS, scaling gate PASS) |
 | Runtime layering + bridge | Implemented (`runtime/runtime_platform.*`, `runtime/runtime_bridge.c`, C-only + mixed archives) |
 | SURU runtime subset | Implemented (`runtime/suru/{text,set_algebra}.suru`; 0.12 Text constructors/join + typed set algebra; 0.13 Text `at` + Int/Bool sorted set views) |
-| Runtime tests | Implemented (`runtime_values` 803 checks, `runtime_inventory`, `runtime_differential` 38 checks; `runtime_memory` green) |
+| Runtime tests | Implemented (`runtime_values` 803 checks, `runtime_inventory`, `runtime_differential` 39 checks incl. deterministic archive rebuild; `runtime_memory` green) |
 | Deferred runtime items | Documented (`suru_text_gather`, `suru_map_sorted_keys`, Text/nested sorted views, structural equality kept C with exact semantics) |
 | `--emit=llvm-lib` | Implemented (declared functions only; rejects entry statements/globals) |
 | 0.2.0 release | Released (`v0.2.0`) |
