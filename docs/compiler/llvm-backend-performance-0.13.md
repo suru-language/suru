@@ -77,20 +77,22 @@ Same-host pre-change run used the HEAD C-only runtime archive
 | C reference `suru sir-build -O0` best-of-3 (ms) | 1,454 | 1,427 | 1,441 |
 | Peak RSS driver `--emit=llvm` (KB) | 67,828 | 67,372 | 57,500 |
 
-Four input categories measured in 0.13 (`driver --emit=llvm`, best of 3
-where noted):
+Four input categories measured before/after in 0.13 (`driver --emit=llvm`,
+best of 3 where noted; pre-change used `/tmp/kilo/oldrt/libsuru-runtime.a`,
+post-change used `build/runtime/libsuru-runtime.a`):
 
-| Category | Size | SIR -> LLVM ms |
-|---|---|---|
-| Canonical combined compiler source | 12,111 lines / 40,298 SIR lines | 15,120 |
-| Small program (`small.suru`) | 7 lines | 4 (front end 6 ms) |
-| Collection-heavy synthetic | 480 lines | 144 (front end 176 ms) |
-| Synthetic scaling N / 2N | 100 / 200 functions | 92 / 186 (gate PASS; limit 422 ms) |
+| Category | Size | Pre-change MS | Measured MS | Notes |
+|---|---|---|---|---|
+| Canonical combined compiler source | 12,111 lines / 40,298 SIR lines | 15,986 | 15,120 | includes read + verify + opt + emit |
+| Small program (`small.suru`) | 7 lines | 6 | 4 | best of 3; front end 7 -> 6 ms |
+| Collection-heavy synthetic | 480 lines | 171 | 144 | best of 3; front end 211 -> 176 ms |
+| Synthetic scaling N / 2N | 100 / 200 functions | 103 / 205 | 92 / 186 | best of 3; pre limit 460 ms, post limit 422 ms; both PASS |
 
-Inline Text allocation improves SIR->LLVM emission from 15,986 to 15,120 ms
-(~1.06x) and reduces driver peak RSS from 67,372 to 57,500 KB on this host;
-timings vary with host state. End-to-end native build remains ~11.5x the C
-reference backend and is not claimed at parity.
+Inline Text allocation improves combined SIR->LLVM emission from 15,986 to
+15,120 ms (~1.06x), small program 6 -> 4 ms, collection-heavy 171 -> 144 ms,
+N/2N 103/205 -> 92/186 ms, and driver peak RSS from 67,372 to 57,500 KB on
+this host; timings vary with host state. End-to-end native build remains
+~11.5x the C reference backend and is not claimed at parity.
 
 ## 6. Remaining limits
 
