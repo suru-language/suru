@@ -1,8 +1,7 @@
 # SURU Language and Runtime Specification - Version 0.13
 
-Status: 0.13.0 implementation complete; release tag pending explicit approval.
-This document records the 0.13 delta; 0.2-0.12 language semantics remain
-unchanged (see `spec-0.12.md` and predecessors).
+Status: release 0.13.0. This document records the 0.13 delta; 0.2-0.12
+language semantics remain unchanged (see `spec-0.12.md` and predecessors).
 
 ## 1. Language surface
 

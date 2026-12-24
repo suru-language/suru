@@ -64,7 +64,8 @@ list also runs `examples/text.suru` and `examples/set_algebra.suru`.
 `runtime_values`, `runtime_memory`, `runtime_inventory`, `runtime_differential`,
 selfhost/LLVM harnesses). Baseline scripts `scripts/test-v0100-baseline.sh`
 through `scripts/test-v0120-baseline.sh` reproduce released versions, and
-`scripts/test-v0130-baseline.sh` reproduces 0.13.0.
+`scripts/test-v0130-baseline.sh` reproduces 0.13.0 from the annotated tag
+(re-run green: 44/44, 356.01 s).
 
 ## 5. Limitations
 

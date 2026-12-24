@@ -60,7 +60,8 @@ All notable changes to SURU will be documented in this file.
 - No language surface or SIR 1 changes; public runtime ABI remains interface
   0.5, 84 declarations. C bootstrap compiler, C reference backend, LLVM 21
   tools, host linker, and non-migrated C runtime/core remain dependencies.
-- Annotated tag `v0.13.0` created only after explicit approval.
+- Annotated tag `v0.13.0` created; `scripts/test-v0130-baseline.sh` green
+  from the tag (44/44 tests, 356.01 s).
 
 ## [0.12.0] - 2026-12-23
 

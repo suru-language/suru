@@ -341,7 +341,8 @@ Extra harnesses (also run by CTest):
   `scripts/test-v0130-baseline.sh`, README/CHANGELOG/roadmap/AGENTS, final
   report `reports/SURU_0.13.0_Final_Development_Report.md`; full CTest 44/44
   (334.04 s), warning-free clean build, baselines v0.1.0-v0.12.0 re-run
-  green. Annotated `v0.13.0` tag requires explicit approval.
+  green. Annotated `v0.13.0` tag created; `scripts/test-v0130-baseline.sh`
+  green from the tag (44/44, 356.01 s).
 
 ## Conventions
 

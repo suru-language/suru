@@ -1,6 +1,6 @@
 # SURU Features - Version 0.13
 
-Status: 0.13.0 implementation complete; release tag pending explicit approval.
+Status: release 0.13.0.
 
 ## 0.13 feature matrix
 
@@ -22,11 +22,12 @@ Status: 0.13.0 implementation complete; release tag pending explicit approval.
 | Sanitizers | Done | ASan+UBSan+LSan sanitized C layers linked with emitted SURU object run full value test; bootstrap direct link sanitizer/leak test includes new APIs |
 | LLVM backend performance | Measured / documented | 0.13 benchmark + before/after report and scaling gate; no emitted-`.ll` format change (see `docs/compiler/llvm-backend-performance-0.13.md`) |
 | Inventory gate | Done | `docs/runtime/runtime-inventory-0.13.md` regenerated with 84 rows, internal symbols, migrated/deferred marking; `check-runtime-inventory.sh` updated to 0.13 expected migrated set |
-| Docs / release | Prepared | 0.13 ADR, runtime docs, spec/features, README/CHANGELOG/roadmap/AGENTS, `scripts/test-v0130-baseline.sh`, final 0.13 report; annotated `v0.13.0` tag pending explicit approval |
+| Docs / release | Done | 0.13 ADR, runtime docs, spec/features, README/CHANGELOG/roadmap/AGENTS, `scripts/test-v0130-baseline.sh` (run green from tag), final 0.13 report; annotated `v0.13.0` tag created |
 
 ## Release discipline
 
 - No existing test or gate was removed or weakened.
 - Deferred items are kept in C with explicit reasons and exact behavior
   documentation; no full-self-hosting or C-free claim is made.
-- Version `0.13.0`; annotated tag `v0.13.0` requires explicit approval.
+- Version `0.13.0`; annotated tag `v0.13.0` created and
+  `scripts/test-v0130-baseline.sh` green from the tag.
