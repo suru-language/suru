@@ -59,8 +59,11 @@ struct SuruObject {
 SuruText *suru_ref_text_join(const SuruText *a, const SuruText *b);
 SuruText *suru_ref_text_of_int(long long value);
 SuruText *suru_ref_text_of_bool(int value);
+SuruText *suru_ref_text_at(const SuruText *t, long long index,
+                           const char *file, long long line);
 SuruSet *suru_ref_set_union(const SuruSet *a, const SuruSet *b);
 SuruSet *suru_ref_set_intersection(const SuruSet *a, const SuruSet *b);
 SuruSet *suru_ref_set_difference(const SuruSet *a, const SuruSet *b);
+SuruList *suru_ref_set_sorted(const SuruSet *set);
 
 #endif /* SURU_RUNTIME_INTERNAL_H */

@@ -413,8 +413,8 @@ long long suru_char_code(const SuruText *t, const char *file, long long line) {
     return (long long)cp;
 }
 
-SuruText *suru_text_at(const SuruText *t, long long index,
-                       const char *file, long long line) {
+SuruText *suru_ref_text_at(const SuruText *t, long long index,
+                           const char *file, long long line) {
     if (!t) runtime_error(file, line, "at on a null text");
     if (index < 0) runtime_error(file, line, "text index %lld is negative", index);
     size_t offset = 0, len = t->u.text.len;
@@ -1065,7 +1065,7 @@ static SuruList *sorted_list_of(const V *items, long long n, int elem_kind) {
     return l;
 }
 
-SuruList *suru_set_sorted(const SuruSet *set) {
+SuruList *suru_ref_set_sorted(const SuruSet *set) {
     if (!set || set->obj_kind != OBJ_SET) runtime_error(NULL, 0, "sorted on a non-set");
     return sorted_list_of(set->u.seq.items, set->u.seq.length, set->u.seq.elem_kind);
 }

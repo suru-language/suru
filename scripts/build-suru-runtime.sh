@@ -162,7 +162,7 @@ if [ "$C_ONLY" = 0 ]; then
     fi
 
     # Expected internal SURU implementations (bridge targets).
-    expected_rt="suru_rt_digit_text suru_rt_text_digits_low_first suru_rt_text_digits_negative suru_rt_text_of_int suru_rt_text_of_bool suru_rt_text_join suru_rt_set_union_int suru_rt_set_union_bool suru_rt_set_union_text suru_rt_set_intersection_int suru_rt_set_intersection_bool suru_rt_set_intersection_text suru_rt_set_difference_int suru_rt_set_difference_bool suru_rt_set_difference_text"
+    expected_rt="suru_rt_digit_text suru_rt_text_digits_low_first suru_rt_text_digits_negative suru_rt_text_of_int suru_rt_text_of_bool suru_rt_text_join suru_rt_text_at suru_rt_set_union_int suru_rt_set_union_bool suru_rt_set_union_text suru_rt_set_intersection_int suru_rt_set_intersection_bool suru_rt_set_intersection_text suru_rt_set_difference_int suru_rt_set_difference_bool suru_rt_set_difference_text suru_rt_set_sorted_int suru_rt_set_sorted_bool"
     nm -g --defined-only -P "$WORK/runtime_suru.o" | awk '$2=="T"{print $1}' | sort -u > "$WORK/rt.defined"
     for sym in $expected_rt; do
         grep -qx "$sym" "$WORK/rt.defined" || {
@@ -177,7 +177,8 @@ if [ "$C_ONLY" = 0 ]; then
         [ -n "$usym" ] || continue
         case "$usym" in
             suru_retain|suru_release|suru_prepare_mutation) ;;
-            suru_text_from_cstr|suru_text_gather|suru_list_length|suru_list_text|suru_list_at_text|suru_list_append_text) ;;
+            suru_text_from_cstr|suru_text_gather|suru_text_length|suru_text_byte_length|suru_text_char_at_byte|suru_text_advance|suru_list_length|suru_list_text|suru_list_at_text|suru_list_append_text) ;;
+            suru_list_int|suru_list_bool|suru_list_append_int|suru_list_append_bool|suru_list_at_int|suru_list_at_bool|suru_list_replace_int|suru_list_replace_bool) ;;
             suru_set_empty|suru_set_length|suru_set_at_int|suru_set_at_bool|suru_set_at_text) ;;
             suru_set_add_int|suru_set_add_bool|suru_set_add_text) ;;
             suru_set_contains_int|suru_set_contains_bool|suru_set_contains_text) ;;
@@ -199,8 +200,8 @@ fi
 # ---- ABI gate: same public suru_* symbol set as the C archive ----
 # suru_rt_* are internal SURU implementations reached only through the bridge;
 # the public ABI is suru_* excluding the suru_rt_* namespace.
-nm -g --defined-only -P "$RT_C" | awk '$2=="T" && $1 ~ /^suru_/ && $1 !~ /^suru_rt_/{print $1}' | sort -u > "$WORK/abi.c"
-nm -g --defined-only -P "$ARCHIVE_TMP" | awk '$2=="T" && $1 ~ /^suru_/ && $1 !~ /^suru_rt_/{print $1}' | sort -u > "$WORK/abi.mixed"
+nm -g --defined-only -P "$RT_C" | awk '$2=="T" && $1 ~ /^suru_/ && $1 !~ /^suru_rt_/ && $1 !~ /^suru_ref_/{print $1}' | sort -u > "$WORK/abi.c"
+nm -g --defined-only -P "$ARCHIVE_TMP" | awk '$2=="T" && $1 ~ /^suru_/ && $1 !~ /^suru_rt_/ && $1 !~ /^suru_ref_/{print $1}' | sort -u > "$WORK/abi.mixed"
 if ! cmp -s "$WORK/abi.c" "$WORK/abi.mixed"; then
     echo "build-suru-runtime: public suru_* symbol set differs from the C reference archive" >&2
     diff "$WORK/abi.c" "$WORK/abi.mixed" >&2
