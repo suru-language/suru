@@ -737,4 +737,157 @@ static int own_join_maps(const IrFunction *fn, OwnMap *dst, const OwnMap *src,
     return 1;
 }
 
-static int own_propagate(const OwnFunctionPlaceholder *unused); /* replaced below */
+static int own_analyze_function(const IrModule *m, const IrFunction *fn,
+                                const OwnContracts *ctr, OwnCtx *ctx) {
+    int nb = fn->n_blocks;
+    if (nb <= 0) return 1;
+    OwnMap *ins = (OwnMap *)calloc((size_t)nb, sizeof(OwnMap));
+    int *reach = (int *)calloc((size_t)nb, sizeof(int));
+    if (!ins || !reach) {
+        free(ins); free(reach);
+        return own_fail(ctx, "unknown-ownership",
+                        "function '%s': out of memory during ownership analysis",
+                        fn->name);
+    }
+    for (int i = 0; i < nb; i++) own_map_init(&ins[i]);
+    int entry = own_block_index(fn, "entry");
+    if (entry < 0) entry = 0;
+    int is_entry = strcmp(fn->name, "_suru_entry") == 0;
+    for (int p = 0; p < fn->n_params; p++) {
+        if (suru_type_is_reference(fn->params[p].type)) {
+            OwnState ps = own_contract_borrowed(ctr, fn->name, p)
+                              ? OWN_BORROWED : OWN_OWNED;
+            own_map_set(&ins[entry], fn->params[p].name, ps);
+        }
+    }
+    reach[entry] = 1;
+
+    int changed = 1;
+    int iters = 0;
+    int maxit = nb * 8 + 32;
+    while (changed && iters < maxit) {
+        changed = 0;
+        iters++;
+        for (int bi = 0; bi < nb; bi++) {
+            if (!reach[bi]) continue;
+            OwnMap cur;
+            own_map_copy(&cur, &ins[bi]);
+            int diverged = 0;
+            if (!own_block_exec(m, fn, &fn->blocks[bi], &cur, is_entry, ctr,
+                                0, ctx, &diverged)) {
+                own_map_free(&cur);
+                goto fail;
+            }
+            if (!diverged && fn->blocks[bi].n_instrs > 0) {
+                const IrInstr *last =
+                    &fn->blocks[bi].instrs[fn->blocks[bi].n_instrs - 1];
+                int targets[2];
+                int nt = 0;
+                if (last->op == IR_BR) {
+                    targets[0] = own_block_index(fn, last->target);
+                    nt = 1;
+                } else if (last->op == IR_BR_COND) {
+                    targets[0] = own_block_index(fn, last->target);
+                    targets[1] = own_block_index(fn, last->target2);
+                    nt = 2;
+                }
+                for (int ti = 0; ti < nt; ti++) {
+                    int t = targets[ti];
+                    if (t < 0) continue;
+                    if (!reach[t]) {
+                        own_map_copy(&ins[t], &cur);
+                        reach[t] = 1;
+                        changed = 1;
+                    } else {
+                        int ch = 0;
+                        int loop_edge = (t <= bi);
+                        if (!own_join_maps(fn, &ins[t], &cur,
+                                           fn->blocks[t].label,
+                                           fn->blocks[bi].label,
+                                           loop_edge, ctx, &ch)) {
+                            own_map_free(&cur);
+                            goto fail;
+                        }
+                        if (ch) changed = 1;
+                        if (ctx->msg) {
+                            own_map_free(&cur);
+                            goto fail;
+                        }
+                    }
+                }
+            }
+            own_map_free(&cur);
+        }
+    }
+    if (changed && iters >= maxit) {
+        own_fail(ctx, "loop-ownership-mismatch",
+                 "function '%s': ownership analysis did not converge after %d iterations",
+                 fn->name, iters);
+        goto fail;
+    }
+    /* Final strict pass in block order gives deterministic first errors. */
+    for (int bi = 0; bi < nb; bi++) {
+        if (!reach[bi]) continue;
+        OwnMap cur;
+        own_map_copy(&cur, &ins[bi]);
+        int diverged = 0;
+        if (!own_block_exec(m, fn, &fn->blocks[bi], &cur, is_entry, ctr,
+                            1, ctx, &diverged)) {
+            own_map_free(&cur);
+            goto fail;
+        }
+        own_map_free(&cur);
+        if (ctx->msg) goto fail;
+    }
+    for (int i = 0; i < nb; i++) own_map_free(&ins[i]);
+    free(ins);
+    free(reach);
+    return 1;
+
+fail:
+    for (int i = 0; i < nb; i++) own_map_free(&ins[i]);
+    free(ins);
+    free(reach);
+    return 0;
+}
+
+int ir_ownership_verify_with_contracts(const IrModule *m,
+                                       const IrOwnershipContract *contracts,
+                                       int n_contracts,
+                                       char **class_out, char **err_out) {
+    if (class_out) *class_out = NULL;
+    if (err_out) *err_out = NULL;
+    OwnCtx ctx;
+    ctx.cls = NULL;
+    ctx.msg = NULL;
+    if (!m) {
+        own_fail(&ctx, "unknown-ownership", "null IR module");
+        goto failed;
+    }
+    OwnContracts c;
+    c.items = contracts;
+    c.n = n_contracts;
+    for (int fi = 0; fi < m->n_functions; fi++) {
+        if (!own_analyze_function(m, &m->functions[fi], &c, &ctx)) {
+            if (!ctx.msg) {
+                own_fail(&ctx, "unknown-ownership",
+                         "function '%s': ownership verification failed",
+                         m->functions[fi].name);
+            }
+            goto failed;
+        }
+    }
+    return 1;
+failed:
+    if (class_out) *class_out = ctx.cls ? strdup(ctx.cls) : NULL;
+    if (err_out) {
+        *err_out = ctx.msg ? ctx.msg : strdup("ownership verification failed");
+        ctx.msg = NULL;
+    }
+    free(ctx.msg);
+    return 0;
+}
+
+int ir_ownership_verify(const IrModule *m, char **class_out, char **err_out) {
+    return ir_ownership_verify_with_contracts(m, NULL, 0, class_out, err_out);
+}
