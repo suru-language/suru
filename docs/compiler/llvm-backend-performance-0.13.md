@@ -54,9 +54,9 @@ for Text construction) and also reduces peak RSS.
   remain unchanged and run in CTest.
 - Runtime semantics are covered by `runtime_memory`, expanded
   `runtime_values` (803 checks, C-only vs mixed byte-identical), and
-  `runtime_differential` (38 checks spanning values, 11 C-backend programs,
-  12 LLVM-backend programs, sanitized layers, bootstrap direct link, and
-  failure contracts).
+  `runtime_differential` (39 checks spanning values, 11 C-backend programs,
+  12 LLVM-backend programs, sanitized layers, bootstrap direct link,
+  deterministic mixed-archive rebuild, and failure contracts).
 - No emitter source or emitted-instruction format change was made in 0.13.
 
 ## 5. Results
