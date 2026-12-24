@@ -1,4 +1,4 @@
-note{ SURU runtime: migrated Text constructors (0.12). }
+note{ SURU runtime: migrated Text constructors and code-point at (0.13). }
 note{ Compiled by the SURU-written LLVM backend and linked behind the C }
 note{ bridge in runtime/runtime_bridge.c. Text values are runtime objects }
 note{ (ptr); List of Text is a runtime list object. }
@@ -99,4 +99,20 @@ weave suru_rt_text_join taking a as Text, b as Text gives Text
     invoke append using parts, a
     invoke append using parts, b
     give invoke gather using parts
+finish weave
+
+note{ suru_rt_text_at: the one-code-point Text at a valid code-point index. }
+note{ The bridge prevalidates null/kind/negative/UTF-8/range and falls back to }
+note{ the C reference for diagnostics, so this function only sees a valid }
+note{ index into valid UTF-8; the loop stops at that index. }
+weave suru_rt_text_at taking t as Text, index as Int gives Text
+    vary i as 0
+    repeat each c in t
+        choose
+            when i is index
+                give c
+        finish choose
+        set i to i plus 1
+    finish repeat
+    give text{}
 finish weave

@@ -1,4 +1,4 @@
-note{ SURU runtime: migrated Set algebra (0.12). }
+note{ SURU runtime: migrated Set algebra and sorted views (0.13). }
 note{ Union preserves a's order then unseen b items; intersection and }
 note{ difference preserve a's order. Operands are never mutated. }
 
@@ -108,4 +108,52 @@ weave suru_rt_set_difference_text taking a as Set of Text, b as Set of Text give
         finish choose
     finish repeat
     give r
+finish weave
+
+note{ suru_rt_set_sorted_int: ascending copy of Set of Int as a new List. }
+note{ Insertion sort; the set is borrowed and never mutated. }
+weave suru_rt_set_sorted_int taking s as Set of Int gives List of Int
+    vary out as empty List of Int
+    repeat each x in s
+        invoke append using out, x
+    finish repeat
+    hold n as invoke length using out
+    vary i as 1
+    repeat while i below n
+        hold key as out at i
+        vary j as i minus 1
+        repeat while j at least 0
+            hold cur as out at j
+            choose
+                when cur above key
+                    invoke replace using out, (j plus 1), cur
+                    set j to j minus 1
+                otherwise
+                    leave repeat
+            finish choose
+        finish repeat
+        invoke replace using out, (j plus 1), key
+        set i to i plus 1
+    finish repeat
+    give out
+finish weave
+
+note{ suru_rt_set_sorted_bool: ascending copy with false before true. }
+note{ A set stores unique Bool values, so two selection passes avoid any }
+note{ Bool relational operator: false elements first, then true. }
+weave suru_rt_set_sorted_bool taking s as Set of Bool gives List of Bool
+    vary out as empty List of Bool
+    repeat each x in s
+        choose
+            when not x
+                invoke append using out, x
+        finish choose
+    finish repeat
+    repeat each x in s
+        choose
+            when x
+                invoke append using out, x
+        finish choose
+    finish repeat
+    give out
 finish weave
