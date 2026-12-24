@@ -16,7 +16,7 @@ Status: release 0.13.0.
 | Public ABI unchanged | Done | `runtime/suru_runtime.h` interface 0.5, 84 symbols; C-only and mixed archives export identical 84 public symbols; 18 internal `suru_rt_*` symbols |
 | Bridge validation | Done | All new migrated symbols have validation/fallback documented in `runtime-migration-0.13.md`; static UTF-8 prevalidator in bridge; no exported helper added |
 | No private layout in SURU units | Done | Inventory/source gates: functions only, allowed primitives, no migrated public calls |
-| Differential tests | Done | `test_runtime_values` expanded to 803 checks; 11 C-backend + 12 LLVM-backend program fixtures; exact error/exit/ownership/alias/repeat/cleanup coverage |
+| Differential tests | Done | `test_runtime_values` expanded to 803 checks; `runtime_differential` 39 checks over 11 C-backend + 12 LLVM-backend program fixtures incl. Map sorted-keys Text/Int/Bool; exact error/exit/ownership/alias/repeat/cleanup and deterministic mixed-archive rebuild coverage |
 | Randomized differential | Done | fixed-seed deterministic 40-iteration Int/Bool sorted sets and 40 text_at code-point checks in value test (C-only vs mixed) |
 | Failure injection | Done | fork + `suru_test_alloc_fail_after(0)` for text_at and `(0/1)` for sorted Int/Bool; exact diagnostics compared; existing 0.12 failure cases retained |
 | Sanitizers | Done | ASan+UBSan+LSan sanitized C layers linked with emitted SURU object run full value test; bootstrap direct link sanitizer/leak test includes new APIs |
