@@ -121,10 +121,14 @@ migrated public `suru_*` name; no SURU unit accesses private layout.
     right value. Association order is irrelevant.
   - Nested containers recurse through these rules; shared/aliased children
     compare structurally (identity is only an optimization).
-- Cycles cannot be constructed through the finite SURU type system or public
-  API; the recursive implementation relies on that invariant and has no
-  runtime cycle detector. A shared DAG is safe because each recursive call
-  terminates on finite value structure.
+- Cycles cannot arise in compiled SURU values because the language types are
+  finite/non-recursive; a shared DAG is safe because each recursive call
+  terminates on finite value structure. The C runtime API does not enforce
+  acyclicity directly (a C caller can construct a self-referential List via
+  `suru_list_ref_kind` and `suru_list_append_ref`); `object_equal` is recursive
+  without a runtime cycle detector, so cyclic C object graphs are outside the
+  supported value model and may not terminate/stack overflow. This is the
+  documented failure contract for direct-C-API cyclic graphs.
 - `v_equal` first requires equal tagged `V.kind`; scalars compare normalized
   integer payloads, Text compares bytes, and List/Set/Map call
   `object_equal`.

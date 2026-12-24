@@ -70,7 +70,8 @@ through `scripts/test-v0120-baseline.sh` reproduce released versions, and
 
 `perf` is unavailable on the development host; performance uses timed
 benchmarks and gprof. Fuzzing is deterministic randomized differential inside
-the value test (fixed seed), not exhaustive arbitrary byte fuzzing. Equality
-cycles are not testable because the public API/type system cannot construct
-cyclic references; the assumption is documented in
-`runtime-migration-0.13.md` §3.
+the value test (fixed seed), not exhaustive arbitrary byte fuzzing. Cycles are
+not constructible from compiled SURU values, so they are not testable through
+the language; direct C API construction of cyclic object graphs is outside
+the supported value model because equality has no cycle detector (documented
+in `runtime-migration-0.13.md` §3).

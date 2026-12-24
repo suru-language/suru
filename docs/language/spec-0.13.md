@@ -1,7 +1,8 @@
 # SURU Language and Runtime Specification - Version 0.13
 
-Status: release 0.13.0. This document records the 0.13 delta; 0.2-0.12
-language semantics remain unchanged (see `spec-0.12.md` and predecessors).
+Status: 0.13.0 implementation complete; release tag pending explicit approval.
+This document records the 0.13 delta; 0.2-0.12 language semantics remain
+unchanged (see `spec-0.12.md` and predecessors).
 
 ## 1. Language surface
 
@@ -69,7 +70,9 @@ Public `suru_equal_int`, `suru_equal_bool`, and `suru_equal_ref` keep exact
 - Set unordered membership equality;
 - Map unordered key-to-value association equality;
 - nested values recurse structurally; shared/aliased children compare by
-  value; cycles cannot be constructed in the finite type system.
+  value; cycles are not constructible in the finite SURU type system. Direct
+  C API callers can construct cyclic graphs, but these are outside the
+  supported value model and equality has no cycle detector.
 
 Equality remains C reference in 0.13; no public signature changed.
 

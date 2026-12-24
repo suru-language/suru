@@ -51,7 +51,7 @@ structural-equality semantics and deferred operations, expands differential/
 failure-injection/randomized tests, and inlines Text object+bytes allocation
 for lower RSS and ~6% faster combined SIR->LLVM emission (`spec-0.13.md`).
 
-## Status (0.13.0; last release 0.13.0)
+## Status (0.13.0 tree; last release 0.12.0)
 
 | Area | Status |
 |------|--------|
@@ -114,7 +114,7 @@ for lower RSS and ~6% faster combined SIR->LLVM emission (`spec-0.13.md`).
 | 0.10.0 release | Released (`v0.10.0`) |
 | 0.11.0 release | Released (`v0.11.0`) |
 | 0.12.0 release | Released (`v0.12.0`) |
-| 0.13.0 release | Released (`v0.13.0`) |
+| 0.13.0 release | Prepared (version/CHANGELOG/baseline script/report; annotated `v0.13.0` tag pending approval) |
 
 ## Building
 

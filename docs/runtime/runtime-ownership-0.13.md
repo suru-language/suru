@@ -68,4 +68,6 @@ and `runtime-inventory-0.13.md`.
 
 Leaks are checked by `test_runtime_values` (`expect_live(0)` before shutdown),
 `SURU_RUNTIME_LEAK_CHECK=1`, sanitized C layers, and the differential
-harness.
+harness. Since 0.13, Text bytes are stored inline after the `SuruObject`
+header, so `suru_release` frees one block for a Text; this does not change
+public ownership rules.

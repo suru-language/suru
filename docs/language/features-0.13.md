@@ -1,6 +1,6 @@
 # SURU Features - Version 0.13
 
-Status: release 0.13.0.
+Status: 0.13.0 implementation complete; release tag pending explicit approval.
 
 ## 0.13 feature matrix
 
