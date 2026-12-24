@@ -74,6 +74,18 @@ if ! nm -u "$MIX" | grep -q 'suru_rt_text_of_int'; then
 fi
 note "mixed archive built with matching public ABI and SURU dispatch"
 
+# ---- 1b. deterministic mixed archive rebuild -----------------------------
+MIX2="$TMP/libsuru-runtime-mixed2.a"
+if ! LLVM_DRIVER="$TMP/driver" SURU_RUNTIME_ARCHIVE="$C_ONLY" \
+        SURU_RUNTIME_MIXED_OUT="$MIX2" \
+        ./scripts/build-suru-runtime.sh --ll "$TMP/runtime2.ll" > "$TMP/rt2.log" 2>&1; then
+    echo "FAIL: deterministic rebuild of build-suru-runtime.sh"; cat "$TMP/rt2.log"; exit 1
+fi
+checks=$((checks + 1))
+if ! cmp -s "$TMP/runtime.ll" "$TMP/runtime2.ll" || ! cmp -s "$MIX" "$MIX2"; then
+    failc "mixed runtime rebuild is not deterministic (LLVM IR or archive differs)"
+fi
+
 # ---- 2. value test differential -----------------------------------------
 "$CC" -std=c11 -Wall -Wextra -Wpedantic -Iruntime tests/runtime/test_runtime_values.c "$C_ONLY" -o "$TMP/values_ref" 2> "$TMP/cc.ref.err" || { cat "$TMP/cc.ref.err"; failc "values ref compile"; }
 "$CC" -std=c11 -Wall -Wextra -Wpedantic -Iruntime tests/runtime/test_runtime_values.c "$MIX" -o "$TMP/values_mix" 2> "$TMP/cc.mix.err" || { cat "$TMP/cc.mix.err"; failc "values mix compile"; }
@@ -174,6 +186,10 @@ hold ts as set{text{beta}, text{alpha}, text{café}}
 show invoke sorted using ts
 hold m as map{text{b} to 2, text{a} to 1}
 show invoke sorted_keys using m
+hold mi as map{2 to text{b}, 1 to text{a}}
+show invoke sorted_keys using mi
+hold mb as map{true to 1, false to 0}
+show invoke sorted_keys using mb
 EOF
 cat > "$TMP/err_text_at_negative.suru" <<'EOF'
 hold t as text{abc}

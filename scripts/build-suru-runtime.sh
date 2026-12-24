@@ -118,6 +118,7 @@ if [ -z "$DRIVER" ]; then
     DRIVER="$WORK/driver"
 fi
 [ -x "$DRIVER" ] || { echo "build-suru-runtime: driver not executable: $DRIVER" >&2; exit 1; }
+DRIVER="$(abs_path "$DRIVER")"
 
 # ---- C objects (layered reference core + bridge + platform) --------------
 CFLAGS="-std=c11 -Wall -Wextra -Wpedantic -Iruntime"
@@ -139,7 +140,10 @@ done
 # ---- SURU runtime units -> LLVM library object ---------------------------
 if [ "$C_ONLY" = 0 ]; then
     LLFILE="$WORK/runtime.ll"
-    "$DRIVER" --emit=llvm-lib "$COMBINED" "-O$LVL" > "$LLFILE" 2> "$WORK/emit.err"
+    # Run from the scratch dir with a fixed relative input name so the emitted
+    # LLVM source filename (diagnostic file string) is deterministic and does
+    # not embed the random WORK directory.
+    ( cd "$WORK" && "$DRIVER" --emit=llvm-lib runtime.suru "-O$LVL" > "$LLFILE" 2> "$WORK/emit.err" )
     rc=$?
     if [ "$rc" -ne 0 ]; then
         echo "build-suru-runtime: SURU runtime LLVM emission failed (exit $rc)" >&2
