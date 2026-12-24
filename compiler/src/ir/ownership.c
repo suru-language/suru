@@ -1,12 +1,12 @@
 /*
  * ownership.c - SURU 0.14 compiler ownership verification (C parity pass).
  *
- * Abstract-interprets the existing IR ownership contract (no SIR/IR format
- * change): reference loads retain, stores transfer, calls consume caller
- * temps and transfer owned arguments to the callee, mutators require a
- * detached unique target, and exits must have released owned slots/temps.
- * Mirrored by compiler/selfhost/ownership/*.suru; canonical classes are
- * compared by tests/ownership.
+ * Abstract-interprets the existing IR ownership contract without changing
+ * SIR 1 or the runtime ABI: reference loads retain (producing a shared
+ * owned temp), stores transfer, calls consume caller argument temps, mutators
+ * require a detached unique target, and exits must have released owned
+ * slots/temps. Mirrored by compiler/selfhost/ownership/*.suru; canonical
+ * classes are compared by tests/ownership.
  */
 #include "suru/ir.h"
 
@@ -42,6 +42,11 @@ typedef struct {
     const char *cls;
     char *msg;
 } OwnCtx;
+
+typedef struct {
+    const IrOwnershipContract *items;
+    int n;
+} OwnContracts;
 
 static const char *own_state_name(OwnState s) {
     switch (s) {
@@ -109,6 +114,15 @@ static void own_map_copy(OwnMap *dst, const OwnMap *src) {
         own_map_set(dst, src->items[i].name, (OwnState)src->items[i].state);
 }
 
+static int own_map_equal(const OwnMap *a, const OwnMap *b) {
+    if (a->n != b->n) return 0;
+    for (int i = 0; i < a->n; i++) {
+        if (own_map_get(b, a->items[i].name) != (OwnState)a->items[i].state)
+            return 0;
+    }
+    return 1;
+}
+
 static void own_temp_name(int temp, char buf[32]) {
     snprintf(buf, 32, "%%t%d", temp);
 }
@@ -131,14 +145,9 @@ static int own_fail(OwnCtx *ctx, const char *cls, const char *fmt, ...) {
     return 0;
 }
 
-typedef struct {
-    const IrOwnershipContract *items;
-    int n;
-} OwnContracts;
-
 static int own_contract_borrowed(const OwnContracts *c, const char *fn,
                                  int param_index) {
-    if (!c || !c->items) return 0;
+    if (!c || !c->items || !fn) return 0;
     for (int i = 0; i < c->n; i++) {
         if (c->items[i].function &&
             strcmp(c->items[i].function, fn) == 0 &&
@@ -199,12 +208,11 @@ static int own_dest_is_ref(const IrModule *m, const IrInstr *in,
         case IR_CALL:
             return suru_type_is_reference(own_callee_ret(m, in->target));
         case IR_LOAD:
-            return in->target && own_map_get(st, in->target) != OWN_ABSENT;
         case IR_GLOBAL_LOAD:
             return in->target && own_map_get(st, in->target) != OWN_ABSENT;
         case IR_LIST_AT:
-        case IR_MAP_GET:
         case IR_SET_AT:
+        case IR_MAP_GET:
         case IR_MAP_KEY_AT:
             if (suru_type_is_list(in->a_type))
                 return suru_type_is_reference(suru_type_element(in->a_type));
@@ -221,13 +229,512 @@ static int own_dest_is_ref(const IrModule *m, const IrInstr *in,
     }
 }
 
-static int own_state_error(OwnCtx *ctx, const char *cls, const char *what,
-                           const char *fn, const char *blk, int line,
-                           const char *name, OwnState expected, OwnState actual) {
-    return own_fail(ctx, cls,
-        "function '%s' block '%s' line %d: %s '%s': expected %s, actual %s",
-        fn ? fn : "?", blk ? blk : "?", line, what, name ? name : "?",
-        own_state_name(expected), own_state_name(actual));
+static int own_consume_temp(OwnMap *st, int temp, OwnState new_st, int strict,
+                            OwnCtx *ctx, const char *fn, const char *blk,
+                            int line, const char *what) {
+    if (temp < 0) return 1;
+    char name[32];
+    own_temp_name(temp, name);
+    OwnState old = own_map_get(st, name);
+    if (old == OWN_ABSENT) return 1; /* scalar / unmanaged */
+    const char *cls = NULL;
+    switch (old) {
+        case OWN_OWNED:
+        case OWN_SHARED:
+            own_map_set(st, name, new_st);
+            return 1;
+        case OWN_BORROWED:
+            cls = "release-of-borrowed";
+            break;
+        case OWN_RELEASED:
+            cls = "use-after-release";
+            break;
+        case OWN_TRANSFERRED:
+            cls = "use-after-transfer";
+            break;
+        case OWN_UNINITIALIZED:
+            cls = "use-of-uninitialized";
+            break;
+        case OWN_INVALID:
+        case OWN_UNKNOWN:
+        default:
+            cls = "unknown-ownership";
+            break;
+    }
+    own_fail(ctx, cls,
+        "function '%s' block '%s' line %d: %s '%s': expected owned/shared, actual %s",
+        fn ? fn : "?", blk ? blk : "?", line, what, name, own_state_name(old));
+    own_map_set(st, name, new_st);
+    return strict ? 0 : 1;
 }
 
-static int own_use_temp(OwnStateMap_unused_placeholder); /* replaced below */
+static int own_consume_operands(OwnMap *st, const IrInstr *in, int strict,
+                                OwnCtx *ctx, const char *fn, const char *blk) {
+    if (in->a_temp >= 0 &&
+        !own_consume_temp(st, in->a_temp, OWN_RELEASED, strict, ctx, fn, blk,
+                          in->line, "operand"))
+        return 0;
+    if (in->b_temp >= 0 &&
+        !own_consume_temp(st, in->b_temp, OWN_RELEASED, strict, ctx, fn, blk,
+                          in->line, "operand"))
+        return 0;
+    for (int i = 0; i < in->n_args; i++) {
+        if (!own_consume_temp(st, in->arg_temps[i], OWN_RELEASED, strict, ctx,
+                              fn, blk, in->line, "argument"))
+            return 0;
+    }
+    return 1;
+}
+
+static int own_check_cleanup(const IrModule *m, const IrFunction *fn,
+                             const OwnMap *st, int is_entry, int strict,
+                             OwnCtx *ctx, const char *blk, int line) {
+    for (int i = 0; i < st->n; i++) {
+        const char *name = st->items[i].name;
+        OwnState s = (OwnState)st->items[i].state;
+        if (s == OWN_INVALID || s == OWN_UNKNOWN) {
+            if (strict && !own_fail(ctx, "unknown-ownership",
+                    "function '%s' block '%s' line %d: location '%s' has %s ownership",
+                    fn->name, blk ? blk : "?", line, name, own_state_name(s)))
+                return 0;
+            continue;
+        }
+        if (name[0] == '%') {
+            if (s == OWN_OWNED || s == OWN_SHARED) {
+                if (strict && !own_fail(ctx, "missing-cleanup",
+                        "function '%s' block '%s' line %d: temporary '%s' still %s at exit",
+                        fn->name, blk ? blk : "?", line, name, own_state_name(s)))
+                    return 0;
+            }
+            continue;
+        }
+        if (!is_entry && own_is_global_slot(m, name)) continue;
+        if (s == OWN_OWNED || s == OWN_SHARED) {
+            if (strict && !own_fail(ctx, "missing-cleanup",
+                    "function '%s' block '%s' line %d: slot '%s' still %s at exit",
+                    fn->name, blk ? blk : "?", line, name, own_state_name(s)))
+                return 0;
+        }
+    }
+    return 1;
+}
+
+static int own_process_instr(const IrModule *m, const IrFunction *fn,
+                             const IrBlock *blk, const IrInstr *in, OwnMap *st,
+                             int is_entry, const OwnContracts *ctr, int strict,
+                             OwnCtx *ctx) {
+    const char *fname = fn ? fn->name : "?";
+    const char *blabel = blk ? blk->label : "?";
+    const char *what = "location";
+
+    switch (in->op) {
+        case IR_FAIL_WITH:
+            return 2; /* diverging: process termination, no unwind obligation */
+
+        case IR_RET: {
+            int ret_borrowed = own_contract_borrowed(ctr, fn->name, -1);
+            if (in->a_temp >= 0) {
+                char tname[32];
+                own_temp_name(in->a_temp, tname);
+                OwnState s = own_map_get(st, tname);
+                if (s == OWN_ABSENT) {
+                    if (suru_type_is_reference(fn->ret_type)) {
+                        if (strict && !own_fail(ctx, "invalid-return-ownership",
+                                "function '%s' block '%s' line %d: returns reference without an owned temporary",
+                                fname, blabel, in->line))
+                            return 0;
+                    }
+                } else if (ret_borrowed) {
+                    if (s != OWN_BORROWED) {
+                        if (strict && !own_fail(ctx, "invalid-return-ownership",
+                                "function '%s' block '%s' line %d: borrowed-return contract requires borrowed '%s', actual %s",
+                                fname, blabel, in->line, tname, own_state_name(s)))
+                            return 0;
+                    }
+                } else if (s == OWN_OWNED || s == OWN_SHARED) {
+                    own_map_set(st, tname, OWN_TRANSFERRED);
+                } else {
+                    const char *cls = s == OWN_BORROWED ? "invalid-return-ownership"
+                                    : s == OWN_RELEASED ? "use-after-release"
+                                    : s == OWN_TRANSFERRED ? "use-after-transfer"
+                                    : s == OWN_UNINITIALIZED ? "use-of-uninitialized"
+                                    : "unknown-ownership";
+                    if (strict && !own_fail(ctx, cls,
+                            "function '%s' block '%s' line %d: return temporary '%s' is %s",
+                            fname, blabel, in->line, tname, own_state_name(s)))
+                        return 0;
+                }
+            } else if (suru_type_is_reference(fn->ret_type)) {
+                if (strict && !own_fail(ctx, "invalid-return-ownership",
+                        "function '%s' block '%s' line %d: reference return has no value",
+                        fname, blabel, in->line))
+                    return 0;
+            }
+            return own_check_cleanup(m, fn, st, is_entry, strict, ctx,
+                                     blabel, in->line);
+        }
+
+        case IR_UNREACHABLE:
+            return own_check_cleanup(m, fn, st, is_entry, strict, ctx,
+                                     blabel, in->line);
+
+        case IR_LOAD: {
+            if (!own_dest_is_ref(m, in, st)) return 1;
+            const char *slot = in->target ? in->target : "";
+            OwnState s = own_map_get(st, slot);
+            char dname[32];
+            own_temp_name(in->dest, dname);
+            if (s == OWN_ABSENT) {
+                if (strict && !own_fail(ctx, "use-of-uninitialized",
+                        "function '%s' block '%s' line %d: load from uninitialized slot '%s'",
+                        fname, blabel, in->line, slot))
+                    return 0;
+                own_map_set(st, dname, OWN_OWNED);
+                return strict ? 0 : 1;
+            }
+            if (s == OWN_BORROWED) {
+                own_map_set(st, dname, OWN_BORROWED);
+                return 1;
+            }
+            if (s == OWN_OWNED || s == OWN_SHARED) {
+                own_map_set(st, slot, OWN_SHARED);
+                own_map_set(st, dname, OWN_SHARED);
+                return 1;
+            }
+            const char *cls = s == OWN_RELEASED ? "use-after-release"
+                            : s == OWN_TRANSFERRED ? "use-after-transfer"
+                            : s == OWN_UNINITIALIZED ? "use-of-uninitialized"
+                            : "unknown-ownership";
+            own_map_set(st, dname, OWN_UNKNOWN);
+            return strict ? own_fail(ctx, cls,
+                "function '%s' block '%s' line %d: load from slot '%s' in state %s",
+                fname, blabel, in->line, slot, own_state_name(s)) : 1;
+        }
+
+        case IR_STORE: {
+            const char *slot = in->target ? in->target : "";
+            if (in->a_temp < 0) return 1;
+            char sname[32];
+            own_temp_name(in->a_temp, sname);
+            OwnState src = own_map_get(st, sname);
+            if (src == OWN_ABSENT) return 1; /* scalar store */
+            OwnState old = own_map_get(st, slot);
+            if (old == OWN_BORROWED) {
+                if (strict && !own_fail(ctx, "release-of-borrowed",
+                        "function '%s' block '%s' line %d: assignment to borrowed slot '%s'",
+                        fname, blabel, in->line, slot))
+                    return 0;
+            }
+            if (!own_consume_temp(st, in->a_temp, OWN_TRANSFERRED, strict, ctx,
+                                  fname, blabel, in->line, "stored value"))
+                return 0;
+            own_map_set(st, slot, src);
+            return 1;
+        }
+
+        case IR_GLOBAL_LOAD: {
+            if (!own_dest_is_ref(m, in, st)) return 1;
+            const char *slot = in->target ? in->target : "";
+            OwnState s = own_map_get(st, slot);
+            if (s == OWN_ABSENT) {
+                if (is_entry) {
+                    if (strict && !own_fail(ctx, "use-of-uninitialized",
+                            "function '%s' block '%s' line %d: load from uninitialized global '%s'",
+                            fname, blabel, in->line, slot))
+                        return 0;
+                    own_map_set(st, slot, OWN_OWNED);
+                    s = OWN_OWNED;
+                } else {
+                    own_map_set(st, slot, OWN_OWNED);
+                    s = OWN_OWNED;
+                }
+            }
+            char dname[32];
+            own_temp_name(in->dest, dname);
+            if (s == OWN_BORROWED) {
+                own_map_set(st, dname, OWN_BORROWED);
+                return 1;
+            }
+            if (s == OWN_OWNED || s == OWN_SHARED) {
+                own_map_set(st, slot, OWN_SHARED);
+                own_map_set(st, dname, OWN_SHARED);
+                return 1;
+            }
+            const char *cls = s == OWN_RELEASED ? "use-after-release"
+                            : s == OWN_TRANSFERRED ? "use-after-transfer"
+                            : s == OWN_UNINITIALIZED ? "use-of-uninitialized"
+                            : "unknown-ownership";
+            own_map_set(st, dname, OWN_UNKNOWN);
+            return strict ? own_fail(ctx, cls,
+                "function '%s' block '%s' line %d: global load from '%s' in state %s",
+                fname, blabel, in->line, slot, own_state_name(s)) : 1;
+        }
+
+        case IR_GLOBAL_INIT: {
+            const char *slot = in->target ? in->target : "";
+            OwnState old = own_map_get(st, slot);
+            if (old != OWN_ABSENT && old != OWN_UNINITIALIZED) {
+                if (strict && !own_fail(ctx, "invalid-global-state",
+                        "function '%s' block '%s' line %d: global '%s' initialized while %s",
+                        fname, blabel, in->line, slot, own_state_name(old)))
+                    return 0;
+            }
+            if (in->a_temp >= 0) {
+                char sname[32];
+                own_temp_name(in->a_temp, sname);
+                OwnState src = own_map_get(st, sname);
+                if (src != OWN_ABSENT) {
+                    if (!own_consume_temp(st, in->a_temp, OWN_TRANSFERRED,
+                                          strict, ctx, fname, blabel, in->line,
+                                          "global initializer"))
+                        return 0;
+                    own_map_set(st, slot, src == OWN_SHARED ? OWN_SHARED : OWN_OWNED);
+                }
+            }
+            return 1;
+        }
+
+        case IR_GLOBAL_STORE: {
+            const char *slot = in->target ? in->target : "";
+            OwnState old = own_map_get(st, slot);
+            if (old == OWN_ABSENT) {
+                if (is_entry) {
+                    if (strict && !own_fail(ctx, "invalid-global-state",
+                            "function '%s' block '%s' line %d: store to uninitialized global '%s'",
+                            fname, blabel, in->line, slot))
+                        return 0;
+                } else {
+                    old = OWN_OWNED;
+                    own_map_set(st, slot, old);
+                }
+            }
+            if (old == OWN_BORROWED) {
+                if (strict && !own_fail(ctx, "release-of-borrowed",
+                        "function '%s' block '%s' line %d: store to borrowed global '%s'",
+                        fname, blabel, in->line, slot))
+                    return 0;
+            } else if (old == OWN_RELEASED || old == OWN_UNINITIALIZED ||
+                       old == OWN_TRANSFERRED || old == OWN_INVALID ||
+                       old == OWN_UNKNOWN) {
+                if (strict && !own_fail(ctx, "invalid-global-state",
+                        "function '%s' block '%s' line %d: store to global '%s' in state %s",
+                        fname, blabel, in->line, slot, own_state_name(old)))
+                    return 0;
+            }
+            if (in->a_temp >= 0) {
+                char sname[32];
+                own_temp_name(in->a_temp, sname);
+                OwnState src = own_map_get(st, sname);
+                if (src != OWN_ABSENT) {
+                    if (!own_consume_temp(st, in->a_temp, OWN_TRANSFERRED,
+                                          strict, ctx, fname, blabel, in->line,
+                                          "global value"))
+                        return 0;
+                    own_map_set(st, slot, src == OWN_SHARED ? OWN_SHARED : OWN_OWNED);
+                }
+            }
+            return 1;
+        }
+
+        case IR_COLLECTION_RELEASE: {
+            const char *slot = in->target ? in->target : "";
+            if (!is_entry && own_is_global_slot(m, slot)) {
+                return strict ? own_fail(ctx, "invalid-global-release",
+                    "function '%s' block '%s' line %d: release of global '%s' outside entry",
+                    fname, blabel, in->line, slot) : 1;
+            }
+            OwnState s = own_map_get(st, slot);
+            if (s == OWN_ABSENT) {
+                if (strict && !own_fail(ctx, "release-of-uninitialized",
+                        "function '%s' block '%s' line %d: release of uninitialized slot '%s'",
+                        fname, blabel, in->line, slot))
+                    return 0;
+                own_map_set(st, slot, OWN_RELEASED);
+                return strict ? 0 : 1;
+            }
+            if (s == OWN_OWNED || s == OWN_SHARED) {
+                own_map_set(st, slot, OWN_RELEASED);
+                return 1;
+            }
+            const char *cls = s == OWN_RELEASED ? "double-release"
+                            : s == OWN_BORROWED ? "release-of-borrowed"
+                            : s == OWN_TRANSFERRED ? "use-after-transfer"
+                            : s == OWN_UNINITIALIZED ? "release-of-uninitialized"
+                            : "unknown-ownership";
+            own_map_set(st, slot, OWN_RELEASED);
+            return strict ? own_fail(ctx, cls,
+                "function '%s' block '%s' line %d: release of slot '%s' in state %s",
+                fname, blabel, in->line, slot, own_state_name(s)) : 1;
+        }
+
+        case IR_COLLECTION_DETACH: {
+            const char *slot = in->target ? in->target : "";
+            OwnState s = own_map_get(st, slot);
+            if (s == OWN_OWNED || s == OWN_SHARED) {
+                own_map_set(st, slot, OWN_OWNED);
+                return 1;
+            }
+            const char *cls = s == OWN_ABSENT ? "use-of-uninitialized"
+                            : s == OWN_RELEASED ? "use-after-release"
+                            : s == OWN_BORROWED ? "mutation-of-borrowed"
+                            : s == OWN_TRANSFERRED ? "use-after-transfer"
+                            : s == OWN_UNINITIALIZED ? "use-of-uninitialized"
+                            : "unknown-ownership";
+            if (strict && !own_fail(ctx, cls,
+                    "function '%s' block '%s' line %d: detach of slot '%s' in state %s",
+                    fname, blabel, in->line, slot, own_state_name(s)))
+                return 0;
+            own_map_set(st, slot, OWN_OWNED);
+            return strict ? 0 : 1;
+        }
+
+        case IR_LIST_APPEND:
+        case IR_LIST_REPLACE:
+        case IR_LIST_REMOVE:
+        case IR_MAP_INSERT:
+        case IR_MAP_REPLACE:
+        case IR_MAP_REMOVE:
+        case IR_SET_ADD:
+        case IR_SET_DISCARD: {
+            const char *slot = in->target ? in->target : "";
+            OwnState s = own_map_get(st, slot);
+            if (s != OWN_OWNED) {
+                const char *cls = s == OWN_ABSENT ? "use-of-uninitialized"
+                                : s == OWN_SHARED ? "mutation-of-shared"
+                                : s == OWN_BORROWED ? "mutation-of-borrowed"
+                                : s == OWN_RELEASED ? "use-after-release"
+                                : s == OWN_TRANSFERRED ? "use-after-transfer"
+                                : s == OWN_UNINITIALIZED ? "use-of-uninitialized"
+                                : "unknown-ownership";
+                if (strict && !own_fail(ctx, cls,
+                        "function '%s' block '%s' line %d: mutation of slot '%s' in state %s (requires detached owned)",
+                        fname, blabel, in->line, slot, own_state_name(s)))
+                    return 0;
+            }
+            if (!own_consume_operands(st, in, strict, ctx, fname, blabel))
+                return 0;
+            return 1;
+        }
+
+        case IR_CALL: {
+            if (!own_consume_operands(st, in, strict, ctx, fname, blabel))
+                return 0;
+            SuruType rt = own_callee_ret(m, in->target);
+            int ret_ref = suru_type_is_reference(rt) ||
+                          (in->dest >= 0 && own_dest_is_ref(m, in, st));
+            if (in->dest >= 0) {
+                if (ret_ref) {
+                    char dname[32];
+                    own_temp_name(in->dest, dname);
+                    OwnState ds = own_contract_borrowed(ctr, in->target, -1)
+                                      ? OWN_BORROWED : OWN_OWNED;
+                    own_map_set(st, dname, ds);
+                }
+            } else if (suru_type_is_reference(rt)) {
+                if (strict && !own_fail(ctx, "missing-cleanup",
+                        "function '%s' block '%s' line %d: reference result of call to '%s' is discarded without release",
+                        fname, blabel, in->line,
+                        in->target ? in->target : "?"))
+                    return 0;
+            }
+            return 1;
+        }
+
+        default: {
+            int dref = own_dest_is_ref(m, in, st);
+            if (!own_consume_operands(st, in, strict, ctx, fname, blabel))
+                return 0;
+            if (dref) {
+                char dname[32];
+                own_temp_name(in->dest, dname);
+                own_map_set(st, dname, OWN_OWNED);
+            }
+            return 1;
+        }
+    }
+    (void)what;
+}
+
+static int own_block_exec(const IrModule *m, const IrFunction *fn,
+                          const IrBlock *blk, OwnMap *st, int is_entry,
+                          const OwnContracts *ctr, int strict, OwnCtx *ctx,
+                          int *diverged) {
+    if (diverged) *diverged = 0;
+    for (int k = 0; k < blk->n_instrs; k++) {
+        int rc = own_process_instr(m, fn, blk, &blk->instrs[k], st, is_entry,
+                                   ctr, strict, ctx);
+        if (rc == 0) return 0;
+        if (rc == 2) {
+            if (diverged) *diverged = 1;
+            return 1;
+        }
+    }
+    return 1;
+}
+
+static int own_block_index(const IrFunction *fn, const char *label) {
+    if (!label) return -1;
+    for (int i = 0; i < fn->n_blocks; i++) {
+        if (fn->blocks[i].label && strcmp(fn->blocks[i].label, label) == 0)
+            return i;
+    }
+    return -1;
+}
+
+static int own_join_state(OwnState a, OwnState b, OwnState *out) {
+    if (a == b) { *out = a; return 1; }
+    int da = (a == OWN_ABSENT || a == OWN_UNINITIALIZED || a == OWN_RELEASED);
+    int db = (b == OWN_ABSENT || b == OWN_UNINITIALIZED || b == OWN_RELEASED);
+    if (da && db) {
+        if (a == OWN_RELEASED || b == OWN_RELEASED) *out = OWN_RELEASED;
+        else if (a == OWN_UNINITIALIZED || b == OWN_UNINITIALIZED) *out = OWN_UNINITIALIZED;
+        else *out = OWN_ABSENT;
+        return 1;
+    }
+    if ((a == OWN_OWNED && b == OWN_SHARED) ||
+        (a == OWN_SHARED && b == OWN_OWNED)) {
+        *out = OWN_SHARED;
+        return 1;
+    }
+    return 0;
+}
+
+static int own_join_maps(const IrFunction *fn, OwnMap *dst, const OwnMap *src,
+                         const char *target_label, const char *source_label,
+                         int loop_edge, OwnCtx *ctx, int *changed) {
+    OwnMap merged;
+    own_map_init(&merged);
+    for (int i = 0; i < dst->n; i++) {
+        OwnState joined;
+        if (!own_join_state((OwnState)dst->items[i].state,
+                            own_map_get(src, dst->items[i].name), &joined)) {
+            own_map_free(&merged);
+            return own_fail(ctx,
+                loop_edge ? "loop-ownership-mismatch" : "ownership-join-mismatch",
+                "function '%s' join at '%s' from '%s': incompatible state for '%s' (%s vs %s)",
+                fn->name, target_label, source_label, dst->items[i].name,
+                own_state_name((OwnState)dst->items[i].state),
+                own_state_name(own_map_get(src, dst->items[i].name)));
+        }
+        if (joined != OWN_ABSENT) own_map_set(&merged, dst->items[i].name, joined);
+    }
+    for (int i = 0; i < src->n; i++) {
+        if (own_map_get(dst, src->items[i].name) != OWN_ABSENT) continue;
+        OwnState joined;
+        if (!own_join_state(OWN_ABSENT, (OwnState)src->items[i].state, &joined)) {
+            own_map_free(&merged);
+            return own_fail(ctx,
+                loop_edge ? "loop-ownership-mismatch" : "ownership-join-mismatch",
+                "function '%s' join at '%s' from '%s': '%s' has state %s on one path only",
+                fn->name, target_label, source_label, src->items[i].name,
+                own_state_name((OwnState)src->items[i].state));
+        }
+        if (joined != OWN_ABSENT) own_map_set(&merged, src->items[i].name, joined);
+    }
+    if (changed) *changed = !own_map_equal(dst, &merged);
+    own_map_free(dst);
+    *dst = merged;
+    return 1;
+}
+
+static int own_propagate(const OwnFunctionPlaceholder *unused); /* replaced below */
