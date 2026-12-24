@@ -152,6 +152,37 @@ invoke add using b, y
 show (invoke union using a, b)
 show (invoke intersection using a, b)
 EOF
+cat > "$TMP/text_at_values.suru" <<'EOF'
+hold t as text{café😀}
+show (invoke at using t, 0)
+show (invoke at using t, 3)
+show (invoke at using t, 5)
+show invoke length using (invoke at using t, 5)
+EOF
+cat > "$TMP/sorted_values.suru" <<'EOF'
+hold ints as set{3, 1, 2}
+hold si as invoke sorted using ints
+show si
+show ints
+hold flags as set{true, false}
+hold sb as invoke sorted using flags
+show sb
+show flags
+vary empty_ints as empty Set of Int
+show invoke sorted using empty_ints
+hold ts as set{text{beta}, text{alpha}, text{café}}
+show invoke sorted using ts
+hold m as map{text{b} to 2, text{a} to 1}
+show invoke sorted_keys using m
+EOF
+cat > "$TMP/err_text_at_negative.suru" <<'EOF'
+hold t as text{abc}
+show (invoke at using t, 0 minus 1)
+EOF
+cat > "$TMP/err_text_at_range.suru" <<'EOF'
+hold t as text{abc}
+show (invoke at using t, 3)
+EOF
 cat > "$TMP/user_main.suru" <<'EOF'
 weave main taking x as Int gives Int
     give x plus 1
@@ -193,10 +224,12 @@ prog_diff() { # file label [level]
         diff "$TMP/p.ref.err.n" "$TMP/p.mix.err.n" | head -5 >&2
     fi
 }
-for case in text_values set_values nested_sets user_main err_missing_key err_mismatch err_index; do
+for case in text_values set_values nested_sets text_at_values sorted_values \
+            user_main err_missing_key err_mismatch err_index \
+            err_text_at_negative err_text_at_range; do
     prog_diff "$TMP/$case.suru" "$case"
 done
-note "ok: program differential (C backend, 7 programs)"
+note "ok: program differential (C backend, 11 programs)"
 
 # ---- 4. LLVM backend path (SIR -> llvm -> llc -> cc) ---------------------
 llvm_diff() { # file label
@@ -228,13 +261,17 @@ llvm_diff() { # file label
 llvm_diff "$TMP/text_values.suru" "llvm text_values"
 llvm_diff "$TMP/set_values.suru" "llvm set_values"
 llvm_diff "$TMP/nested_sets.suru" "llvm nested_sets"
+llvm_diff "$TMP/text_at_values.suru" "llvm text_at_values"
+llvm_diff "$TMP/sorted_values.suru" "llvm sorted_values"
 llvm_diff "$TMP/user_main.suru" "llvm user_main"
 llvm_diff "$TMP/err_mismatch.suru" "llvm err_mismatch"
 llvm_diff "$TMP/err_index.suru" "llvm err_index"
+llvm_diff "$TMP/err_text_at_negative.suru" "llvm err_text_at_negative"
+llvm_diff "$TMP/err_text_at_range.suru" "llvm err_text_at_range"
 # an existing corpus program too (exercises joins/in-of in real programs)
 llvm_diff examples/text.suru "llvm examples/text"
 llvm_diff examples/set_algebra.suru "llvm examples/set_algebra"
-note "ok: LLVM backend differential (8 programs)"
+note "ok: LLVM backend differential (12 programs)"
 
 # ---- 5. sanitized C layers with mixed SURU object -------------------------
 "$CC" -std=c11 -Wall -Wextra -Wpedantic -g -fsanitize=address,undefined \

@@ -1,7 +1,7 @@
 #!/bin/sh
-# SURU 0.12 runtime inventory gate.
+# SURU 0.13 runtime inventory gate.
 #
-# Verifies that docs/runtime/runtime-inventory-0.12.md:
+# Verifies that docs/runtime/runtime-inventory-0.13.md:
 #   - lists every public symbol declared in runtime/suru_runtime.h exactly once;
 #   - matches the C-only archive's exported suru_* symbols;
 #   - has internally consistent migrated/owner markings;
@@ -10,7 +10,7 @@
 set -u
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
-DOC="docs/runtime/runtime-inventory-0.12.md"
+DOC="docs/runtime/runtime-inventory-0.13.md"
 HDR="runtime/suru_runtime.h"
 RT="${SURU_RUNTIME_ARCHIVE:-$ROOT/build/runtime/libsuru-runtime.a}"
 TMP="$(mktemp -d /tmp/kilo/suru-rt-inventory.XXXXXX)"
@@ -57,9 +57,9 @@ bad_mig=$(awk -F'|' '/^\| `/ {
 [ -z "$bad_mig" ] || failc "inconsistent owner/migration markings: $bad_mig"
 checks=$((checks + 1))
 
-# expected initial migrated set (D3)
-printf '%s\n' suru_text_join suru_text_of_int suru_text_of_bool \
-    suru_set_union suru_set_intersection suru_set_difference | sort > "$TMP/exp.mig"
+# expected migrated set (0.13, D3 + D9/D9a)
+printf '%s\n' suru_text_join suru_text_of_int suru_text_of_bool suru_text_at \
+    suru_set_union suru_set_intersection suru_set_difference suru_set_sorted | sort > "$TMP/exp.mig"
 awk -F'|' '/^\| `/ { mig=$6; gsub(/^[ \t]+|[ \t]+$/, "", mig); if (mig == "migrated") { gsub(/^[ \t]*`|`[ \t]*$/, "", $2); print $2 } }' \
     "$DOC" | sort > "$TMP/doc.mig"
 checks=$((checks + 1))
@@ -93,14 +93,14 @@ for u in $UNITS; do
         esac
     done < "$u"
     badb=$(grep -hoE '\binvoke [a-zA-Z_][a-zA-Z0-9_]*' "$u" | awk '{print $2}' | sort -u | \
-        grep -vE '^(suru_rt_[a-z0-9_]+|add|append|contains|gather|length|rt_digit_text)$' || true)
+        grep -vE '^(suru_rt_[a-z0-9_]+|add|append|contains|gather|length|replace|rt_digit_text)$' || true)
     [ -z "$badb" ] || failc "disallowed builtin/call in $u: $badb"
 done
 [ -z "$top_bad" ] || failc "top-level statements in SURU runtime units:$top_bad"
 checks=$((checks + 1))
 
 # no migrated public symbol may be called from SURU units
-pub_bad=$(grep -hoE '\b(suru_text_of_int|suru_text_of_bool|suru_text_join|suru_set_union|suru_set_intersection|suru_set_difference)\b' $UNITS 2>/dev/null || true)
+pub_bad=$(grep -hoE '\b(suru_text_of_int|suru_text_of_bool|suru_text_join|suru_text_at|suru_set_union|suru_set_intersection|suru_set_difference|suru_set_sorted)\b' $UNITS 2>/dev/null || true)
 [ -z "$pub_bad" ] || failc "SURU runtime unit calls a migrated public symbol: $pub_bad"
 checks=$((checks + 1))
 

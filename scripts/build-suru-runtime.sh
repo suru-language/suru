@@ -177,8 +177,8 @@ if [ "$C_ONLY" = 0 ]; then
         [ -n "$usym" ] || continue
         case "$usym" in
             suru_retain|suru_release|suru_prepare_mutation) ;;
-            suru_text_from_cstr|suru_text_gather|suru_text_length|suru_text_byte_length|suru_text_char_at_byte|suru_text_advance|suru_list_length|suru_list_text|suru_list_at_text|suru_list_append_text) ;;
-            suru_list_int|suru_list_bool|suru_list_append_int|suru_list_append_bool|suru_list_at_int|suru_list_at_bool|suru_list_replace_int|suru_list_replace_bool) ;;
+            suru_text_from_cstr|suru_text_gather|suru_text_byte_length|suru_text_char_at_byte|suru_text_advance|suru_list_length|suru_list_text|suru_list_at_text|suru_list_append_text) ;;
+            suru_list_int|suru_list_bool|suru_list_append_int|suru_list_append_bool|suru_list_at_int|suru_list_replace_int) ;;
             suru_set_empty|suru_set_length|suru_set_at_int|suru_set_at_bool|suru_set_at_text) ;;
             suru_set_add_int|suru_set_add_bool|suru_set_add_text) ;;
             suru_set_contains_int|suru_set_contains_bool|suru_set_contains_text) ;;
