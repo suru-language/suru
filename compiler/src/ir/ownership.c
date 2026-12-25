@@ -44,6 +44,9 @@ typedef struct {
 typedef struct {
     const char *cls;
     char *msg;
+    long long *lastuse;
+    int max_temp;
+    long long stride;
 } OwnCtx;
 
 static char *own_strdup(const char *s) {
@@ -167,6 +170,17 @@ static void own_map_set(OwnMap *m, const char *name, OwnState st) {
     }
 }
 
+static void own_map_del(OwnMap *m, const char *name) {
+    int idx = own_map_find(m, name);
+    if (idx < 0) return;
+    free(m->items[idx].name);
+    if (idx != m->n - 1)
+        m->items[idx] = m->items[m->n - 1];
+    m->n--;
+    if (m->table && m->nbuckets > 0)
+        own_map_rehash(m, m->nbuckets);
+}
+
 static void own_map_copy(OwnMap *dst, const OwnMap *src) {
     own_map_init(dst);
     if (!src) return;
@@ -271,6 +285,49 @@ static SuruType own_callee_ret(const IrModule *m, const char *callee) {
             return m->functions[i].ret_type;
     }
     return TYPE_NONE;
+}
+
+static void own_note_temp(int temp, int *mx) {
+    if (temp > *mx) *mx = temp;
+}
+
+static void own_max_temp_instr(const IrInstr *in, int *mx) {
+    if (in->dest >= 0) own_note_temp(in->dest, mx);
+    own_note_temp(in->a_temp, mx);
+    own_note_temp(in->b_temp, mx);
+    for (int i = 0; i < in->n_args; i++) own_note_temp(in->arg_temps[i], mx);
+}
+
+static void own_record_temp_use(long long *last, int max_temp, int temp,
+                                long long pos) {
+    if (last && temp >= 0 && temp <= max_temp) last[temp] = pos;
+}
+
+static void own_record_uses(const IrInstr *in, long long *last, int max_temp,
+                            long long pos) {
+    own_record_temp_use(last, max_temp, in->a_temp, pos);
+    own_record_temp_use(last, max_temp, in->b_temp, pos);
+    for (int i = 0; i < in->n_args; i++)
+        own_record_temp_use(last, max_temp, in->arg_temps[i], pos);
+}
+
+static void own_prune_temps(OwnMap *st, const OwnCtx *ctx, long long pos) {
+    if (!st || !ctx || !ctx->lastuse) return;
+    for (int i = 0; i < st->n; ) {
+        const char *name = st->items[i].name;
+        if (name[0] != '%') { i++; continue; }
+        char *end = NULL;
+        long t = strtol(name + 2, &end, 10);
+        OwnState state = (OwnState)st->items[i].state;
+        if (end && *end == '\0' && t >= 0 && t <= ctx->max_temp &&
+            ctx->lastuse[t] >= 0 && ctx->lastuse[t] <= pos &&
+            (state == OWN_RELEASED || state == OWN_TRANSFERRED ||
+             state == OWN_UNKNOWN || state == OWN_INVALID)) {
+            own_map_del(st, name);
+            continue;
+        }
+        i++;
+    }
 }
 
 static const IrInstr *own_find_temp_def(const IrFunction *fn, int temp) {
@@ -831,7 +888,7 @@ static int own_process_instr(const IrModule *m, const IrFunction *fn,
 }
 
 static int own_block_exec(const IrModule *m, const IrFunction *fn,
-                          const IrBlock *blk, OwnMap *st, int is_entry,
+                          const IrBlock *blk, int bi, OwnMap *st, int is_entry,
                           const OwnContracts *ctr, int strict, OwnCtx *ctx,
                           int *diverged) {
     if (diverged) *diverged = 0;
@@ -843,6 +900,8 @@ static int own_block_exec(const IrModule *m, const IrFunction *fn,
             if (diverged) *diverged = 1;
             return 1;
         }
+        if (ctx->lastuse)
+            own_prune_temps(st, ctx, ctx->stride * (long long)bi + k);
     }
     return 1;
 }
@@ -1004,6 +1063,35 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
     int entry = own_block_index(fn, "entry");
     if (entry < 0) entry = 0;
     int is_entry = strcmp(fn->name, "_suru_entry") == 0;
+    /* Precompute last-use positions so consumed SSA temporaries can be
+     * pruned from live state maps (bounds per-block state size). */
+    int max_temp = -1;
+    long long stride = 1;
+    for (int bi = 0; bi < nb; bi++) {
+        const IrBlock *b = &fn->blocks[bi];
+        if ((long long)b->n_instrs + 1 > stride) stride = (long long)b->n_instrs + 1;
+        for (int k = 0; k < b->n_instrs; k++) own_max_temp_instr(&b->instrs[k], &max_temp);
+    }
+    long long *lastuse = NULL;
+    if (max_temp >= 0) {
+        lastuse = (long long *)malloc((size_t)(max_temp + 1) * sizeof(long long));
+        if (!lastuse) {
+            own_fail(ctx, "unknown-ownership",
+                     "function '%s': out of memory during ownership analysis",
+                     fn->name);
+            goto fail_early;
+        }
+        for (int t = 0; t <= max_temp; t++) lastuse[t] = -1;
+        for (int bi = 0; bi < nb; bi++) {
+            const IrBlock *b = &fn->blocks[bi];
+            for (int k = 0; k < b->n_instrs; k++)
+                own_record_uses(&b->instrs[k], lastuse, max_temp,
+                                stride * (long long)bi + k);
+        }
+    }
+    ctx->lastuse = lastuse;
+    ctx->max_temp = max_temp;
+    ctx->stride = stride;
     for (int p = 0; p < fn->n_params; p++) {
         if (suru_type_is_reference(fn->params[p].type)) {
             OwnState ps = own_contract_borrowed(ctr, fn->name, p)
