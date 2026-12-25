@@ -360,23 +360,26 @@ static void own_record_uses(const IrInstr *in, long long *last, int max_temp,
         own_record_temp_use(last, max_temp, in->arg_temps[i], pos);
 }
 
-static void own_prune_temps(OwnMap *st, const OwnCtx *ctx, long long pos) {
+static void own_prune_one(OwnMap *st, const OwnCtx *ctx, int temp,
+                          long long pos) {
+    if (!st || !ctx || !ctx->lastuse || temp < 0 || temp > ctx->max_temp)
+        return;
+    if (ctx->lastuse[temp] < 0 || ctx->lastuse[temp] > pos) return;
+    char name[32];
+    own_temp_name(temp, name);
+    OwnState state = own_map_get(st, name);
+    if (state == OWN_RELEASED || state == OWN_TRANSFERRED ||
+        state == OWN_UNKNOWN || state == OWN_INVALID)
+        own_map_del(st, name);
+}
+
+static void own_prune_used(OwnMap *st, const OwnCtx *ctx, const IrInstr *in,
+                           long long pos) {
     if (!st || !ctx || !ctx->lastuse) return;
-    for (int i = 0; i < st->n; ) {
-        const char *name = st->items[i].name;
-        if (name[0] != '%') { i++; continue; }
-        char *end = NULL;
-        long t = strtol(name + 2, &end, 10);
-        OwnState state = (OwnState)st->items[i].state;
-        if (end && *end == '\0' && t >= 0 && t <= ctx->max_temp &&
-            ctx->lastuse[t] >= 0 && ctx->lastuse[t] <= pos &&
-            (state == OWN_RELEASED || state == OWN_TRANSFERRED ||
-             state == OWN_UNKNOWN || state == OWN_INVALID)) {
-            own_map_del(st, name);
-            continue;
-        }
-        i++;
-    }
+    own_prune_one(st, ctx, in->a_temp, pos);
+    own_prune_one(st, ctx, in->b_temp, pos);
+    for (int i = 0; i < in->n_args; i++)
+        own_prune_one(st, ctx, in->arg_temps[i], pos);
 }
 
 static const char *own_temp_origin(const OwnCtx *ctx, int temp) {
@@ -936,7 +939,8 @@ static int own_block_exec(const IrModule *m, const IrFunction *fn,
             return 1;
         }
         if (ctx->lastuse)
-            own_prune_temps(st, ctx, ctx->stride * (long long)bi + k);
+            own_prune_used(st, ctx, &blk->instrs[k],
+                           ctx->stride * (long long)bi + k);
     }
     return 1;
 }
