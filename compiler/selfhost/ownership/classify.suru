@@ -120,10 +120,18 @@ weave own_process_instr taking rec as Map of Text to Text, strict as Bool
         when op is text{ret}
             hold a as invoke vfy_field using rec, text{a}
             hold rty as invoke vfy_field using rec, text{a_type}
+            hold rbor as invoke own_param_borrowed using own_fn, 0 minus 1
             choose
                 when (invoke length using a) above 0
                     hold s as invoke own_mget using own_cur, a
                     choose
+                        when rbor
+                            choose
+                                when s is own_borrowed
+                                    invoke own_noop_action
+                                otherwise
+                                    invoke own_err using strict, text{invalid-return-ownership}
+                            finish choose
                         when (invoke length using s) is 0
                             choose
                                 when (invoke type_is_reference using rty)
@@ -403,7 +411,12 @@ weave own_process_instr taking rec as Map of Text to Text, strict as Bool
                 when (invoke length using dest3) above 0
                     choose
                         when (invoke own_dest_is_ref using rec) or ((invoke length using crty) above 0 and (invoke type_is_reference using crty))
-                            set own_cur to invoke own_mset using own_cur, dest3, own_owned
+                            choose
+                                when invoke own_param_borrowed using cname, 0 minus 1
+                                    set own_cur to invoke own_mset using own_cur, dest3, own_borrowed
+                                otherwise
+                                    set own_cur to invoke own_mset using own_cur, dest3, own_owned
+                            finish choose
                     finish choose
                 otherwise
                     choose
