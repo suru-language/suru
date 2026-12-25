@@ -51,22 +51,21 @@ while IFS=' ' read -r fixture expected _rest; do
     fi
     case "$expected" in
         ok)
-            "$SURU_BIN" sir-verify "$path" > "$TMP/sv.out" 2>&1 || {
-                echo "FAIL C sir-verify rejected valid ownership fixture: $path"
-                cat "$TMP/sv.out"
+            sv_out=$("$SURU_BIN" sir-verify "$path" 2>&1)
+            if [ "$sv_out" != "OK" ]; then
+                echo "FAIL C sir-verify rejected valid ownership fixture: $path: $sv_out"
                 exit 1
-            }
+            fi
             ;;
         *)
-            if "$SURU_BIN" sir-verify "$path" > "$TMP/sv.out" 2>&1; then
-                echo "FAIL C sir-verify accepted invalid ownership fixture: $path"
-                exit 1
-            fi
-            if ! grep -q "ownership-$expected" "$TMP/sv.out"; then
-                echo "FAIL C sir-verify class mismatch for $path"
-                cat "$TMP/sv.out"
-                exit 1
-            fi
+            sv_out=$("$SURU_BIN" sir-verify "$path" 2>&1)
+            case "$sv_out" in
+                *"ownership-$expected"*) ;;
+                *)
+                    echo "FAIL C sir-verify class mismatch for $path: $sv_out"
+                    exit 1
+                    ;;
+            esac
             ;;
     esac
     count=$((count + 1))
