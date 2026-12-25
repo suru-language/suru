@@ -509,6 +509,18 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 continue;
             }
             if (in->op == IR_LOAD) {
+                if (in->a_type == TYPE_TEXT ||
+                    suru_type_kind(in->a_type) == SURU_TYPE_TEXT) {
+                    unsigned char k = bnd_text_slot_kind(&b, in->target);
+                    if (k == BND_TX_NONE) {
+                        ok = bnd_fail(ctx, "unknown-storage",
+                            "function '%s' line %d: load of Text with unknown bounded storage '%s'",
+                            fn->name, in->line, in->target ? in->target : "?");
+                        break;
+                    }
+                    bnd_text_temp_set(&b, in->dest, k);
+                    continue;
+                }
                 if (bnd_is_scalar_list(in->a_type)) {
                     /* already validated in first pass; no bounded operand */
                     continue;
