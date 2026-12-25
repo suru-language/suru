@@ -170,15 +170,30 @@ static int own_is_global_slot(const IrModule *m, const char *name) {
     if (!m || !name) return 0;
     for (int i = 0; i < m->n_globals; i++) {
         const IrGlobal *g = &m->globals[i];
-        if (g->slot && strcmp(g->slot, name) == 0) return 1;
-        if (g->name) {
-            const char *dollar = strchr(name, '$');
-            size_t len = dollar ? (size_t)(dollar - name) : strlen(name);
-            if (len == strlen(g->name) && strncmp(name, g->name, len) == 0)
-                return 1;
+        if (g->slot) {
+            if (strcmp(g->slot, name) == 0) return 1;
+        } else if (g->name && strcmp(g->name, name) == 0) {
+            return 1;
         }
     }
     return 0;
+}
+
+static SuruType own_global_type(const IrModule *m, const char *name) {
+    if (!m || !name) return TYPE_NONE;
+    for (int i = 0; i < m->n_globals; i++) {
+        const IrGlobal *g = &m->globals[i];
+        if ((g->slot && strcmp(g->slot, name) == 0) ||
+            (!g->slot && g->name && strcmp(g->name, name) == 0))
+            return g->type;
+    }
+    return TYPE_NONE;
+}
+
+static int own_global_is_ref(const IrModule *m, const IrInstr *in) {
+    if (suru_type_is_reference(in->a_type)) return 1;
+    if (in->a_type != TYPE_NONE && in->a_type != TYPE_ERROR) return 0;
+    return suru_type_is_reference(own_global_type(m, in->target));
 }
 
 static SuruType own_callee_ret(const IrModule *m, const char *callee) {
@@ -479,6 +494,7 @@ static int own_process_instr(const IrModule *m, const IrFunction *fn,
         }
 
         case IR_GLOBAL_INIT: {
+            if (!own_global_is_ref(m, in)) return 1;
             const char *slot = in->target ? in->target : "";
             OwnState old = own_map_get(st, slot);
             if (old != OWN_ABSENT && old != OWN_UNINITIALIZED) {
@@ -503,6 +519,7 @@ static int own_process_instr(const IrModule *m, const IrFunction *fn,
         }
 
         case IR_GLOBAL_STORE: {
+            if (!own_global_is_ref(m, in)) return 1;
             const char *slot = in->target ? in->target : "";
             OwnState old = own_map_get(st, slot);
             if (old == OWN_ABSENT) {
@@ -713,6 +730,13 @@ static int own_join_maps(const IrFunction *fn, OwnMap *dst, const OwnMap *src,
     OwnMap merged;
     own_map_init(&merged);
     for (int i = 0; i < dst->n; i++) {
+        if (loop_edge && dst->items[i].name[0] == '%') {
+            /* SSA temporaries defined inside a loop body are redefined on
+             * each iteration; only slot states flow around the back edge. */
+            own_map_set(&merged, dst->items[i].name,
+                        (OwnState)dst->items[i].state);
+            continue;
+        }
         OwnState joined;
         if (!own_join_state((OwnState)dst->items[i].state,
                             own_map_get(src, dst->items[i].name), &joined)) {
@@ -727,6 +751,7 @@ static int own_join_maps(const IrFunction *fn, OwnMap *dst, const OwnMap *src,
         if (joined != OWN_ABSENT) own_map_set(&merged, dst->items[i].name, joined);
     }
     for (int i = 0; i < src->n; i++) {
+        if (loop_edge && src->items[i].name[0] == '%') continue;
         if (own_map_get(dst, src->items[i].name) != OWN_ABSENT) continue;
         OwnState joined;
         if (!own_join_state(OWN_ABSENT, (OwnState)src->items[i].state, &joined)) {
