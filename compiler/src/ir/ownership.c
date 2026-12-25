@@ -335,9 +335,11 @@ static int own_consume_temp(OwnMap *st, int temp, OwnState new_st, int strict,
             cls = "unknown-ownership";
             break;
     }
-    own_fail(ctx, cls,
-        "function '%s' block '%s' line %d: %s '%s': expected owned/shared, actual %s",
-        fn ? fn : "?", blk ? blk : "?", line, what, name, own_state_name(old));
+    if (strict) {
+        own_fail(ctx, cls,
+            "function '%s' block '%s' line %d: %s '%s': expected owned/shared, actual %s",
+            fn ? fn : "?", blk ? blk : "?", line, what, name, own_state_name(old));
+    }
     own_map_set(st, name, new_st);
     return strict ? 0 : 1;
 }
