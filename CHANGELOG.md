@@ -2,6 +2,65 @@
 
 All notable changes to SURU will be documented in this file.
 
+## [0.16.0] - 2026-12-25
+
+### Added
+
+- Bounded fixed-capacity `List of Bool` in the strict slice: bounded runtime
+  `suru_bounded_list_bool_{try_init,try_len,try_at,try_replace,try_append,
+  try_remove,init,len,at,replace,append,remove}` with canonical 0/1 i64
+  element representation, `SURU_BND_ERR_INVALID_ELEMENT` validation, shared
+  header/capacity/bounds infrastructure, and C + SURU-written LLVM backend
+  lowering (zext/trunc, same `max(8,N)` capacity/frame policy, no heap).
+- Bounded static global scalar storage for Int/Bool (`hold` immutable, `vary`
+  mutable): deterministic declaration-order initialization in entry before
+  calls/global access, direct LLVM static globals (Int i64 align8 = 8 bytes,
+  Bool i1 align1 = 1 byte), bounded load/init/store without legacy
+  `suru_global_uninitialized` guards/runtime or heap, source-level
+  type/initializer/order/immutability validation.
+- Unified stack-limit configuration: default 1 MiB and CLI
+  `--bounded-stack-limit=<bytes>` on C `suru build/run` and selfhost driver;
+  same validation (`invalid-stack-limit`, 1..1073741824, overflow/non-digit
+  rejection), exact-limit acceptance, limit-1 rejection `stack-limit-exceeded`
+  in both pipelines; C-only env override removed.
+- Expanded provenance/lifetime/escape verification for Bool lists, static
+  globals and branches/loops/early paths; new classes
+  `invalid-global-init`, `storage-order-violation`, `invalid-global-store`,
+  `use-of-uninitialized`, `verification-oom`; side metadata stays internal,
+  SIR 1 unchanged; C/SURU rejection class parity tests and structured SURU
+  diagnostics option (`--diagnostics=structured`) preserving default
+  `verify_failure` stage line.
+- SURU verifier allocation-failure OOM mode (`SURU_VERIFIER_MODE=1`) emits
+  structured `verification-oom` and exits non-zero with no accepted output;
+  C verifier checked allocations/injection retained for new paths.
+- Tests/scripts extended: Bool runtime unit tests; `bounded_programs` now
+  covers Bool slice/capacity, bounded globals, allocation wrappers and nm
+  legacy-symbol audits for C/SURU backends, C/SURU rejection class parity,
+  stack-limit exact/invalid cases, C OOM loop, SURU structured OOM; new
+  programs under `tests/bounded/programs/`.
+- Documentation: `docs/language/{spec,features}-0.16.md`,
+  `docs/safety/{bounded-memory,storage-provenance,
+  automatic-lifetime-verification,static-storage,stack-storage,
+  fixed-capacity-collections,allocation-free-guarantees}-0.16.md`,
+  `docs/compiler/{bounded-ownership-verifier,bounded-backend-contract}-0.16.md`,
+  `docs/runtime/{bounded-collections,bounded-global-storage}-0.16.md`,
+  ADR, inventory 0.16, final report, benchmark report,
+  `scripts/test-v0160-baseline.sh`.
+
+### Changed
+
+- Version `0.16.0`; runtime inventory gate points to 0.16; bounded runtime
+  archive remains malloc-free; legacy default path/ABI/SIR 1 unchanged.
+
+### Notes
+
+- Only local fixed-capacity List of Int/Bool and static Int/Bool globals are
+  allocation-free in strict mode; Text/Map/Set/nested/Text literals/region
+  source values remain deferred/rejected; no SIR 2.
+- Full region/child-lifetime side fixture suite and full interprocedural
+  borrow inference remain partial/deferred; documented honestly.
+- Annotated `v0.16.0` tag requires explicit approval.
+
 ## [0.15.0] - 2026-12-25
 
 ### Added

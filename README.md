@@ -63,8 +63,14 @@ malloc-free bounded runtime (fixed List of Int stack slice, caller region
 prototype, allocation instrumentation) in both C and SURU-written LLVM
 backends, and keeps the legacy 0.14 RC/COW runtime as a clearly labelled
 compatibility path (`spec-0.15.md`, `docs/safety/*-0.15.md`).
+**SURU 0.16.0** expands the allocation-free bounded slice with fixed-capacity
+`List of Bool`, bounded static Int/Bool globals (`hold`/`vary`), expanded
+provenance/lifetime/escape verification with C/SURU class parity and
+structured diagnostics, unified `--bounded-stack-limit` configuration,
+canonical invalid-element checks and extended allocation audits
+(`spec-0.16.md`, `docs/safety/*-0.16.md`).
 
-## Status (0.15.0; last release 0.15.0)
+## Status (0.16.0 tree; last release 0.15.0; 0.16 tag pending approval)
 
 | Area | Status |
 |------|--------|
@@ -132,6 +138,8 @@ compatibility path (`spec-0.15.md`, `docs/safety/*-0.15.md`).
 | 0.13.0 release | Released (`v0.13.0`; baseline re-run 44/44 green) |
 | 0.14.0 release | Released (`v0.14.0`; baseline script 47/47 green) |
 | 0.15.0 release | Released (`v0.15.0`; baseline script 49/49 green) |
+| 0.16.0 release | Prepared (version/docs/tests; annotated tag pending approval) |
+| Expanded bounded slice | Prototype/implemented slice: bounded List of Bool, bounded Int/Bool static globals, unified stack-limit flag, C/SURU parity classes/OOM diagnostics, allocation audits; Text/Map/Set/nested/regions source still deferred; legacy 84-symbol runtime remains default |
 | Bounded memory foundation | Prototype/implemented slice: fixed-capacity List of Int on stack via `--bounded` C/driver LLVM backends, caller-region C prototype, malloc-free runtime archive, allocation probe, verifier provenance/escape + OOM hardening; Text/Map/Set/nested/global static slice deferred; legacy 84-symbol runtime remains default |
 
 ## Building
