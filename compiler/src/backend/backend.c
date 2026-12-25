@@ -600,6 +600,16 @@ static int gen_binop(FnGen *g, const IrInstr *in) {
             break;
         case OP_IS:
         case OP_DIFFERS_FROM: {
+            if (be->bounded && suru_type_kind(in->a_type) == SURU_TYPE_TEXT) {
+                LLVMValueRef eqargs[2] = { lhs, rhs };
+                LLVMValueRef eq = rt_call(be, "suru_bounded_text_equal",
+                                          eqargs, 2, "eqtext");
+                if (!eq) return 1;
+                LLVMValueRef zero = LLVMConstInt(be->ty_i64, 0, 0);
+                LLVMIntPredicate rp = (in->binop == OP_IS) ? LLVMIntNE : LLVMIntEQ;
+                result = LLVMBuildICmp(be->builder, rp, eq, zero, "refeq");
+                break;
+            }
             if (suru_type_is_reference(in->a_type)) {
                 int kc = 2;
                 switch (suru_type_kind(in->a_type)) {
@@ -652,6 +662,11 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             return 0;
         }
         case IR_CONST_TEXT: {
+            if (be->bounded) {
+                LLVMValueRef desc = backend_btext_literal(be, in->a_text);
+                temp_set(g, in->dest, desc);
+                return 0;
+            }
             LLVMValueRef cstr = LLVMBuildGlobalStringPtr(
                 be->builder, in->a_text ? in->a_text : "", "textstr");
             LLVMValueRef arg[1] = { cstr };
@@ -755,6 +770,11 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef v = temp_get(g, in->a_temp);
             if (!v) return 1;
             if (be->bounded) {
+                if (in->a_type == TYPE_TEXT) {
+                    LLVMValueRef args[1] = { v };
+                    if (!rt_call(be, "suru_bounded_show_text", args, 1, "")) return 1;
+                    return 0;
+                }
                 if (in->a_type == TYPE_INT) {
                     LLVMValueRef args[1] = { v };
                     if (!rt_call(be, "suru_bounded_show_int", args, 1, "")) return 1;
@@ -931,6 +951,13 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef listv = temp_get(g, in->a_temp);
             if (!listv) return 1;
             if (be->bounded) {
+                if (in->a_type == TYPE_TEXT) {
+                    LLVMValueRef barg[1] = { listv };
+                    LLVMValueRef r = rt_call(be, "suru_bounded_text_len", barg, 1, "tlen");
+                    if (!r) return 1;
+                    temp_set(g, in->dest, r);
+                    return 0;
+                }
                 SuruType elem = suru_type_element(in->a_type);
                 if (!suru_type_is_list(in->a_type) ||
                     (elem != TYPE_INT && elem != TYPE_BOOL))
@@ -1106,6 +1133,15 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef a = temp_get(g, in->a_temp);
             LLVMValueRef b = temp_get(g, in->b_temp);
             if (!a || !b) return 1;
+            if (be->bounded) {
+                char nm[64];
+                snprintf(nm, sizeof(nm), "btext_view.%d", g->list_counter++);
+                LLVMValueRef out = text_desc_alloca(g, nm);
+                LLVMValueRef barg[3] = { a, b, out };
+                if (!rt_call(be, "suru_bounded_text_at", barg, 3, "")) return 1;
+                temp_set(g, in->dest, out);
+                return 0;
+            }
             LLVMValueRef args[4] = { a, b, src_file_ptr(g), line_const(g, in->line) };
             LLVMValueRef r = rt_call(be, "suru_text_at", args, 4, "tat");
             if (!r) return 1;
