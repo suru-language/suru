@@ -357,7 +357,8 @@ Extra harnesses (also run by CTest):
   updated runtime inventory 0.14; `scripts/test-v0140-baseline.sh`; final
   report `reports/SURU_0.14.0_Final_Development_Report.md`; clean build
   0 warnings, full CTest 47/47 (710.93 s), historical tags v0.1.0-v0.13.0
-  unchanged/preserved. Annotated `v0.14.0` tag requires explicit approval.
+  unchanged/preserved. Annotated `v0.14.0` tag created;
+  `scripts/test-v0140-baseline.sh` green from the tag (47/47, 653.48 s).
 
 ## Conventions
 

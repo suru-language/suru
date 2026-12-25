@@ -1,8 +1,8 @@
 # SURU Language, Compiler and Runtime Specification - Version 0.14
 
-Status: 0.14.0 implementation complete; release tag requires explicit
-approval. Language syntax, type system, module semantics, SIR 1, optimizer
-semantics and public runtime ABI interface 0.5 (84 symbols) are unchanged.
+Status: release 0.14.0. Language syntax, type system, module semantics,
+SIR 1, optimizer semantics and public runtime ABI interface 0.5 (84 symbols)
+are unchanged from 0.13.0.
 
 ## 1. 0.14 delta
 

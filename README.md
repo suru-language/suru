@@ -57,7 +57,7 @@ debug-only lifecycle registry, and adds shared ownership fixtures and stress
 tests without changing language syntax, SIR 1, or the 84-symbol runtime ABI
 (`spec-0.14.md`, `docs/safety/`).
 
-## Status (0.14.0; last release 0.13.0; 0.14 tag pending approval)
+## Status (0.14.0; last release 0.14.0)
 
 | Area | Status |
 |------|--------|
@@ -123,7 +123,7 @@ tests without changing language syntax, SIR 1, or the 84-symbol runtime ABI
 | 0.11.0 release | Released (`v0.11.0`) |
 | 0.12.0 release | Released (`v0.12.0`) |
 | 0.13.0 release | Released (`v0.13.0`; baseline re-run 44/44 green) |
-| 0.14.0 release | Prepared (version/docs/tests; annotated tag pending approval) |
+| 0.14.0 release | Released (`v0.14.0`; baseline script 47/47 green) |
 
 ## Building
 

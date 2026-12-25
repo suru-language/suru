@@ -58,7 +58,8 @@ All notable changes to SURU will be documented in this file.
 - Not claimed: complete memory safety, formal proof, C-free runtime/compiler,
   full Rust-style borrow checking, universal C runtime safety, or cycle
   support. Direct C API cyclic graphs remain outside the supported model.
-- Annotated `v0.14.0` tag requires explicit approval.
+- Annotated tag `v0.14.0` created; `scripts/test-v0140-baseline.sh` green
+  from the tag (47/47 tests, 653.48 s).
 
 ## [0.13.0] - 2026-12-24
 
