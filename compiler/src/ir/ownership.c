@@ -1220,6 +1220,7 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
         }
     }
     reach[entry] = 1;
+    own_map_free(&initial[entry]);
     own_map_copy(&initial[entry], &ins[entry]);
 
     int changed = 1;
@@ -1255,7 +1256,9 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
                     int t = targets[ti];
                     if (t < 0) continue;
                     if (!reach[t]) {
+                        own_map_free(&ins[t]);
                         own_map_copy(&ins[t], &cur);
+                        own_map_free(&initial[t]);
                         own_map_copy(&initial[t], &cur);
                         reach[t] = 1;
                         changed = 1;
