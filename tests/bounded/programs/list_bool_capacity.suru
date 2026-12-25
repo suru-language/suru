@@ -1,0 +1,16 @@
+weave fill
+    vary bs as empty List of Bool
+    invoke append using bs, true
+    invoke append using bs, false
+    invoke append using bs, true
+    invoke append using bs, false
+    invoke append using bs, true
+    invoke append using bs, false
+    invoke append using bs, true
+    invoke append using bs, false
+    show (bs at 7)
+    show invoke length using bs
+    invoke append using bs, true
+    show (bs at 8)
+finish weave
+invoke fill

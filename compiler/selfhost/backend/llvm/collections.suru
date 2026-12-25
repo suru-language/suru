@@ -242,7 +242,8 @@ weave llvm_emit_list_at taking rec as Map of Text to Text
             vary a2 as empty List of Text
             invoke append using a2, a
             invoke append using a2, b
-            hold r as invoke llvm_rt_call using text{i64}, fn, a2
+            hold r0 as invoke llvm_rt_call using text{i64}, fn, a2
+            vary r as r0
             choose
                 when elem is text{Bool}
                     hold t as invoke llvm_new_reg

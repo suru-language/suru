@@ -1,0 +1,5 @@
+weave readg
+    show g
+finish weave
+invoke readg using
+vary g as 5

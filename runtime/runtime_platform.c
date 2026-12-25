@@ -17,6 +17,7 @@ static long long live_allocations = 0;
 static long long alloc_counter = 0;
 static long long alloc_fail_after = -1;
 static int runtime_initialized = 0;
+static int verifier_mode = 0;
 
 void suru_test_alloc_fail_after(long long n) {
     alloc_fail_after = n;
@@ -36,18 +37,30 @@ void runtime_error(const char *file, long long line,
     exit(1);
 }
 
+static void verifier_oom_fail(void) {
+    fflush(stdout);
+    fputs("verification-oom: allocation failed during verification\n", stderr);
+    fflush(stderr);
+    exit(1);
+}
+
 void *checked_alloc(size_t count, size_t size) {
     if (alloc_fail_after >= 0 && alloc_counter >= alloc_fail_after) {
+        if (verifier_mode) verifier_oom_fail();
         runtime_error(NULL, 0, "simulated allocation failure");
     }
     alloc_counter++;
     if (size != 0 && count > SIZE_MAX / size) {
+        if (verifier_mode) verifier_oom_fail();
         runtime_error(NULL, 0, "allocation size overflow");
     }
     size_t total = count * size;
     if (total == 0) total = 1;
     void *p = malloc(total);
-    if (!p) runtime_error(NULL, 0, "out of memory");
+    if (!p) {
+        if (verifier_mode) verifier_oom_fail();
+        runtime_error(NULL, 0, "out of memory");
+    }
     live_allocations++;
     return p;
 }
@@ -62,6 +75,8 @@ void suru_runtime_init(void) {
     runtime_initialized = 1;
     const char *af = getenv("SURU_TEST_ALLOC_FAIL_AFTER");
     if (af && af[0]) suru_test_alloc_fail_after(atoll(af));
+    const char *vm = getenv("SURU_VERIFIER_MODE");
+    verifier_mode = (vm && vm[0]) ? 1 : 0;
 }
 
 void suru_runtime_shutdown(void) {

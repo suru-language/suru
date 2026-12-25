@@ -147,10 +147,67 @@ static int test_list_fixed(void) {
     return failures;
 }
 
+static int test_list_bool(void) {
+    long long storage[8 + 2];
+    long long vals[3] = {1, 0, 1};
+    long long out = 0;
+    CHECK(suru_bounded_list_bool_try_init(storage, 8, vals, 3) == SURU_BND_OK,
+          "bool list init");
+    CHECK(suru_bounded_list_bool_try_len(storage, &out) == SURU_BND_OK && out == 3,
+          "bool list len");
+    CHECK(suru_bounded_list_bool_try_at(storage, 0, &out) == SURU_BND_OK && out == 1,
+          "bool list at true");
+    CHECK(suru_bounded_list_bool_try_at(storage, 1, &out) == SURU_BND_OK && out == 0,
+          "bool list at false");
+    CHECK(suru_bounded_list_bool_try_at(storage, -1, &out) == SURU_BND_ERR_BOUNDS,
+          "bool list negative index");
+    CHECK(suru_bounded_list_bool_try_at(storage, 3, &out) == SURU_BND_ERR_BOUNDS,
+          "bool list index len");
+    CHECK(suru_bounded_list_bool_try_append(storage, 0) == SURU_BND_OK,
+          "bool append false");
+    CHECK(suru_bounded_list_bool_try_append(storage, 2) == SURU_BND_ERR_INVALID_ELEMENT,
+          "bool append rejects non-canonical element");
+    CHECK(suru_bounded_list_bool_try_len(storage, &out) == SURU_BND_OK && out == 4,
+          "failed bool append preserves length");
+    CHECK(suru_bounded_list_bool_try_at(storage, 3, &out) == SURU_BND_OK && out == 0,
+          "failed bool append preserves stored element");
+    CHECK(suru_bounded_list_bool_try_replace(storage, 1, 1) == SURU_BND_OK,
+          "bool replace");
+    CHECK(suru_bounded_list_bool_try_at(storage, 1, &out) == SURU_BND_OK && out == 1,
+          "bool replace value");
+    CHECK(suru_bounded_list_bool_try_replace(storage, 0, 7) == SURU_BND_ERR_INVALID_ELEMENT,
+          "bool replace invalid element");
+    CHECK(suru_bounded_list_bool_try_replace(storage, 7, 1) == SURU_BND_ERR_BOUNDS,
+          "bool replace bounds");
+    CHECK(suru_bounded_list_bool_try_remove(storage, 0) == SURU_BND_OK,
+          "bool remove");
+    CHECK(suru_bounded_list_bool_try_at(storage, 0, &out) == SURU_BND_OK && out == 1,
+          "bool remove shift");
+    CHECK(suru_bounded_list_bool_try_len(storage, &out) == SURU_BND_OK && out == 3,
+          "bool len after remove");
+    while (suru_bounded_list_bool_try_len(storage, &out) == SURU_BND_OK && out < 8)
+        CHECK(suru_bounded_list_bool_try_append(storage, 1) == SURU_BND_OK,
+              "bool fill capacity");
+    CHECK(suru_bounded_list_bool_try_append(storage, 0) == SURU_BND_ERR_CAPACITY_EXHAUSTED,
+          "bool capacity exhaustion");
+    CHECK(suru_bounded_list_bool_try_len(storage, &out) == SURU_BND_OK && out == 8,
+          "bool failed append preserves capacity length");
+    long long badvals[1] = {9};
+    CHECK(suru_bounded_list_bool_try_init(storage, 8, badvals, 1) == SURU_BND_ERR_INVALID_ELEMENT,
+          "bool init rejects invalid element");
+    long long empty_storage[2];
+    CHECK(suru_bounded_list_bool_try_init(empty_storage, 0, NULL, 0) == SURU_BND_OK,
+          "empty bool list init");
+    CHECK(suru_bounded_list_bool_try_append(empty_storage, 1) == SURU_BND_ERR_CAPACITY_EXHAUSTED,
+          "empty bool list capacity");
+    return failures;
+}
+
 int main(void) {
     test_capacity_arithmetic();
     test_regions();
     test_list_fixed();
+    test_list_bool();
     printf("bounded runtime: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

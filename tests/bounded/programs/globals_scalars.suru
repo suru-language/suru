@@ -1,0 +1,15 @@
+hold g as 5
+vary b as true
+vary n as 2
+weave bump
+    set b to false
+    set n to n plus 3
+    show g
+    show b
+    show n
+finish weave
+show g
+show b
+invoke bump using
+show b
+show n

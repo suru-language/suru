@@ -1,0 +1,14 @@
+weave tester
+    vary bs as list{true, false}
+    invoke append using bs, true
+    show invoke length using bs
+    show (bs at 2)
+    invoke replace using bs, 1, true
+    show (bs at 1)
+    invoke remove using bs, 0
+    show (bs at 0)
+    vary es as empty List of Bool
+    invoke append using es, false
+    show (es at 0)
+finish weave
+invoke tester

@@ -1,5 +1,5 @@
 #!/bin/sh
-# SURU 0.15 bounded-memory vertical slice test harness.
+# SURU 0.16 bounded-memory vertical slice test harness.
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -44,7 +44,7 @@ grep -q "collection index out of range" "$TMP/bounds.err"
 set +e
 "$SURU_BIN" build "$PROGS/escape_return.suru" --bounded -o "$TMP/escape" > "$TMP/esc.out" 2>&1
 esc_rc=$?
-SURU_BOUNDED_STACK_LIMIT_BYTES=16 "$SURU_BIN" build "$PROGS/list_slice.suru" --bounded -o "$TMP/stack" > "$TMP/stack.out" 2>&1
+"$SURU_BIN" build "$PROGS/list_slice.suru" --bounded --bounded-stack-limit=16 -o "$TMP/stack" > "$TMP/stack.out" 2>&1
 stack_rc=$?
 "$SURU_BIN" build "$PROGS/unsupported_text.suru" --bounded -o "$TMP/text" > "$TMP/text.out" 2>&1
 text_rc=$?
@@ -126,13 +126,113 @@ while [ "$n" -le 10 ]; do
     n=$((n + 1))
 done
 
-# 9. SURU verifier allocation failure: controlled non-zero failure, no output
-# accepted (runtime_error exits 1; it must not silently verify).
+# 9. SURU verifier allocation failure: structured verification-oom failure,
+# non-zero and no output accepted.
 set +e
-SURU_TEST_ALLOC_FAIL_AFTER=0 "$DRIVER" "$PROGS/list_slice.suru" \
+SURU_VERIFIER_MODE=1 SURU_TEST_ALLOC_FAIL_AFTER=0 "$DRIVER" "$PROGS/list_slice.suru" \
     --emit=llvm --bounded > "$TMP/soom.ll" 2> "$TMP/soom.err"
 soom_rc=$?
 set -e
 [ "$soom_rc" -ne 0 ] && [ "$soom_rc" -lt 128 ] && [ ! -s "$TMP/soom.ll" ]
+grep -q "verification-oom" "$TMP/soom.err"
 
-echo "bounded_programs: slice, capacity, bounds, rejection, allocation audit, SURU backend, verifier OOM OK"
+# 10. 0.16 Bool lists: C and SURU backend success, capacity failure, allocation
+# wrappers and legacy-symbol audits.
+SURU_BOUNDED_WRAP_ALLOC=1 "$SURU_BIN" build "$PROGS/list_bool_slice.suru" \
+    --bounded -o "$TMP/lb_alloc"
+printf '3\ntrue\ntrue\ntrue\nfalse\n' > "$TMP/lb.want"
+"$TMP/lb_alloc" > "$TMP/lb.out" 2> "$TMP/lb.err"
+cmp "$TMP/lb.out" "$TMP/lb.want"
+if nm "$TMP/lb_alloc" | grep -qE 'suru_runtime_|suru_list_|suru_retain$|suru_release$'; then
+    echo "FAIL: legacy runtime symbol in C bounded Bool executable"; exit 1
+fi
+SURU_BOUNDED_WRAP_ALLOC=1 "$SURU_BIN" build "$PROGS/list_bool_capacity.suru" \
+    --bounded -o "$TMP/lb_cap"
+set +e
+"$TMP/lb_cap" > "$TMP/lb_cap.out" 2> "$TMP/lb_cap.err"
+lbcap_rc=$?
+set -e
+[ "$lbcap_rc" -eq 1 ]
+printf 'false\n8\n' > "$TMP/lbcap.want"
+cmp "$TMP/lb_cap.out" "$TMP/lbcap.want"
+grep -q "fixed-capacity collection exhausted" "$TMP/lb_cap.err"
+
+"$DRIVER" "$PROGS/list_bool_slice.suru" --emit=llvm --bounded > "$TMP/slb.ll"
+/usr/lib/llvm-21/bin/opt -passes=verify -disable-output "$TMP/slb.ll"
+/usr/lib/llvm-21/bin/llc -relocation-model=pic -filetype=obj "$TMP/slb.ll" -o "$TMP/slb.o"
+cc "$TMP/slb.o" "$ROOT/build/runtime/libsuru-bounded-runtime.a" -o "$TMP/slb" \
+    -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free \
+    -Wl,-u,__wrap_malloc -Wl,-u,__wrap_calloc -Wl,-u,__wrap_realloc -Wl,-u,__wrap_free
+"$TMP/slb" > "$TMP/slb.out" 2> "$TMP/slb.err"
+cmp "$TMP/slb.out" "$TMP/lb.want"
+if nm "$TMP/slb" | grep -qE 'suru_runtime_|suru_list_bool|suru_list_|suru_retain$|suru_release$'; then
+    echo "FAIL: legacy runtime symbol in SURU bounded Bool executable"; exit 1
+fi
+
+# 11. 0.16 bounded global scalar storage: Int/Bool init, hold/vary, function
+# mutation/access, C/SURU parity, allocation wrappers, legacy-symbol audit.
+SURU_BOUNDED_WRAP_ALLOC=1 "$SURU_BIN" build "$PROGS/globals_scalars.suru" \
+    --bounded -o "$TMP/glob_alloc"
+printf '5\ntrue\n5\nfalse\n5\nfalse\n5\n' > "$TMP/glob.want"
+"$TMP/glob_alloc" > "$TMP/glob.out" 2> "$TMP/glob.err"
+cmp "$TMP/glob.out" "$TMP/glob.want"
+if nm "$TMP/glob_alloc" | grep -qE 'suru_runtime_|suru_global_uninitialized|suru_list_|suru_retain$|suru_release$'; then
+    echo "FAIL: legacy runtime symbol in C bounded global executable"; exit 1
+fi
+"$DRIVER" "$PROGS/globals_scalars.suru" --emit=llvm --bounded > "$TMP/sglob.ll"
+/usr/lib/llvm-21/bin/opt -passes=verify -disable-output "$TMP/sglob.ll"
+/usr/lib/llvm-21/bin/llc -relocation-model=pic -filetype=obj "$TMP/sglob.ll" -o "$TMP/sglob.o"
+cc "$TMP/sglob.o" "$ROOT/build/runtime/libsuru-bounded-runtime.a" -o "$TMP/sglob" \
+    -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free \
+    -Wl,-u,__wrap_malloc -Wl,-u,__wrap_calloc -Wl,-u,__wrap_realloc -Wl,-u,__wrap_free
+"$TMP/sglob" > "$TMP/sglob.out" 2> "$TMP/sglob.err"
+cmp "$TMP/sglob.out" "$TMP/glob.want"
+if nm "$TMP/sglob" | grep -qE 'suru_runtime_|suru_global_uninitialized|suru_list_|suru_retain$|suru_release$'; then
+    echo "FAIL: legacy runtime symbol in SURU bounded global executable"; exit 1
+fi
+
+# 12. C/SURU rejection class parity on escape/unsupported/global ordering/ref
+# globals (C detailed class vs SURU structured diagnostics).
+check_reject_parity() {
+    f="$1"; cls="$2"
+    set +e
+    "$SURU_BIN" build "$f" --bounded -o "$TMP/rej" > "$TMP/rej_c.out" 2> "$TMP/rej_c.err"
+    rc_c=$?
+    "$DRIVER" "$f" --emit=llvm --bounded --diagnostics=structured > "$TMP/rej_s.out" 2> "$TMP/rej_s.err"
+    rc_s=$?
+    set -e
+    [ "$rc_c" -ne 0 ] && grep -q "$cls" "$TMP/rej_c.err"
+    [ "$rc_s" -eq 3 ] && grep -q "verify_failure class=$cls" "$TMP/rej_s.err"
+}
+check_reject_parity "$PROGS/escape_return.suru" "storage-escape"
+check_reject_parity "$PROGS/unsupported_text.suru" "bounded-unsupported"
+check_reject_parity "$PROGS/global_order_bad.suru" "storage-order-violation"
+check_reject_parity "$PROGS/global_ref_unsupported.suru" "bounded-unsupported"
+
+# 13. Stack limit configuration consistency: exact limit accepted both,
+# limit-1 rejected both, invalid values rejected both; no C-only env path.
+"$SURU_BIN" build "$PROGS/list_slice.suru" --bounded --bounded-stack-limit=160 \
+    -o "$TMP/sl160"
+[ "$("$TMP/sl160")" = "$(printf '4\n4\n10\n5\n1')" ]
+"$DRIVER" "$PROGS/list_slice.suru" --emit=llvm --bounded --bounded-stack-limit=160 > "$TMP/sl160.ll"
+/usr/lib/llvm-21/bin/opt -passes=verify -disable-output "$TMP/sl160.ll"
+set +e
+"$SURU_BIN" build "$PROGS/list_slice.suru" --bounded --bounded-stack-limit=159 \
+    -o "$TMP/sl159" > "$TMP/sl159c.out" 2>&1
+rc_sl_c=$?
+"$DRIVER" "$PROGS/list_slice.suru" --emit=llvm --bounded --bounded-stack-limit=159 \
+    --diagnostics=structured > "$TMP/sl159s.out" 2> "$TMP/sl159s.err"
+rc_sl_s=$?
+"$SURU_BIN" build "$PROGS/list_slice.suru" --bounded --bounded-stack-limit=0 \
+    -o "$TMP/sl0" > "$TMP/sl0c.out" 2>&1
+rc_inv_c=$?
+"$DRIVER" "$PROGS/list_slice.suru" --emit=llvm --bounded --bounded-stack-limit=abc \
+    > "$TMP/slbad.out" 2> "$TMP/slbad.err"
+rc_inv_s=$?
+set -e
+[ "$rc_sl_c" -ne 0 ] && grep -q "stack-limit-exceeded" "$TMP/sl159c.out"
+[ "$rc_sl_s" -eq 3 ] && grep -q "verify_failure class=stack-limit-exceeded" "$TMP/sl159s.err"
+[ "$rc_inv_c" -ne 0 ] && grep -q "invalid-stack-limit" "$TMP/sl0c.out"
+[ "$rc_inv_s" -eq 2 ] && grep -q "invalid-stack-limit" "$TMP/slbad.err"
+
+echo "bounded_programs: Int/Bool lists, globals, capacity, bounds, rejection parity, allocation audit, stack limits, verifier OOM OK"

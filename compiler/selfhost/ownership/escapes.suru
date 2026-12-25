@@ -64,7 +64,7 @@ weave bnd_check_entry_globals
                             when seen_call or gi at most last_idx
                                 invoke bnd_fail using text{storage-order-violation}
                         finish choose
-                        hold gty as text{}
+                        vary gty as text{}
                         choose
                             when invoke contains using ir_mod_global_types, base
                                 set gty to invoke get using ir_mod_global_types, base
