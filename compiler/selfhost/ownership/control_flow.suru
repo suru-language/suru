@@ -1,0 +1,44 @@
+note{ SURU 0.14 ownership analysis: CFG fixed point and block execution. }
+
+weave own_collect_origins
+    set own_origin to empty Map of Text to Text
+    repeat each label in own_order
+        hold instrs as invoke blocks_of using own_fn, label
+        repeat each rec in instrs
+            hold op as invoke vfy_op using rec
+            choose
+                when op is text{load} or op is text{global.load}
+                    hold dest as invoke vfy_field using rec, text{dest}
+                    hold slot as invoke vfy_field using rec, text{slot}
+                    choose
+                        when (invoke length using dest) above 0 and (invoke length using slot) above 0
+                            invoke insert using own_origin, dest, slot
+                    finish choose
+            finish choose
+        finish repeat
+    finish repeat
+finish weave
+
+weave own_succ_labels taking blk as Text gives List of Text
+    vary out as empty List of Text
+    hold instrs as invoke blocks_of using own_fn, blk
+    hold n as invoke length using instrs
+    choose
+        when n above 0
+            hold rec as instrs at (n minus 1)
+            hold op as invoke vfy_op using rec
+            choose
+                when op is text{br}
+                    invoke append using out, (invoke vfy_field using rec, text{label})
+                when op is text{br_cond}
+                    invoke append using out, (invoke vfy_field using rec, text{l1})
+                    invoke append using out, (invoke vfy_field using rec, text{l2})
+            finish choose
+    finish choose
+    give out
+finish weave
+
+weave own_compute_loops
+    set own_loop_header to empty Map of Text to Bool
+    return_placeholder
+finish weave

@@ -26,6 +26,25 @@ vary own_origin as empty Map of Text to Text
 vary own_conflict as false
 vary own_join_cls as text{}
 vary own_nblocks as 0
+vary own_contracts as empty Map of Text to Bool
+
+weave own_contract_reset
+    set own_contracts to empty Map of Text to Bool
+finish weave
+
+weave own_contract_borrow taking fn as Text, index as Int
+    hold key as invoke join using fn, text{|}, (invoke text_of using index)
+    invoke insert using own_contracts, key, true
+finish weave
+
+weave own_param_borrowed taking fn as Text, index as Int gives Bool
+    hold key as invoke join using fn, text{|}, (invoke text_of using index)
+    choose
+        when invoke contains using own_contracts, key
+            give invoke get using own_contracts, key
+    finish choose
+    give false
+finish weave
 
 weave own_sreset
     set own_cur to empty Map of Text to Text
