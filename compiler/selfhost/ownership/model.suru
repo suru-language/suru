@@ -1,0 +1,310 @@
+note{ SURU 0.14 compiler ownership analysis: state model and helpers. }
+note{ Internal states mirror compiler/src/ir/ownership.c: absent (not tracked), }
+note{ owned, shared, borrowed, transferred, released, uninitialized, invalid, }
+note{ unknown. Scalar locations are untracked. }
+
+vary own_owned as text{owned}
+vary own_shared as text{shared}
+vary own_borrowed as text{borrowed}
+vary own_transferred as text{transferred}
+vary own_released as text{released}
+vary own_uninit as text{uninitialized}
+vary own_invalid as text{invalid}
+vary own_unknown as text{unknown}
+
+vary own_cur as empty Map of Text to Text
+vary own_fn as text{}
+vary own_blk as text{}
+vary own_is_entry as false
+vary own_stop as false
+vary own_in as empty List of Map of Text to Text
+vary own_reach as empty Map of Text to Bool
+vary own_order as empty List of Text
+vary own_loop_header as empty Map of Text to Bool
+vary own_loop_region as empty Map of Text to Bool
+vary own_origin as empty Map of Text to Text
+vary own_conflict as false
+vary own_join_cls as text{}
+vary own_nblocks as 0
+
+weave own_sreset
+    set own_cur to empty Map of Text to Text
+    set own_fn to text{}
+    set own_blk to text{}
+    set own_is_entry to false
+    set own_stop to false
+    set own_in to empty List of Map of Text to Text
+    set own_reach to empty Map of Text to Bool
+    set own_order to empty List of Text
+    set own_loop_header to empty Map of Text to Bool
+    set own_loop_region to empty Map of Text to Bool
+    set own_origin to empty Map of Text to Text
+    set own_conflict to false
+    set own_join_cls to text{}
+    set own_nblocks to 0
+finish weave
+
+weave own_mget taking m as Map of Text to Text, k as Text gives Text
+    choose
+        when invoke contains using m, k
+            give invoke get using m, k
+    finish choose
+    give text{}
+finish weave
+
+weave own_mset taking m as Map of Text to Text, k as Text, s as Text gives Map of Text to Text
+    vary out as m
+    choose
+        when invoke contains using out, k
+            invoke replace using out, k, s
+        otherwise
+            invoke insert using out, k, s
+    finish choose
+    give out
+finish weave
+
+weave own_maps_equal taking a as Map of Text to Text, b as Map of Text to Text gives Bool
+    choose
+        when (invoke length using a) differs from (invoke length using b)
+            give false
+    finish choose
+    repeat each k in a
+        choose
+            when (invoke contains using b, k) is false
+                give false
+        finish choose
+        choose
+            when (invoke get using a, k) differs from (invoke get using b, k)
+                give false
+        finish choose
+    finish repeat
+    give true
+finish weave
+
+weave own_is_dead taking s as Text gives Bool
+    give s is text{} or s is own_uninit or s is own_released
+finish weave
+
+weave own_join_state taking a as Text, b as Text, loop_region as Bool gives Text
+    set own_conflict to false
+    choose
+        when a is b
+            give a
+    finish choose
+    choose
+        when loop_region and (invoke own_is_dead using a) and (b is own_owned or b is own_shared)
+            give b
+    finish choose
+    choose
+        when loop_region and (invoke own_is_dead using b) and (a is own_owned or a is own_shared)
+            give a
+    finish choose
+    choose
+        when (invoke own_is_dead using a) and (invoke own_is_dead using b)
+            choose
+                when a is own_released or b is own_released
+                    give own_released
+            finish choose
+            choose
+                when a is own_uninit or b is own_uninit
+                    give own_uninit
+            finish choose
+            give text{}
+    finish choose
+    choose
+        when (a is own_owned and b is own_shared) or (a is own_shared and b is own_owned)
+            give own_shared
+    finish choose
+    set own_conflict to true
+    give own_unknown
+finish weave
+
+weave own_join_maps taking a as Map of Text to Text, b as Map of Text to Text, loop_region as Bool gives Map of Text to Text
+    vary out as empty Map of Text to Text
+    repeat each k in a
+        hold sa as invoke own_mget using a, k
+        choose
+            when loop_region and (invoke vfy_is_temp using k)
+                set out to invoke own_mset using out, k, sa
+            otherwise
+                hold sb as invoke own_mget using b, k
+                hold j as invoke own_join_state using sa, sb, loop_region
+                choose
+                    when own_conflict
+                        choose
+                            when loop_region
+                                set own_join_cls to text{loop-ownership-mismatch}
+                            otherwise
+                                set own_join_cls to text{ownership-join-mismatch}
+                        finish choose
+                        give out
+                finish choose
+                choose
+                    when (invoke length using j) above 0
+                        set out to invoke own_mset using out, k, j
+                finish choose
+        finish choose
+    finish repeat
+    repeat each k in b
+        choose
+            when loop_region and (invoke vfy_is_temp using k)
+                note{ skip back-edge temp state }
+            otherwise
+                choose
+                    when (invoke contains using a, k) is false
+                        hold sb2 as invoke own_mget using b, k
+                        hold j2 as invoke own_join_state using text{}, sb2, loop_region
+                        choose
+                            when own_conflict
+                                choose
+                                    when loop_region
+                                        set own_join_cls to text{loop-ownership-mismatch}
+                                    otherwise
+                                        set own_join_cls to text{ownership-join-mismatch}
+                                finish choose
+                                give out
+                        finish choose
+                        choose
+                            when (invoke length using j2) above 0
+                                set out to invoke own_mset using out, k, j2
+                        finish choose
+                finish choose
+        finish choose
+    finish repeat
+    give out
+finish weave
+
+weave own_err taking strict as Bool, cls as Text
+    choose
+        when strict
+            invoke vfy_fail using cls
+    finish choose
+finish weave
+
+weave own_slot_is_global taking slot as Text gives Bool
+    hold n as invoke length using slot
+    vary d as 0 minus 1
+    vary i as 0
+    repeat while i below n
+        choose
+            when (invoke at using slot, i) is text{$}
+                set d to i
+                leave repeat
+        finish choose
+        set i to i plus 1
+    finish repeat
+    choose
+        when d below 0
+            give false
+    finish choose
+    hold tail as invoke type_substring using slot, (d plus 1), (n minus (d plus 1))
+    vary idx as 0 minus 1
+    choose
+        when (invoke length using tail) above 0
+            set idx to invoke text_to_int using tail
+    finish choose
+    choose
+        when idx below 0 or idx at least 1000
+            give false
+    finish choose
+    hold base as invoke type_substring using slot, 0, d
+    give invoke contains using ir_mod_global_types, base
+finish weave
+
+weave own_global_ref taking rec as Map of Text to Text gives Bool
+    hold aty as invoke vfy_field using rec, text{a_type}
+    choose
+        when (invoke length using aty) above 0
+            give invoke type_is_reference using aty
+    finish choose
+    hold slot as invoke vfy_field using rec, text{slot}
+    hold gname as invoke vfy_slot_name using slot
+    vary gty as text{}
+    choose
+        when invoke contains using ir_mod_global_types, gname
+            set gty to invoke get using ir_mod_global_types, gname
+    finish choose
+    choose
+        when (invoke length using gty) above 0
+            give invoke type_is_reference using gty
+    finish choose
+    give false
+finish weave
+
+weave own_dest_is_ref taking rec as Map of Text to Text gives Bool
+    hold dest as invoke vfy_field using rec, text{dest}
+    choose
+        when (invoke length using dest) is 0
+            give false
+    finish choose
+    hold dty as invoke vfy_field using rec, text{dest_type}
+    choose
+        when (invoke length using dty) above 0
+            give invoke type_is_reference using dty
+    finish choose
+    hold op as invoke vfy_op using rec
+    choose
+        when op is text{const.text} or op is text{list.make} or op is text{set.make} or op is text{map.make} or op is text{text.at} or op is text{text.gather} or op is text{text.read} or op is text{text.join} or op is text{text.of} or op is text{text.char_at_byte} or op is text{args.arg} or op is text{set.sorted} or op is text{map.sorted_keys} or op is text{set.union} or op is text{set.intersection} or op is text{set.difference}
+            give true
+        when op is text{call}
+            hold rty as invoke fn_ret_of using (invoke vfy_name using rec)
+            choose
+                when (invoke length using rty) above 0 and (invoke type_is_reference using rty)
+                    give true
+            finish choose
+        when op is text{load} or op is text{global.load}
+            hold slot as invoke vfy_field using rec, text{slot}
+            choose
+                when (invoke length using (invoke own_mget using own_cur, slot)) above 0
+                    give true
+        when op is text{list.at} or op is text{set.at} or op is text{map.get} or op is text{map.key_at}
+            hold aty as invoke vfy_field using rec, text{a_type}
+            choose
+                when (invoke type_is_list using aty)
+                    hold et as invoke type_element using aty
+                    choose
+                        when (invoke length using et) above 0 and (invoke type_is_reference using et)
+                            give true
+                when (invoke type_is_set using aty)
+                    hold et2 as invoke type_element using aty
+                    choose
+                        when (invoke length using et2) above 0 and (invoke type_is_reference using et2)
+                            give true
+                when (invoke type_is_map using aty)
+                    choose
+                        when op is text{map.get}
+                            hold vt as invoke type_value using aty
+                            choose
+                                when (invoke length using vt) above 0 and (invoke type_is_reference using vt)
+                                    give true
+                        otherwise
+                            hold kt as invoke type_key using aty
+                            choose
+                                when (invoke length using kt) above 0 and (invoke type_is_reference using kt)
+                                    give true
+                    finish choose
+            finish choose
+    finish choose
+    give false
+finish weave
+
+weave own_temp_origin taking t as Text gives Text
+    give invoke own_mget using own_origin, t
+finish weave
+
+weave own_live_loaded_from taking slot as Text gives Bool
+    repeat each k in own_cur
+        choose
+            when invoke vfy_is_temp using k
+                hold s as invoke own_mget using own_cur, k
+                choose
+                    when s is own_owned or s is own_shared or s is own_borrowed
+                        choose
+                            when (invoke own_temp_origin using k) is slot
+                                give true
+                        finish choose
+                finish choose
+        finish choose
+    finish repeat
+    give false
+finish weave
