@@ -23,7 +23,7 @@ approval.
 | Sanitizers/leaks/differential | Done | existing `runtime_values` 803 checks, `runtime_differential` 39 checks, sanitized C layers, bootstrap link, leak checks remain green |
 | Documentation | Done | spec/features, safety docs, compiler/runtime docs, updated inventory, ADR, README/CHANGELOG/roadmap/AGENTS; final report 22 sections |
 | Performance measurements | Done | `reports/bench-ownership-0.14.md` + docs; verifier overhead measured; no checks removed for speed |
-| Full regression/baselines | Pending final run | Run full CTest (46 tests) + baselines v0.1–v0.13; tag v0.14.0 only after explicit approval |
+| Full regression/baselines | Done | clean build 0 warnings; full CTest **47/47 passed** (710.93 s), including new `ownership_verify`, `runtime_safety`, `runtime_debug`; historical tags v0.1.0–v0.13.0 unchanged and previous baselines preserved; tag v0.14.0 only after explicit approval |
 
 ## Not claimed
 

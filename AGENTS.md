@@ -355,8 +355,9 @@ Extra harnesses (also run by CTest):
   agreement (CTest `ownership_verify`); runtime null/kind/overflow guards,
   `SURU_RUNTIME_DEBUG` registry, `runtime_safety`/`runtime_debug` tests;
   updated runtime inventory 0.14; `scripts/test-v0140-baseline.sh`; final
-  report `reports/SURU_0.14.0_Final_Development_Report.md`. Annotated
-  `v0.14.0` tag requires explicit approval.
+  report `reports/SURU_0.14.0_Final_Development_Report.md`; clean build
+  0 warnings, full CTest 47/47 (710.93 s), historical tags v0.1.0-v0.13.0
+  unchanged/preserved. Annotated `v0.14.0` tag requires explicit approval.
 
 ## Conventions
 
@@ -370,4 +371,5 @@ Extra harnesses (also run by CTest):
   For 0.10.0, use `docs/language/features-0.10.md`; for 0.11.0, use
   `docs/language/features-0.11.md`; for 0.12.0, use
   `docs/language/features-0.12.md`; for 0.13.0, use
-  `docs/language/features-0.13.md`.
+  `docs/language/features-0.13.md`; for 0.14.0, use
+  `docs/language/features-0.14.md`.
