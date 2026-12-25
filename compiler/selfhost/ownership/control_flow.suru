@@ -221,7 +221,7 @@ weave own_fixpoint
                             set own_cur to own_in at bi
                             invoke own_exec_block using label, false
                             choose
-                                when not (invoke vfy_failed)
+                                when not (invoke vfy_failed) and not own_stop
                                     hold succs as invoke own_succ_labels using label
                                     repeat each s in succs
                                         vary lr as false
