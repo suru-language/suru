@@ -34,17 +34,18 @@ typedef enum {
 } OwnState;
 
 typedef struct {
-    char *name;
-    unsigned char state;
-} OwnEntry;
-
-typedef struct {
-    OwnEntry *items;
+    const char **names;
     int n;
     int cap;
-    int *table; /* entry index + 1, 0 empty, -1 tombstone */
-    int nbuckets;
-    int tombstones;
+    const IrModule *m;
+    int is_entry;
+} OwnSlots;
+
+typedef struct {
+    const OwnSlots *slots;
+    int max_temp;
+    unsigned char *sv;
+    unsigned char *tv;
 } OwnMap;
 
 typedef struct {
@@ -83,166 +84,114 @@ static const char *own_state_name(OwnState s) {
     return "unknown";
 }
 
-static unsigned int own_hash_str(const char *s) {
-    unsigned int h = 2166136261u;
-    while (*s) {
-        h ^= (unsigned char)*s++;
-        h *= 16777619u;
-    }
-    return h;
+static int own_parse_temp(const char *name) {
+    if (!name || name[0] != '%' || name[1] != 't') return -1;
+    char *end = NULL;
+    long t = strtol(name + 2, &end, 10);
+    if (!end || *end != '\0' || t < 0 || t > 100000000L) return -1;
+    return (int)t;
 }
 
-static void own_map_rehash(OwnMap *m, int nbuckets) {
-    int *t = (int *)calloc((size_t)nbuckets, sizeof(int));
-    if (!t) return;
-    for (int i = 0; i < m->n; i++) {
-        unsigned int h = own_hash_str(m->items[i].name) & (unsigned int)(nbuckets - 1);
-        while (t[h] != 0) h = (h + 1) & (unsigned int)(nbuckets - 1);
-        t[h] = i + 1;
-    }
-    free(m->table);
-    m->table = t;
-    m->nbuckets = nbuckets;
-    m->tombstones = 0;
+static void own_slots_init(OwnSlots *s, const IrModule *m, int is_entry) {
+    s->names = NULL;
+    s->n = 0;
+    s->cap = 0;
+    s->m = m;
+    s->is_entry = is_entry;
 }
 
-static void own_map_init(OwnMap *m) {
-    m->items = NULL;
-    m->n = 0;
-    m->cap = 0;
-    m->table = NULL;
-    m->nbuckets = 0;
-    m->tombstones = 0;
+static void own_slots_free(OwnSlots *s) {
+    free(s->names);
+    s->names = NULL;
+    s->n = 0;
+    s->cap = 0;
+}
+
+static void own_slots_add(OwnSlots *s, const char *name) {
+    if (!s || !name || !name[0]) return;
+    for (int i = 0; i < s->n; i++)
+        if (strcmp(s->names[i], name) == 0) return;
+    if (s->n == s->cap) {
+        int ncap = s->cap ? s->cap * 2 : 16;
+        const char **ni = (const char **)realloc(s->names,
+            (size_t)ncap * sizeof(const char *));
+        if (!ni) return;
+        s->names = ni;
+        s->cap = ncap;
+    }
+    s->names[s->n++] = name;
+}
+
+static int own_slots_id(const OwnSlots *s, const char *name) {
+    if (!s || !name) return -1;
+    for (int i = 0; i < s->n; i++)
+        if (strcmp(s->names[i], name) == 0) return i;
+    return -1;
+}
+
+static void own_map_init(OwnMap *m, const OwnSlots *slots, int max_temp) {
+    m->slots = slots;
+    m->max_temp = max_temp;
+    size_t sn = (slots && slots->n > 0) ? (size_t)slots->n : 1;
+    size_t tn = (max_temp >= 0) ? (size_t)max_temp + 1 : 1;
+    m->sv = (unsigned char *)calloc(sn, 1);
+    m->tv = (unsigned char *)calloc(tn, 1);
 }
 
 static void own_map_free(OwnMap *m) {
     if (!m) return;
-    for (int i = 0; i < m->n; i++) free(m->items[i].name);
-    free(m->items);
-    free(m->table);
-    m->items = NULL;
-    m->table = NULL;
-    m->n = 0;
-    m->cap = 0;
-    m->nbuckets = 0;
-    m->tombstones = 0;
-}
-
-static int own_map_find(const OwnMap *m, const char *name) {
-    if (!m || !name || m->n == 0) return -1;
-    if (m->table && m->nbuckets > 0) {
-        unsigned int mask = (unsigned int)(m->nbuckets - 1);
-        unsigned int h = own_hash_str(name) & mask;
-        for (int probe = 0; probe < m->nbuckets; probe++) {
-            int idx = m->table[h];
-            if (idx == 0) return -1;
-            if (idx > 0 && strcmp(m->items[idx - 1].name, name) == 0)
-                return idx - 1;
-            h = (h + 1) & mask;
-        }
-        return -1;
-    }
-    for (int i = 0; i < m->n; i++)
-        if (strcmp(m->items[i].name, name) == 0) return i;
-    return -1;
+    free(m->sv);
+    free(m->tv);
+    m->sv = NULL;
+    m->tv = NULL;
+    m->slots = NULL;
+    m->max_temp = -1;
 }
 
 static OwnState own_map_get(const OwnMap *m, const char *name) {
-    int idx = own_map_find(m, name);
-    return idx >= 0 ? (OwnState)m->items[idx].state : OWN_ABSENT;
+    if (!m || !name || !name[0]) return OWN_ABSENT;
+    if (name[0] == '%') {
+        int t = own_parse_temp(name);
+        if (t < 0 || t > m->max_temp || !m->tv) return OWN_ABSENT;
+        return (OwnState)m->tv[t];
+    }
+    int id = own_slots_id(m->slots, name);
+    if (id < 0 || !m->sv) return OWN_ABSENT;
+    return (OwnState)m->sv[id];
 }
 
 static void own_map_set(OwnMap *m, const char *name, OwnState st) {
     if (!m || !name || !name[0]) return;
-    int idx = own_map_find(m, name);
-    if (idx >= 0) {
-        m->items[idx].state = (unsigned char)st;
+    if (name[0] == '%') {
+        int t = own_parse_temp(name);
+        if (t >= 0 && t <= m->max_temp && m->tv)
+            m->tv[t] = (unsigned char)st;
         return;
     }
-    if (m->n == m->cap) {
-        int ncap = m->cap ? m->cap * 2 : 8;
-        OwnEntry *ni = (OwnEntry *)realloc(m->items, (size_t)ncap * sizeof(OwnEntry));
-        if (!ni) return;
-        m->items = ni;
-        m->cap = ncap;
-    }
-    m->items[m->n].name = own_strdup(name);
-    m->items[m->n].state = (unsigned char)st;
-    m->n++;
-    if (m->nbuckets == 0 || (m->n + m->tombstones + 1) * 10 >= m->nbuckets * 7) {
-        int nb = m->nbuckets ? m->nbuckets : 16;
-        if (m->n * 10 >= nb * 7) nb *= 2;
-        if (nb < 16) nb = 16;
-        own_map_rehash(m, nb);
-    } else {
-        unsigned int mask = (unsigned int)(m->nbuckets - 1);
-        unsigned int h = own_hash_str(name) & mask;
-        int tomb = -1;
-        while (m->table[h] != 0) {
-            if (m->table[h] == -1 && tomb < 0) tomb = (int)h;
-            h = (h + 1) & mask;
-        }
-        if (tomb >= 0) {
-            m->table[tomb] = m->n; /* new entry index + 1 */
-            m->tombstones--;
-        } else {
-            m->table[h] = m->n;
-        }
-    }
+    int id = own_slots_id(m->slots, name);
+    if (id >= 0 && m->sv) m->sv[id] = (unsigned char)st;
 }
 
 static void own_map_del(OwnMap *m, const char *name) {
-    int idx = own_map_find(m, name);
-    if (idx < 0) return;
-    int old_n = m->n;
-    unsigned int mask = m->nbuckets ? (unsigned int)(m->nbuckets - 1) : 0;
-    if (m->table && m->nbuckets > 0) {
-        unsigned int h = own_hash_str(name) & mask;
-        for (int probe = 0; probe < m->nbuckets; probe++) {
-            if (m->table[h] == idx + 1) {
-                m->table[h] = -1;
-                m->tombstones++;
-                break;
-            }
-            if (m->table[h] == 0) break;
-            h = (h + 1) & mask;
-        }
-    }
-    free(m->items[idx].name);
-    if (idx != m->n - 1) {
-        m->items[idx] = m->items[m->n - 1];
-        if (m->table && m->nbuckets > 0) {
-            unsigned int h2 = own_hash_str(m->items[idx].name) & mask;
-            for (int probe = 0; probe < m->nbuckets; probe++) {
-                if (m->table[h2] == old_n) {
-                    m->table[h2] = idx + 1;
-                    break;
-                }
-                if (m->table[h2] == 0) break;
-                h2 = (h2 + 1) & mask;
-            }
-        }
-    }
-    m->n--;
-    if (m->table && m->nbuckets > 16 &&
-        (m->n + m->tombstones + 1) * 10 < m->nbuckets * 5 &&
-        m->tombstones * 2 > m->n)
-        own_map_rehash(m, m->nbuckets / 2);
+    own_map_set(m, name, OWN_ABSENT);
 }
 
 static void own_map_copy(OwnMap *dst, const OwnMap *src) {
-    own_map_init(dst);
-    if (!src) return;
-    for (int i = 0; i < src->n; i++)
-        own_map_set(dst, src->items[i].name, (OwnState)src->items[i].state);
+    if (!src) { own_map_init(dst, NULL, -1); return; }
+    own_map_init(dst, src->slots, src->max_temp);
+    if (src->sv && dst->sv && src->slots)
+        memcpy(dst->sv, src->sv, (size_t)src->slots->n);
+    if (src->tv && dst->tv && src->max_temp >= 0)
+        memcpy(dst->tv, src->tv, (size_t)src->max_temp + 1);
 }
 
 static int own_map_equal(const OwnMap *a, const OwnMap *b) {
-    if (a->n != b->n) return 0;
-    for (int i = 0; i < a->n; i++) {
-        if (own_map_get(b, a->items[i].name) != (OwnState)a->items[i].state)
-            return 0;
-    }
+    if (!a || !b) return 0;
+    if (a->slots != b->slots || a->max_temp != b->max_temp) return 0;
+    if (a->slots && a->slots->n > 0 &&
+        memcmp(a->sv, b->sv, (size_t)a->slots->n) != 0) return 0;
+    if (a->max_temp >= 0 &&
+        memcmp(a->tv, b->tv, (size_t)a->max_temp + 1) != 0) return 0;
     return 1;
 }
 
