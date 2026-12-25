@@ -195,7 +195,8 @@ static int link_module(const IrModule *ir, const char *label,
     const char *wrap = getenv("SURU_BOUNDED_WRAP_ALLOC");
     if (ir->bounded_mode && wrap && wrap[0]) {
         snprintf(cmd, sizeof(cmd),
-            "cc \"%s\" \"%s\" -o \"%s\" -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free",
+            "cc \"%s\" \"%s\" -o \"%s\" -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free "
+            "-Wl,-u,__wrap_malloc -Wl,-u,__wrap_calloc -Wl,-u,__wrap_realloc -Wl,-u,__wrap_free",
             obj_path, rt, out_exe);
     } else {
         snprintf(cmd, sizeof(cmd), "cc \"%s\" \"%s\" -o \"%s\"",
