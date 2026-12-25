@@ -591,13 +591,28 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                     break;
                 }
                 SuruType gty = m->globals[gi].type;
-                if (gty != TYPE_INT && gty != TYPE_BOOL) {
+                if (gty != TYPE_INT && gty != TYPE_BOOL && gty != TYPE_TEXT) {
                     ok = bnd_fail(ctx, "bounded-unsupported",
-                        "function '%s' line %d: only Int/Bool bounded globals are supported",
+                        "function '%s' line %d: only Int/Bool/immutable literal Text bounded globals are supported",
+                        fn->name, in->line);
+                    break;
+                }
+                if (gty == TYPE_TEXT && m->globals[gi].mutable_) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: mutable Text globals are not supported in bounded mode",
                         fn->name, in->line);
                     break;
                 }
                 if (in->op == IR_GLOBAL_INIT) {
+                    if (gty == TYPE_TEXT) {
+                        const IrInstr *idef = bnd_find_temp_def(fn, in->a_temp);
+                        if (!idef || idef->op != IR_CONST_TEXT) {
+                            ok = bnd_fail(ctx, "storage-escape",
+                                "function '%s' line %d: immutable Text global must be initialized from a static literal",
+                                fn->name, in->line);
+                            break;
+                        }
+                    }
                     if (in->a_type != gty ||
                         !bnd_check_no_bounded_operands(&b, in, ctx, 0)) {
                         ok = bnd_fail(ctx, "invalid-global-init",
@@ -613,6 +628,8 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                             fn->name, in->line);
                         break;
                     }
+                    if (gty == TYPE_TEXT)
+                        bnd_text_temp_set(&b, in->dest, BND_TX_STATIC);
                 } else {
                     if (!m->globals[gi].mutable_) {
                         ok = bnd_fail(ctx, "invalid-global-store",
@@ -778,10 +795,35 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 }
                 continue;
             }
+            if (in->op == IR_BINOP) {
+                if (in->a_type == TYPE_TEXT ||
+                    suru_type_kind(in->a_type) == SURU_TYPE_TEXT) {
+                    if (in->binop != OP_IS && in->binop != OP_DIFFERS_FROM) {
+                        ok = bnd_fail(ctx, "bounded-unsupported",
+                            "function '%s' line %d: unsupported bounded Text binop",
+                            fn->name, in->line);
+                        break;
+                    }
+                    if (bnd_text_temp_kind(&b, in->a_temp) == BND_TX_NONE ||
+                        bnd_text_temp_kind(&b, in->b_temp) == BND_TX_NONE) {
+                        ok = bnd_fail(ctx, "unknown-storage",
+                            "function '%s' line %d: Text equality with unknown provenance",
+                            fn->name, in->line);
+                        break;
+                    }
+                    continue;
+                }
+                ok = bnd_check_no_bounded_operands(&b, in, ctx, 0);
+                continue;
+            }
             if (in->op == IR_RET) {
-                if (suru_type_is_reference(fn->ret_type)) {
+                if (suru_type_is_reference(fn->ret_type) ||
+                    (in->a_temp >= 0 &&
+                     bnd_text_temp_kind(&b, in->a_temp) != BND_TX_NONE) ||
+                    in->a_type == TYPE_TEXT ||
+                    suru_type_kind(in->a_type) == SURU_TYPE_TEXT) {
                     ok = bnd_fail(ctx, "storage-escape",
-                        "function '%s' line %d: returning reference/stack storage is forbidden",
+                        "function '%s' line %d: returning Text/reference storage is forbidden",
                         fn->name, in->line);
                     break;
                 }
@@ -789,7 +831,7 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 continue;
             }
             if (in->op == IR_CONST_I64 || in->op == IR_CONST_BOOL ||
-                in->op == IR_BINOP || in->op == IR_UNOP ||
+                in->op == IR_UNOP ||
                 in->op == IR_BR || in->op == IR_BR_COND ||
                 in->op == IR_UNREACHABLE) {
                 ok = bnd_check_no_bounded_operands(&b, in, ctx, 0);
@@ -833,10 +875,17 @@ int ir_bounded_verify(const IrModule *m, char **class_out, char **err_out) {
         }
         for (int gi = 0; gi < m->n_globals; gi++) {
             SuruType gty = m->globals[gi].type;
-            if (gty != TYPE_INT && gty != TYPE_BOOL) {
+            if (gty != TYPE_INT && gty != TYPE_BOOL && gty != TYPE_TEXT) {
                 free(inited);
                 bnd_fail(&ctx, "bounded-unsupported",
-                    "global '%s': only Int/Bool bounded globals are supported",
+                    "global '%s': only Int/Bool/immutable literal Text bounded globals are supported",
+                    m->globals[gi].name ? m->globals[gi].name : "?");
+                goto failed;
+            }
+            if (gty == TYPE_TEXT && m->globals[gi].mutable_) {
+                free(inited);
+                bnd_fail(&ctx, "bounded-unsupported",
+                    "global '%s': mutable bounded Text globals are not supported",
                     m->globals[gi].name ? m->globals[gi].name : "?");
                 goto failed;
             }
