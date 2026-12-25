@@ -171,9 +171,14 @@ static int own_is_global_slot(const IrModule *m, const char *name) {
     for (int i = 0; i < m->n_globals; i++) {
         const IrGlobal *g = &m->globals[i];
         if (g->slot && strcmp(g->slot, name) == 0) return 1;
+        if (g->slot) continue; /* exact runtime slot table available */
         if (g->name) {
             const char *dollar = strchr(name, '$');
-            size_t len = dollar ? (size_t)(dollar - name) : strlen(name);
+            if (!dollar) continue;
+            char *end = NULL;
+            unsigned long idx = strtoul(dollar + 1, &end, 10);
+            if (!end || *end != '\0' || idx >= 1000) continue;
+            size_t len = (size_t)(dollar - name);
             if (len == strlen(g->name) && strncmp(name, g->name, len) == 0)
                 return 1;
         }
@@ -186,9 +191,14 @@ static SuruType own_global_type(const IrModule *m, const char *name) {
     for (int i = 0; i < m->n_globals; i++) {
         const IrGlobal *g = &m->globals[i];
         if (g->slot && strcmp(g->slot, name) == 0) return g->type;
+        if (g->slot) continue;
         if (g->name) {
             const char *dollar = strchr(name, '$');
-            size_t len = dollar ? (size_t)(dollar - name) : strlen(name);
+            if (!dollar) continue;
+            char *end = NULL;
+            unsigned long idx = strtoul(dollar + 1, &end, 10);
+            if (!end || *end != '\0' || idx >= 1000) continue;
+            size_t len = (size_t)(dollar - name);
             if (len == strlen(g->name) && strncmp(name, g->name, len) == 0)
                 return g->type;
         }
@@ -209,6 +219,41 @@ static SuruType own_callee_ret(const IrModule *m, const char *callee) {
             return m->functions[i].ret_type;
     }
     return TYPE_NONE;
+}
+
+static const IrInstr *own_find_temp_def(const IrFunction *fn, int temp) {
+    if (!fn || temp < 0) return NULL;
+    for (int b = 0; b < fn->n_blocks; b++) {
+        const IrBlock *blk = &fn->blocks[b];
+        for (int k = 0; k < blk->n_instrs; k++) {
+            if (blk->instrs[k].dest == temp && blk->instrs[k].dest >= 0)
+                return &blk->instrs[k];
+        }
+    }
+    return NULL;
+}
+
+static const char *own_temp_origin_slot(const IrFunction *fn, int temp) {
+    const IrInstr *d = own_find_temp_def(fn, temp);
+    if (!d) return NULL;
+    if (d->op == IR_LOAD || d->op == IR_GLOBAL_LOAD) return d->target;
+    return NULL;
+}
+
+static int own_live_loaded_from(const OwnMap *st, const IrFunction *fn,
+                                const char *slot) {
+    for (int i = 0; i < st->n; i++) {
+        const char *name = st->items[i].name;
+        if (name[0] != '%') continue;
+        OwnState s = (OwnState)st->items[i].state;
+        if (s != OWN_OWNED && s != OWN_SHARED && s != OWN_BORROWED) continue;
+        char *end = NULL;
+        long t = strtol(name + 1, &end, 10);
+        if (!end || *end != '\0' || t < 0) continue;
+        const char *origin = own_temp_origin_slot(fn, (int)t);
+        if (origin && strcmp(origin, slot) == 0) return 1;
+    }
+    return 0;
 }
 
 static int own_dest_is_ref(const IrModule *m, const IrInstr *in,
@@ -457,7 +502,14 @@ static int own_process_instr(const IrModule *m, const IrFunction *fn,
             if (!own_consume_temp(st, in->a_temp, OWN_TRANSFERRED, strict, ctx,
                                   fname, blabel, in->line, "stored value"))
                 return 0;
-            own_map_set(st, slot, src);
+            const char *origin = own_temp_origin_slot(fn, in->a_temp);
+            if (origin && strcmp(origin, slot) != 0) {
+                OwnState os = own_map_get(st, origin);
+                if (os != OWN_ABSENT) own_map_set(st, origin, OWN_SHARED);
+                own_map_set(st, slot, OWN_SHARED);
+            } else {
+                own_map_set(st, slot, src);
+            }
             return 1;
         }
 
@@ -514,11 +566,18 @@ static int own_process_instr(const IrModule *m, const IrFunction *fn,
             own_temp_name(in->a_temp, sname);
             OwnState src = own_map_get(st, sname);
             if (src != OWN_ABSENT) {
-                if (!own_consume_temp(st, in->a_temp, OWN_TRANSFERRED,
-                                      strict, ctx, fname, blabel, in->line,
-                                      "global initializer"))
-                    return 0;
-                own_map_set(st, slot, src == OWN_SHARED ? OWN_SHARED : OWN_OWNED);
+                    if (!own_consume_temp(st, in->a_temp, OWN_TRANSFERRED,
+                                          strict, ctx, fname, blabel, in->line,
+                                          "global initializer"))
+                        return 0;
+                    const char *origin = own_temp_origin_slot(fn, in->a_temp);
+                    if (origin && strcmp(origin, slot) != 0) {
+                        OwnState os = own_map_get(st, origin);
+                        if (os != OWN_ABSENT) own_map_set(st, origin, OWN_SHARED);
+                        own_map_set(st, slot, OWN_SHARED);
+                    } else {
+                        own_map_set(st, slot, src == OWN_SHARED ? OWN_SHARED : OWN_OWNED);
+                    }
             } else {
                 /* Immediate literal initializer: backend creates a temporary
                  * initializer; ownership is consumed by global.init. */
@@ -567,7 +626,14 @@ static int own_process_instr(const IrModule *m, const IrFunction *fn,
                                           strict, ctx, fname, blabel, in->line,
                                           "global value"))
                         return 0;
-                    own_map_set(st, slot, src == OWN_SHARED ? OWN_SHARED : OWN_OWNED);
+                    const char *origin = own_temp_origin_slot(fn, in->a_temp);
+                    if (origin && strcmp(origin, slot) != 0) {
+                        OwnState os = own_map_get(st, origin);
+                        if (os != OWN_ABSENT) own_map_set(st, origin, OWN_SHARED);
+                        own_map_set(st, slot, OWN_SHARED);
+                    } else {
+                        own_map_set(st, slot, src == OWN_SHARED ? OWN_SHARED : OWN_OWNED);
+                    }
                 } else {
                     own_map_set(st, slot, OWN_OWNED);
                 }
@@ -647,6 +713,8 @@ static int own_process_instr(const IrModule *m, const IrFunction *fn,
                 s = OWN_OWNED;
                 own_map_set(st, slot, s);
             }
+            if (s == OWN_OWNED && own_live_loaded_from(st, fn, slot))
+                s = OWN_SHARED;
             if (s != OWN_OWNED) {
                 const char *cls = s == OWN_ABSENT ? "use-of-uninitialized"
                                 : s == OWN_SHARED ? "mutation-of-shared"
