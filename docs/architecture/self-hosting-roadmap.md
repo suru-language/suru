@@ -137,6 +137,21 @@ component on shared fixtures.
   RSS 67,372 -> 57,500 KB, fixed-input `.ll` byte-identical
   (`docs/compiler/llvm-backend-performance-0.13.md`).
 
+## 0.14 memory-safety foundation
+
+- Formal memory-safety specification, ownership/borrow/lifetime model,
+  invariants, unsafe-boundary audit and hybrid ADR added; RC+COW public ABI
+  unchanged.
+- SURU-written ownership verifier (`compiler/selfhost/ownership/`) and C
+  parity verifier (`compiler/src/ir/ownership.c`) integrated before/after
+  optimization; 10 invalid SIR ownership fixtures rejected with canonical
+  classes, 2 valid fixtures and 54-program corpus accepted; C/SURU fixture
+  agreement harness.
+- Runtime null/kind checks, growth/alloc overflow guards, collection-kind
+  mutation check and `SURU_RUNTIME_DEBUG` live-object registry; runtime
+  safety/debug stress tests added. Borrowed checking is compiler-internal
+  contract-overlay foundation; no source borrow syntax, SIR 1 or ABI change.
+
 ## Next step
 
 Stages 1-10 are complete at prototype/implementation level: the compiler source
@@ -144,9 +159,11 @@ is processed by the SURU front/middle end to SIR, the SURU-written LLVM backend
 turns SIR into LLVM IR, and a compiler built through that backend reproduces
 its own `.ll` and reference SIR. 0.13 extends the SURU-written runtime subset
 (Text `at`, Int/Bool sorted set views), documents exact structural equality and
-deferred runtime operations, and reduces Text allocation overhead. Remaining
-dependencies are the C bootstrap compiler (trust anchor), the C reference
-backend, LLVM 21 tools, the host linker, and the C runtime core/platform
-(including deferred/non-migrated runtime functions). A fully C-free compiler or
-runtime is future work; performance parity with the C backend is still deferred.
+deferred runtime operations, and reduces Text allocation overhead. 0.14 adds
+the formal memory-safety model and ownership-verification foundations.
+Remaining dependencies are the C bootstrap compiler (trust anchor), the C
+reference backend, LLVM 21 tools, the host linker, and the C runtime
+core/platform (including deferred/non-migrated runtime functions). A fully
+C-free compiler or runtime is future work; performance parity with the C
+backend is still deferred.
 
