@@ -1,0 +1,23 @@
+sir 1
+source tests/ownership/invalid/loop_mismatch.sir
+fn _suru_entry Nothing
+block entry
+i op=const.text dest=%t0 dest_type=Text imm=a
+i op=store a=%t0 a_type=Text slot=x$1000
+i op=const.bool dest=%t1 dest_type=Bool imm=true
+i op=br label=header
+block header
+i op=br_cond a=%t1 a_type=Bool l1=body l2=exit
+block body
+i op=br_cond a=%t1 a_type=Bool l1=do_rel l2=skip_rel
+block do_rel
+i op=collection.release slot=x$1000 ty=Text
+i op=br label=header
+block skip_rel
+i op=br label=header
+block exit
+i op=load dest=%t2 dest_type=Text a_type=Text slot=x$1000
+i op=show a=%t2 a_type=Text
+i op=collection.release slot=x$1000 ty=Text
+i op=ret
+end
