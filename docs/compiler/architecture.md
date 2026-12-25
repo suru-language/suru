@@ -70,6 +70,17 @@ native executable (Linux x86-64)
 - `repeat each` iterates List elements, Map keys, and Set elements from a
   retained snapshot.
 
+## 0.16 additions
+
+- Bounded verifier extended for List of Bool and static Int/Bool globals with
+  element/type/init-order/immutability/escape checks in C `bounded.c` and SURU
+  `storage/lifetimes/regions/escapes`; unified CLI stack limit
+  (`--bounded-stack-limit`), structured SURU diagnostics and
+  `verification-oom` mode; C/SURU rejection class parity tests.
+- C and SURU LLVM backends lower bounded Bool lists and direct static scalar
+  globals with no legacy runtime/global-guard calls; legacy LLVM output
+  unchanged.
+
 ## 0.15 additions
 
 - Bounded mode side metadata (`IrModule.bounded_mode`, SURU snapshot globals)

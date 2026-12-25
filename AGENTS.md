@@ -372,6 +372,18 @@ Extra harnesses (also run by CTest):
   warnings, full CTest 49/49 (656.48 s); legacy 0.14 runtime preserved as
   compatibility. Annotated `v0.15.0` tag created;
   `scripts/test-v0150-baseline.sh` green from the tag (49/49, 933.96 s).
+- v0.16.0 bounded expansion: done. Bounded fixed-capacity List of Bool
+  (canonical 0/1 i64 storage, invalid-element error, shared validation
+  helpers, C/SURU backend lowering); bounded static Int/Bool globals
+  (deterministic entry declaration-order init, direct LLVM globals, hold
+  immutable/vary mutable, no legacy guards); unified
+  `--bounded-stack-limit=<1..1GiB>` CLI/default 1MiB C+SURU; expanded
+  provenance/lifetime/escape checks and class parity for bool/globals;
+  structured SURU diagnostics option preserving default `verify_failure`;
+  SURU `SURU_VERIFIER_MODE=1` structured verification-oom; extended
+  allocation-wrapper/nm audits and programs/tests; 0.16 docs/inventory/
+  benchmark/report and `scripts/test-v0160-baseline.sh`. Annotated `v0.16.0`
+  tag requires explicit approval.
 
 ## Conventions
 
@@ -387,4 +399,5 @@ Extra harnesses (also run by CTest):
   `docs/language/features-0.12.md`; for 0.13.0, use
   `docs/language/features-0.13.md`; for 0.14.0, use
   `docs/language/features-0.14.md`; for 0.15.0, use
-  `docs/language/features-0.15.md`.
+  `docs/language/features-0.15.md`; for 0.16.0, use
+  `docs/language/features-0.16.md`.

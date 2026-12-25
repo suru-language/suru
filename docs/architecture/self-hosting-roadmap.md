@@ -164,6 +164,17 @@ component on shared fixtures.
   Text/Map/Set/nested/regions source, full lifetime fixtures and SIR 2 are
   deferred/documented.
 
+## 0.16 bounded expansion
+
+- Bounded fixed-capacity List of Bool (canonical 0/1 i64 storage, invalid
+  element validation, C/SURU backend parity) and bounded static Int/Bool
+  globals (deterministic entry declaration-order init, direct LLVM storage,
+  hold/vary rules); unified CLI stack-limit configuration; expanded
+  provenance/lifetime/escape/global checks and C/SURU class parity with
+  structured SURU diagnostics/OOM; extended allocation-wrapper/nm audits.
+  Bounded Text/Map/Set/nested/regions source, full region side fixtures and
+  SIR 2 remain deferred.
+
 ## Next step
 
 Stages 1-10 are complete at prototype/implementation level: the compiler source
