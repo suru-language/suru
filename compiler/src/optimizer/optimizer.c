@@ -609,7 +609,6 @@ int optimizer_run(IrModule *m, int level, char **err_out) {
         for (int f = 0; f < m->n_functions; f++) {
             optimize_fn(&m->functions[f], level);
         }
-        if (getenv("SURU_DUMP_OPT")) ir_dump(m);
     }
     return 1;
 }

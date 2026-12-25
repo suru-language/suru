@@ -1072,7 +1072,6 @@ int ir_ownership_verify_with_contracts(const IrModule *m,
                                        char **class_out, char **err_out) {
     if (class_out) *class_out = NULL;
     if (err_out) *err_out = NULL;
-    if (getenv("SURU_SKIP_OWNERSHIP")) return 1;
     OwnCtx ctx;
     ctx.cls = NULL;
     ctx.msg = NULL;
