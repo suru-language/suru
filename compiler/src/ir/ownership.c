@@ -15,11 +15,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
-
-static double own_now_ms(void) {
-    return (double)clock() * 1000.0 / (double)CLOCKS_PER_SEC;
-}
 
 typedef enum {
     OWN_ABSENT = 0,
@@ -66,6 +61,8 @@ static char *own_strdup(const char *s) {
     if (r) memcpy(r, s, n);
     return r;
 }
+
+static int own_is_global_slot(const IrModule *m, const char *name);
 
 typedef struct {
     const IrOwnershipContract *items;
@@ -507,6 +504,7 @@ static int own_consume_operands(OwnMap *st, const IrInstr *in, int strict,
 static int own_check_cleanup(const IrModule *m, const IrFunction *fn,
                              const OwnMap *st, int is_entry, int strict,
                              OwnCtx *ctx, const char *blk, int line) {
+    (void)m;
     if (st->slots) {
         for (int i = 0; i < st->slots->n; i++) {
             const char *name = st->slots->names[i];
@@ -1095,7 +1093,6 @@ static void own_collect_slots(OwnSlots *slots, const IrFunction *fn) {
 
 static int own_analyze_function(const IrModule *m, const IrFunction *fn,
                                 const OwnContracts *ctr, OwnCtx *ctx) {
-    double own_t0 = own_now_ms();
     int nb = fn->n_blocks;
     if (nb <= 0) return 1;
     OwnMap *ins = (OwnMap *)calloc((size_t)nb, sizeof(OwnMap));
@@ -1315,12 +1312,6 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
     free(ins);
     free(initial);
     own_slots_free(&slots);
-    if (getenv("SURU_OWN_TIMING")) {
-        long long ni = 0;
-        for (int i = 0; i < nb; i++) ni += fn->blocks[i].n_instrs;
-        fprintf(stderr, "own %s fn=%s blocks=%d instrs=%lld iters=%d ms=%.2f\n",
-                "ok", fn->name, nb, ni, iters, own_now_ms() - own_t0);
-    }
     return 1;
 
 fail:

@@ -24,6 +24,8 @@ vary own_order as empty List of Text
 vary own_loop_header as empty Map of Text to Bool
 vary own_loop_region as empty Map of Text to Bool
 vary own_origin as empty Map of Text to Text
+vary own_last_use as empty Map of Text to Int
+vary own_stride as 100000
 vary own_conflict as false
 vary own_join_cls as text{}
 vary own_nblocks as 0
@@ -65,6 +67,7 @@ weave own_sreset
     set own_loop_header to empty Map of Text to Bool
     set own_loop_region to empty Map of Text to Bool
     set own_origin to empty Map of Text to Text
+    set own_last_use to empty Map of Text to Int
     set own_conflict to false
     set own_join_cls to text{}
     set own_nblocks to 0
