@@ -1,6 +1,7 @@
 /* SURU 0.15 bounded-memory platform boundary: process/output and allocation
  * guard. Allocation-free: raw POSIX write/_exit only; no stdio. */
 #include "bounded_runtime.h"
+#include "bounded_text.h"
 
 #include <errno.h>
 #include <stddef.h>
@@ -36,6 +37,16 @@ static const char *bnd_err_text(int code) {
             return "bounded runtime: unsupported bounded operation\n";
         case SURU_BND_ERR_INVALID_ELEMENT:
             return "bounded runtime: invalid collection element\n";
+        case SURU_BND_ERR_TEXT_INDEX:
+            return "bounded runtime: text index out of range\n";
+        case SURU_BND_ERR_TEXT_BUFFER_EXHAUSTED:
+            return "bounded runtime: text buffer exhausted\n";
+        case SURU_BND_ERR_INVALID_UTF8:
+            return "bounded runtime: invalid UTF-8 text\n";
+        case SURU_BND_ERR_INVALID_TEXT:
+            return "bounded runtime: invalid text value\n";
+        case SURU_BND_ERR_TEXT_CAPACITY_OVERFLOW:
+            return "bounded runtime: text capacity calculation overflow\n";
         default:
             return "bounded runtime: error\n";
     }
@@ -91,6 +102,14 @@ void suru_bounded_show_int(long long value) {
 void suru_bounded_show_bool(int value) {
     if (value) bnd_write_fd(1, "true\n", 5);
     else bnd_write_fd(1, "false\n", 6);
+}
+
+void suru_bounded_show_text(const SuruBoundedText *t) {
+    int st = suru_bounded_text_try_validate(t);
+    if (st != SURU_BND_OK) suru_bounded_fail(st);
+    if (t->byte_len > 0)
+        bnd_write_fd(1, (const char *)t->bytes, (size_t)t->byte_len);
+    bnd_write_fd(1, "\n", 1);
 }
 
 /* Allocation guard: begin/end counters plus wrappers used when linking with

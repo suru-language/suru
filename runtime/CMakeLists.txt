@@ -23,6 +23,7 @@ endif()
 # archive instead of the legacy runtime archive.
 add_library(suru-bounded-runtime STATIC
     bounded/bounded_runtime.c
+    bounded/bounded_text.c
     platform/process_boundary.c
     platform/allocation_boundary.c
     platform/alloc_wrap.c
