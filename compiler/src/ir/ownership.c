@@ -840,24 +840,29 @@ static int own_join_state(OwnState a, OwnState b, int allow_absent_owned,
 
 static int own_join_maps(const IrFunction *fn, OwnMap *dst, const OwnMap *src,
                          const char *target_label, const char *source_label,
-                         int loop_header, OwnCtx *ctx, int *changed) {
+                         int loop_region, const OwnMap *initial,
+                         OwnCtx *ctx, int *changed) {
     OwnMap merged;
     own_map_init(&merged);
     for (int i = 0; i < dst->n; i++) {
         const char *name = dst->items[i].name;
         OwnState ds = (OwnState)dst->items[i].state;
-        if (loop_header && name[0] == '%') {
+        if (loop_region && name[0] == '%') {
             /* SSA temporaries defined inside the loop are redefined on each
              * iteration; their back-edge state does not reach the header. */
             own_map_set(&merged, name, ds);
             continue;
         }
         OwnState ss = own_map_get(src, name);
+        OwnState init_st = initial ? own_map_get(initial, name) : OWN_ABSENT;
+        int allow_dead_live = loop_region &&
+            (init_st == OWN_ABSENT || init_st == OWN_UNINITIALIZED ||
+             init_st == OWN_RELEASED);
         OwnState joined;
-        if (!own_join_state(ds, ss, loop_header, &joined)) {
+        if (!own_join_state(ds, ss, allow_dead_live, &joined)) {
             own_map_free(&merged);
             return own_fail(ctx,
-                loop_header ? "loop-ownership-mismatch" : "ownership-join-mismatch",
+                loop_region ? "loop-ownership-mismatch" : "ownership-join-mismatch",
                 "function '%s' join at '%s' from '%s': incompatible state for '%s' (%s vs %s)",
                 fn->name, target_label, source_label, name,
                 own_state_name(ds), own_state_name(ss));
@@ -866,14 +871,18 @@ static int own_join_maps(const IrFunction *fn, OwnMap *dst, const OwnMap *src,
     }
     for (int i = 0; i < src->n; i++) {
         const char *name = src->items[i].name;
-        if (loop_header && name[0] == '%') continue;
+        if (loop_region && name[0] == '%') continue;
         if (own_map_get(dst, name) != OWN_ABSENT) continue;
         OwnState ss = (OwnState)src->items[i].state;
+        OwnState init_st = initial ? own_map_get(initial, name) : OWN_ABSENT;
+        int allow_dead_live = loop_region &&
+            (init_st == OWN_ABSENT || init_st == OWN_UNINITIALIZED ||
+             init_st == OWN_RELEASED);
         OwnState joined;
-        if (!own_join_state(OWN_ABSENT, ss, loop_header, &joined)) {
+        if (!own_join_state(OWN_ABSENT, ss, allow_dead_live, &joined)) {
             own_map_free(&merged);
             return own_fail(ctx,
-                loop_header ? "loop-ownership-mismatch" : "ownership-join-mismatch",
+                loop_region ? "loop-ownership-mismatch" : "ownership-join-mismatch",
                 "function '%s' join at '%s' from '%s': '%s' has state %s on one path only",
                 fn->name, target_label, source_label, name,
                 own_state_name(ss));
