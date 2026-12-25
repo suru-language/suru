@@ -360,7 +360,7 @@ weave own_process_instr taking rec as Map of Text to Text, strict as Bool
             invoke own_consume_operands using rec, strict
             hold dest3 as invoke vfy_field using rec, text{dest}
             hold cname as invoke vfy_name using rec
-            vary crty as invoke fn_ret_of using cname
+            vary crty as invoke own_fn_ret_of using cname
             choose
                 when (invoke length using dest3) above 0
                     choose

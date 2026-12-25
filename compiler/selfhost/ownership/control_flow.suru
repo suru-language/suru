@@ -40,5 +40,244 @@ finish weave
 
 weave own_compute_loops
     set own_loop_header to empty Map of Text to Bool
-    return_placeholder
+    set own_loop_region to empty Map of Text to Bool
+    vary bi as 0
+    repeat each label in own_order
+        hold succs as invoke own_succ_labels using label
+        repeat each s in succs
+            choose
+                when invoke contains using vfy_block_index, s
+                    hold tidx as invoke get using vfy_block_index, s
+                    choose
+                        when tidx at most bi
+                            invoke insert using own_loop_header, s, true
+                    finish choose
+            finish choose
+        finish repeat
+        set bi to bi plus 1
+    finish repeat
+    repeat each label in own_order
+        choose
+            when invoke contains using own_loop_header, label
+                invoke insert using own_loop_region, label, true
+        finish choose
+    finish repeat
+    vary changed as true
+    repeat while changed
+        set changed to false
+        repeat each label in own_order
+            vary inreg as false
+            choose
+                when invoke contains using own_loop_region, label
+                    set inreg to invoke get using own_loop_region, label
+            finish choose
+            choose
+                when inreg
+                    hold succs2 as invoke own_succ_labels using label
+                    repeat each s2 in succs2
+                        vary seen as false
+                        choose
+                            when invoke contains using own_loop_region, s2
+                                set seen to invoke get using own_loop_region, s2
+                        finish choose
+                        choose
+                            when not seen
+                                choose
+                                    when invoke contains using vfy_block_index, s2
+                                        invoke insert using own_loop_region, s2, true
+                                        set changed to true
+                                finish choose
+                        finish choose
+                    finish repeat
+            finish choose
+        finish repeat
+    finish repeat
+finish weave
+
+weave own_init_function taking fname as Text, order as List of Text
+    invoke own_sreset
+    set own_fn to fname
+    set own_order to order
+    set own_nblocks to invoke length using order
+    set own_is_entry to fname is text{_suru_entry}
+    invoke own_collect_origins
+    invoke own_compute_loops
+    set own_in to empty List of Map of Text to Text
+    repeat each label in order
+        invoke append using own_in, empty Map of Text to Text
+    finish repeat
+    vary entry_label as text{entry}
+    vary has_entry as false
+    choose
+        when invoke contains using vfy_block_index, entry_label
+            set has_entry to true
+        otherwise
+            choose
+                when (invoke length using order) above 0
+                    set entry_label to order at 0
+                    set has_entry to true
+            finish choose
+    finish choose
+    choose
+        when has_entry
+            vary init as empty Map of Text to Text
+            vary pnames as empty List of Text
+            choose
+                when invoke contains using ir_mod_param_order, fname
+                    set pnames to invoke get using ir_mod_param_order, fname
+            finish choose
+            vary pi as 0
+            repeat each pname in pnames
+                hold pkey as invoke join using fname, text{|}, pname
+                vary pty as text{}
+                choose
+                    when invoke contains using ir_mod_param_types, pkey
+                        set pty to invoke get using ir_mod_param_types, pkey
+                finish choose
+                choose
+                    when invoke type_is_reference using pty
+                        choose
+                            when invoke own_param_borrowed using fname, pi
+                                set init to invoke own_mset using init, pname, own_borrowed
+                            otherwise
+                                set init to invoke own_mset using init, pname, own_owned
+                        finish choose
+                finish choose
+                set pi to pi plus 1
+            finish repeat
+            hold eidx as invoke get using vfy_block_index, entry_label
+            invoke replace using own_in, eidx, init
+            invoke insert using own_reach, entry_label, true
+    finish choose
+finish weave
+
+weave own_exec_block taking blk as Text, strict as Bool
+    hold instrs as invoke blocks_of using own_fn, blk
+    set own_blk to blk
+    set own_stop to false
+    vary k as 0
+    hold n as invoke length using instrs
+    repeat while k below n and not own_stop and not (invoke vfy_failed)
+        hold rec as instrs at k
+        invoke own_process_instr using rec, strict
+        set k to k plus 1
+    finish repeat
+finish weave
+
+weave own_propagate taking target as Text, loop_region as Bool gives Bool
+    choose
+        when not (invoke contains using vfy_block_index, target)
+            give false
+    finish choose
+    hold tidx as invoke get using vfy_block_index, target
+    vary was as false
+    choose
+        when invoke contains using own_reach, target
+            set was to invoke get using own_reach, target
+    finish choose
+    choose
+        when not was
+            invoke replace using own_in, tidx, own_cur
+            invoke insert using own_reach, target, true
+            give true
+    finish choose
+    hold old as own_in at tidx
+    hold merged as invoke own_join_maps using old, own_cur, loop_region
+    choose
+        when own_conflict
+            invoke vfy_fail using own_join_cls
+            give false
+    finish choose
+    choose
+        when not (invoke own_maps_equal using old, merged)
+            invoke replace using own_in, tidx, merged
+            give true
+    finish choose
+    give false
+finish weave
+
+weave own_fixpoint
+    vary changed as true
+    vary iters as 0
+    hold maxit as (own_nblocks times 8) plus 32
+    repeat while changed and iters below maxit and not (invoke vfy_failed)
+        set changed to false
+        vary bi as 0
+        repeat each label in own_order
+            choose
+                when not (invoke vfy_failed)
+                    vary is_reach as false
+                    choose
+                        when invoke contains using own_reach, label
+                            set is_reach to invoke get using own_reach, label
+                    finish choose
+                    choose
+                        when is_reach
+                            set own_cur to own_in at bi
+                            invoke own_exec_block using label, false
+                            choose
+                                when not (invoke vfy_failed)
+                                    hold succs as invoke own_succ_labels using label
+                                    repeat each s in succs
+                                        vary lr as false
+                                        choose
+                                            when invoke contains using own_loop_region, s
+                                                set lr to invoke get using own_loop_region, s
+                                        finish choose
+                                        vary ch as false
+                                        choose
+                                            when not (invoke vfy_failed)
+                                                set ch to invoke own_propagate using s, lr
+                                        finish choose
+                                        choose
+                                            when ch
+                                                set changed to true
+                                        finish choose
+                                    finish repeat
+                            finish choose
+                    finish choose
+            finish choose
+            set bi to bi plus 1
+        finish repeat
+        set iters to iters plus 1
+    finish repeat
+    choose
+        when changed and iters at least maxit and not (invoke vfy_failed)
+            invoke vfy_fail using text{loop-ownership-mismatch}
+    finish choose
+finish weave
+
+weave own_strict_pass
+    vary bi as 0
+    repeat each label in own_order
+        choose
+            when not (invoke vfy_failed)
+                vary is_reach as false
+                choose
+                    when invoke contains using own_reach, label
+                        set is_reach to invoke get using own_reach, label
+                finish choose
+                choose
+                    when is_reach
+                        set own_cur to own_in at bi
+                        invoke own_exec_block using label, true
+                finish choose
+        finish choose
+        set bi to bi plus 1
+    finish repeat
+finish weave
+
+weave own_verify_function taking fname as Text, order as List of Text
+    choose
+        when not (invoke vfy_failed)
+            invoke own_init_function using fname, order
+            choose
+                when not (invoke vfy_failed)
+                    invoke own_fixpoint
+            finish choose
+            choose
+                when not (invoke vfy_failed)
+                    invoke own_strict_pass
+            finish choose
+    finish choose
 finish weave

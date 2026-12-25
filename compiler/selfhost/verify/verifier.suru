@@ -204,6 +204,10 @@ weave verify_function taking fname as Text
     invoke compute_reach using order
     invoke compute_dominators using order
     invoke instruction_pass using fname, order
+    choose
+        when not (invoke vfy_failed)
+            invoke own_verify_function using fname, order
+    finish choose
 finish weave
 
 note{ verify_module: verify every function; true when the IR is valid. }

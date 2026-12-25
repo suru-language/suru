@@ -250,6 +250,14 @@ weave own_global_ref taking rec as Map of Text to Text gives Bool
     give false
 finish weave
 
+weave own_fn_ret_of taking name as Text gives Text
+    choose
+        when invoke contains using ir_mod_ret, name
+            give invoke get using ir_mod_ret, name
+    finish choose
+    give text{}
+finish weave
+
 weave own_dest_is_ref taking rec as Map of Text to Text gives Bool
     hold dest as invoke vfy_field using rec, text{dest}
     choose
@@ -266,7 +274,7 @@ weave own_dest_is_ref taking rec as Map of Text to Text gives Bool
         when op is text{const.text} or op is text{list.make} or op is text{set.make} or op is text{map.make} or op is text{text.at} or op is text{text.gather} or op is text{text.read} or op is text{text.join} or op is text{text.of} or op is text{text.char_at_byte} or op is text{args.arg} or op is text{set.sorted} or op is text{map.sorted_keys} or op is text{set.union} or op is text{set.intersection} or op is text{set.difference}
             give true
         when op is text{call}
-            hold rty as invoke fn_ret_of using (invoke vfy_name using rec)
+            hold rty as invoke own_fn_ret_of using (invoke vfy_name using rec)
             choose
                 when (invoke length using rty) above 0 and (invoke type_is_reference using rty)
                     give true
