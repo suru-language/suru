@@ -101,12 +101,36 @@ weave own_cur_set taking k as Text, s as Text
     finish choose
 finish weave
 
-weave own_compact gives Map of Text to Text
+weave own_compact taking endpos as Int gives Map of Text to Text
     vary out as empty Map of Text to Text
     repeat each k in own_cur
         hold s as invoke own_mget using own_cur, k
+        vary keep as false
         choose
             when (invoke length using s) above 0
+                choose
+                    when invoke vfy_is_temp using k
+                        choose
+                            when invoke contains using own_last_use, k
+                                hold lp as invoke get using own_last_use, k
+                                choose
+                                    when lp at most endpos
+                                        choose
+                                            when s is not own_released and s is not own_transferred and s is not own_unknown and s is not own_invalid
+                                                set keep to true
+                                        finish choose
+                                    otherwise
+                                        set keep to true
+                                finish choose
+                            otherwise
+                                set keep to true
+                        finish choose
+                    otherwise
+                        set keep to true
+                finish choose
+        finish choose
+        choose
+            when keep
                 invoke insert using out, k, s
         finish choose
     finish repeat
