@@ -18,6 +18,7 @@ vary own_blk as text{}
 vary own_is_entry as false
 vary own_stop as false
 vary own_in as empty List of Map of Text to Text
+vary own_initial as empty List of Map of Text to Text
 vary own_reach as empty Map of Text to Bool
 vary own_order as empty List of Text
 vary own_loop_header as empty Map of Text to Bool
@@ -58,6 +59,7 @@ weave own_sreset
     set own_is_entry to false
     set own_stop to false
     set own_in to empty List of Map of Text to Text
+    set own_initial to empty List of Map of Text to Text
     set own_reach to empty Map of Text to Bool
     set own_order to empty List of Text
     set own_loop_header to empty Map of Text to Bool
@@ -120,18 +122,18 @@ weave own_is_dead taking s as Text gives Bool
     give s is text{} or s is own_uninit or s is own_released
 finish weave
 
-weave own_join_state taking a as Text, b as Text, loop_region as Bool gives Text
+weave own_join_state taking a as Text, b as Text, allow_dead_live as Bool gives Text
     set own_conflict to false
     choose
         when a is b
             give a
     finish choose
     choose
-        when loop_region and (invoke own_is_dead using a) and (b is own_owned or b is own_shared)
+        when allow_dead_live and (invoke own_is_dead using a) and (b is own_owned or b is own_shared)
             give b
     finish choose
     choose
-        when loop_region and (invoke own_is_dead using b) and (a is own_owned or a is own_shared)
+        when allow_dead_live and (invoke own_is_dead using b) and (a is own_owned or a is own_shared)
             give a
     finish choose
     choose
