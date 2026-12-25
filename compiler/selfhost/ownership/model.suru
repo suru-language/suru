@@ -156,7 +156,7 @@ weave own_join_state taking a as Text, b as Text, allow_dead_live as Bool gives 
     give own_unknown
 finish weave
 
-weave own_join_maps taking a as Map of Text to Text, b as Map of Text to Text, loop_region as Bool gives Map of Text to Text
+weave own_join_maps taking a as Map of Text to Text, b as Map of Text to Text, loop_region as Bool, initial as Map of Text to Text gives Map of Text to Text
     vary out as empty Map of Text to Text
     repeat each k in a
         hold sa as invoke own_mget using a, k
@@ -165,7 +165,12 @@ weave own_join_maps taking a as Map of Text to Text, b as Map of Text to Text, l
                 set out to invoke own_mset using out, k, sa
             otherwise
                 hold sb as invoke own_mget using b, k
-                hold j as invoke own_join_state using sa, sb, loop_region
+                vary allow as false
+                choose
+                    when loop_region and (invoke own_is_dead using (invoke own_mget using initial, k))
+                        set allow to true
+                finish choose
+                hold j as invoke own_join_state using sa, sb, allow
                 choose
                     when own_conflict
                         choose
@@ -190,7 +195,12 @@ weave own_join_maps taking a as Map of Text to Text, b as Map of Text to Text, l
                 choose
                     when (invoke contains using a, k) is false
                         hold sb2 as invoke own_mget using b, k
-                        hold j2 as invoke own_join_state using text{}, sb2, loop_region
+                        vary allow2 as false
+                        choose
+                            when loop_region and (invoke own_is_dead using (invoke own_mget using initial, k))
+                                set allow2 to true
+                        finish choose
+                        hold j2 as invoke own_join_state using text{}, sb2, allow2
                         choose
                             when own_conflict
                                 choose
