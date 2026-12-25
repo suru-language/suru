@@ -15,6 +15,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+
+static double own_now_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1000000.0;
+}
 
 typedef enum {
     OWN_ABSENT = 0,
@@ -997,6 +1004,7 @@ static int own_join_maps(const IrFunction *fn, OwnMap *dst, const OwnMap *src,
 
 static int own_analyze_function(const IrModule *m, const IrFunction *fn,
                                 const OwnContracts *ctr, OwnCtx *ctx) {
+    double own_t0 = own_now_ms();
     int nb = fn->n_blocks;
     if (nb <= 0) return 1;
     OwnMap *ins = (OwnMap *)calloc((size_t)nb, sizeof(OwnMap));
@@ -1210,6 +1218,12 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
     ctx->lastuse = NULL;
     free(ctx->origin);
     ctx->origin = NULL;
+    if (getenv("SURU_OWN_TIMING")) {
+        long long ni = 0;
+        for (int i = 0; i < nb; i++) ni += fn->blocks[i].n_instrs;
+        fprintf(stderr, "own %s fn=%s blocks=%d instrs=%lld ms=%.2f\n",
+                "ok", fn->name, nb, ni, own_now_ms() - own_t0);
+    }
     return 1;
 
 fail:
