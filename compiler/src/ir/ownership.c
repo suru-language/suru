@@ -900,16 +900,20 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
     int nb = fn->n_blocks;
     if (nb <= 0) return 1;
     OwnMap *ins = (OwnMap *)calloc((size_t)nb, sizeof(OwnMap));
+    OwnMap *initial = (OwnMap *)calloc((size_t)nb, sizeof(OwnMap));
     int *reach = (int *)calloc((size_t)nb, sizeof(int));
     int *loop_header = (int *)calloc((size_t)nb, sizeof(int));
     int *loop_related = (int *)calloc((size_t)nb, sizeof(int));
-    if (!ins || !reach || !loop_header || !loop_related) {
-        free(ins); free(reach); free(loop_header); free(loop_related);
+    if (!ins || !initial || !reach || !loop_header || !loop_related) {
+        free(ins); free(initial); free(reach); free(loop_header); free(loop_related);
         return own_fail(ctx, "unknown-ownership",
                         "function '%s': out of memory during ownership analysis",
                         fn->name);
     }
-    for (int i = 0; i < nb; i++) own_map_init(&ins[i]);
+    for (int i = 0; i < nb; i++) {
+        own_map_init(&ins[i]);
+        own_map_init(&initial[i]);
+    }
     for (int bi = 0; bi < nb; bi++) {
         const IrBlock *b = &fn->blocks[bi];
         if (b->n_instrs <= 0) continue;
@@ -953,7 +957,7 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
             own_map_set(&ins[entry], fn->params[p].name, ps);
         }
     }
-    reach[entry] = 1;
+    own_map_set(&initial[entry], fn->params[0].name, OWN_OWNED);
 
     int changed = 1;
     int iters = 0;
