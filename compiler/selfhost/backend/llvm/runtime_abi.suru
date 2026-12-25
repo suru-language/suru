@@ -103,6 +103,12 @@ weave llvm_rt_decls gives List of Text
             invoke append using d, text{declare void @suru_bounded_list_int_append(ptr, i64)}
             invoke append using d, text{declare void @suru_bounded_list_int_replace(ptr, i64, i64)}
             invoke append using d, text{declare void @suru_bounded_list_int_remove(ptr, i64)}
+            invoke append using d, text{declare void @suru_bounded_list_bool_init(ptr, i64, ptr, i64)}
+            invoke append using d, text{declare i64 @suru_bounded_list_bool_len(ptr)}
+            invoke append using d, text{declare i64 @suru_bounded_list_bool_at(ptr, i64)}
+            invoke append using d, text{declare void @suru_bounded_list_bool_append(ptr, i64)}
+            invoke append using d, text{declare void @suru_bounded_list_bool_replace(ptr, i64, i64)}
+            invoke append using d, text{declare void @suru_bounded_list_bool_remove(ptr, i64)}
     finish choose
     give d
 finish weave
@@ -193,6 +199,18 @@ weave llvm_rt_arg_types taking fname as Text gives List of Text
         when fname is text{suru_bounded_list_int_replace}
             set spec to text{ptr, i64, i64}
         when fname is text{suru_bounded_list_int_remove}
+            set spec to text{ptr, i64}
+        when fname is text{suru_bounded_list_bool_init}
+            set spec to text{ptr, i64, ptr, i64}
+        when fname is text{suru_bounded_list_bool_len}
+            set spec to text{ptr}
+        when fname is text{suru_bounded_list_bool_at}
+            set spec to text{ptr, i64}
+        when fname is text{suru_bounded_list_bool_append}
+            set spec to text{ptr, i64}
+        when fname is text{suru_bounded_list_bool_replace}
+            set spec to text{ptr, i64, i64}
+        when fname is text{suru_bounded_list_bool_remove}
             set spec to text{ptr, i64}
         when fname is text{suru_runtime_set_args}
             set spec to text{i32, ptr}
