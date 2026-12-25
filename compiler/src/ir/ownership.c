@@ -1006,6 +1006,41 @@ static int own_join_maps(const IrFunction *fn, OwnMap *dst, const OwnMap *src,
     return 1;
 }
 
+static void own_collect_slots(OwnSlots *slots, const IrFunction *fn) {
+    for (int p = 0; p < fn->n_params; p++)
+        own_slots_add(slots, fn->params[p].name);
+    for (int g = 0; g < slots->m->n_globals; g++)
+        if (slots->m->globals[g].slot)
+            own_slots_add(slots, slots->m->globals[g].slot);
+    for (int bi = 0; bi < fn->n_blocks; bi++) {
+        const IrBlock *b = &fn->blocks[bi];
+        for (int k = 0; k < b->n_instrs; k++) {
+            const IrInstr *in = &b->instrs[k];
+            switch (in->op) {
+                case IR_LOAD:
+                case IR_STORE:
+                case IR_GLOBAL_LOAD:
+                case IR_GLOBAL_INIT:
+                case IR_GLOBAL_STORE:
+                case IR_COLLECTION_RELEASE:
+                case IR_COLLECTION_DETACH:
+                case IR_LIST_APPEND:
+                case IR_LIST_REPLACE:
+                case IR_LIST_REMOVE:
+                case IR_MAP_INSERT:
+                case IR_MAP_REPLACE:
+                case IR_MAP_REMOVE:
+                case IR_SET_ADD:
+                case IR_SET_DISCARD:
+                    if (in->target) own_slots_add(slots, in->target);
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
+}
+
 static int own_analyze_function(const IrModule *m, const IrFunction *fn,
                                 const OwnContracts *ctr, OwnCtx *ctx) {
     double own_t0 = own_now_ms();
@@ -1016,15 +1051,13 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
     int *reach = (int *)calloc((size_t)nb, sizeof(int));
     int *loop_header = (int *)calloc((size_t)nb, sizeof(int));
     int *loop_related = (int *)calloc((size_t)nb, sizeof(int));
+    OwnSlots slots;
+    own_slots_init(&slots, m, 0);
     if (!ins || !initial || !reach || !loop_header || !loop_related) {
         free(ins); free(initial); free(reach); free(loop_header); free(loop_related);
         return own_fail(ctx, "unknown-ownership",
                         "function '%s': out of memory during ownership analysis",
                         fn->name);
-    }
-    for (int i = 0; i < nb; i++) {
-        own_map_init(&ins[i]);
-        own_map_init(&initial[i]);
     }
     for (int bi = 0; bi < nb; bi++) {
         const IrBlock *b = &fn->blocks[bi];
@@ -1062,6 +1095,8 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
     int entry = own_block_index(fn, "entry");
     if (entry < 0) entry = 0;
     int is_entry = strcmp(fn->name, "_suru_entry") == 0;
+    slots.is_entry = is_entry;
+    own_collect_slots(&slots, fn);
     /* Precompute last-use positions so consumed SSA temporaries can be
      * pruned from live state maps (bounds per-block state size). */
     int max_temp = -1;
@@ -1116,6 +1151,10 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
     ctx->lastuse = lastuse;
     ctx->max_temp = max_temp;
     ctx->stride = stride;
+    for (int i = 0; i < nb; i++) {
+        own_map_init(&ins[i], &slots, max_temp);
+        own_map_init(&initial[i], &slots, max_temp);
+    }
     for (int p = 0; p < fn->n_params; p++) {
         if (suru_type_is_reference(fn->params[p].type)) {
             OwnState ps = own_contract_borrowed(ctr, fn->name, p)
@@ -1222,6 +1261,9 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
     ctx->lastuse = NULL;
     free(ctx->origin);
     ctx->origin = NULL;
+    free(ins);
+    free(initial);
+    own_slots_free(&slots);
     if (getenv("SURU_OWN_TIMING")) {
         long long ni = 0;
         for (int i = 0; i < nb; i++) ni += fn->blocks[i].n_instrs;
