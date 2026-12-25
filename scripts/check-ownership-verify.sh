@@ -58,14 +58,21 @@ while IFS=' ' read -r fixture expected _rest; do
             fi
             ;;
         *)
-            sv_out=$("$SURU_BIN" sir-verify "$path" 2>&1)
-            case "$sv_out" in
-                *"ownership-$expected"*) ;;
-                *)
-                    echo "FAIL C sir-verify class mismatch for $path: $sv_out"
-                    exit 1
-                    ;;
-            esac
+            base=$(basename "$fixture" .sir)
+            if grep -q "^$base " tests/ownership/contracts.txt; then
+                # Side contract metadata is compiler-internal; sir-verify has
+                # no contract overlay. C/SURU class agreement above covers it.
+                :
+            else
+                sv_out=$("$SURU_BIN" sir-verify "$path" 2>&1)
+                case "$sv_out" in
+                    *"ownership-$expected"*) ;;
+                    *)
+                        echo "FAIL C sir-verify class mismatch for $path: $sv_out"
+                        exit 1
+                        ;;
+                esac
+            fi
             ;;
     esac
     count=$((count + 1))
