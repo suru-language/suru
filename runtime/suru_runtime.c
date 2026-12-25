@@ -388,6 +388,8 @@ SuruText *suru_arg_text(long long index, const char *file, long long line) {
 }
 
 void suru_fail_with(long long code, const SuruText *message) {
+    if (message && message->obj_kind != OBJ_TEXT)
+        runtime_error(NULL, 0, "fail_with on a non-text message");
     fflush(stdout);
     if (message) fwrite(message->u.text.bytes, 1, message->u.text.len, stderr);
     fputc('\n', stderr);
@@ -396,7 +398,7 @@ void suru_fail_with(long long code, const SuruText *message) {
 }
 
 long long suru_file_exists(const SuruText *path) {
-    if (!path) return 0;
+    if (!path || path->obj_kind != OBJ_TEXT) return 0;
     const char *bytes = path->u.text.bytes;
     if (strlen(bytes) != path->u.text.len) return 0;
     FILE *fp = fopen(bytes, "rb");
@@ -436,6 +438,7 @@ long long suru_char_code(const SuruText *t, const char *file, long long line) {
 SuruText *suru_ref_text_at(const SuruText *t, long long index,
                            const char *file, long long line) {
     if (!t) runtime_error(file, line, "at on a null text");
+    if (t->obj_kind != OBJ_TEXT) runtime_error(file, line, "at on a non-text");
     if (index < 0) runtime_error(file, line, "text index %lld is negative", index);
     size_t offset = 0, len = t->u.text.len;
     long long cp = 0;
@@ -461,6 +464,8 @@ SuruText *suru_text_gather(const SuruList *list) {
     size_t total = 0;
     for (long long i = 0; i < list->u.seq.length; i++) {
         SuruText *part = (SuruText *)list->u.seq.items[i].u.o;
+        if (part && part->obj_kind != OBJ_TEXT)
+            runtime_error(NULL, 0, "gather requires a List of Text");
         size_t n = part ? part->u.text.len : 0;
         if (n > SIZE_MAX - total) runtime_error(NULL, 0, "gathered text too large");
         total += n;
@@ -483,6 +488,8 @@ SuruText *suru_text_gather(const SuruList *list) {
 SuruText *suru_text_read_file(const SuruText *path,
                               const char *file, long long line) {
     if (!path) runtime_error(file, line, "read_text on a null path");
+    if (path->obj_kind != OBJ_TEXT)
+        runtime_error(file, line, "read_text on a non-text path");
     const char *p = path->u.text.bytes;
     if (strlen(p) != path->u.text.len)
         runtime_error(file, line, "read_text path contains a NUL byte");
@@ -521,6 +528,7 @@ static void show_text_literal(const SuruText *t) {
 
 void suru_show_text(const SuruText *t) {
     if (!t) { fputs("(null)\n", stdout); return; }
+    if (t->obj_kind != OBJ_TEXT) { fputs("(not text)\n", stdout); return; }
     fwrite(t->u.text.bytes, 1, t->u.text.len, stdout);
     putchar('\n');
 }
