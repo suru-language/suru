@@ -142,7 +142,12 @@ weave bnd_check_global_op taking rec as Map of Text to Text, op as Text, fname a
                 when gty is text{Text}
                     hold src as invoke instr_field using rec, text{a}
                     vary islit as false
-                    repeat each bl in invoke blocks_of using fname
+                    hold labels3 as empty List of Text
+                    choose
+                        when invoke contains using ir_mod_order, fname
+                            set labels3 to invoke get using ir_mod_order, fname
+                    finish choose
+                    repeat each bl in labels3
                         hold ins2 as invoke blocks_of using fname, bl
                         repeat each r2 in ins2
                             hold op2 as invoke vfy_op using r2
@@ -150,6 +155,7 @@ weave bnd_check_global_op taking rec as Map of Text to Text, op as Text, fname a
                             choose
                                 when op2 is text{const.text} and d2 is src
                                     set islit to true
+                            finish choose
                         finish repeat
                     finish repeat
                     choose

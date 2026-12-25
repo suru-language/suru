@@ -60,7 +60,7 @@ static int bnd_is_bounded_slot_name(const IrFunction *fn, const char *name,
     (void)fn;
     (void)has_globals;
     if (!name || !name[0]) return 0;
-    const char *dollar = strchr(name, '$');
+    const char *dollar = strrchr(name, '$');
     if (!dollar) return 0;
     char *end = NULL;
     long idx = strtol(dollar + 1, &end, 10);
@@ -519,6 +519,13 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 continue;
             }
             if (in->op == IR_COLLECTION_DETACH || in->op == IR_COLLECTION_RELEASE) {
+                if (in->a_type == TYPE_TEXT ||
+                    suru_type_kind(in->a_type) == SURU_TYPE_TEXT) {
+                    int is_entry_fn = strcmp(fn->name, "_suru_entry") == 0;
+                    if (bnd_is_bounded_slot_name(fn, in->target, 1) ||
+                        (is_entry_fn && bnd_global_index(m, in->target) >= 0))
+                        continue;
+                }
                 if (!bnd_is_scalar_list(in->a_type) ||
                     !bnd_name_in(b.bslots, b.n_bslots, in->target)) {
                     ok = bnd_fail(ctx, "bounded-unsupported",
