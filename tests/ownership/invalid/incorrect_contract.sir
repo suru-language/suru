@@ -1,0 +1,11 @@
+sir 1
+source tests/ownership/invalid/incorrect_contract.sir
+fn f Text
+block entry
+i op=const.text dest=%t0 dest_type=Text imm=owned
+i op=ret a=%t0 a_type=Text
+end
+fn _suru_entry Nothing
+block entry
+i op=ret
+end

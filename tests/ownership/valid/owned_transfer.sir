@@ -1,0 +1,11 @@
+sir 1
+source tests/ownership/valid/owned_transfer.sir
+fn _suru_entry Nothing
+block entry
+i op=const.text dest=%t0 dest_type=Text imm=a
+i op=store a=%t0 a_type=Text slot=x$1000
+i op=load dest=%t1 dest_type=Text a_type=Text slot=x$1000
+i op=show a=%t1 a_type=Text
+i op=collection.release slot=x$1000 ty=Text
+i op=ret
+end

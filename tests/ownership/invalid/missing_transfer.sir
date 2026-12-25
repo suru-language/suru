@@ -1,0 +1,12 @@
+sir 1
+source tests/ownership/invalid/missing_transfer.sir
+fn f Text
+param p Text
+block entry
+i op=load dest=%t0 dest_type=Text a_type=Text slot=p
+i op=ret a=%t0 a_type=Text
+end
+fn _suru_entry Nothing
+block entry
+i op=ret
+end

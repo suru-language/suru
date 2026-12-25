@@ -1,0 +1,12 @@
+sir 1
+source tests/ownership/invalid/release_of_borrowed.sir
+fn f Nothing
+param p Text
+block entry
+i op=collection.release slot=p ty=Text
+i op=ret
+end
+fn _suru_entry Nothing
+block entry
+i op=ret
+end
