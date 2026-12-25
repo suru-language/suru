@@ -438,8 +438,8 @@ static void usage(FILE *out) {
         "  suru sir-dump <file.sir>          Read SIR 1 and dump IR (debug)\n"
         "  suru sir-verify <file.sir>        Read and verify SIR 1\n"
         "  suru sir-build <file.sir> [-o out] [-O0|-O1]  Compile SIR 1 to a native executable\n"
-        "  suru build <file> [-o out] [-O0|-O1]  Compile to a native executable\n"
-        "  suru run <file> [-O0|-O1]         Build and run\n"
+        "  suru build <file> [-o out] [-O0|-O1] [--bounded]  Compile to a native executable\n"
+        "  suru run <file> [-O0|-O1] [--bounded]         Build and run\n"
         "\n"
         "Optimization: -O0 (default, no optional passes), -O1 (conservative\n"
         "passes). The default is -O0.\n",
