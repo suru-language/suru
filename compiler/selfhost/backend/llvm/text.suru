@@ -1,0 +1,187 @@
+note{ SURU 0.17 LLVM backend: bounded Text capacity prepass helpers. }
+
+vary llvm_txt_tbound as empty Map of Text to Int
+vary llvm_txt_sbound as empty Map of Text to Int
+
+weave llvm_txt_set_t taking k as Text, v as Int
+    choose
+        when invoke contains using llvm_txt_tbound, k
+            invoke replace using llvm_txt_tbound, k, v
+        otherwise
+            invoke insert using llvm_txt_tbound, k, v
+    finish choose
+finish weave
+
+weave llvm_txt_set_s taking k as Text, v as Int
+    choose
+        when invoke contains using llvm_txt_sbound, k
+            hold old as invoke get using llvm_txt_sbound, k
+            choose
+                when v above old
+                    invoke replace using llvm_txt_sbound, k, v
+            finish choose
+        otherwise
+            invoke insert using llvm_txt_sbound, k, v
+    finish choose
+finish weave
+
+weave llvm_btext_tbound_of taking t as Text gives Int
+    choose
+        when invoke contains using llvm_txt_tbound, t
+            give invoke get using llvm_txt_tbound, t
+    finish choose
+    give 0 minus 1
+finish weave
+
+weave llvm_btext_sbound_of taking s as Text gives Int
+    choose
+        when invoke contains using llvm_txt_sbound, s
+            give invoke get using llvm_txt_sbound, s
+    finish choose
+    give 0 minus 1
+finish weave
+
+weave llvm_btext_global_bound taking slot as Text gives Int
+    repeat each fname in ir_mod_fns
+        hold labels as empty List of Text
+        choose
+            when invoke contains using ir_mod_order, fname
+                set labels to invoke get using ir_mod_order, fname
+        finish choose
+        repeat each label in labels
+            hold key as invoke join using fname, text{|}, label
+            hold instrs as empty List of Map of Text to Text
+            choose
+                when invoke contains using ir_mod_blocks, key
+                    set instrs to invoke get using ir_mod_blocks, key
+            finish choose
+            repeat each rec in instrs
+                hold op as invoke instr_field using rec, text{op}
+                choose
+                    when op is text{global.init}
+                        hold sl as invoke instr_field using rec, text{slot}
+                        choose
+                            when sl is slot
+                                hold src as invoke instr_field using rec, text{a}
+                                vary found as false
+                                hold labels2 as empty List of Text
+                                choose
+                                    when invoke contains using ir_mod_order, fname
+                                        set labels2 to invoke get using ir_mod_order, fname
+                                finish choose
+                                repeat each label2 in labels2
+                                    hold key2 as invoke join using fname, text{|}, label2
+                                    hold instrs2 as empty List of Map of Text to Text
+                                    choose
+                                        when invoke contains using ir_mod_blocks, key2
+                                            set instrs2 to invoke get using ir_mod_blocks, key2
+                                    finish choose
+                                    repeat each rec2 in instrs2
+                                        hold op2 as invoke instr_field using rec2, text{op}
+                                        hold dst2 as invoke instr_field using rec2, text{dest}
+                                        choose
+                                            when found is false and op2 is text{const.text} and dst2 is src
+                                                hold imm2 as invoke instr_field using rec2, text{imm}
+                                                give (invoke llvm_str_byte_len using imm2) minus 1
+                                        finish choose
+                                    finish repeat
+                                finish repeat
+                        finish choose
+                finish choose
+            finish repeat
+        finish repeat
+    finish repeat
+    give 0 minus 1
+finish weave
+
+weave llvm_btext_prepare taking fname as Text
+    set llvm_txt_tbound to empty Map of Text to Int
+    set llvm_txt_sbound to empty Map of Text to Int
+    vary pass as 0
+    repeat while pass below 5
+        hold labels as empty List of Text
+        choose
+            when invoke contains using ir_mod_order, fname
+                set labels to invoke get using ir_mod_order, fname
+        finish choose
+        repeat each label in labels
+            hold key as invoke join using fname, text{|}, label
+            hold instrs as empty List of Map of Text to Text
+            choose
+                when invoke contains using ir_mod_blocks, key
+                    set instrs to invoke get using ir_mod_blocks, key
+            finish choose
+            repeat each rec in instrs
+                hold op as invoke instr_field using rec, text{op}
+                hold dest as invoke instr_field using rec, text{dest}
+                choose
+                    when op is text{const.text}
+                        hold imm as invoke instr_field using rec, text{imm}
+                        invoke llvm_txt_set_t using dest, ((invoke llvm_str_byte_len using imm) minus 1)
+                    when op is text{text.at} or op is text{text.char_at_byte}
+                        invoke llvm_txt_set_t using dest, 4
+                    when op is text{text.join}
+                        hold a as invoke instr_field using rec, text{a}
+                        hold b as invoke instr_field using rec, text{b}
+                        choose
+                            when invoke contains using llvm_txt_tbound, a and invoke contains using llvm_txt_tbound, b
+                                hold ba as invoke get using llvm_txt_tbound, a
+                                hold bb as invoke get using llvm_txt_tbound, b
+                                invoke llvm_txt_set_t using dest, (ba plus bb)
+                        finish choose
+                    when op is text{text.of}
+                        hold aty2 as invoke instr_field using rec, text{a_type}
+                        choose
+                            when aty2 is text{Int}
+                                invoke llvm_txt_set_t using dest, 20
+                            when aty2 is text{Bool}
+                                invoke llvm_txt_set_t using dest, 5
+                            when aty2 is text{Text}
+                                hold a2 as invoke instr_field using rec, text{a}
+                                choose
+                                    when invoke contains using llvm_txt_tbound, a2
+                                        invoke llvm_txt_set_t using dest, (invoke get using llvm_txt_tbound, a2)
+                                finish choose
+                        finish choose
+                    when op is text{load}
+                        vary lty as invoke instr_field using rec, text{a_type}
+                        choose
+                            when (invoke length using lty) is 0
+                                set lty to invoke instr_field using rec, text{dest_type}
+                        finish choose
+                        choose
+                            when lty is text{Text}
+                                hold sl as invoke instr_field using rec, text{slot}
+                                choose
+                                    when invoke contains using llvm_txt_sbound, sl
+                                        invoke llvm_txt_set_t using dest, (invoke get using llvm_txt_sbound, sl)
+                                finish choose
+                        finish choose
+                    when op is text{store}
+                        hold sty as invoke instr_field using rec, text{a_type}
+                        choose
+                            when sty is text{Text}
+                                hold sa as invoke instr_field using rec, text{a}
+                                hold sl2 as invoke instr_field using rec, text{slot}
+                                choose
+                                    when invoke contains using llvm_txt_tbound, sa
+                                        invoke llvm_txt_set_s using sl2, (invoke get using llvm_txt_tbound, sa)
+                                finish choose
+                        finish choose
+                    when op is text{global.load}
+                        hold dty2 as invoke instr_field using rec, text{dest_type}
+                        choose
+                            when dty2 is text{Text}
+                                hold sl3 as invoke instr_field using rec, text{slot}
+                                hold gb as invoke llvm_btext_global_bound using sl3
+                                choose
+                                    when gb at least 0
+                                        invoke llvm_txt_set_t using dest, gb
+                                finish choose
+                        finish choose
+                finish choose
+            finish repeat
+        finish repeat
+        set pass to pass plus 1
+    finish repeat
+finish weave

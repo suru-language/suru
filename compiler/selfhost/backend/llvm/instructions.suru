@@ -40,10 +40,15 @@ weave llvm_operand_a taking rec as Map of Text to Text gives Text
                 when aty is text{Bool}
                     give imm
                 otherwise
-                    set llvm_operand_owned to true
-                    hold r as invoke llvm_new_reg
-                    invoke llvm_emit using (invoke join using text{  }, r, text{ = call ptr @suru_text_from_cstr(ptr @.str.}, (invoke llvm_str_index using imm), text{)})
-                    give r
+                    choose
+                        when bounded_mode
+                            give (invoke join using text{@btext.}, (invoke llvm_str_index using imm))
+                        otherwise
+                            set llvm_operand_owned to true
+                            hold r as invoke llvm_new_reg
+                            invoke llvm_emit using (invoke join using text{  }, r, text{ = call ptr @suru_text_from_cstr(ptr @.str.}, (invoke llvm_str_index using imm), text{)})
+                            give r
+                    finish choose
             finish choose
         otherwise
             give invoke llvm_temp_reg using a
@@ -140,9 +145,14 @@ weave llvm_emit_instr taking rec as Map of Text to Text
             invoke llvm_bind_temp using dest, r
         when op is text{const.text}
             hold imm as invoke instr_field using rec, text{imm}
-            hold r as invoke llvm_new_reg
-            invoke llvm_emit using (invoke join using text{  }, r, text{ = call ptr @suru_text_from_cstr(ptr @.str.}, (invoke llvm_str_index using imm), text{)})
-            invoke llvm_bind_temp using dest, r
+            choose
+                when bounded_mode
+                    invoke llvm_bind_temp using dest, (invoke join using text{@btext.}, (invoke llvm_str_index using imm))
+                otherwise
+                    hold r as invoke llvm_new_reg
+                    invoke llvm_emit using (invoke join using text{  }, r, text{ = call ptr @suru_text_from_cstr(ptr @.str.}, (invoke llvm_str_index using imm), text{)})
+                    invoke llvm_bind_temp using dest, r
+            finish choose
         when op is text{load}
             hold slot as invoke instr_field using rec, text{slot}
             vary ty as invoke instr_field using rec, text{a_type}

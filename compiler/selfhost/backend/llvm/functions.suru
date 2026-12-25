@@ -85,6 +85,10 @@ weave llvm_emit_function taking fname as Text
     invoke llvm_emit_signature using fname
     invoke llvm_pre_scan_fn using fname
     choose
+        when bounded_mode
+            invoke llvm_btext_prepare using fname
+    finish choose
+    choose
         when llvm_cur_main
             choose
                 when bounded_mode

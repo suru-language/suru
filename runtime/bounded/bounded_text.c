@@ -150,7 +150,7 @@ int suru_bounded_text_try_join(const SuruBoundedText *a,
     st = suru_bounded_text_try_validate(b);
     if (st != SURU_BND_OK) return st;
     if (!out || cap < 0 || cap > BND_TEXT_MAX_CAP)
-        return SURU_BND_ERR_TEXT_CAPACITY;
+        return SURU_BND_ERR_INVALID_CAPACITY;
     if (a->byte_len > LLONG_MAX - b->byte_len ||
         a->scalar_len > LLONG_MAX - b->scalar_len)
         return SURU_BND_ERR_TEXT_CAPACITY_OVERFLOW;

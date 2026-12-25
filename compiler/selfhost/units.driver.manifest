@@ -45,6 +45,7 @@ compiler/selfhost/sir/reader.suru
 compiler/selfhost/backend/llvm/types.suru
 compiler/selfhost/backend/llvm/writer.suru
 compiler/selfhost/backend/llvm/runtime_abi.suru
+compiler/selfhost/backend/llvm/text.suru
 compiler/selfhost/backend/llvm/collections.suru
 compiler/selfhost/backend/llvm/control_flow.suru
 compiler/selfhost/backend/llvm/misc.suru

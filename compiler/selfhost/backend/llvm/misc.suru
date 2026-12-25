@@ -46,6 +46,19 @@ finish weave
 note{ llvm_emit_eq: dest = is / differs_from. }
 weave llvm_emit_eq taking rec as Map of Text to Text, lhs as Text, rhs as Text, aty as Text, negate as Bool gives Text
     choose
+        when bounded_mode and aty is text{Text}
+            vary te as empty List of Text
+            invoke append using te, lhs
+            invoke append using te, rhs
+            hold eqv as invoke llvm_rt_call using text{i64}, text{suru_bounded_text_equal}, te
+            hold rt as invoke llvm_new_reg
+            choose
+                when negate
+                    invoke llvm_emit using (invoke join using text{  }, rt, text{ = icmp eq i64 }, eqv, text{, 0})
+                otherwise
+                    invoke llvm_emit using (invoke join using text{  }, rt, text{ = icmp ne i64 }, eqv, text{, 0})
+            finish choose
+            give rt
         when (invoke llvm_is_ref using aty)
             vary a3 as empty List of Text
             invoke append using a3, (invoke llvm_rt_kind_const using aty)
@@ -158,6 +171,9 @@ weave llvm_emit_show_bounded taking rec as Map of Text to Text
     hold v as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
     vary a1 as empty List of Text
     choose
+        when aty is text{Text}
+            invoke append using a1, v
+            invoke llvm_rt_call_void using text{suru_bounded_show_text}, a1
         when aty is text{Int}
             invoke append using a1, v
             invoke llvm_rt_call_void using text{suru_bounded_show_int}, a1
@@ -201,70 +217,149 @@ finish weave
 
 note{ llvm_emit_text_at: dest = text.at(a, i). }
 weave llvm_emit_text_at taking rec as Map of Text to Text
-    hold dest as invoke instr_field using rec, text{dest}
-    hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
-    hold b as invoke llvm_temp_reg using (invoke instr_field using rec, text{b})
-    vary a4 as empty List of Text
-    invoke append using a4, a
-    invoke append using a4, b
-    invoke append using a4, (invoke llvm_srcfile_ref)
-    invoke append using a4, text{i64 0}
-    hold r as invoke llvm_rt_call using text{ptr}, text{suru_text_at}, a4
-    invoke llvm_release using a
-    invoke llvm_bind_temp using dest, r
+    choose
+        when bounded_mode
+            hold dest as invoke instr_field using rec, text{dest}
+            hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+            hold b as invoke llvm_temp_reg using (invoke instr_field using rec, text{b})
+            hold out as invoke llvm_entry_arr using text{{ ptr, i64, i64, i64, i64 }}, 1
+            vary a3 as empty List of Text
+            invoke append using a3, a
+            invoke append using a3, b
+            invoke append using a3, out
+            invoke llvm_rt_call_void using text{suru_bounded_text_at}, a3
+            invoke llvm_bind_temp using dest, out
+        otherwise
+            hold dest as invoke instr_field using rec, text{dest}
+            hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+            hold b as invoke llvm_temp_reg using (invoke instr_field using rec, text{b})
+            vary a4 as empty List of Text
+            invoke append using a4, a
+            invoke append using a4, b
+            invoke append using a4, (invoke llvm_srcfile_ref)
+            invoke append using a4, text{i64 0}
+            hold r as invoke llvm_rt_call using text{ptr}, text{suru_text_at}, a4
+            invoke llvm_release using a
+            invoke llvm_bind_temp using dest, r
+    finish choose
 finish weave
 
 note{ llvm_emit_text_join: dest = text.join(a, b). }
 weave llvm_emit_text_join taking rec as Map of Text to Text
-    hold dest as invoke instr_field using rec, text{dest}
-    hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
-    hold b as invoke llvm_temp_reg using (invoke instr_field using rec, text{b})
-    vary a2 as empty List of Text
-    invoke append using a2, a
-    invoke append using a2, b
-    hold r as invoke llvm_rt_call using text{ptr}, text{suru_text_join}, a2
-    invoke llvm_release using a
-    invoke llvm_release using b
-    invoke llvm_bind_temp using dest, r
+    choose
+        when bounded_mode
+            hold dest as invoke instr_field using rec, text{dest}
+            hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+            hold b as invoke llvm_temp_reg using (invoke instr_field using rec, text{b})
+            hold ba as invoke llvm_btext_tbound_of using a
+            hold bb as invoke llvm_btext_tbound_of using b
+            choose
+                when ba below 0 or bb below 0 or ba above (1048576 minus bb)
+                    invoke fail_with using 3, text{text-capacity-unknown}
+            finish choose
+            hold cap as ba plus bb
+            vary bufcount as cap
+            choose
+                when bufcount below 1
+                    set bufcount to 1
+            finish choose
+            hold buf as invoke llvm_entry_arr using text{i8}, bufcount
+            hold out as invoke llvm_entry_arr using text{{ ptr, i64, i64, i64, i64 }}, 1
+            vary a5 as empty List of Text
+            invoke append using a5, a
+            invoke append using a5, b
+            invoke append using a5, buf
+            invoke append using a5, (invoke join using text{i64 }, (invoke text_of using cap))
+            invoke append using a5, out
+            invoke llvm_rt_call_void using text{suru_bounded_text_join}, a5
+            invoke llvm_bind_temp using dest, out
+        otherwise
+            hold dest as invoke instr_field using rec, text{dest}
+            hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+            hold b as invoke llvm_temp_reg using (invoke instr_field using rec, text{b})
+            vary a2 as empty List of Text
+            invoke append using a2, a
+            invoke append using a2, b
+            hold r as invoke llvm_rt_call using text{ptr}, text{suru_text_join}, a2
+            invoke llvm_release using a
+            invoke llvm_release using b
+            invoke llvm_bind_temp using dest, r
+    finish choose
 finish weave
 
 note{ llvm_emit_char_at_byte: dest = text.char_at_byte(a, off). }
 weave llvm_emit_char_at_byte taking rec as Map of Text to Text
-    hold dest as invoke instr_field using rec, text{dest}
-    hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
-    hold b as invoke llvm_temp_reg using (invoke instr_field using rec, text{b})
-    vary a4 as empty List of Text
-    invoke append using a4, a
-    invoke append using a4, b
-    invoke append using a4, (invoke llvm_srcfile_ref)
-    invoke append using a4, text{i64 0}
-    hold r as invoke llvm_rt_call using text{ptr}, text{suru_text_char_at_byte}, a4
-    invoke llvm_release using a
-    invoke llvm_bind_temp using dest, r
+    choose
+        when bounded_mode
+            hold dest as invoke instr_field using rec, text{dest}
+            hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+            hold b as invoke llvm_temp_reg using (invoke instr_field using rec, text{b})
+            hold out as invoke llvm_entry_arr using text{{ ptr, i64, i64, i64, i64 }}, 1
+            vary a3 as empty List of Text
+            invoke append using a3, a
+            invoke append using a3, b
+            invoke append using a3, out
+            invoke llvm_rt_call_void using text{suru_bounded_text_char_at_byte}, a3
+            invoke llvm_bind_temp using dest, out
+        otherwise
+            hold dest as invoke instr_field using rec, text{dest}
+            hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+            hold b as invoke llvm_temp_reg using (invoke instr_field using rec, text{b})
+            vary a4 as empty List of Text
+            invoke append using a4, a
+            invoke append using a4, b
+            invoke append using a4, (invoke llvm_srcfile_ref)
+            invoke append using a4, text{i64 0}
+            hold r as invoke llvm_rt_call using text{ptr}, text{suru_text_char_at_byte}, a4
+            invoke llvm_release using a
+            invoke llvm_bind_temp using dest, r
+    finish choose
 finish weave
 
 note{ llvm_emit_text_advance: dest = text.advance(a, off). }
 weave llvm_emit_text_advance taking rec as Map of Text to Text
-    hold dest as invoke instr_field using rec, text{dest}
-    hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
-    hold b as invoke llvm_temp_reg using (invoke instr_field using rec, text{b})
-    vary a2 as empty List of Text
-    invoke append using a2, a
-    invoke append using a2, b
-    hold r as invoke llvm_rt_call using text{i64}, text{suru_text_advance}, a2
-    invoke llvm_release using a
-    invoke llvm_bind_temp using dest, r
+    choose
+        when bounded_mode
+            hold dest as invoke instr_field using rec, text{dest}
+            hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+            hold b as invoke llvm_temp_reg using (invoke instr_field using rec, text{b})
+            vary a2 as empty List of Text
+            invoke append using a2, a
+            invoke append using a2, b
+            hold r as invoke llvm_rt_call using text{i64}, text{suru_bounded_text_advance}, a2
+            invoke llvm_bind_temp using dest, r
+        otherwise
+            hold dest as invoke instr_field using rec, text{dest}
+            hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+            hold b as invoke llvm_temp_reg using (invoke instr_field using rec, text{b})
+            vary a3 as empty List of Text
+            invoke append using a3, a
+            invoke append using a3, b
+            hold r2 as invoke llvm_rt_call using text{i64}, text{suru_text_advance}, a3
+            invoke llvm_release using a
+            invoke llvm_bind_temp using dest, r2
+    finish choose
 finish weave
 
 note{ llvm_emit_text_byte_len: dest = text.byte_len(a). }
 weave llvm_emit_text_byte_len taking rec as Map of Text to Text
-    hold dest as invoke instr_field using rec, text{dest}
-    hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
-    vary a1 as empty List of Text
-    invoke append using a1, a
-    hold r as invoke llvm_rt_call using text{i64}, text{suru_text_byte_length}, a1
-    invoke llvm_release using a
-    invoke llvm_bind_temp using dest, r
+    choose
+        when bounded_mode
+            hold dest as invoke instr_field using rec, text{dest}
+            hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+            vary a1 as empty List of Text
+            invoke append using a1, a
+            hold r as invoke llvm_rt_call using text{i64}, text{suru_bounded_text_byte_len}, a1
+            invoke llvm_bind_temp using dest, r
+        otherwise
+            hold dest as invoke instr_field using rec, text{dest}
+            hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+            vary a2 as empty List of Text
+            invoke append using a2, a
+            hold r2 as invoke llvm_rt_call using text{i64}, text{suru_text_byte_length}, a2
+            invoke llvm_release using a
+            invoke llvm_bind_temp using dest, r2
+    finish choose
 finish weave
 
 note{ llvm_emit_text_gather: dest = text.gather(a). }
@@ -293,33 +388,71 @@ finish weave
 
 note{ llvm_emit_text_of: dest = text.of(a). }
 weave llvm_emit_text_of taking rec as Map of Text to Text
-    hold dest as invoke instr_field using rec, text{dest}
-    hold aty as invoke instr_field using rec, text{a_type}
-    hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
-    vary r as text{}
     choose
-        when (invoke llvm_is_text using aty)
-            vary e0 as empty List of Text
-            invoke append using e0, (invoke llvm_str_ref using text{})
-            hold emptyv as invoke llvm_rt_call using text{ptr}, text{suru_text_from_cstr}, e0
-            vary j2 as empty List of Text
-            invoke append using j2, a
-            invoke append using j2, emptyv
-            set r to invoke llvm_rt_call using text{ptr}, text{suru_text_join}, j2
-            invoke llvm_release using emptyv
-            invoke llvm_release using a
-        when aty is text{Bool}
-            hold z as invoke llvm_new_reg
-            invoke llvm_emit using (invoke join using text{  }, z, text{ = zext i1 }, a, text{ to i32})
-            vary b1 as empty List of Text
-            invoke append using b1, z
-            set r to invoke llvm_rt_call using text{ptr}, text{suru_text_of_bool}, b1
+        when bounded_mode
+            hold dest as invoke instr_field using rec, text{dest}
+            hold aty as invoke instr_field using rec, text{a_type}
+            hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+            choose
+                when aty is text{Text}
+                    invoke llvm_bind_temp using dest, a
+                otherwise
+                    vary cap as 20
+                    choose
+                        when aty is text{Bool}
+                            set cap to 5
+                    finish choose
+                    hold buf as invoke llvm_entry_arr using text{i8}, cap
+                    hold out as invoke llvm_entry_arr using text{{ ptr, i64, i64, i64, i64 }}, 1
+                    vary val as a
+                    choose
+                        when aty is text{Bool}
+                            hold z as invoke llvm_new_reg
+                            invoke llvm_emit using (invoke join using text{  }, z, text{ = zext i1 }, a, text{ to i64})
+                            set val to z
+                    finish choose
+                    vary a4 as empty List of Text
+                    invoke append using a4, val
+                    invoke append using a4, buf
+                    invoke append using a4, (invoke join using text{i64 }, (invoke text_of using cap))
+                    invoke append using a4, out
+                    vary fn as text{suru_bounded_text_of_int}
+                    choose
+                        when aty is text{Bool}
+                            set fn to text{suru_bounded_text_of_bool}
+                    finish choose
+                    invoke llvm_rt_call_void using fn, a4
+                    invoke llvm_bind_temp using dest, out
+            finish choose
         otherwise
-            vary b2 as empty List of Text
-            invoke append using b2, a
-            set r to invoke llvm_rt_call using text{ptr}, text{suru_text_of_int}, b2
+            hold dest as invoke instr_field using rec, text{dest}
+            hold aty as invoke instr_field using rec, text{a_type}
+            hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+            vary r as text{}
+            choose
+                when (invoke llvm_is_text using aty)
+                    vary e0 as empty List of Text
+                    invoke append using e0, (invoke llvm_str_ref using text{})
+                    hold emptyv as invoke llvm_rt_call using text{ptr}, text{suru_text_from_cstr}, e0
+                    vary j2 as empty List of Text
+                    invoke append using j2, a
+                    invoke append using j2, emptyv
+                    set r to invoke llvm_rt_call using text{ptr}, text{suru_text_join}, j2
+                    invoke llvm_release using emptyv
+                    invoke llvm_release using a
+                when aty is text{Bool}
+                    hold z2 as invoke llvm_new_reg
+                    invoke llvm_emit using (invoke join using text{  }, z2, text{ = zext i1 }, a, text{ to i32})
+                    vary b1 as empty List of Text
+                    invoke append using b1, z2
+                    set r to invoke llvm_rt_call using text{ptr}, text{suru_text_of_bool}, b1
+                otherwise
+                    vary b2 as empty List of Text
+                    invoke append using b2, a
+                    set r to invoke llvm_rt_call using text{ptr}, text{suru_text_of_int}, b2
+            finish choose
+            invoke llvm_bind_temp using dest, r
     finish choose
-    invoke llvm_bind_temp using dest, r
 finish weave
 
 note{ llvm_emit_char_code: dest = text.char_code(a). }

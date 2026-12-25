@@ -217,9 +217,19 @@ static long long bnd_text_temp_bound(const IrModule *m, const IrFunction *fn,
                         const IrInstr *in = &blk->instrs[k];
                         if (in->op == IR_GLOBAL_INIT && in->target &&
                             def->target &&
-                            strcmp(in->target, def->target) == 0)
-                            return bnd_text_temp_bound(m, fn, in->a_temp,
-                                                       depth + 1);
+                            strcmp(in->target, def->target) == 0) {
+                            for (int bi2 = 0; bi2 < f2->n_blocks; bi2++) {
+                                const IrBlock *b2 = &f2->blocks[bi2];
+                                for (int k2 = 0; k2 < b2->n_instrs; k2++) {
+                                    const IrInstr *d2 = &b2->instrs[k2];
+                                    if (d2->op == IR_CONST_TEXT &&
+                                        d2->dest == in->a_temp)
+                                        return d2->a_text ?
+                                            (long long)strlen(d2->a_text) : 0;
+                                }
+                            }
+                            return -1;
+                        }
                     }
                 }
             }
@@ -435,6 +445,16 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 continue;
             }
             if (in->op == IR_LIST_LEN) {
+                if (in->a_type == TYPE_TEXT ||
+                    suru_type_kind(in->a_type) == SURU_TYPE_TEXT) {
+                    if (bnd_text_temp_kind(&b, in->a_temp) == BND_TX_NONE) {
+                        ok = bnd_fail(ctx, "unknown-storage",
+                            "function '%s' line %d: Text length with unknown provenance",
+                            fn->name, in->line);
+                        break;
+                    }
+                    continue;
+                }
                 if (!bnd_is_scalar_list(in->a_type) ||
                     !bnd_temp_bounded(&b, in->a_temp)) {
                     ok = bnd_fail(ctx, "bounded-unsupported",

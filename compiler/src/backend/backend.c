@@ -232,7 +232,9 @@ static LLVMValueRef backend_btext_literal(Backend *be, const char *imm) {
     LLVMSetLinkage(dg, LLVMInternalLinkage);
     be->btext_lits = realloc(be->btext_lits,
         (size_t)(be->n_btext_lits + 1) * sizeof(*be->btext_lits));
-    be->btext_lits[be->n_btext_lits].imm = strdup(s);
+    char *imm_copy = (char *)malloc(strlen(s) + 1);
+    if (imm_copy) strcpy(imm_copy, s);
+    be->btext_lits[be->n_btext_lits].imm = imm_copy;
     be->btext_lits[be->n_btext_lits].desc = dg;
     be->n_btext_lits++;
     return dg;
@@ -282,8 +284,18 @@ static long long text_temp_bound(FnGen *g, int temp, int depth) {
                     for (int k = 0; k < blk->n_instrs; k++) {
                         const IrInstr *in = &blk->instrs[k];
                         if (in->op == IR_GLOBAL_INIT && in->target &&
-                            def->target && strcmp(in->target, def->target) == 0)
-                            return text_temp_bound(g, in->a_temp, depth + 1);
+                            def->target && strcmp(in->target, def->target) == 0) {
+                            for (int bi2 = 0; bi2 < fn->n_blocks; bi2++) {
+                                const IrBlock *b2 = &fn->blocks[bi2];
+                                for (int k2 = 0; k2 < b2->n_instrs; k2++) {
+                                    const IrInstr *d2 = &b2->instrs[k2];
+                                    if (d2->op == IR_CONST_TEXT &&
+                                        d2->dest == in->a_temp)
+                                        return (long long)strlen(d2->a_text ? d2->a_text : "");
+                                }
+                            }
+                            return -1;
+                        }
                     }
                 }
             }
@@ -314,6 +326,8 @@ static long long text_slot_bound(FnGen *g, const char *slot, int depth) {
     return best;
 }
 
+static LLVMValueRef entry_array_alloca(FnGen *g, LLVMTypeRef elem,
+                                       unsigned count, const char *name);
 static LLVMValueRef text_desc_alloca(FnGen *g, const char *name) {
     return entry_array_alloca(g, g->be->ty_btext, 1, name);
 }

@@ -265,6 +265,12 @@ weave llvm_emit_str_consts
         hold esc as invoke llvm_escape using s
         hold len as invoke text_of using (invoke llvm_str_byte_len using s)
         invoke llvm_emit using (invoke join using text{@.str.}, (invoke text_of using k), text{ = private unnamed_addr constant [}, len, text{ x i8] c"}, esc, text{\\00"}, text{, align 1})
+        choose
+            when bounded_mode
+                hold blen as (invoke llvm_str_byte_len using s) minus 1
+                hold bcp as invoke length using s
+                invoke llvm_emit using (invoke join using text{@btext.}, (invoke text_of using k), text{ = private constant { ptr, i64, i64, i64, i64 } { ptr @.str.}, (invoke text_of using k), text{, i64 }, (invoke text_of using blen), text{, i64 }, (invoke text_of using bcp), text{, i64 0, i64 1 }})
+        finish choose
         set k to k plus 1
     finish repeat
 finish weave

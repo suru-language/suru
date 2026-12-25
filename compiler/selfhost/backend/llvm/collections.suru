@@ -295,17 +295,25 @@ weave llvm_emit_len taking rec as Map of Text to Text
         when bounded_mode
             hold dest as invoke instr_field using rec, text{dest}
             hold aty as invoke instr_field using rec, text{a_type}
-            hold elem as invoke type_element using aty
             hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
-            vary fn as text{suru_bounded_list_int_len}
             choose
-                when elem is text{Bool}
-                    set fn to text{suru_bounded_list_bool_len}
+                when aty is text{Text}
+                    vary at1 as empty List of Text
+                    invoke append using at1, a
+                    hold tr as invoke llvm_rt_call using text{i64}, text{suru_bounded_text_len}, at1
+                    invoke llvm_bind_temp using dest, tr
+                otherwise
+                    hold elem as invoke type_element using aty
+                    vary fn as text{suru_bounded_list_int_len}
+                    choose
+                        when elem is text{Bool}
+                            set fn to text{suru_bounded_list_bool_len}
+                    finish choose
+                    vary a1 as empty List of Text
+                    invoke append using a1, a
+                    hold r as invoke llvm_rt_call using text{i64}, fn, a1
+                    invoke llvm_bind_temp using dest, r
             finish choose
-            vary a1 as empty List of Text
-            invoke append using a1, a
-            hold r as invoke llvm_rt_call using text{i64}, fn, a1
-            invoke llvm_bind_temp using dest, r
         otherwise
             invoke llvm_emit_len_legacy using rec
     finish choose

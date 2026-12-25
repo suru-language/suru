@@ -362,6 +362,7 @@ add_test(NAME runtime_debug COMMAND test_runtime_debug)
 add_executable(test_bounded_runtime
     bounded/test_bounded_runtime.c
     ${PROJECT_SOURCE_DIR}/runtime/bounded/bounded_runtime.c
+    ${PROJECT_SOURCE_DIR}/runtime/bounded/bounded_text.c
     ${PROJECT_SOURCE_DIR}/runtime/platform/process_boundary.c
     ${PROJECT_SOURCE_DIR}/runtime/platform/allocation_boundary.c
 )
