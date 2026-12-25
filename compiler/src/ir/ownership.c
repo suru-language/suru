@@ -957,6 +957,13 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
             own_map_set(&ins[entry], fn->params[p].name, ps);
         }
     }
+    if (!is_entry) {
+        for (int g = 0; g < m->n_globals; g++) {
+            if (m->globals[g].slot &&
+                suru_type_is_reference(m->globals[g].type))
+                own_map_set(&ins[entry], m->globals[g].slot, OWN_OWNED);
+        }
+    }
     reach[entry] = 1;
     own_map_copy(&initial[entry], &ins[entry]);
 

@@ -161,10 +161,18 @@ weave own_join_maps taking a as Map of Text to Text, b as Map of Text to Text, l
     repeat each k in a
         hold sa as invoke own_mget using a, k
         choose
+            when (invoke length using sa) is 0 and own_is_entry is false and (invoke own_slot_is_global using k)
+                set sa to own_owned
+        finish choose
+        choose
             when loop_region and (invoke vfy_is_temp using k)
                 set out to invoke own_mset using out, k, sa
             otherwise
                 hold sb as invoke own_mget using b, k
+                choose
+                    when (invoke length using sb) is 0 and own_is_entry is false and (invoke own_slot_is_global using k)
+                        set sb to own_owned
+                finish choose
                 vary allow as false
                 choose
                     when loop_region and (invoke own_is_dead using (invoke own_mget using initial, k))
@@ -195,6 +203,10 @@ weave own_join_maps taking a as Map of Text to Text, b as Map of Text to Text, l
                 choose
                     when (invoke contains using a, k) is false
                         hold sb2 as invoke own_mget using b, k
+                        choose
+                            when (invoke length using sb2) is 0 and own_is_entry is false and (invoke own_slot_is_global using k)
+                                set sb2 to own_owned
+                        finish choose
                         vary allow2 as false
                         choose
                             when loop_region and (invoke own_is_dead using (invoke own_mget using initial, k))
