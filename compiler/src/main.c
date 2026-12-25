@@ -21,6 +21,10 @@
 #define SURU_RUNTIME_MIXED_ARCHIVE "runtime/libsuru-runtime-mixed.a"
 #endif
 
+#ifndef SURU_BOUNDED_RUNTIME_ARCHIVE
+#define SURU_BOUNDED_RUNTIME_ARCHIVE "runtime/libsuru-bounded-runtime.a"
+#endif
+
 /* Resolve the runtime archive for linking.
  * Selection order (0.12 D5): explicit SURU_RUNTIME_ARCHIVE environment
  * override; else the mixed archive (SURU implementations + C bridge) when
@@ -179,7 +183,8 @@ static int link_module(const IrModule *ir, const char *label,
         fprintf(stderr, "%s: backend error: %s\n", label, berr);
         return 1;
     }
-    const char *rt = runtime_archive_path();
+    const char *rt = ir->bounded_mode ? SURU_BOUNDED_RUNTIME_ARCHIVE
+                                      : runtime_archive_path();
     FILE *rt_check = fopen(rt, "r");
     if (!rt_check) {
         fprintf(stderr, "suru: runtime archive not found at '%s'\n", rt);
@@ -199,7 +204,8 @@ static int link_module(const IrModule *ir, const char *label,
 }
 
 /* Compile: front end -> IR -> object -> native executable.
- * Output executable path: derived from source (dir/<base>) unless -o given. */static int cmd_build(const char *path, const char *out_override, int opt_level) {
+ * Output executable path: derived from source (dir/<base>) unless -o given. */static int cmd_build(const char *path, const char *out_override, int opt_level,
+                     int bounded) {
     /* 1. front end through verified IR */
     char *modules_error = NULL;
     AstNode *program = modules_load_program(path, &modules_error);
@@ -222,7 +228,10 @@ static int link_module(const IrModule *ir, const char *label,
     sem_free(sa);
 
     IrModule *ir = ir_lower(program);
-    if (ir) ir_set_source_file(ir, path);
+    if (ir) {
+        ir_set_source_file(ir, path);
+        ir->bounded_mode = bounded;
+    }
     if (!ir) {
         fprintf(stderr, "%s: error: IR lowering failed\n", path);
         ast_free(program);
@@ -291,12 +300,12 @@ static int link_module(const IrModule *ir, const char *label,
 }
 
 /* Build then execute the produced binary. */
-static int cmd_run(const char *path, int opt_level) {
+static int cmd_run(const char *path, int opt_level, int bounded) {
     char out_exe[1024];
     derive_out_path(path, out_exe, sizeof(out_exe));
     (void)remove(out_exe); /* force rebuild */
 
-    int rc = cmd_build(path, NULL, opt_level);
+    int rc = cmd_build(path, NULL, opt_level, bounded);
     if (rc != 0) return rc;
     /* Relative paths without a directory component need a ./ prefix for
      * the shell to execute them. */
@@ -491,13 +500,15 @@ int main(int argc, char **argv) {
         return cmd_sir_build(argv[2], out, opt);
     }
     if (strcmp(argv[1], "build") == 0) {
-        /* Grammar: build <file> [-o <out>] [-O0|-O1] in any order after file. */
+        /* Grammar: build <file> [-o <out>] [-O0|-O1] [--bounded]. */
         if (argc < 3) { usage(stderr); return 2; }
         const char *out = NULL;
         int opt = 0;
+        int bounded = 0;
         for (int i = 3; i < argc; i++) {
             int lvl = parse_opt_flag(argv[i]);
             if (lvl >= 0) { opt = lvl; continue; }
+            if (strcmp(argv[i], "--bounded") == 0) { bounded = 1; continue; }
             if (strcmp(argv[i], "-o") == 0 && i + 1 < argc) {
                 out = argv[++i];
                 continue;
@@ -505,18 +516,20 @@ int main(int argc, char **argv) {
             fprintf(stderr, "suru: invalid build option '%s'\n", argv[i]);
             return 2;
         }
-        return cmd_build(argv[2], out, opt);
+        return cmd_build(argv[2], out, opt, bounded);
     }
     if (strcmp(argv[1], "run") == 0) {
         if (argc < 3) { usage(stderr); return 2; }
         int opt = 0;
+        int bounded = 0;
         for (int i = 3; i < argc; i++) {
             int lvl = parse_opt_flag(argv[i]);
             if (lvl >= 0) { opt = lvl; continue; }
+            if (strcmp(argv[i], "--bounded") == 0) { bounded = 1; continue; }
             fprintf(stderr, "suru: invalid run option '%s'\n", argv[i]);
             return 2;
         }
-        return cmd_run(argv[2], opt);
+        return cmd_run(argv[2], opt, bounded);
     }
     fprintf(stderr, "suru: unknown command '%s'\n", argv[1]);
     usage(stderr);

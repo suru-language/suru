@@ -2443,6 +2443,28 @@ int ir_verify(const IrModule *m, char **err_out) {
         free(own_cls);
         free(own_msg);
     }
+    if (m->bounded_mode) {
+        char *bnd_cls = NULL;
+        char *bnd_msg = NULL;
+        if (!ir_bounded_verify(m, &bnd_cls, &bnd_msg)) {
+            size_t need = strlen(bnd_cls ? bnd_cls : "bounded-unsupported") +
+                          (bnd_msg ? strlen(bnd_msg) : 0) + 32;
+            char *buf = (char *)malloc(need);
+            if (buf) {
+                snprintf(buf, need, "%s: %s",
+                         bnd_cls ? bnd_cls : "bounded-unsupported",
+                         bnd_msg ? bnd_msg : "bounded verification failed");
+                *err_out = buf;
+            } else {
+                *err_out = xstrdup("bounded verification failed");
+            }
+            free(bnd_cls);
+            free(bnd_msg);
+            return 0;
+        }
+        free(bnd_cls);
+        free(bnd_msg);
+    }
     return 1;
 }
 

@@ -1,0 +1,443 @@
+/* bounded.c - SURU 0.15 bounded-memory provenance/escape/slice verifier
+ * (C parity pass). Enforces the supported allocation-free vertical slice:
+ * scalar Int/Bool code plus non-escaping local fixed-capacity List of Int
+ * stored on the stack. Metadata/provenance is compiler-internal; SIR 1
+ * remains unchanged. Mirrored by compiler/selfhost/ownership/
+ * {storage,regions,lifetimes,escapes}.suru. */
+#include "suru/ir.h"
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    const char *cls;
+    char *msg;
+} BndCtx;
+
+static char *bnd_strdup(const char *s) {
+    size_t n = strlen(s) + 1;
+    char *r = (char *)malloc(n);
+    if (r) memcpy(r, s, n);
+    return r;
+}
+
+static int bnd_fail(BndCtx *ctx, const char *cls, const char *fmt, ...) {
+    if (!ctx) return 0;
+    if (!ctx->msg) {
+        ctx->cls = cls;
+        va_list ap;
+        va_start(ap, fmt);
+        va_list ap2;
+        va_copy(ap2, ap);
+        int n = vsnprintf(NULL, 0, fmt, ap);
+        va_end(ap);
+        if (n < 0) n = 0;
+        ctx->msg = (char *)malloc((size_t)n + 1);
+        if (ctx->msg) vsnprintf(ctx->msg, (size_t)n + 1, fmt, ap2);
+        va_end(ap2);
+    }
+    return 0;
+}
+
+static int bnd_is_int_list(SuruType ty) {
+    return suru_type_is_list(ty) && suru_type_element(ty) == TYPE_INT;
+}
+
+static int bnd_is_bounded_slot_name(const IrFunction *fn, const char *name,
+                                    int has_globals) {
+    if (!name || !name[0]) return 0;
+    if (has_globals) return 0; /* globals rejected in this slice */
+    for (int p = 0; p < fn->n_params; p++)
+        if (strcmp(fn->params[p].name, name) == 0) return 0;
+    const char *dollar = strchr(name, '$');
+    if (!dollar) return 0;
+    char *end = NULL;
+    long idx = strtol(dollar + 1, &end, 10);
+    if (!end || *end != '\0' || idx < 1000) return 0;
+    return 1;
+}
+
+static int bnd_name_in(const char **names, int n, const char *name) {
+    for (int i = 0; i < n; i++)
+        if (strcmp(names[i], name) == 0) return 1;
+    return 0;
+}
+
+static int bnd_add_name(const char ***names, int *n, const char *name) {
+    if (bnd_name_in(*names, *n, name)) return 1;
+    const char **nn = (const char **)realloc((void *)*names,
+        (size_t)(*n + 1) * sizeof(const char *));
+    if (!nn) return 0;
+    *names = nn;
+    (*names)[(*n)++] = name;
+    return 1;
+}
+
+typedef struct {
+    const IrModule *m;
+    const IrFunction *fn;
+    SuruType *ttypes;
+    int max_temp;
+    unsigned char *btemp;
+    const char **bslots;
+    int n_bslots;
+    long long frame_bytes;
+    long long stack_limit;
+} BndFn;
+
+static int bnd_temp_bounded(const BndFn *b, int t) {
+    return t >= 0 && t <= b->max_temp && b->btemp[t];
+}
+
+static int bnd_check_no_bounded_operands(BndFn *b, const IrInstr *in,
+                                         BndCtx *ctx, int allow_a_list) {
+    if (in->a_temp >= 0 && bnd_temp_bounded(b, in->a_temp) && !allow_a_list)
+        return bnd_fail(ctx, "storage-escape",
+            "function '%s' line %d: bounded list temporary escapes in op %d",
+            b->fn->name, in->line, (int)in->op);
+    if (in->b_temp >= 0 && bnd_temp_bounded(b, in->b_temp))
+        return bnd_fail(ctx, "storage-escape",
+            "function '%s' line %d: bounded list temporary escapes in op %d",
+            b->fn->name, in->line, (int)in->op);
+    for (int i = 0; i < in->n_args; i++) {
+        if (bnd_temp_bounded(b, in->arg_temps[i]))
+            return bnd_fail(ctx, "storage-escape",
+                "function '%s' line %d: bounded list temporary escapes in op %d",
+                b->fn->name, in->line, (int)in->op);
+    }
+    return 1;
+}
+
+static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
+    BndFn b;
+    memset(&b, 0, sizeof(b));
+    b.m = m;
+    b.fn = fn;
+    b.stack_limit = 1048576LL;
+    const char *lim = getenv("SURU_BOUNDED_STACK_LIMIT_BYTES");
+    if (lim && lim[0]) {
+        long long v = atoll(lim);
+        if (v > 0) b.stack_limit = v;
+    }
+    for (int p = 0; p < fn->n_params; p++) {
+        if (suru_type_is_reference(fn->params[p].type))
+            return bnd_fail(ctx, "bounded-unsupported",
+                "function '%s': reference parameter '%s' is not supported in the bounded slice",
+                fn->name, fn->params[p].name);
+    }
+    if (suru_type_is_reference(fn->ret_type))
+        return bnd_fail(ctx, "bounded-unsupported",
+            "function '%s': reference return is not supported in the bounded slice",
+            fn->name);
+
+    int max_temp = -1;
+    for (int bi = 0; bi < fn->n_blocks; bi++) {
+        const IrBlock *blk = &fn->blocks[bi];
+        for (int k = 0; k < blk->n_instrs; k++) {
+            const IrInstr *in = &blk->instrs[k];
+            if (in->dest > max_temp) max_temp = in->dest;
+            if (in->a_temp > max_temp) max_temp = in->a_temp;
+            if (in->b_temp > max_temp) max_temp = in->b_temp;
+            for (int a = 0; a < in->n_args; a++)
+                if (in->arg_temps[a] > max_temp) max_temp = in->arg_temps[a];
+        }
+    }
+    b.max_temp = max_temp;
+    if (max_temp >= 0) {
+        b.ttypes = (SuruType *)calloc((size_t)max_temp + 1, sizeof(SuruType));
+        b.btemp = (unsigned char *)calloc((size_t)max_temp + 1, 1);
+        if (!b.ttypes || !b.btemp) {
+            free(b.ttypes);
+            free(b.btemp);
+            return bnd_fail(ctx, "verification-oom",
+                "function '%s': allocation failed in bounded verifier", fn->name);
+        }
+        for (int bi = 0; bi < fn->n_blocks; bi++) {
+            const IrBlock *blk = &fn->blocks[bi];
+            for (int k = 0; k < blk->n_instrs; k++) {
+                const IrInstr *in = &blk->instrs[k];
+                if (in->dest >= 0 && in->dest <= max_temp)
+                    b.ttypes[in->dest] = in->dest_type;
+            }
+        }
+    }
+
+    int ok = 1;
+    /* First pass: discover local bounded List of Int slots/temps, capacities,
+     * and reject unsupported reference types/ops. */
+    for (int bi = 0; bi < fn->n_blocks && ok; bi++) {
+        const IrBlock *blk = &fn->blocks[bi];
+        for (int k = 0; k < blk->n_instrs && ok; k++) {
+            const IrInstr *in = &blk->instrs[k];
+            if (in->op == IR_LIST_MAKE) {
+                if (!bnd_is_int_list(in->dest_type)) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: only fixed-capacity List of Int is supported",
+                        fn->name, in->line);
+                    break;
+                }
+                for (int a = 0; a < in->n_args; a++) {
+                    int t = in->arg_temps[a];
+                    if (t < 0 || t > max_temp || b.ttypes[t] != TYPE_INT) {
+                        ok = bnd_fail(ctx, "bounded-unsupported",
+                            "function '%s' line %d: bounded list elements must be Int",
+                            fn->name, in->line);
+                        break;
+                    }
+                }
+                if (!ok) break;
+                int cap = in->n_args > 8 ? in->n_args : 8;
+                if (cap > 1048576) {
+                    ok = bnd_fail(ctx, "invalid-capacity",
+                        "function '%s' line %d: invalid bounded list capacity %d",
+                        fn->name, in->line, cap);
+                    break;
+                }
+                long long bytes = ((long long)cap + 2) * 8LL;
+                if (b.frame_bytes > 1048576LL * 1024LL - bytes) {
+                    ok = bnd_fail(ctx, "stack-limit-exceeded",
+                        "function '%s': bounded frame storage overflow", fn->name);
+                    break;
+                }
+                b.frame_bytes += bytes;
+                if (b.frame_bytes > b.stack_limit) {
+                    ok = bnd_fail(ctx, "stack-limit-exceeded",
+                        "function '%s': bounded frame bytes %lld exceed limit %lld",
+                        fn->name, b.frame_bytes, b.stack_limit);
+                    break;
+                }
+                if (in->dest >= 0 && in->dest <= max_temp) b.btemp[in->dest] = 1;
+            } else if (in->op == IR_STORE && in->a_temp >= 0 &&
+                       bnd_temp_bounded(&b, in->a_temp)) {
+                if (!bnd_is_bounded_slot_name(fn, in->target, m->n_globals > 0)) {
+                    ok = bnd_fail(ctx, "storage-escape",
+                        "function '%s' line %d: bounded list escapes local frame via '%s'",
+                        fn->name, in->line, in->target ? in->target : "?");
+                    break;
+                }
+                if (bnd_name_in(b.bslots, b.n_bslots, in->target)) {
+                    ok = bnd_fail(ctx, "storage-escape",
+                        "function '%s' line %d: bounded list assignment/copy is not supported",
+                        fn->name, in->line);
+                    break;
+                }
+                if (!bnd_add_name(&b.bslots, &b.n_bslots, in->target)) {
+                    ok = bnd_fail(ctx, "verification-oom",
+                        "function '%s': allocation failed in bounded verifier", fn->name);
+                    break;
+                }
+            } else if (in->op == IR_LOAD && bnd_is_int_list(in->a_type)) {
+                if (!bnd_name_in(b.bslots, b.n_bslots, in->target)) {
+                    ok = bnd_fail(ctx, "unknown-storage",
+                        "function '%s' line %d: load of List of Int with unknown bounded storage '%s'",
+                        fn->name, in->line, in->target ? in->target : "?");
+                    break;
+                }
+                if (in->dest < 0 || in->dest > max_temp || !b.btemp) {
+                    ok = bnd_fail(ctx, "verification-oom",
+                        "function '%s': invalid bounded list temp", fn->name);
+                    break;
+                }
+                b.btemp[in->dest] = 1;
+            } else if (in->op == IR_STORE && in->dest < 0) {
+                /* normal store handled in second pass */
+            }
+        }
+    }
+
+    /* Second pass: validate every instruction/type/use/escape. */
+    for (int bi = 0; bi < fn->n_blocks && ok; bi++) {
+        const IrBlock *blk = &fn->blocks[bi];
+        for (int k = 0; k < blk->n_instrs && ok; k++) {
+            const IrInstr *in = &blk->instrs[k];
+            if (in->op == IR_LIST_MAKE) {
+                ok = bnd_check_no_bounded_operands(&b, in, ctx, 0);
+                if (!ok) break;
+                continue;
+            }
+            if (in->op == IR_LIST_LEN) {
+                if (!bnd_is_int_list(in->a_type) ||
+                    !bnd_temp_bounded(&b, in->a_temp)) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: bounded length requires local bounded List of Int",
+                        fn->name, in->line);
+                    break;
+                }
+                ok = bnd_check_no_bounded_operands(&b, in, ctx, 1);
+                continue;
+            }
+            if (in->op == IR_LIST_AT) {
+                if (!bnd_is_int_list(in->a_type) ||
+                    !bnd_temp_bounded(&b, in->a_temp) ||
+                    bnd_temp_bounded(&b, in->b_temp)) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: bounded at requires local bounded List of Int and Int index",
+                        fn->name, in->line);
+                    break;
+                }
+                ok = bnd_check_no_bounded_operands(&b, in, ctx, 1);
+                continue;
+            }
+            if (in->op == IR_LIST_APPEND || in->op == IR_LIST_REPLACE ||
+                in->op == IR_LIST_REMOVE) {
+                if (!bnd_is_int_list(in->a_type) ||
+                    !bnd_name_in(b.bslots, b.n_bslots, in->target)) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: mutation requires local bounded List of Int",
+                        fn->name, in->line);
+                    break;
+                }
+                ok = bnd_check_no_bounded_operands(&b, in, ctx, 0);
+                if (!ok) break;
+                if (in->dest >= 0 || in->b_temp >= 0 && in->op == IR_LIST_REMOVE) {
+                    /* type/arity checked by existing verifier; reject unexpected bounded refs */
+                }
+                continue;
+            }
+            if (in->op == IR_COLLECTION_DETACH || in->op == IR_COLLECTION_RELEASE) {
+                if (!bnd_is_int_list(in->a_type) ||
+                    !bnd_name_in(b.bslots, b.n_bslots, in->target)) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: bounded cleanup requires local bounded List of Int",
+                        fn->name, in->line);
+                    break;
+                }
+                continue;
+            }
+            if (in->op == IR_LOAD) {
+                if (bnd_is_int_list(in->a_type)) {
+                    /* already validated in first pass; no bounded operand */
+                    continue;
+                }
+                if (suru_type_is_reference(in->a_type)) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: reference type not supported in bounded slice",
+                        fn->name, in->line);
+                    break;
+                }
+                continue;
+            }
+            if (in->op == IR_STORE) {
+                if (bnd_temp_bounded(&b, in->a_temp)) {
+                    if (!bnd_is_bounded_slot_name(fn, in->target, m->n_globals > 0)) {
+                        ok = bnd_fail(ctx, "storage-escape",
+                            "function '%s' line %d: bounded list escape on store",
+                            fn->name, in->line);
+                        break;
+                    }
+                    continue;
+                }
+                if (in->a_type != TYPE_INT && in->a_type != TYPE_BOOL) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: unsupported bounded store type",
+                        fn->name, in->line);
+                    break;
+                }
+                continue;
+            }
+            if (in->op == IR_SHOW) {
+                if (in->a_type != TYPE_INT && in->a_type != TYPE_BOOL) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: bounded show supports Int/Bool only",
+                        fn->name, in->line);
+                    break;
+                }
+                ok = bnd_check_no_bounded_operands(&b, in, ctx, 0);
+                continue;
+            }
+            if (in->op == IR_CALL) {
+                SuruType rt = TYPE_NONE;
+                int found = 0;
+                for (int fi = 0; fi < m->n_functions; fi++) {
+                    if (strcmp(m->functions[fi].name, in->target) == 0) {
+                        rt = m->functions[fi].ret_type;
+                        for (int p = 0; p < m->functions[fi].n_params; p++)
+                            if (suru_type_is_reference(m->functions[fi].params[p].type)) {
+                                ok = bnd_fail(ctx, "bounded-unsupported",
+                                    "function '%s' line %d: bounded calls require scalar signatures",
+                                    fn->name, in->line);
+                            }
+                        if (!ok) break;
+                        found = 1;
+                        break;
+                    }
+                }
+                if (!ok) break;
+                if (!found || suru_type_is_reference(rt)) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: bounded call requires existing scalar function",
+                        fn->name, in->line);
+                    break;
+                }
+                ok = bnd_check_no_bounded_operands(&b, in, ctx, 0);
+                if (!ok) break;
+                for (int a = 0; a < in->n_args; a++) {
+                    if (in->arg_temps[a] >= 0 && in->arg_temps[a] <= max_temp &&
+                        suru_type_is_reference(b.ttypes[in->arg_temps[a]])) {
+                        ok = bnd_fail(ctx, "bounded-unsupported",
+                            "function '%s' line %d: bounded call arguments must be scalar",
+                            fn->name, in->line);
+                        break;
+                    }
+                }
+                continue;
+            }
+            if (in->op == IR_RET) {
+                if (suru_type_is_reference(fn->ret_type)) {
+                    ok = bnd_fail(ctx, "storage-escape",
+                        "function '%s' line %d: returning reference/stack storage is forbidden",
+                        fn->name, in->line);
+                    break;
+                }
+                ok = bnd_check_no_bounded_operands(&b, in, ctx, 0);
+                continue;
+            }
+            if (in->op == IR_CONST_I64 || in->op == IR_CONST_BOOL ||
+                in->op == IR_BINOP || in->op == IR_UNOP ||
+                in->op == IR_BR || in->op == IR_BR_COND ||
+                in->op == IR_UNREACHABLE) {
+                ok = bnd_check_no_bounded_operands(&b, in, ctx, 0);
+                continue;
+            }
+            if (in->op == IR_FAIL_WITH) {
+                ok = bnd_fail(ctx, "bounded-unsupported",
+                    "function '%s' line %d: fail_with is not supported in the bounded slice",
+                    fn->name, in->line);
+                break;
+            }
+            ok = bnd_fail(ctx, "bounded-unsupported",
+                "function '%s' line %d: operation %d is not supported in the bounded slice",
+                fn->name, in->line, (int)in->op);
+        }
+    }
+
+    free(b.ttypes);
+    free(b.btemp);
+    free((void *)b.bslots);
+    return ok;
+}
+
+int ir_bounded_verify(const IrModule *m, char **class_out, char **err_out) {
+    if (class_out) *class_out = NULL;
+    if (err_out) *err_out = NULL;
+    if (!m) return 0;
+    BndCtx ctx;
+    ctx.cls = NULL;
+    ctx.msg = NULL;
+    if (m->n_globals > 0) {
+        bnd_fail(&ctx, "bounded-unsupported",
+            "global storage is not supported in the bounded slice");
+        goto failed;
+    }
+    for (int fi = 0; fi < m->n_functions; fi++) {
+        if (!bnd_verify_fn(m, &m->functions[fi], &ctx)) goto failed;
+    }
+    return 1;
+failed:
+    if (class_out) *class_out = ctx.cls ? bnd_strdup(ctx.cls) : NULL;
+    if (err_out) *err_out = ctx.msg ? ctx.msg : bnd_strdup("bounded verification failed");
+    free(ctx.msg);
+    return 0;
+}

@@ -52,6 +52,7 @@ set(SURU_SOURCES
     src/semantic/modules.c
     src/ir/ir.c
     src/ir/ownership.c
+    src/ir/bounded.c
     src/sir/sir.c
     src/optimizer/optimizer.c
     src/backend/backend.c
@@ -69,4 +70,5 @@ target_link_libraries(suru PRIVATE LLVM ${LLVM_LIBS_FLAGS} ${LLVM_SYS_LIBS})
 # compiled programs from any working directory.
 target_compile_definitions(suru PRIVATE
     SURU_RUNTIME_ARCHIVE="${CMAKE_BINARY_DIR}/runtime/libsuru-runtime.a"
-    SURU_RUNTIME_MIXED_ARCHIVE="${CMAKE_BINARY_DIR}/runtime/libsuru-runtime-mixed.a")
+    SURU_RUNTIME_MIXED_ARCHIVE="${CMAKE_BINARY_DIR}/runtime/libsuru-runtime-mixed.a"
+    SURU_BOUNDED_RUNTIME_ARCHIVE="${CMAKE_BINARY_DIR}/runtime/libsuru-bounded-runtime.a")

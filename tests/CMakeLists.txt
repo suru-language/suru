@@ -43,6 +43,7 @@ add_executable(test_ir
     ${PROJECT_SOURCE_DIR}/compiler/src/semantic/semantic.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ir/ir.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ir/ownership.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ir/bounded.c
 )
 target_compile_options(test_ir PRIVATE -Wall -Wextra)
 add_test(NAME ir_cases COMMAND test_ir)
@@ -81,6 +82,7 @@ add_executable(test_optimizer
     ${PROJECT_SOURCE_DIR}/compiler/src/semantic/semantic.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ir/ir.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ir/ownership.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ir/bounded.c
     ${PROJECT_SOURCE_DIR}/compiler/src/optimizer/optimizer.c
 )
 target_compile_options(test_optimizer PRIVATE -Wall -Wextra)
@@ -95,6 +97,7 @@ add_executable(test_lists
     ${PROJECT_SOURCE_DIR}/compiler/src/semantic/semantic.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ir/ir.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ir/ownership.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ir/bounded.c
 )
 target_compile_options(test_lists PRIVATE -Wall -Wextra)
 add_test(NAME lists_cases COMMAND test_lists)
@@ -108,6 +111,7 @@ add_executable(test_collections
     ${PROJECT_SOURCE_DIR}/compiler/src/semantic/semantic.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ir/ir.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ir/ownership.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ir/bounded.c
 )
 target_compile_options(test_collections PRIVATE -Wall -Wextra)
 add_test(NAME collections_cases COMMAND test_collections)
@@ -121,6 +125,7 @@ add_executable(test_collections05
     ${PROJECT_SOURCE_DIR}/compiler/src/semantic/semantic.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ir/ir.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ir/ownership.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ir/bounded.c
 )
 target_compile_options(test_collections05 PRIVATE -Wall -Wextra)
 add_test(NAME collections05_cases COMMAND test_collections05)
@@ -135,6 +140,7 @@ add_executable(test_collections06
     ${PROJECT_SOURCE_DIR}/compiler/src/semantic/semantic.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ir/ir.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ir/ownership.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ir/bounded.c
 )
 target_compile_options(test_collections06 PRIVATE -Wall -Wextra)
 add_test(NAME collections06_cases COMMAND test_collections06)
@@ -263,6 +269,7 @@ add_executable(c_sir_sanitized
     ${PROJECT_SOURCE_DIR}/compiler/src/sir/sir.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ir/ir.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ir/ownership.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ir/bounded.c
     ${PROJECT_SOURCE_DIR}/compiler/src/optimizer/optimizer.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ast/types.c
 )
@@ -286,6 +293,7 @@ add_executable(test_ownership
     ${PROJECT_SOURCE_DIR}/compiler/src/sir/sir.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ir/ir.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ir/ownership.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ir/bounded.c
     ${PROJECT_SOURCE_DIR}/compiler/src/ast/types.c
 )
 target_compile_options(test_ownership PRIVATE -Wall -Wextra -Wpedantic)
