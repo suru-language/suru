@@ -49,26 +49,25 @@ weave od_load_contracts taking path as Text, base as Text
     invoke own_contract_reset
     hold text as invoke od_read_file using path
     choose
-        when (invoke length using text) is 0
-            give 0
-    finish choose
-    hold lines as invoke sir_split_lines using text
-    repeat each line in lines
-        choose
-            when (invoke length using line) above 0
+        when (invoke length using text) above 0
+            hold lines as invoke sir_split_lines using text
+            repeat each line in lines
                 choose
-                    when (invoke at using line, 0) differs from text{#}
-                        hold parts as invoke sir_split_spaces using line
+                    when (invoke length using line) above 0
                         choose
-                            when (invoke length using parts) at least 4
+                            when (invoke at using line, 0) differs from text{#}
+                                hold parts as invoke sir_split_spaces using line
                                 choose
-                                    when (parts at 0) is base and (parts at 3) is text{borrowed}
-                                        invoke own_contract_borrow using (parts at 1), (invoke od_to_int using (parts at 2))
+                                    when (invoke length using parts) at least 4
+                                        choose
+                                            when (parts at 0) is base and (parts at 3) is text{borrowed}
+                                                invoke own_contract_borrow using (parts at 1), (invoke od_to_int using (parts at 2))
+                                            finish choose
                                     finish choose
                             finish choose
                     finish choose
-            finish choose
-    finish repeat
+            finish repeat
+    finish choose
 finish weave
 
 hold od_nargs as invoke argument_count using
