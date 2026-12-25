@@ -41,6 +41,14 @@ static int bnd_fail(BndCtx *ctx, const char *cls, const char *fmt, ...) {
     return 0;
 }
 
+static int bnd_global_index(const IrModule *m, const char *slot) {
+    if (!m || !slot) return -1;
+    for (int i = 0; i < m->n_globals; i++)
+        if (m->globals[i].slot && strcmp(m->globals[i].slot, slot) == 0)
+            return i;
+    return -1;
+}
+
 static int bnd_is_scalar_list(SuruType ty) {
     if (!suru_type_is_list(ty)) return 0;
     SuruType elem = suru_type_element(ty);
@@ -361,6 +369,55 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 }
                 continue;
             }
+            if (in->op == IR_GLOBAL_LOAD || in->op == IR_GLOBAL_STORE ||
+                in->op == IR_GLOBAL_INIT) {
+                int gi = bnd_global_index(m, in->target);
+                if (gi < 0) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: global '%s' not declared as bounded scalar",
+                        fn->name, in->line, in->target ? in->target : "?");
+                    break;
+                }
+                SuruType gty = m->globals[gi].type;
+                if (gty != TYPE_INT && gty != TYPE_BOOL) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: only Int/Bool bounded globals are supported",
+                        fn->name, in->line);
+                    break;
+                }
+                if (in->op == IR_GLOBAL_INIT) {
+                    if (in->a_type != gty ||
+                        !bnd_check_no_bounded_operands(&b, in, ctx, 0)) {
+                        ok = bnd_fail(ctx, "invalid-global-init",
+                            "function '%s' line %d: bounded global initializer type mismatch",
+                            fn->name, in->line);
+                        break;
+                    }
+                } else if (in->op == IR_GLOBAL_LOAD) {
+                    if (in->dest_type != gty ||
+                        !bnd_check_no_bounded_operands(&b, in, ctx, 0)) {
+                        ok = bnd_fail(ctx, "bounded-unsupported",
+                            "function '%s' line %d: bounded global load type mismatch",
+                            fn->name, in->line);
+                        break;
+                    }
+                } else {
+                    if (!m->globals[gi].mutable_) {
+                        ok = bnd_fail(ctx, "invalid-global-store",
+                            "function '%s' line %d: store to immutable bounded global '%s'",
+                            fn->name, in->line, m->globals[gi].name ? m->globals[gi].name : "?");
+                        break;
+                    }
+                    if (in->a_type != gty ||
+                        !bnd_check_no_bounded_operands(&b, in, ctx, 0)) {
+                        ok = bnd_fail(ctx, "bounded-unsupported",
+                            "function '%s' line %d: bounded global store type mismatch",
+                            fn->name, in->line);
+                        break;
+                    }
+                }
+                continue;
+            }
             if (in->op == IR_SHOW) {
                 if (in->a_type != TYPE_INT && in->a_type != TYPE_BOOL) {
                     ok = bnd_fail(ctx, "bounded-unsupported",
@@ -450,10 +507,90 @@ int ir_bounded_verify(const IrModule *m, char **class_out, char **err_out) {
     BndCtx ctx;
     ctx.cls = NULL;
     ctx.msg = NULL;
+    /* Validate static scalar globals and deterministic declaration-order
+     * initialization in the entry block before any call. */
     if (m->n_globals > 0) {
-        bnd_fail(&ctx, "bounded-unsupported",
-            "global storage is not supported in the bounded slice");
-        goto failed;
+        unsigned char *inited = (unsigned char *)calloc((size_t)m->n_globals, 1);
+        if (!inited) {
+            bnd_fail(&ctx, "verification-oom",
+                "bounded verifier allocation failed for global state");
+            goto failed;
+        }
+        for (int gi = 0; gi < m->n_globals; gi++) {
+            SuruType gty = m->globals[gi].type;
+            if (gty != TYPE_INT && gty != TYPE_BOOL) {
+                free(inited);
+                bnd_fail(&ctx, "bounded-unsupported",
+                    "global '%s': only Int/Bool bounded globals are supported",
+                    m->globals[gi].name ? m->globals[gi].name : "?");
+                goto failed;
+            }
+        }
+        int last_idx = -1;
+        int seen_call = 0;
+        int saw_entry = 0;
+        for (int fi = 0; fi < m->n_functions; fi++) {
+            const IrFunction *fn = &m->functions[fi];
+            int is_entry_fn = strcmp(fn->name, "_suru_entry") == 0;
+            for (int bi = 0; bi < fn->n_blocks; bi++) {
+                const IrBlock *blk = &fn->blocks[bi];
+                int is_entry_block = is_entry_fn && blk->label &&
+                                     strcmp(blk->label, "entry") == 0;
+                if (is_entry_block) saw_entry = 1;
+                for (int k = 0; k < blk->n_instrs; k++) {
+                    const IrInstr *in = &blk->instrs[k];
+                    if (in->op == IR_GLOBAL_INIT) {
+                        if (!is_entry_block) {
+                            free(inited);
+                            bnd_fail(&ctx, "invalid-global-init",
+                                "function '%s': bounded global initialization must be in _suru_entry entry block",
+                                fn->name);
+                            goto failed;
+                        }
+                        int gi = bnd_global_index(m, in->target);
+                        if (gi < 0 || inited[gi]) {
+                            free(inited);
+                            bnd_fail(&ctx, "invalid-global-init",
+                                "function '%s' line %d: invalid or duplicate bounded global initialization",
+                                fn->name, in->line);
+                            goto failed;
+                        }
+                        if (seen_call || gi <= last_idx) {
+                            free(inited);
+                            bnd_fail(&ctx, "storage-order-violation",
+                                "function '%s' line %d: bounded global initialization must be deterministic declaration order before calls",
+                                fn->name, in->line);
+                            goto failed;
+                        }
+                        inited[gi] = 1;
+                        last_idx = gi;
+                    } else if (is_entry_block && in->op == IR_CALL) {
+                        seen_call = 1;
+                    } else if (is_entry_block &&
+                               (in->op == IR_GLOBAL_LOAD || in->op == IR_GLOBAL_STORE)) {
+                        int gi = bnd_global_index(m, in->target);
+                        if (gi >= 0 && !inited[gi]) {
+                            free(inited);
+                            bnd_fail(&ctx, "use-of-uninitialized",
+                                "function '%s' line %d: bounded global access before initialization",
+                                fn->name, in->line);
+                            goto failed;
+                        }
+                    }
+                }
+            }
+        }
+        for (int gi = 0; gi < m->n_globals; gi++) {
+            if (!inited[gi]) {
+                free(inited);
+                bnd_fail(&ctx, "invalid-global-init",
+                    "global '%s': bounded global has no deterministic initialization",
+                    m->globals[gi].name ? m->globals[gi].name : "?");
+                goto failed;
+            }
+        }
+        free(inited);
+        (void)saw_entry;
     }
     for (int fi = 0; fi < m->n_functions; fi++) {
         if (!bnd_verify_fn(m, &m->functions[fi], &ctx)) goto failed;

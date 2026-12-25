@@ -400,7 +400,10 @@ weave llvm_emit_global_load taking rec as Map of Text to Text
     hold dty as invoke instr_field using rec, text{dest_type}
     hold slot as invoke instr_field using rec, text{slot}
     hold gname as invoke llvm_global_name_of using slot
-    invoke llvm_emit_guard using gname
+    choose
+        when not bounded_mode
+            invoke llvm_emit_guard using gname
+    finish choose
     hold r as invoke llvm_emit_load using dty, (invoke join using text{@g_}, gname)
     invoke llvm_bind_temp using dest, r
 finish weave
@@ -420,7 +423,10 @@ weave llvm_emit_global_store taking rec as Map of Text to Text
     hold slot as invoke instr_field using rec, text{slot}
     hold aty as invoke instr_field using rec, text{a_type}
     hold gname as invoke llvm_global_name_of using slot
-    invoke llvm_emit_guard using gname
+    choose
+        when not bounded_mode
+            invoke llvm_emit_guard using gname
+    finish choose
     hold v as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
     invoke llvm_emit_store using aty, (invoke join using text{@g_}, gname), v
 finish weave

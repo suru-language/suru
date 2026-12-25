@@ -32,8 +32,130 @@ weave bnd_type_is_scalar_list taking ty as Text gives Bool
     give false
 finish weave
 
+weave bnd_global_index_of taking name as Text gives Int
+    vary i as 0
+    repeat each g in ir_mod_globals
+        choose
+            when g is name
+                give i
+        finish choose
+        set i to i plus 1
+    finish repeat
+    give 0 minus 1
+finish weave
+
+weave bnd_check_entry_globals
+    choose
+        when (invoke length using ir_mod_globals) above 0
+            vary inited as empty Map of Text to Bool
+            vary seen_call as false
+            vary last_idx as 0 minus 1
+            hold instrs as invoke blocks_of using text{_suru_entry}, text{entry}
+            repeat each rec in instrs
+                hold op as invoke vfy_op using rec
+                choose
+                    when op is text{global.init}
+                        hold slot as invoke instr_field using rec, text{slot}
+                        hold base as invoke vfy_slot_name using slot
+                        hold gi as invoke bnd_global_index_of using base
+                        choose
+                            when gi below 0 or (invoke contains using inited, base)
+                                invoke bnd_fail using text{invalid-global-init}
+                            when seen_call or gi at most last_idx
+                                invoke bnd_fail using text{storage-order-violation}
+                        finish choose
+                        hold gty as text{}
+                        choose
+                            when invoke contains using ir_mod_global_types, base
+                                set gty to invoke get using ir_mod_global_types, base
+                        finish choose
+                        choose
+                            when gty differs from text{Int} and gty differs from text{Bool}
+                                invoke bnd_fail using text{bounded-unsupported}
+                        finish choose
+                        hold aty as invoke instr_field using rec, text{a_type}
+                        choose
+                            when aty differs from gty
+                                invoke bnd_fail using text{invalid-global-init}
+                        finish choose
+                        invoke insert using inited, base, true
+                        set last_idx to gi
+                    when op is text{call}
+                        set seen_call to true
+                    when op is text{global.load} or op is text{global.store}
+                        hold slot2 as invoke instr_field using rec, text{slot}
+                        hold base2 as invoke vfy_slot_name using slot2
+                        choose
+                            when not (invoke contains using inited, base2)
+                                invoke bnd_fail using text{use-of-uninitialized}
+                        finish choose
+                finish choose
+            finish repeat
+            repeat each g in ir_mod_globals
+                choose
+                    when not (invoke contains using inited, g)
+                        invoke bnd_fail using text{invalid-global-init}
+                finish choose
+            finish repeat
+    finish choose
+finish weave
+
+weave bnd_check_global_op taking rec as Map of Text to Text, op as Text, fname as Text, label as Text
+    hold slot as invoke instr_field using rec, text{slot}
+    hold base as invoke vfy_slot_name using slot
+    vary gty as text{}
+    choose
+        when invoke contains using ir_mod_global_types, base
+            set gty to invoke get using ir_mod_global_types, base
+        otherwise
+            invoke bnd_fail using text{bounded-unsupported}
+    finish choose
+    choose
+        when gty differs from text{Int} and gty differs from text{Bool}
+            invoke bnd_fail using text{bounded-unsupported}
+    finish choose
+    choose
+        when op is text{global.init}
+            choose
+                when fname differs from text{_suru_entry} or label differs from text{entry}
+                    invoke bnd_fail using text{invalid-global-init}
+            finish choose
+            hold aty as invoke instr_field using rec, text{a_type}
+            choose
+                when aty differs from gty
+                    invoke bnd_fail using text{invalid-global-init}
+            finish choose
+        when op is text{global.load}
+            hold dty as invoke instr_field using rec, text{dest_type}
+            choose
+                when dty differs from gty
+                    invoke bnd_fail using text{bounded-unsupported}
+            finish choose
+        when op is text{global.store}
+            hold aty2 as invoke instr_field using rec, text{a_type}
+            choose
+                when aty2 differs from gty
+                    invoke bnd_fail using text{bounded-unsupported}
+            finish choose
+            vary mut as false
+            choose
+                when invoke contains using ir_mod_global_mutable, base
+                    set mut to invoke get using ir_mod_global_mutable, base
+            finish choose
+            choose
+                when not mut
+                    invoke bnd_fail using text{invalid-global-store}
+            finish choose
+    finish choose
+    invoke bnd_check_no_bounded using rec, false
+finish weave
+
 weave bnd_verify_function taking fname as Text, order as List of Text
     invoke bnd_reset
+    choose
+        when fname is text{_suru_entry} and not (invoke vfy_failed)
+            invoke bnd_check_entry_globals
+    finish choose
     choose
         when invoke contains using ir_mod_ret, fname
             hold rty as invoke get using ir_mod_ret, fname
@@ -201,6 +323,8 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                                     invoke bnd_fail using text{bounded-unsupported}
                                             finish choose
                                     finish choose
+                                when op is text{global.init} or op is text{global.load} or op is text{global.store}
+                                    invoke bnd_check_global_op using rec, op, fname, label
                                 when op is text{show}
                                     hold sty as invoke vfy_field using rec, text{a_type}
                                     choose

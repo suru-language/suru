@@ -1085,11 +1085,11 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef storage = backend_global_storage(be, in->target, &flag, NULL,
                                                           &gname);
             if (!storage) return 1;
-            emit_global_guard(g, flag, gname, in->line);
+            if (!be->bounded) emit_global_guard(g, flag, gname, in->line);
             LLVMValueRef v = LLVMBuildLoad2(be->builder,
                                             llvm_type_of(be, in->dest_type),
                                             storage, "gload");
-            if (suru_type_is_reference(in->dest_type)) rt_retain(be, v);
+            if (!be->bounded && suru_type_is_reference(in->dest_type)) rt_retain(be, v);
             temp_set(g, in->dest, v);
             return 0;
         }
@@ -1106,7 +1106,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
              * by its temp, so releasing the old one is safe even when both
              * name the same object. */
             LLVMValueRef old = NULL;
-            if (suru_type_is_reference(in->a_type)) {
+            if (!be->bounded && suru_type_is_reference(in->a_type)) {
                 old = LLVMBuildLoad2(be->builder, be->ty_ptr, storage, "gold");
             }
             LLVMBuildStore(be->builder, v, storage);
@@ -1121,11 +1121,11 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef storage = backend_global_storage(be, in->target, &flag,
                                                           &mutable_, &gname);
             if (!storage || !mutable_) return 1;
-            emit_global_guard(g, flag, gname, in->line);
+            if (!be->bounded) emit_global_guard(g, flag, gname, in->line);
             LLVMValueRef v = temp_get(g, in->a_temp);
             if (!v) return 1;
             LLVMValueRef old = NULL;
-            if (suru_type_is_reference(in->a_type)) {
+            if (!be->bounded && suru_type_is_reference(in->a_type)) {
                 old = LLVMBuildLoad2(be->builder, be->ty_ptr, storage, "gold");
             }
             LLVMBuildStore(be->builder, v, storage);
