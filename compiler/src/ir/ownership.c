@@ -957,7 +957,8 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
             own_map_set(&ins[entry], fn->params[p].name, ps);
         }
     }
-    own_map_set(&initial[entry], fn->params[0].name, OWN_OWNED);
+    reach[entry] = 1;
+    own_map_copy(&initial[entry], &ins[entry]);
 
     int changed = 1;
     int iters = 0;
@@ -993,6 +994,7 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
                     if (t < 0) continue;
                     if (!reach[t]) {
                         own_map_copy(&ins[t], &cur);
+                        own_map_copy(&initial[t], &cur);
                         reach[t] = 1;
                         changed = 1;
                     } else {
@@ -1001,7 +1003,8 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
                         if (!own_join_maps(fn, &ins[t], &cur,
                                            fn->blocks[t].label,
                                            fn->blocks[bi].label,
-                                           is_loop_region, ctx, &ch)) {
+                                           is_loop_region, &initial[t],
+                                           ctx, &ch)) {
                             own_map_free(&cur);
                             goto fail;
                         }
@@ -1036,16 +1039,18 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
         own_map_free(&cur);
         if (ctx->msg) goto fail;
     }
-    for (int i = 0; i < nb; i++) own_map_free(&ins[i]);
+    for (int i = 0; i < nb; i++) { own_map_free(&ins[i]); own_map_free(&initial[i]); }
     free(ins);
+    free(initial);
     free(reach);
     free(loop_header);
     free(loop_related);
     return 1;
 
 fail:
-    for (int i = 0; i < nb; i++) own_map_free(&ins[i]);
+    for (int i = 0; i < nb; i++) { own_map_free(&ins[i]); own_map_free(&initial[i]); }
     free(ins);
+    free(initial);
     free(reach);
     free(loop_header);
     free(loop_related);
