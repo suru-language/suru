@@ -471,8 +471,7 @@ static int own_process_instr(const IrModule *m, const IrFunction *fn,
                 return 1;
             }
             if (s == OWN_OWNED || s == OWN_SHARED) {
-                own_map_set(st, slot, OWN_SHARED);
-                own_map_set(st, dname, OWN_SHARED);
+                own_map_set(st, dname, OWN_OWNED);
                 return 1;
             }
             const char *cls = s == OWN_RELEASED ? "use-after-release"
@@ -537,8 +536,7 @@ static int own_process_instr(const IrModule *m, const IrFunction *fn,
                 return 1;
             }
             if (s == OWN_OWNED || s == OWN_SHARED) {
-                own_map_set(st, slot, OWN_SHARED);
-                own_map_set(st, dname, OWN_SHARED);
+                own_map_set(st, dname, OWN_OWNED);
                 return 1;
             }
             const char *cls = s == OWN_RELEASED ? "use-after-release"
