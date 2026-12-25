@@ -1079,7 +1079,10 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
             own_fail(ctx, "unknown-ownership",
                      "function '%s': out of memory during ownership analysis",
                      fn->name);
-            goto fail_early;
+            ctx->lastuse = NULL;
+            ctx->max_temp = -1;
+            ctx->stride = 1;
+            goto fail;
         }
         for (int t = 0; t <= max_temp; t++) lastuse[t] = -1;
         for (int bi = 0; bi < nb; bi++) {
@@ -1120,7 +1123,7 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
             OwnMap cur;
             own_map_copy(&cur, &ins[bi]);
             int diverged = 0;
-            if (!own_block_exec(m, fn, &fn->blocks[bi], &cur, is_entry, ctr,
+            if (!own_block_exec(m, fn, &fn->blocks[bi], bi, &cur, is_entry, ctr,
                                 0, ctx, &diverged)) {
                 own_map_free(&cur);
                 goto fail;
@@ -1180,7 +1183,7 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
         OwnMap cur;
         own_map_copy(&cur, &ins[bi]);
         int diverged = 0;
-        if (!own_block_exec(m, fn, &fn->blocks[bi], &cur, is_entry, ctr,
+        if (!own_block_exec(m, fn, &fn->blocks[bi], bi, &cur, is_entry, ctr,
                             1, ctx, &diverged)) {
             own_map_free(&cur);
             goto fail;
@@ -1194,6 +1197,8 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
     free(reach);
     free(loop_header);
     free(loop_related);
+    free(ctx->lastuse);
+    ctx->lastuse = NULL;
     return 1;
 
 fail:
@@ -1203,6 +1208,8 @@ fail:
     free(reach);
     free(loop_header);
     free(loop_related);
+    free(ctx->lastuse);
+    ctx->lastuse = NULL;
     return 0;
 }
 
@@ -1215,6 +1222,9 @@ int ir_ownership_verify_with_contracts(const IrModule *m,
     OwnCtx ctx;
     ctx.cls = NULL;
     ctx.msg = NULL;
+    ctx.lastuse = NULL;
+    ctx.max_temp = -1;
+    ctx.stride = 1;
     if (!m) {
         own_fail(&ctx, "unknown-ownership", "null IR module");
         goto failed;
