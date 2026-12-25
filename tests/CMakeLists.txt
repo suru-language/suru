@@ -358,6 +358,33 @@ target_compile_options(test_runtime_debug PRIVATE -Wall -Wextra -Wpedantic)
 target_compile_definitions(test_runtime_debug PRIVATE SURU_RUNTIME_DEBUG)
 add_test(NAME runtime_debug COMMAND test_runtime_debug)
 
+# ---- 0.15 bounded-memory runtime foundation and vertical slice --------
+add_executable(test_bounded_runtime
+    bounded/test_bounded_runtime.c
+    ${PROJECT_SOURCE_DIR}/runtime/bounded/bounded_runtime.c
+    ${PROJECT_SOURCE_DIR}/runtime/platform/process_boundary.c
+    ${PROJECT_SOURCE_DIR}/runtime/platform/allocation_boundary.c
+)
+target_include_directories(test_bounded_runtime PRIVATE
+    ${PROJECT_SOURCE_DIR}/runtime/bounded
+    ${PROJECT_SOURCE_DIR}/runtime/platform)
+target_compile_options(test_bounded_runtime PRIVATE -Wall -Wextra -Wpedantic)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_bounded_runtime PRIVATE
+        -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(test_bounded_runtime PRIVATE
+        -fsanitize=address,undefined)
+endif()
+add_test(NAME bounded_runtime COMMAND test_bounded_runtime)
+set_tests_properties(bounded_runtime PROPERTIES
+    ENVIRONMENT "ASAN_OPTIONS=detect_leaks=1:abort_on_error=1")
+
+add_test(NAME bounded_programs
+         COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-bounded-memory.sh)
+set_tests_properties(bounded_programs PROPERTIES
+    ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru"
+    TIMEOUT 300)
+
 # ---- 0.12 runtime values (migrated bridge/SURU semantics, sanitized) --
 add_executable(test_runtime_values
     runtime/test_runtime_values.c
