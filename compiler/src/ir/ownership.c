@@ -44,7 +44,9 @@ typedef struct {
 typedef struct {
     const char *cls;
     char *msg;
+type    const IrFunction *fn_unused;
     long long *lastuse;
+    const char **origin;
     int max_temp;
     long long stride;
 } OwnCtx;
