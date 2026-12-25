@@ -1078,6 +1078,28 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
                 own_record_uses(&b->instrs[k], lastuse, max_temp,
                                 stride * (long long)bi + k);
         }
+        const char **origin = (const char **)calloc((size_t)max_temp + 1,
+                                                    sizeof(const char *));
+        if (!origin) {
+            free(lastuse);
+            ctx->lastuse = NULL;
+            ctx->max_temp = -1;
+            ctx->stride = 1;
+            own_fail(ctx, "unknown-ownership",
+                     "function '%s': out of memory during ownership analysis",
+                     fn->name);
+            goto fail;
+        }
+        for (int bi = 0; bi < nb; bi++) {
+            const IrBlock *b = &fn->blocks[bi];
+            for (int k = 0; k < b->n_instrs; k++) {
+                const IrInstr *ix = &b->instrs[k];
+                if ((ix->op == IR_LOAD || ix->op == IR_GLOBAL_LOAD) &&
+                    ix->dest >= 0 && ix->dest <= max_temp && ix->target)
+                    origin[ix->dest] = ix->target;
+            }
+        }
+        ctx->origin = origin;
     }
     ctx->lastuse = lastuse;
     ctx->max_temp = max_temp;
@@ -1186,6 +1208,8 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
     free(loop_related);
     free(ctx->lastuse);
     ctx->lastuse = NULL;
+    free(ctx->origin);
+    ctx->origin = NULL;
     return 1;
 
 fail:
@@ -1197,6 +1221,8 @@ fail:
     free(loop_related);
     free(ctx->lastuse);
     ctx->lastuse = NULL;
+    free(ctx->origin);
+    ctx->origin = NULL;
     return 0;
 }
 
@@ -1210,6 +1236,7 @@ int ir_ownership_verify_with_contracts(const IrModule *m,
     ctx.cls = NULL;
     ctx.msg = NULL;
     ctx.lastuse = NULL;
+    ctx.origin = NULL;
     ctx.max_temp = -1;
     ctx.stride = 1;
     if (!m) {
