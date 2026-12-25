@@ -716,11 +716,12 @@ static int own_block_index(const IrFunction *fn, const char *label) {
     return -1;
 }
 
-static int own_join_state(OwnState a, OwnState b, int loop_edge, OwnState *out) {
+static int own_join_state(OwnState a, OwnState b, int allow_absent_owned,
+                          OwnState *out) {
     if (a == b) { *out = a; return 1; }
-    if (loop_edge) {
-        /* A loop-local reference slot may be first written in the body
-         * (absent at the header on entry, owned/shared on the back edge). */
+    if (allow_absent_owned) {
+        /* A loop header may see a slot absent on the entry edge and
+         * owned/shared from the back edge (loop-local or first-write slot). */
         if (a == OWN_ABSENT && (b == OWN_OWNED || b == OWN_SHARED)) {
             *out = b;
             return 1;
@@ -748,43 +749,45 @@ static int own_join_state(OwnState a, OwnState b, int loop_edge, OwnState *out) 
 
 static int own_join_maps(const IrFunction *fn, OwnMap *dst, const OwnMap *src,
                          const char *target_label, const char *source_label,
-                         int loop_edge, OwnCtx *ctx, int *changed) {
+                         int loop_header, OwnCtx *ctx, int *changed) {
     OwnMap merged;
     own_map_init(&merged);
     for (int i = 0; i < dst->n; i++) {
-        if (loop_edge && dst->items[i].name[0] == '%') {
-            /* SSA temporaries defined inside a loop body are redefined on
-             * each iteration; only slot states flow around the back edge. */
-            own_map_set(&merged, dst->items[i].name,
-                        (OwnState)dst->items[i].state);
+        const char *name = dst->items[i].name;
+        OwnState ds = (OwnState)dst->items[i].state;
+        if (loop_header && name[0] == '%') {
+            /* SSA temporaries defined inside the loop are redefined on each
+             * iteration; their back-edge state does not reach the header. */
+            own_map_set(&merged, name, ds);
             continue;
         }
+        OwnState ss = own_map_get(src, name);
         OwnState joined;
-        if (!own_join_state((OwnState)dst->items[i].state,
-                            own_map_get(src, dst->items[i].name), loop_edge, &joined)) {
+        if (!own_join_state(ds, ss, loop_header, &joined)) {
             own_map_free(&merged);
             return own_fail(ctx,
-                loop_edge ? "loop-ownership-mismatch" : "ownership-join-mismatch",
+                loop_header ? "loop-ownership-mismatch" : "ownership-join-mismatch",
                 "function '%s' join at '%s' from '%s': incompatible state for '%s' (%s vs %s)",
-                fn->name, target_label, source_label, dst->items[i].name,
-                own_state_name((OwnState)dst->items[i].state),
-                own_state_name(own_map_get(src, dst->items[i].name)));
+                fn->name, target_label, source_label, name,
+                own_state_name(ds), own_state_name(ss));
         }
-        if (joined != OWN_ABSENT) own_map_set(&merged, dst->items[i].name, joined);
+        if (joined != OWN_ABSENT) own_map_set(&merged, name, joined);
     }
     for (int i = 0; i < src->n; i++) {
-        if (loop_edge && src->items[i].name[0] == '%') continue;
-        if (own_map_get(dst, src->items[i].name) != OWN_ABSENT) continue;
+        const char *name = src->items[i].name;
+        if (loop_header && name[0] == '%') continue;
+        if (own_map_get(dst, name) != OWN_ABSENT) continue;
+        OwnState ss = (OwnState)src->items[i].state;
         OwnState joined;
-        if (!own_join_state(OWN_ABSENT, (OwnState)src->items[i].state, loop_edge, &joined)) {
+        if (!own_join_state(OWN_ABSENT, ss, loop_header, &joined)) {
             own_map_free(&merged);
             return own_fail(ctx,
-                loop_edge ? "loop-ownership-mismatch" : "ownership-join-mismatch",
+                loop_header ? "loop-ownership-mismatch" : "ownership-join-mismatch",
                 "function '%s' join at '%s' from '%s': '%s' has state %s on one path only",
-                fn->name, target_label, source_label, src->items[i].name,
-                own_state_name((OwnState)src->items[i].state));
+                fn->name, target_label, source_label, name,
+                own_state_name(ss));
         }
-        if (joined != OWN_ABSENT) own_map_set(&merged, src->items[i].name, joined);
+        if (joined != OWN_ABSENT) own_map_set(&merged, name, joined);
     }
     if (changed) *changed = !own_map_equal(dst, &merged);
     own_map_free(dst);
@@ -798,13 +801,28 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
     if (nb <= 0) return 1;
     OwnMap *ins = (OwnMap *)calloc((size_t)nb, sizeof(OwnMap));
     int *reach = (int *)calloc((size_t)nb, sizeof(int));
-    if (!ins || !reach) {
-        free(ins); free(reach);
+    int *loop_header = (int *)calloc((size_t)nb, sizeof(int));
+    if (!ins || !reach || !loop_header) {
+        free(ins); free(reach); free(loop_header);
         return own_fail(ctx, "unknown-ownership",
                         "function '%s': out of memory during ownership analysis",
                         fn->name);
     }
     for (int i = 0; i < nb; i++) own_map_init(&ins[i]);
+    for (int bi = 0; bi < nb; bi++) {
+        const IrBlock *b = &fn->blocks[bi];
+        if (b->n_instrs <= 0) continue;
+        const IrInstr *last = &b->instrs[b->n_instrs - 1];
+        if (last->op == IR_BR) {
+            int t = own_block_index(fn, last->target);
+            if (t >= 0 && t <= bi) loop_header[t] = 1;
+        } else if (last->op == IR_BR_COND) {
+            int t = own_block_index(fn, last->target);
+            int t2 = own_block_index(fn, last->target2);
+            if (t >= 0 && t <= bi) loop_header[t] = 1;
+            if (t2 >= 0 && t2 <= bi) loop_header[t2] = 1;
+        }
+    }
     int entry = own_block_index(fn, "entry");
     if (entry < 0) entry = 0;
     int is_entry = strcmp(fn->name, "_suru_entry") == 0;
@@ -855,11 +873,11 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
                         changed = 1;
                     } else {
                         int ch = 0;
-                        int loop_edge = (t <= bi);
+                        int is_loop_header = loop_header[t];
                         if (!own_join_maps(fn, &ins[t], &cur,
                                            fn->blocks[t].label,
                                            fn->blocks[bi].label,
-                                           loop_edge, ctx, &ch)) {
+                                           is_loop_header, ctx, &ch)) {
                             own_map_free(&cur);
                             goto fail;
                         }
@@ -897,12 +915,14 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
     for (int i = 0; i < nb; i++) own_map_free(&ins[i]);
     free(ins);
     free(reach);
+    free(loop_header);
     return 1;
 
 fail:
     for (int i = 0; i < nb; i++) own_map_free(&ins[i]);
     free(ins);
     free(reach);
+    free(loop_header);
     return 0;
 }
 
