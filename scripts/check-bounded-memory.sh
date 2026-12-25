@@ -1,0 +1,67 @@
+#!/bin/sh
+# SURU 0.15 bounded-memory vertical slice test harness.
+set -eu
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+TMP="$(mktemp -d /tmp/kilo/suru-bounded.XXXXXX)"
+trap 'rm -rf "$TMP"' EXIT
+SURU_BIN="${SURU_BIN:-$ROOT/build/compiler/suru}"
+PROGS=tests/bounded/programs
+
+# 1. Build and run successful vertical slice with allocation instrumentation.
+out=$("$SURU_BIN" build "$PROGS/list_slice.suru" --bounded -o "$TMP/list_slice")
+[ "$out" = "$TMP/list_slice" ]
+SURU_BOUNDED_WRAP_ALLOC=1 "$SURU_BIN" build "$PROGS/list_slice.suru" --bounded -o "$TMP/list_slice_alloc"
+if ! nm "$TMP/list_slice_alloc" | grep -q "__wrap_malloc"; then
+    echo "FAIL: allocation wrappers not linked into bounded executable"; exit 1
+fi
+"$TMP/list_slice_alloc" > "$TMP/slice.out" 2> "$TMP/slice.err"
+printf '4\n4\n10\n5\n1\n' > "$TMP/slice.want"
+cmp "$TMP/slice.out" "$TMP/slice.want"
+
+# 2. Capacity exhaustion: exact-capacity append succeeds, +1 fails cleanly;
+# existing elements/length remain observable before failure.
+SURU_BOUNDED_WRAP_ALLOC=1 "$SURU_BIN" build "$PROGS/list_capacity.suru" --bounded -o "$TMP/list_capacity"
+set +e
+"$TMP/list_capacity" > "$TMP/cap.out" 2> "$TMP/cap.err"
+cap_rc=$?
+set -e
+[ "$cap_rc" -eq 1 ] || { echo "FAIL: capacity exit $cap_rc"; cat "$TMP/cap.err"; exit 1; }
+printf '8\n8\n' > "$TMP/cap.want"
+cmp "$TMP/cap.out" "$TMP/cap.want"
+grep -q "fixed-capacity collection exhausted" "$TMP/cap.err"
+
+# 3. Bounds rejection on invalid indexing.
+SURU_BOUNDED_WRAP_ALLOC=1 "$SURU_BIN" build "$PROGS/list_bounds.suru" --bounded -o "$TMP/list_bounds"
+set +e
+"$TMP/list_bounds" > "$TMP/bounds.out" 2> "$TMP/bounds.err"
+bounds_rc=$?
+set -e
+[ "$bounds_rc" -eq 1 ] || { echo "FAIL: bounds exit $bounds_rc"; cat "$TMP/bounds.err"; exit 1; }
+grep -q "collection index out of range" "$TMP/bounds.err"
+
+# 4. Compile-time escape/unsupported rejections.
+set +e
+"$SURU_BIN" build "$PROGS/escape_return.suru" --bounded -o "$TMP/escape" > "$TMP/esc.out" 2>&1
+esc_rc=$?
+SURU_BOUNDED_STACK_LIMIT_BYTES=16 "$SURU_BIN" build "$PROGS/list_slice.suru" --bounded -o "$TMP/stack" > "$TMP/stack.out" 2>&1
+stack_rc=$?
+"$SURU_BIN" build "$PROGS/unsupported_text.suru" --bounded -o "$TMP/text" > "$TMP/text.out" 2>&1
+text_rc=$?
+set -e
+[ "$esc_rc" -ne 0 ] && grep -q "storage-escape" "$TMP/esc.out"
+[ "$stack_rc" -ne 0 ] && grep -q "stack-limit-exceeded" "$TMP/stack.out"
+[ "$text_rc" -ne 0 ] && grep -q "bounded-unsupported" "$TMP/text.out"
+
+# 5. Bounded archive must not reference general-purpose allocation symbols.
+if nm -u "$ROOT/build/runtime/libsuru-bounded-runtime.a" 2>/dev/null | grep -qE ' U (malloc|calloc|realloc|free)$'; then
+    echo "FAIL: bounded runtime archive references heap allocation"
+    exit 1
+fi
+# 6. Legacy runtime symbols must not be linked into the strict bounded binary.
+if nm "$TMP/list_slice_alloc" 2>/dev/null | grep -qE 'suru_runtime_init|suru_runtime_shutdown|suru_list_int$|suru_list_append_int|suru_retain$|suru_release$'; then
+    echo "FAIL: legacy runtime symbols present in bounded executable"
+    exit 1
+fi
+
+echo "bounded_programs: slice, capacity, bounds, rejection, allocation audit OK"
