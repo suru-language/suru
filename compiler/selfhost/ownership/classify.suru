@@ -29,6 +29,46 @@ weave own_consume_temp taking name as Text, newstate as Text, strict as Bool
     finish choose
 finish weave
 
+weave own_consume_arg_text taking args as Text, strict as Bool
+    hold n as invoke length using args
+    vary i as 0
+    repeat while i below n
+        hold c as invoke at using args, i
+        vary matched as false
+        choose
+            when c is text{%} and (i plus 1) below n
+                hold c2 as invoke at using args, i plus 1
+                choose
+                    when c2 is text{t}
+                        vary j as i plus 2
+                        vary scanning as true
+                        repeat while scanning
+                            choose
+                                when j below n
+                                    hold jc as invoke at using args, j
+                                    choose
+                                        when invoke is_digit_char using jc
+                                            set j to j plus 1
+                                        otherwise
+                                            set scanning to false
+                                    finish choose
+                                otherwise
+                                    set scanning to false
+                            finish choose
+                        finish repeat
+                        hold tok as invoke type_substring using args, i, (j minus i)
+                        invoke own_consume_temp using tok, own_released, strict
+                        set i to j
+                        set matched to true
+                finish choose
+        finish choose
+        choose
+            when not matched
+                set i to i plus 1
+        finish choose
+    finish repeat
+finish weave
+
 weave own_consume_operands taking rec as Map of Text to Text, strict as Bool
     hold a as invoke vfy_field using rec, text{a}
     hold b as invoke vfy_field using rec, text{b}
@@ -40,13 +80,11 @@ weave own_consume_operands taking rec as Map of Text to Text, strict as Bool
         when (invoke length using b) above 0
             invoke own_consume_temp using b, own_released, strict
     finish choose
-    hold args as invoke vfy_split_args using (invoke vfy_field using rec, text{args})
-    repeat each arg in args
-        choose
-            when (invoke length using arg) above 0
-                invoke own_consume_temp using arg, own_released, strict
-        finish choose
-    finish repeat
+    hold argtext as invoke vfy_field using rec, text{args}
+    choose
+        when (invoke length using argtext) above 0
+            invoke own_consume_arg_text using argtext, strict
+    finish choose
 finish weave
 
 weave own_check_cleanup taking strict as Bool
