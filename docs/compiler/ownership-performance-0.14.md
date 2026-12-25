@@ -1,25 +1,33 @@
-# SURU 0.14.0 Development Notes (Performance and Measurements)
+# SURU 0.14.0 Ownership Verifier and Performance Notes
 
-Status: 0.14.0; authoritative final report:
-`reports/SURU_0.14.0_Final_Development_Report.md`.
+Status: 0.14.0. Authoritative measurements: `reports/bench-ownership-0.14.md`
+and `reports/SURU_0.14.0_Final_Development_Report.md` §16.
 
-## Measurements snapshot (to be updated by final benchmark run)
+## Summary
 
-- 0.13 baseline: combined compiler source SIR->LLVM emission 15,120 ms,
-  driver peak RSS 57,500 KB, total native build 16,603 ms
+- 0.13 baseline preserved: combined SIR->LLVM emission 15,120 ms, peak RSS
+  57,500 KB, total build 16,603 ms, scaling PASS
   (`reports/bench-llvm-backend-0.13.md`).
-- 0.14 ownership verifier runs inside C `ir_verify` and SURU `verify_module`;
-  measured overhead and corpus/fixture times are recorded in
-  `reports/bench-ownership-0.14.md` and the final report §16.
-- No ownership check is removed or weakened for performance. SSA temp
-  back-edge skipping, state-map per-function lifetime and fixed-point bounds
-  keep verification overhead proportional to function IR size.
+- 0.14 C pipeline (`suru ir` combined 13,254-line source): ~1.2 s wall /
+  ~70 MB peak RSS including ownership verification (optimized from ~39 s
+  prototype via dense slot/temp state arrays, precomputed origins, slot hash,
+  global flags, live-temp pruning).
+- 0.14 SURU pipeline (`driver --emit=ir-verified`): ~46 s wall / ~168 MB peak
+  RSS (host-dependent). This is a known performance limitation; no ownership
+  check was removed or weakened to improve timing.
+- Ownership fixtures/harness and runtime/debug tests add sub-second to a few
+  seconds per CTest target; full CTest results are in the final report §17.
 
-## Measurement method
+## Measurement commands
 
-Use `scripts/bench-llvm-backend.sh` (driver build + combined SIR->LLVM, small
-and collection-heavy inputs, N/2N scaling, RSS) with `REPORT_PATH` set to a
-0.14 report, plus timed `suru ir combined.suru` / `driver … --emit=ir-verified`
-runs for ownership verifier time and compiler RSS. `perf` remains unavailable
-on the test host; timing/RSS and gprof are used. Record unoptimized vs verified
-timings and any regressions honestly.
+```
+cmake --build build --clean-first
+/usr/bin/time -v ./build/compiler/suru ir /tmp/combined.suru > /dev/null
+/usr/bin/time -v <selfhost-driver> /tmp/combined.suru --emit=ir-verified > /dev/null
+./scripts/check-ownership-verify.sh
+ctest --test-dir build --output-on-failure
+```
+
+`perf` is unavailable on the host; use wall time and RSS (`/usr/bin/time -v`)
+and gprof when needed. No optional optimization is used to bypass required
+ownership checks.
