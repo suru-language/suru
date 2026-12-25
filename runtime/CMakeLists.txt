@@ -17,3 +17,19 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     # C11 portability: checked_alloc's overflow guard uses SIZE_MAX.
     target_compile_definitions(suru-runtime PRIVATE _POSIX_C_SOURCE=200809L)
 endif()
+
+# SURU 0.15 bounded-memory runtime (allocation-free; no legacy runtime
+# objects or heap allocator code). Strict bounded executables link this
+# archive instead of the legacy runtime archive.
+add_library(suru-bounded-runtime STATIC
+    bounded/bounded_runtime.c
+    platform/process_boundary.c
+    platform/allocation_boundary.c
+)
+target_include_directories(suru-bounded-runtime PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/bounded
+    ${CMAKE_CURRENT_SOURCE_DIR}/platform)
+target_compile_options(suru-bounded-runtime PRIVATE -Wall -Wextra -Wpedantic)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_definitions(suru-bounded-runtime PRIVATE _POSIX_C_SOURCE=200809L)
+endif()
