@@ -123,6 +123,7 @@ typedef struct {
     /* name -> declared LLVM function type (for LLVMBuildCall2). */
     struct { char *name; LLVMTypeRef ty; } *fn_types;
     int n_fn_types;
+    int bounded;
 } Backend;
 
 static void fn_type_put(Backend *b, const char *name, LLVMTypeRef ty) {
@@ -533,7 +534,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef v = LLVMBuildLoad2(be->builder,
                                             llvm_type_of(be, in->a_type),
                                             slot, "load");
-            if (suru_type_is_reference(in->a_type)) rt_retain(be, v);
+            if (!be->bounded && suru_type_is_reference(in->a_type)) rt_retain(be, v);
             temp_set(g, in->dest, v);
             return 0;
         }
@@ -542,7 +543,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef v = temp_get(g, in->a_temp);
             if (!v) return 1;
             LLVMValueRef old = NULL;
-            if (suru_type_is_reference(in->a_type)) {
+            if (!be->bounded && suru_type_is_reference(in->a_type)) {
                 old = LLVMBuildLoad2(be->builder, be->ty_ptr, slot, "old");
             }
             LLVMBuildStore(be->builder, v, slot); /* consumes temp ownership */
@@ -622,6 +623,20 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
         case IR_SHOW: {
             LLVMValueRef v = temp_get(g, in->a_temp);
             if (!v) return 1;
+            if (be->bounded) {
+                if (in->a_type == TYPE_INT) {
+                    LLVMValueRef args[1] = { v };
+                    if (!rt_call(be, "suru_bounded_show_int", args, 1, "")) return 1;
+                    return 0;
+                }
+                if (in->a_type == TYPE_BOOL) {
+                    LLVMValueRef b = LLVMBuildZExt(be->builder, v, be->ty_i32, "showb");
+                    LLVMValueRef args[1] = { b };
+                    if (!rt_call(be, "suru_bounded_show_bool", args, 1, "")) return 1;
+                    return 0;
+                }
+                return 1;
+            }
             if (suru_type_is_reference(in->a_type)) {
                 LLVMValueRef args[1] = { v };
                 if (suru_type_is_map(in->a_type)) {
