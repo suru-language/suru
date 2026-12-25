@@ -103,8 +103,10 @@ weave own_init_function taking fname as Text, order as List of Text
     invoke own_collect_origins
     invoke own_compute_loops
     set own_in to empty List of Map of Text to Text
+    set own_initial to empty List of Map of Text to Text
     repeat each label in order
         invoke append using own_in, empty Map of Text to Text
+        invoke append using own_initial, empty Map of Text to Text
     finish repeat
     vary entry_label as text{entry}
     vary has_entry as false
@@ -147,6 +149,7 @@ weave own_init_function taking fname as Text, order as List of Text
             finish repeat
             hold eidx as invoke get using vfy_block_index, entry_label
             invoke replace using own_in, eidx, init
+            invoke replace using own_initial, eidx, init
             invoke insert using own_reach, entry_label, true
     finish choose
 finish weave
@@ -178,11 +181,13 @@ weave own_propagate taking target as Text, loop_region as Bool gives Bool
     choose
         when not was
             invoke replace using own_in, tidx, own_cur
+            invoke replace using own_initial, tidx, own_cur
             invoke insert using own_reach, target, true
             give true
     finish choose
     hold old as own_in at tidx
-    hold merged as invoke own_join_maps using old, own_cur, loop_region
+    hold inits as own_initial at tidx
+    hold merged as invoke own_join_maps using old, own_cur, loop_region, inits
     choose
         when own_conflict
             invoke vfy_fail using own_join_cls
