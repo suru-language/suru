@@ -9,22 +9,22 @@ weave own_consume_temp taking name as Text, newstate as Text, strict as Bool
                 when (invoke length using old) is 0
                     invoke own_noop_action
                 when old is own_owned or old is own_shared
-                    set own_cur to invoke own_mset using own_cur, name, newstate
+                    invoke own_cur_set using name, newstate
                 when old is own_borrowed
                     invoke own_err using strict, text{release-of-borrowed}
-                    set own_cur to invoke own_mset using own_cur, name, newstate
+                    invoke own_cur_set using name, newstate
                 when old is own_released
                     invoke own_err using strict, text{use-after-release}
-                    set own_cur to invoke own_mset using own_cur, name, newstate
+                    invoke own_cur_set using name, newstate
                 when old is own_transferred
                     invoke own_err using strict, text{use-after-transfer}
-                    set own_cur to invoke own_mset using own_cur, name, newstate
+                    invoke own_cur_set using name, newstate
                 when old is own_uninit
                     invoke own_err using strict, text{use-of-uninitialized}
-                    set own_cur to invoke own_mset using own_cur, name, newstate
+                    invoke own_cur_set using name, newstate
                 otherwise
                     invoke own_err using strict, text{unknown-ownership}
-                    set own_cur to invoke own_mset using own_cur, name, newstate
+                    invoke own_cur_set using name, newstate
             finish choose
     finish choose
 finish weave
@@ -138,7 +138,7 @@ weave own_process_instr taking rec as Map of Text to Text, strict as Bool
                                     invoke own_err using strict, text{invalid-return-ownership}
                             finish choose
                         when s is own_owned or s is own_shared
-                            set own_cur to invoke own_mset using own_cur, a, own_transferred
+                            invoke own_cur_set using a, own_transferred
                         when s is own_borrowed
                             invoke own_err using strict, text{invalid-return-ownership}
                         when s is own_released
@@ -168,23 +168,23 @@ weave own_process_instr taking rec as Map of Text to Text, strict as Bool
                     choose
                         when (invoke length using s) is 0
                             invoke own_err using strict, text{use-of-uninitialized}
-                            set own_cur to invoke own_mset using own_cur, dest, own_owned
+                            invoke own_cur_set using dest, own_owned
                         when s is own_borrowed
-                            set own_cur to invoke own_mset using own_cur, dest, own_borrowed
+                            invoke own_cur_set using dest, own_borrowed
                         when s is own_owned or s is own_shared
-                            set own_cur to invoke own_mset using own_cur, dest, own_owned
+                            invoke own_cur_set using dest, own_owned
                         when s is own_released
                             invoke own_err using strict, text{use-after-release}
-                            set own_cur to invoke own_mset using own_cur, dest, own_unknown
+                            invoke own_cur_set using dest, own_unknown
                         when s is own_transferred
                             invoke own_err using strict, text{use-after-transfer}
-                            set own_cur to invoke own_mset using own_cur, dest, own_unknown
+                            invoke own_cur_set using dest, own_unknown
                         when s is own_uninit
                             invoke own_err using strict, text{use-of-uninitialized}
-                            set own_cur to invoke own_mset using own_cur, dest, own_unknown
+                            invoke own_cur_set using dest, own_unknown
                         otherwise
                             invoke own_err using strict, text{unknown-ownership}
-                            set own_cur to invoke own_mset using own_cur, dest, own_unknown
+                            invoke own_cur_set using dest, own_unknown
                     finish choose
             finish choose
         when op is text{store}
@@ -204,11 +204,11 @@ weave own_process_instr taking rec as Map of Text to Text, strict as Bool
                         when (invoke length using origin) above 0 and origin differs from slot2
                             choose
                                 when (invoke length using (invoke own_mget using own_cur, origin)) above 0
-                                    set own_cur to invoke own_mset using own_cur, origin, own_shared
+                                    invoke own_cur_set using origin, own_shared
                             finish choose
-                            set own_cur to invoke own_mset using own_cur, slot2, own_shared
+                            invoke own_cur_set using slot2, own_shared
                         otherwise
-                            set own_cur to invoke own_mset using own_cur, slot2, s2
+                            invoke own_cur_set using slot2, s2
                     finish choose
             finish choose
         when op is text{global.load}
@@ -223,26 +223,26 @@ weave own_process_instr taking rec as Map of Text to Text, strict as Bool
                                 when own_is_entry
                                     invoke own_err using strict, text{use-of-uninitialized}
                             finish choose
-                            set own_cur to invoke own_mset using own_cur, gslot, own_owned
+                            invoke own_cur_set using gslot, own_owned
                             set gs to own_owned
                     finish choose
                     choose
                         when gs is own_borrowed
-                            set own_cur to invoke own_mset using own_cur, gdest, own_borrowed
+                            invoke own_cur_set using gdest, own_borrowed
                         when gs is own_owned or gs is own_shared
-                            set own_cur to invoke own_mset using own_cur, gdest, own_owned
+                            invoke own_cur_set using gdest, own_owned
                         when gs is own_released
                             invoke own_err using strict, text{use-after-release}
-                            set own_cur to invoke own_mset using own_cur, gdest, own_unknown
+                            invoke own_cur_set using gdest, own_unknown
                         when gs is own_transferred
                             invoke own_err using strict, text{use-after-transfer}
-                            set own_cur to invoke own_mset using own_cur, gdest, own_unknown
+                            invoke own_cur_set using gdest, own_unknown
                         when gs is own_uninit
                             invoke own_err using strict, text{use-of-uninitialized}
-                            set own_cur to invoke own_mset using own_cur, gdest, own_unknown
+                            invoke own_cur_set using gdest, own_unknown
                         otherwise
                             invoke own_err using strict, text{unknown-ownership}
-                            set own_cur to invoke own_mset using own_cur, gdest, own_unknown
+                            invoke own_cur_set using gdest, own_unknown
                     finish choose
             finish choose
         when op is text{global.init}
@@ -266,14 +266,14 @@ weave own_process_instr taking rec as Map of Text to Text, strict as Bool
                                 when (invoke length using gorig) above 0 and gorig differs from gs2
                                     choose
                                         when (invoke length using (invoke own_mget using own_cur, gorig)) above 0
-                                            set own_cur to invoke own_mset using own_cur, gorig, own_shared
+                                            invoke own_cur_set using gorig, own_shared
                                     finish choose
-                                    set own_cur to invoke own_mset using own_cur, gs2, own_shared
+                                    invoke own_cur_set using gs2, own_shared
                                 otherwise
-                                    set own_cur to invoke own_mset using own_cur, gs2, gsrc
+                                    invoke own_cur_set using gs2, gsrc
                             finish choose
                         otherwise
-                            set own_cur to invoke own_mset using own_cur, gs2, own_owned
+                            invoke own_cur_set using gs2, own_owned
                     finish choose
             finish choose
         when op is text{global.store}
@@ -287,7 +287,7 @@ weave own_process_instr taking rec as Map of Text to Text, strict as Bool
                                 when own_is_entry
                                     invoke own_err using strict, text{invalid-global-state}
                             finish choose
-                            set own_cur to invoke own_mset using own_cur, gs3, own_owned
+                            invoke own_cur_set using gs3, own_owned
                             set old3 to own_owned
                     finish choose
                     choose
@@ -306,14 +306,14 @@ weave own_process_instr taking rec as Map of Text to Text, strict as Bool
                                 when (invoke length using gorig2) above 0 and gorig2 differs from gs3
                                     choose
                                         when (invoke length using (invoke own_mget using own_cur, gorig2)) above 0
-                                            set own_cur to invoke own_mset using own_cur, gorig2, own_shared
+                                            invoke own_cur_set using gorig2, own_shared
                                     finish choose
-                                    set own_cur to invoke own_mset using own_cur, gs3, own_shared
+                                    invoke own_cur_set using gs3, own_shared
                                 otherwise
-                                    set own_cur to invoke own_mset using own_cur, gs3, gsrc2
+                                    invoke own_cur_set using gs3, gsrc2
                             finish choose
                         otherwise
-                            set own_cur to invoke own_mset using own_cur, gs3, own_owned
+                            invoke own_cur_set using gs3, own_owned
                     finish choose
             finish choose
         when op is text{collection.release}
@@ -326,24 +326,24 @@ weave own_process_instr taking rec as Map of Text to Text, strict as Bool
             choose
                 when (invoke length using rs) is 0
                     invoke own_err using strict, text{release-of-uninitialized}
-                    set own_cur to invoke own_mset using own_cur, rslot, own_released
+                    invoke own_cur_set using rslot, own_released
                 when rs is own_owned or rs is own_shared
-                    set own_cur to invoke own_mset using own_cur, rslot, own_released
+                    invoke own_cur_set using rslot, own_released
                 when rs is own_released
                     invoke own_err using strict, text{double-release}
-                    set own_cur to invoke own_mset using own_cur, rslot, own_released
+                    invoke own_cur_set using rslot, own_released
                 when rs is own_borrowed
                     invoke own_err using strict, text{release-of-borrowed}
-                    set own_cur to invoke own_mset using own_cur, rslot, own_released
+                    invoke own_cur_set using rslot, own_released
                 when rs is own_transferred
                     invoke own_err using strict, text{use-after-transfer}
-                    set own_cur to invoke own_mset using own_cur, rslot, own_released
+                    invoke own_cur_set using rslot, own_released
                 when rs is own_uninit
                     invoke own_err using strict, text{release-of-uninitialized}
-                    set own_cur to invoke own_mset using own_cur, rslot, own_released
+                    invoke own_cur_set using rslot, own_released
                 otherwise
                     invoke own_err using strict, text{unknown-ownership}
-                    set own_cur to invoke own_mset using own_cur, rslot, own_released
+                    invoke own_cur_set using rslot, own_released
             finish choose
         when op is text{collection.detach}
             hold dslot as invoke vfy_field using rec, text{slot}
@@ -351,11 +351,11 @@ weave own_process_instr taking rec as Map of Text to Text, strict as Bool
             choose
                 when (invoke length using ds) is 0 and own_is_entry is false and (invoke own_slot_is_global using dslot)
                     set ds to own_owned
-                    set own_cur to invoke own_mset using own_cur, dslot, own_owned
+                    invoke own_cur_set using dslot, own_owned
             finish choose
             choose
                 when ds is own_owned or ds is own_shared
-                    set own_cur to invoke own_mset using own_cur, dslot, own_owned
+                    invoke own_cur_set using dslot, own_owned
                 otherwise
                     choose
                         when (invoke length using ds) is 0
@@ -371,7 +371,7 @@ weave own_process_instr taking rec as Map of Text to Text, strict as Bool
                         otherwise
                             invoke own_err using strict, text{unknown-ownership}
                     finish choose
-                    set own_cur to invoke own_mset using own_cur, dslot, own_owned
+                    invoke own_cur_set using dslot, own_owned
             finish choose
         when op is text{list.append} or op is text{list.replace} or op is text{list.remove} or op is text{map.insert} or op is text{map.replace} or op is text{map.remove} or op is text{set.add} or op is text{set.discard}
             hold mslot as invoke vfy_field using rec, text{slot}
@@ -379,7 +379,7 @@ weave own_process_instr taking rec as Map of Text to Text, strict as Bool
             choose
                 when (invoke length using ms) is 0 and own_is_entry is false and (invoke own_slot_is_global using mslot)
                     set ms to own_owned
-                    set own_cur to invoke own_mset using own_cur, mslot, own_owned
+                    invoke own_cur_set using mslot, own_owned
             finish choose
             choose
                 when ms is own_owned and (invoke own_live_loaded_from using mslot)
@@ -413,9 +413,9 @@ weave own_process_instr taking rec as Map of Text to Text, strict as Bool
                         when (invoke own_dest_is_ref using rec) or ((invoke length using crty) above 0 and (invoke type_is_reference using crty))
                             choose
                                 when invoke own_param_borrowed using cname, 0 minus 1
-                                    set own_cur to invoke own_mset using own_cur, dest3, own_borrowed
+                                    invoke own_cur_set using dest3, own_borrowed
                                 otherwise
-                                    set own_cur to invoke own_mset using own_cur, dest3, own_owned
+                                    invoke own_cur_set using dest3, own_owned
                             finish choose
                     finish choose
                 otherwise
@@ -432,7 +432,7 @@ weave own_process_instr taking rec as Map of Text to Text, strict as Bool
                     hold d3 as invoke vfy_field using rec, text{dest}
                     choose
                         when (invoke length using d3) above 0
-                            set own_cur to invoke own_mset using own_cur, d3, own_owned
+                            invoke own_cur_set using d3, own_owned
                     finish choose
             finish choose
     finish choose

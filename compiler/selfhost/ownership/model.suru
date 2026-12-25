@@ -89,6 +89,15 @@ weave own_mset taking m as Map of Text to Text, k as Text, s as Text gives Map o
     give out
 finish weave
 
+weave own_cur_set taking k as Text, s as Text
+    choose
+        when invoke contains using own_cur, k
+            invoke replace using own_cur, k, s
+        otherwise
+            invoke insert using own_cur, k, s
+    finish choose
+finish weave
+
 weave own_bset taking m as Map of Text to Bool, k as Text, v as Bool gives Map of Text to Bool
     vary out as m
     choose
@@ -164,36 +173,46 @@ weave own_join_maps taking a as Map of Text to Text, b as Map of Text to Text, l
             when (invoke length using sa) is 0 and own_is_entry is false and (invoke own_slot_is_global using k)
                 set sa to own_owned
         finish choose
-        choose
-            when loop_region and (invoke vfy_is_temp using k)
-                set out to invoke own_mset using out, k, sa
-            otherwise
-                vary sb as invoke own_mget using b, k
                 choose
-                    when (invoke length using sb) is 0 and own_is_entry is false and (invoke own_slot_is_global using k)
-                        set sb to own_owned
-                finish choose
-                vary allow as false
-                choose
-                    when loop_region and (invoke own_is_dead using (invoke own_mget using initial, k))
-                        set allow to true
-                finish choose
-                hold j as invoke own_join_state using sa, sb, allow
-                choose
-                    when own_conflict
+                    when loop_region and (invoke vfy_is_temp using k)
                         choose
-                            when loop_region
-                                set own_join_cls to text{loop-ownership-mismatch}
+                            when invoke contains using out, k
+                                invoke replace using out, k, sa
                             otherwise
-                                set own_join_cls to text{ownership-join-mismatch}
+                                invoke insert using out, k, sa
                         finish choose
-                        give out
+                    otherwise
+                        hold sb as invoke own_mget using b, k
+                        choose
+                            when (invoke length using sb) is 0 and own_is_entry is false and (invoke own_slot_is_global using k)
+                                set sb to own_owned
+                        finish choose
+                        vary allow as false
+                        choose
+                            when loop_region and (invoke own_is_dead using (invoke own_mget using initial, k))
+                                set allow to true
+                        finish choose
+                        hold j as invoke own_join_state using sa, sb, allow
+                        choose
+                            when own_conflict
+                                choose
+                                    when loop_region
+                                        set own_join_cls to text{loop-ownership-mismatch}
+                                    otherwise
+                                        set own_join_cls to text{ownership-join-mismatch}
+                                finish choose
+                                give out
+                        finish choose
+                        choose
+                            when (invoke length using j) above 0
+                                choose
+                                    when invoke contains using out, k
+                                        invoke replace using out, k, j
+                                    otherwise
+                                        invoke insert using out, k, j
+                                finish choose
+                        finish choose
                 finish choose
-                choose
-                    when (invoke length using j) above 0
-                        set out to invoke own_mset using out, k, j
-                finish choose
-        finish choose
     finish repeat
     repeat each k in b
         choose
@@ -225,7 +244,12 @@ weave own_join_maps taking a as Map of Text to Text, b as Map of Text to Text, l
                         finish choose
                         choose
                             when (invoke length using j2) above 0
-                                set out to invoke own_mset using out, k, j2
+                                choose
+                                    when invoke contains using out, k
+                                        invoke replace using out, k, j2
+                                    otherwise
+                                        invoke insert using out, k, j2
+                                finish choose
                         finish choose
                 finish choose
         finish choose
