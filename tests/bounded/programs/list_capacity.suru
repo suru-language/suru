@@ -1,0 +1,16 @@
+weave fill
+    vary ys as empty List of Int
+    invoke append using ys, 1
+    invoke append using ys, 2
+    invoke append using ys, 3
+    invoke append using ys, 4
+    invoke append using ys, 5
+    invoke append using ys, 6
+    invoke append using ys, 7
+    invoke append using ys, 8
+    show (ys at 7)
+    show invoke length using ys
+    invoke append using ys, 9
+    show (ys at 8)
+finish weave
+invoke fill

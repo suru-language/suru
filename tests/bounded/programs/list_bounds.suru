@@ -1,0 +1,5 @@
+weave bad
+    vary ys as list{1, 2}
+    show (ys at 2)
+finish weave
+invoke bad

@@ -1,0 +1,13 @@
+weave tester
+    vary ys as list{1, 2, 3}
+    invoke append using ys, 4
+    show invoke length using ys
+    show (ys at 3)
+    invoke replace using ys, 0, 10
+    show (ys at 0)
+    vary zs as empty List of Int
+    invoke append using zs, 5
+    show (zs at 0)
+    show invoke length using zs
+finish weave
+invoke tester

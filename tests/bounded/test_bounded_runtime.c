@@ -48,8 +48,7 @@ static int test_regions(void) {
           "region second alloc");
     CHECK(suru_bounded_region_alloc(&r, 1000, 8, &out2) == SURU_BND_ERR_REGION_EXHAUSTED,
           "region exhaustion");
-    CHECK(out2 != NULL, "failed alloc does not clobber out on exhaustion? contract sets null");
-    /* out2 should be NULL on failure per implementation */
+    CHECK(out2 == NULL, "failed alloc clears out on exhaustion");
     CHECK(suru_bounded_region_reset(&r) == SURU_BND_OK, "region reset");
     CHECK(r.used == 0, "region reset clears used");
     CHECK(suru_bounded_region_alloc(&r, 64, 8, &out) == SURU_BND_OK, "region reuse after reset");

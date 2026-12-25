@@ -1,0 +1,10 @@
+weave make gives List of Int
+    vary ys as empty List of Int
+    invoke append using ys, 1
+    give ys
+finish weave
+weave drive
+    hold z as invoke make using
+    show (z at 0)
+finish weave
+invoke drive
