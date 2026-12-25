@@ -1,0 +1,16 @@
+note{ SURU 0.15 region provenance prototype helpers (compiler side). }
+note{ Region source-language use is deferred; these helpers define the }
+note{ internal provenance vocabulary and basic capacity/lifetime checks for }
+note{ fixture/side-metadata validation and future integration. }
+
+weave bnd_region_class_supported taking cls as Text gives Bool
+    give cls is text{static} or cls is text{stack} or cls is text{fixed-capacity} or cls is text{region} or cls is text{legacy}
+finish weave
+
+weave bnd_region_usage_ok taking used as Int, cap as Int gives Bool
+    choose
+        when cap below 0
+            give false
+    finish choose
+    give used at least 0 and used at most cap
+finish weave

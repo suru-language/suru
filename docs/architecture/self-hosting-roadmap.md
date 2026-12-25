@@ -152,6 +152,18 @@ component on shared fixtures.
   safety/debug stress tests added. Borrowed checking is compiler-internal
   contract-overlay foundation; no source borrow syntax, SIR 1 or ABI change.
 
+## 0.15 bounded memory foundation
+
+- Bounded-memory architecture ADR establishes no general heap/GC strict path
+  and four memory sources; legacy RC/COW retained as compatibility.
+- Allocation-free List of Int vertical slice on bounded stack storage via C
+  and SURU-written LLVM backend `--bounded`; bounded runtime archive with
+  fixed-capacity try/strict ops and caller-region prototype; allocation
+  wrappers/nm audits; provenance/escape slice verification C/SURU; verifier
+  OOM fail-closed (C) / controlled failure (SURU). Static bounded source,
+  Text/Map/Set/nested/regions source, full lifetime fixtures and SIR 2 are
+  deferred/documented.
+
 ## Next step
 
 Stages 1-10 are complete at prototype/implementation level: the compiler source

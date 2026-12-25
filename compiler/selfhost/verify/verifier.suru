@@ -208,6 +208,10 @@ weave verify_function taking fname as Text
         when not (invoke vfy_failed)
             invoke own_verify_function using fname, order
     finish choose
+    choose
+        when not (invoke vfy_failed) and bounded_mode
+            invoke bnd_verify_function using fname, order
+    finish choose
 finish weave
 
 note{ verify_module: verify every function; true when the IR is valid. }

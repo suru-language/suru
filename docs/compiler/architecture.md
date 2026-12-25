@@ -70,6 +70,20 @@ native executable (Linux x86-64)
 - `repeat each` iterates List elements, Map keys, and Set elements from a
   retained snapshot.
 
+## 0.15 additions
+
+- Bounded mode side metadata (`IrModule.bounded_mode`, SURU snapshot globals)
+  activates C `compiler/src/ir/bounded.c` and SURU
+  `compiler/selfhost/ownership/{storage,lifetimes,regions,escapes}.suru`
+  verification after 0.14 ownership checks.
+- First bounded slice validates scalar Int/Bool + local stack fixed-capacity
+  List of Int, stack frame accounting, escape/unsupported rejection; C and
+  SURU LLVM backends lower bounded list operations to bounded runtime calls/
+  stack buffers; legacy path unchanged and SIR 1 unchanged.
+- C ownership verifier uses checked allocation wrappers with deterministic
+  failure injection (`verification-oom`); SURU verifier fails controlled
+  non-zero under injected allocation failure.
+
 ## 0.14 additions
 
 - Ownership verification is a required compiler stage after structural/type

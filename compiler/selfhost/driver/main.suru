@@ -381,6 +381,7 @@ hold nargs as invoke argument_count using
 vary file as text{}
 vary mode as text{sir}
 vary level as 0
+vary bounded_flag as false
 vary i as 0
 repeat while i below nargs
     hold arg as invoke argument using i
@@ -389,6 +390,8 @@ repeat while i below nargs
             set level to 0
         when arg is text{-O1}
             set level to 1
+        when arg is text{--bounded}
+            set bounded_flag to true
         when (invoke length using arg) above 7 and (invoke type_substring using arg, 0, 7) is text{--emit=}
             set mode to invoke type_substring using arg, 7, (invoke length using arg) minus 7
         otherwise
@@ -401,7 +404,13 @@ repeat while i below nargs
 finish repeat
 choose
     when (invoke length using file) is 0
-        invoke fail_with using 2, text{usage: <driver> <file.suru|.sir> [--emit=ast|sem|ir|ir-verified|optimized|sir|llvm|llvm-lib] [-O0|-O1]}
+        invoke fail_with using 2, text{usage: <driver> <file.suru|.sir> [--emit=ast|sem|ir|ir-verified|optimized|sir|llvm|llvm-lib] [-O0|-O1] [--bounded]}
+    when bounded_flag and (invoke length using file) above 4 and (invoke type_substring using file, (invoke length using file) minus 4, 4) is text{.sir}
+        invoke fail_with using 2, text{bounded mode requires .suru source; SIR 1 has no provenance metadata}
+finish choose
+choose
+    when bounded_flag
+        set bounded_mode to true
 finish choose
 invoke mod_reset
 choose

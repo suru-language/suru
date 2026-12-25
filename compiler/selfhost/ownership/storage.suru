@@ -1,0 +1,88 @@
+note{ SURU 0.15 bounded storage provenance helpers (compiler-internal). }
+
+vary bnd_btemps as empty Map of Text to Bool
+vary bnd_bslots as empty Map of Text to Bool
+vary bnd_frame as 0
+
+weave bnd_reset
+    set bnd_btemps to empty Map of Text to Bool
+    set bnd_bslots to empty Map of Text to Bool
+    set bnd_frame to 0
+finish weave
+
+weave bnd_fail taking cls as Text
+    invoke vfy_fail using cls
+finish weave
+
+weave bnd_is_bounded_temp taking t as Text gives Bool
+    choose
+        when invoke contains using bnd_btemps, t
+            give invoke get using bnd_btemps, t
+    finish choose
+    give false
+finish weave
+
+weave bnd_mark_temp taking t as Text
+    choose
+        when (invoke length using t) above 0
+            choose
+                when invoke contains using bnd_btemps, t
+                    invoke replace using bnd_btemps, t, true
+                otherwise
+                    invoke insert using bnd_btemps, t, true
+            finish choose
+    finish choose
+finish weave
+
+weave bnd_is_bounded_slot taking s as Text gives Bool
+    choose
+        when invoke contains using bnd_bslots, s
+            give invoke get using bnd_bslots, s
+    finish choose
+    give false
+finish weave
+
+weave bnd_mark_slot taking s as Text
+    choose
+        when (invoke length using s) above 0
+            choose
+                when invoke contains using bnd_bslots, s
+                    invoke replace using bnd_bslots, s, true
+                otherwise
+                    invoke insert using bnd_bslots, s, true
+            finish choose
+    finish choose
+finish weave
+
+weave bnd_local_slot taking slot as Text gives Bool
+    hold n as invoke length using slot
+    choose
+        when n is 0
+            give false
+    finish choose
+    choose
+        when invoke own_slot_is_global using slot
+            give false
+    finish choose
+    vary d as 0 minus 1
+    vary i as 0
+    repeat while i below n
+        choose
+            when (invoke at using slot, i) is text{$}
+                set d to i
+                leave repeat
+        finish choose
+        set i to i plus 1
+    finish repeat
+    choose
+        when d below 0
+            give false
+    finish choose
+    hold suffix as invoke type_substring using slot, (d plus 1), (n minus d minus 1)
+    vary idx as 0 minus 1
+    choose
+        when (invoke length using suffix) above 0
+            set idx to invoke text_to_int using suffix
+    finish choose
+    give idx at least 1000
+finish weave

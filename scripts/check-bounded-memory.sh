@@ -64,4 +64,75 @@ if nm "$TMP/list_slice_alloc" 2>/dev/null | grep -qE 'suru_runtime_init|suru_run
     exit 1
 fi
 
-echo "bounded_programs: slice, capacity, bounds, rejection, allocation audit OK"
+# 7. SURU-written LLVM backend bounded mode: emit, verify, link bounded-only,
+# run under allocation wrappers, compare with C backend output.
+DRIVER="${SELFHOST_DRIVER:-}"
+if [ -z "$DRIVER" ]; then
+    DRIVER="$TMP/selfhost-driver"
+    SURU_BIN="$SURU_BIN" \
+    SURU_RUNTIME_ARCHIVE="${SURU_RUNTIME_ARCHIVE:-$ROOT/build/runtime/libsuru-runtime.a}" \
+    MANIFEST=compiler/selfhost/units.driver.manifest \
+        ./scripts/build-selfhost.sh "$DRIVER" > "$TMP/selfhost-build.log" 2>&1 || {
+            echo "FAIL: selfhost driver build for bounded mode"; cat "$TMP/selfhost-build.log"; exit 1;
+        }
+fi
+"$DRIVER" "$PROGS/list_slice.suru" --emit=llvm --bounded > "$TMP/suru_slice.ll" 2> "$TMP/suru_slice.err"
+/usr/lib/llvm-21/bin/opt -passes=verify -disable-output "$TMP/suru_slice.ll"
+/usr/lib/llvm-21/bin/llc -relocation-model=pic -filetype=obj "$TMP/suru_slice.ll" -o "$TMP/suru_slice.o"
+cc "$TMP/suru_slice.o" "$ROOT/build/runtime/libsuru-bounded-runtime.a" -o "$TMP/suru_slice" \
+    -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free \
+    -Wl,-u,__wrap_malloc -Wl,-u,__wrap_calloc -Wl,-u,__wrap_realloc -Wl,-u,__wrap_free
+"$TMP/suru_slice" > "$TMP/suru_slice.out" 2> "$TMP/suru_slice_runtime.err"
+cmp "$TMP/suru_slice.out" "$TMP/slice.want"
+if nm "$TMP/suru_slice" 2>/dev/null | grep -qE 'suru_runtime_init|suru_runtime_shutdown|suru_list_int$|suru_list_append_int|suru_retain$|suru_release$'; then
+    echo "FAIL: legacy runtime symbols present in SURU bounded executable"; exit 1
+fi
+# Runtime capacity failure through SURU backend.
+"$DRIVER" "$PROGS/list_capacity.suru" --emit=llvm --bounded > "$TMP/suru_cap.ll"
+/usr/lib/llvm-21/bin/llc -relocation-model=pic -filetype=obj "$TMP/suru_cap.ll" -o "$TMP/suru_cap.o"
+cc "$TMP/suru_cap.o" "$ROOT/build/runtime/libsuru-bounded-runtime.a" -o "$TMP/suru_cap"
+set +e
+"$TMP/suru_cap" > "$TMP/suru_cap.out" 2> "$TMP/suru_cap.err"
+scap_rc=$?
+set -e
+[ "$scap_rc" -eq 1 ] && cmp "$TMP/suru_cap.out" "$TMP/cap.want"
+grep -q "fixed-capacity collection exhausted" "$TMP/suru_cap.err"
+# Compile-time rejections through SURU backend (stage protocol: exit 3 verify_failure).
+set +e
+"$DRIVER" "$PROGS/escape_return.suru" --emit=llvm --bounded > "$TMP/se.out" 2> "$TMP/se.err"
+se_rc=$?
+"$DRIVER" "$PROGS/unsupported_text.suru" --emit=llvm --bounded > "$TMP/st.out" 2> "$TMP/st.err"
+st_rc=$?
+"$DRIVER" tests/selfhost/sir_valid/hello.sir --emit=llvm --bounded > "$TMP/ss.out" 2> "$TMP/ss.err"
+ss_rc=$?
+set -e
+[ "$se_rc" -eq 3 ] && grep -q '^verify_failure$' "$TMP/se.err"
+[ "$st_rc" -eq 3 ] && grep -q '^verify_failure$' "$TMP/st.err"
+[ "$ss_rc" -eq 2 ] && grep -q 'bounded mode requires .suru source' "$TMP/ss.err"
+
+# 8. Verifier allocation-failure hardening: C ownership/bounded verifier must
+# fail closed (verification-oom, never accept/crash) at injected points.
+n=0
+while [ "$n" -le 10 ]; do
+    set +e
+    SURU_VERIFY_FAIL_ALLOC_AFTER="$n" "$SURU_BIN" build "$PROGS/list_slice.suru" \
+        --bounded -o "$TMP/oom_$n" > "$TMP/oom.out" 2>&1
+    oom_rc=$?
+    set -e
+    if [ "$oom_rc" -eq 0 ] || [ "$oom_rc" -ge 128 ]; then
+        echo "FAIL: C verifier allocation failure $n rc=$oom_rc"; cat "$TMP/oom.out"; exit 1
+    fi
+    grep -q "verification-oom" "$TMP/oom.out"
+    n=$((n + 1))
+done
+
+# 9. SURU verifier allocation failure: controlled non-zero failure, no output
+# accepted (runtime_error exits 1; it must not silently verify).
+set +e
+SURU_TEST_ALLOC_FAIL_AFTER=0 "$DRIVER" "$PROGS/list_slice.suru" \
+    --emit=llvm --bounded > "$TMP/soom.ll" 2> "$TMP/soom.err"
+soom_rc=$?
+set -e
+[ "$soom_rc" -ne 0 ] && [ "$soom_rc" -lt 128 ] && [ ! -s "$TMP/soom.ll" ]
+
+echo "bounded_programs: slice, capacity, bounds, rejection, allocation audit, SURU backend, verifier OOM OK"

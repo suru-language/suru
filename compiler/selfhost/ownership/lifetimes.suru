@@ -1,0 +1,26 @@
+note{ SURU 0.15 bounded capacity/frame lifetime accounting helpers. }
+note{ Prototype policy: fixed list capacity = max(8, literal elements); }
+note{ per-function stack storage budget = 1 MiB (configurable in C path). }
+
+weave bnd_capacity_for taking count as Int gives Int
+    choose
+        when count above 8
+            give count
+    finish choose
+    give 8
+finish weave
+
+weave bnd_account_make taking count as Int
+    hold cap as invoke bnd_capacity_for using count
+    choose
+        when cap above 1048576
+            invoke bnd_fail using text{invalid-capacity}
+        otherwise
+            hold bytes as (cap plus 2) times 8
+            set bnd_frame to bnd_frame plus bytes
+            choose
+                when bnd_frame above 1048576
+                    invoke bnd_fail using text{stack-limit-exceeded}
+            finish choose
+    finish choose
+finish weave

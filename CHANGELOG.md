@@ -2,6 +2,65 @@
 
 All notable changes to SURU will be documented in this file.
 
+## [0.15.0] - 2026-12-25
+
+### Added
+
+- Bounded-memory architecture ADR
+  (`docs/decisions/2026-12-25_suru-0.15-bounded-memory-architecture.md`):
+  no general heap/GC in the strict model, four memory sources (static,
+  bounded stack, fixed-capacity, caller-supplied region), transitional legacy
+  compatibility boundary.
+- Malloc-free bounded runtime (`runtime/bounded/bounded_runtime.{c,h}`,
+  `runtime/platform/{process_boundary,allocation_boundary,alloc_wrap}.c`):
+  checked arithmetic/alignment helpers, caller region init/alloc/reset/
+  destroy/validation, fixed-capacity List of Int init/len/at/replace/append/
+  remove with try (preserving data on failure) and strict generated-code
+  wrappers, allocation-free Int/Bool output, link-time allocation wrappers.
+- First allocation-free vertical slice: local fixed-capacity `List of Int`
+  on stack with `--bounded` in C `suru build`/`run` and SURU selfhost driver
+  `--emit=llvm --bounded` (SIR 1 bounded input rejected); capacity policy
+  prototype `max(8, literal count)`; bounds/capacity checks; no legacy
+  allocator calls in strict executables; bounded archive/link separation.
+- Compiler provenance/escape/oOM hardening: C `ir_bounded_verify` plus SURU
+  ownership modules `storage.suru`, `lifetimes.suru`, `regions.suru`,
+  `escapes.suru`; storage provenance slice validation, stack frame accounting,
+  local-list escape/return/global/nested/call rejection, validation in both
+  `ir_verify`/`verify_module`; C ownership verifier checked allocation
+  wrappers + `SURU_VERIFY_FAIL_ALLOC_AFTER` injection and `verification-oom`;
+  SURU verifier controlled allocation failure via runtime env hook.
+- Tests: `bounded_runtime` (ASan/UBSan storage/capacity/region/list tests),
+  `bounded_programs` (C + SURU backend slice, capacity exhaustion, bounds,
+  escape/unsupported rejection, allocation wrapper audit, nm legacy-symbol
+  audit, C verifier OOM loop, SURU OOM controlled failure);
+  `tests/bounded/programs/*.suru`.
+- Documentation: `docs/language/{spec,features}-0.15.md`,
+  `docs/safety/{bounded-memory-architecture,storage-classes,
+  automatic-lifetime-inference,region-lifecycle,capacity-and-exhaustion}-0.15.md`,
+  `docs/compiler/{ownership-region-verifier,storage-provenance,
+  escape-analysis,bounded-memory-ir}-0.15.md`,
+  `docs/runtime/{bounded-runtime,legacy-runtime-transition,allocation-audit,
+  bounded-memory-testing}-0.15.md`, runtime inventory 0.15, final report,
+  `scripts/test-v0150-baseline.sh`.
+
+### Changed
+
+- 0.15 version in `compiler/src/main.c`; runtime inventory gate points to
+  0.15; ownership verifier retains 0.14 behavior and adds fail-closed
+  allocation handling; optimizer/legacy runtime behavior unchanged.
+
+### Notes
+
+- First slice only: bounded Text/Map/Set/nested collections/global static
+  values/region values in source, user-facing capacity/region API, and full
+  SIR 2/provenance serialization are deferred/documented. Static/stack
+  classes documented; fixed-capacity/region prototype implemented.
+- SURU verifier allocation failure uses controlled runtime_error nonzero exit
+  (no acceptance); detailed C `verification-oom` class on C path.
+- Legacy 84-symbol RC/COW runtime remains default and available; bounded
+  executables link only the bounded archive and pass allocation-probe audits.
+- Annotated `v0.15.0` tag requires explicit approval.
+
 ## [0.14.0] - 2026-12-24
 
 ### Added

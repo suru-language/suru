@@ -145,6 +145,31 @@ finish weave
 
 note{ llvm_emit_show: show a (dispatch by type). }
 weave llvm_emit_show taking rec as Map of Text to Text
+    choose
+        when bounded_mode
+            invoke llvm_emit_show_bounded using rec
+        otherwise
+            invoke llvm_emit_show_legacy using rec
+    finish choose
+finish weave
+
+weave llvm_emit_show_bounded taking rec as Map of Text to Text
+    hold aty as invoke instr_field using rec, text{a_type}
+    hold v as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+    vary a1 as empty List of Text
+    choose
+        when aty is text{Int}
+            invoke append using a1, v
+            invoke llvm_rt_call_void using text{suru_bounded_show_int}, a1
+        otherwise
+            hold z as invoke llvm_new_reg
+            invoke llvm_emit using (invoke join using text{  }, z, text{ = zext i1 }, v, text{ to i32})
+            invoke append using a1, z
+            invoke llvm_rt_call_void using text{suru_bounded_show_bool}, a1
+    finish choose
+finish weave
+
+weave llvm_emit_show_legacy taking rec as Map of Text to Text
     hold aty as invoke instr_field using rec, text{a_type}
     hold v as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
     choose

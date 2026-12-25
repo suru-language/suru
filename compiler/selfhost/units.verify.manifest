@@ -25,6 +25,10 @@ compiler/selfhost/verify/verify_ownership.suru
 compiler/selfhost/ownership/model.suru
 compiler/selfhost/ownership/classify.suru
 compiler/selfhost/ownership/control_flow.suru
+compiler/selfhost/ownership/storage.suru
+compiler/selfhost/ownership/lifetimes.suru
+compiler/selfhost/ownership/regions.suru
+compiler/selfhost/ownership/escapes.suru
 compiler/selfhost/verify/verifier.suru
 compiler/selfhost/verify/verify_fixtures.suru
 compiler/selfhost/verify/driver.suru

@@ -1,0 +1,223 @@
+note{ SURU 0.15 bounded verifier: escape analysis and slice validation. }
+note{ Mirrors compiler/src/ir/bounded.c for the first allocation-free }
+note{ vertical slice: scalar Int/Bool + local fixed-capacity List of Int. }
+
+weave bnd_check_no_bounded taking rec as Map of Text to Text, allow_a as Bool
+    hold opfield as invoke vfy_field using rec, text{a}
+    choose
+        when (invoke bnd_is_bounded_temp using opfield) and not allow_a
+            invoke bnd_fail using text{storage-escape}
+    finish choose
+    hold opfield2 as invoke vfy_field using rec, text{b}
+    choose
+        when invoke bnd_is_bounded_temp using opfield2
+            invoke bnd_fail using text{storage-escape}
+    finish choose
+    hold argtext as invoke vfy_field using rec, text{args}
+    hold parts as invoke vfy_split_args using argtext
+    repeat each p in parts
+        choose
+            when invoke bnd_is_bounded_temp using p
+                invoke bnd_fail using text{storage-escape}
+        finish choose
+    finish repeat
+finish weave
+
+weave bnd_type_is_int_list taking ty as Text gives Bool
+    choose
+        when invoke type_is_list using ty
+            give (invoke type_element using ty) is text{Int}
+    finish choose
+    give false
+finish weave
+
+weave bnd_verify_function taking fname as Text, order as List of Text
+    invoke bnd_reset
+    choose
+        when invoke contains using ir_mod_ret, fname
+            hold rty as invoke get using ir_mod_ret, fname
+            choose
+                when (invoke length using rty) above 0 and (invoke type_is_reference using rty)
+                    invoke bnd_fail using text{storage-escape}
+            finish choose
+    finish choose
+    choose
+        when invoke contains using ir_mod_param_order, fname
+            hold pnames as invoke get using ir_mod_param_order, fname
+            repeat each pn in pnames
+                hold pkey as invoke join using fname, text{|}, pn
+                hold pty as invoke get using ir_mod_param_types, pkey
+                choose
+                    when (invoke length using pty) above 0 and (invoke type_is_reference using pty)
+                        invoke bnd_fail using text{bounded-unsupported}
+                finish choose
+            finish repeat
+    finish choose
+    choose
+        when not (invoke vfy_failed)
+            note{ First pass: discover bounded list temps/slots and account frame. }
+            repeat each label in order
+                choose
+                    when not (invoke vfy_failed)
+                        hold instrs as invoke blocks_of using fname, label
+                        repeat each rec in instrs
+                            choose
+                                when invoke vfy_failed
+                                    leave repeat
+                            finish choose
+                            hold op as invoke vfy_op using rec
+                            choose
+                                when op is text{list.make}
+                                    hold dty as invoke vfy_field using rec, text{dest_type}
+                                    choose
+                                        when invoke bnd_type_is_int_list using dty
+                                            hold parts as invoke vfy_split_args using (invoke vfy_field using rec, text{args})
+                                            vary allint as true
+                                            repeat each p in parts
+                                                choose
+                                                    when invoke contains using vfy_def_type, p
+                                                        choose
+                                                            when (invoke get using vfy_def_type, p) differs from text{Int}
+                                                                set allint to false
+                                                        finish choose
+                                                finish choose
+                                            finish repeat
+                                            choose
+                                                when not allint
+                                                    invoke bnd_fail using text{bounded-unsupported}
+                                                otherwise
+                                                    invoke bnd_account_make using (invoke length using parts)
+                                                    invoke bnd_mark_temp using (invoke vfy_field using rec, text{dest})
+                                            finish choose
+                                        otherwise
+                                            invoke bnd_fail using text{bounded-unsupported}
+                                    finish choose
+                                when op is text{store}
+                                    hold atv as invoke vfy_field using rec, text{a}
+                                    choose
+                                        when invoke bnd_is_bounded_temp using atv
+                                            hold slot as invoke vfy_field using rec, text{slot}
+                                            choose
+                                                when not (invoke bnd_local_slot using slot)
+                                                    invoke bnd_fail using text{storage-escape}
+                                                when invoke bnd_is_bounded_slot using slot
+                                                    invoke bnd_fail using text{storage-escape}
+                                                otherwise
+                                                    invoke bnd_mark_slot using slot
+                                            finish choose
+                                    finish choose
+                                when op is text{load}
+                                    hold aty as invoke vfy_field using rec, text{a_type}
+                                    choose
+                                        when invoke bnd_type_is_int_list using aty
+                                            hold slot2 as invoke vfy_field using rec, text{slot}
+                                            choose
+                                                when invoke bnd_is_bounded_slot using slot2
+                                                    invoke bnd_mark_temp using (invoke vfy_field using rec, text{dest})
+                                                otherwise
+                                                    invoke bnd_fail using text{unknown-storage}
+                                            finish choose
+                                    finish choose
+                            finish choose
+                        finish repeat
+                finish choose
+            finish repeat
+    finish choose
+    choose
+        when not (invoke vfy_failed)
+            note{ Second pass: validate every instruction and escape use. }
+            repeat each label in order
+                choose
+                    when not (invoke vfy_failed)
+                        hold instrs as invoke blocks_of using fname, label
+                        repeat each rec in instrs
+                            choose
+                                when invoke vfy_failed
+                                    leave repeat
+                            finish choose
+                            hold op as invoke vfy_op using rec
+                            choose
+                                when op is text{list.make}
+                                    invoke bnd_check_no_bounded using rec, false
+                                when op is text{collection.len}
+                                    hold lty as invoke vfy_field using rec, text{a_type}
+                                    hold ltmp as invoke vfy_field using rec, text{a}
+                                    choose
+                                        when (invoke bnd_type_is_int_list using lty) and (invoke bnd_is_bounded_temp using ltmp)
+                                            invoke bnd_check_no_bounded using rec, true
+                                        otherwise
+                                            invoke bnd_fail using text{bounded-unsupported}
+                                    finish choose
+                                when op is text{list.at}
+                                    hold lty2 as invoke vfy_field using rec, text{a_type}
+                                    hold ltmp2 as invoke vfy_field using rec, text{a}
+                                    choose
+                                        when (invoke bnd_type_is_int_list using lty2) and (invoke bnd_is_bounded_temp using ltmp2)
+                                            invoke bnd_check_no_bounded using rec, true
+                                        otherwise
+                                            invoke bnd_fail using text{bounded-unsupported}
+                                    finish choose
+                                when op is text{list.append} or op is text{list.replace} or op is text{list.remove}
+                                    hold mty as invoke vfy_field using rec, text{a_type}
+                                    hold mslot as invoke vfy_field using rec, text{slot}
+                                    choose
+                                        when (invoke bnd_type_is_int_list using mty) and (invoke bnd_is_bounded_slot using mslot)
+                                            invoke bnd_check_no_bounded using rec, false
+                                        otherwise
+                                            invoke bnd_fail using text{bounded-unsupported}
+                                    finish choose
+                                when op is text{collection.detach} or op is text{collection.release}
+                                    hold cty as invoke vfy_field using rec, text{ty}
+                                    hold cslot as invoke vfy_field using rec, text{slot}
+                                    choose
+                                        when (invoke bnd_type_is_int_list using cty) and (invoke bnd_is_bounded_slot using cslot)
+                                            invoke own_noop_action
+                                        otherwise
+                                            invoke bnd_fail using text{bounded-unsupported}
+                                    finish choose
+                                when op is text{load}
+                                    hold aty2 as invoke vfy_field using rec, text{a_type}
+                                    choose
+                                        when invoke bnd_type_is_int_list using aty2
+                                            invoke own_noop_action
+                                        when (invoke length using aty2) above 0 and (invoke type_is_reference using aty2)
+                                            invoke bnd_fail using text{bounded-unsupported}
+                                        otherwise
+                                            invoke own_noop_action
+                                    finish choose
+                                when op is text{store}
+                                    hold sa as invoke vfy_field using rec, text{a}
+                                    choose
+                                        when invoke bnd_is_bounded_temp using sa
+                                            invoke own_noop_action
+                                        otherwise
+                                            hold saty as invoke vfy_field using rec, text{a_type}
+                                            choose
+                                                when saty is text{Int} or saty is text{Bool}
+                                                    invoke own_noop_action
+                                                otherwise
+                                                    invoke bnd_fail using text{bounded-unsupported}
+                                            finish choose
+                                    finish choose
+                                when op is text{show}
+                                    hold sty as invoke vfy_field using rec, text{a_type}
+                                    choose
+                                        when sty is text{Int} or sty is text{Bool}
+                                            invoke bnd_check_no_bounded using rec, false
+                                        otherwise
+                                            invoke bnd_fail using text{bounded-unsupported}
+                                    finish choose
+                                when op is text{call}
+                                    invoke bnd_check_no_bounded using rec, false
+                                when op is text{ret}
+                                    invoke bnd_check_no_bounded using rec, false
+                                when op is text{const.i64} or op is text{const.bool} or op is text{binop} or op is text{unop} or op is text{br} or op is text{br_cond} or op is text{unreachable}
+                                    invoke bnd_check_no_bounded using rec, false
+                                otherwise
+                                    invoke bnd_fail using text{bounded-unsupported}
+                            finish choose
+                        finish repeat
+                finish choose
+            finish repeat
+    finish choose
+finish weave

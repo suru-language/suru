@@ -86,8 +86,13 @@ weave llvm_emit_function taking fname as Text
     invoke llvm_pre_scan_fn using fname
     choose
         when llvm_cur_main
-            invoke llvm_emit_preamble using text{  call void @suru_runtime_init()}
-            invoke llvm_emit_preamble using text{  call void @suru_runtime_set_args(i32 %arg0, ptr %arg1)}
+            choose
+                when bounded_mode
+                    invoke llvm_emit_preamble using text{  call void @suru_bounded_runtime_init(i32 %arg0, ptr %arg1)}
+                otherwise
+                    invoke llvm_emit_preamble using text{  call void @suru_runtime_init()}
+                    invoke llvm_emit_preamble using text{  call void @suru_runtime_set_args(i32 %arg0, ptr %arg1)}
+            finish choose
     finish choose
     choose
         when invoke contains using ir_mod_param_order, fname

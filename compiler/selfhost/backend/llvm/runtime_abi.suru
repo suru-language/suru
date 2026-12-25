@@ -91,6 +91,19 @@ weave llvm_rt_decls gives List of Text
     invoke append using d, text{declare void @suru_list_replace_ref(ptr, i64, ptr, ptr, i64)}
     invoke append using d, text{declare void @suru_list_remove(ptr, i64, ptr, i64)}
     invoke append using d, text{declare i64 @suru_char_code(ptr, ptr, i64)}
+    choose
+        when bounded_mode
+            invoke append using d, text{declare void @suru_bounded_runtime_init(i32, ptr)}
+            invoke append using d, text{declare void @suru_bounded_runtime_shutdown()}
+            invoke append using d, text{declare void @suru_bounded_show_int(i64)}
+            invoke append using d, text{declare void @suru_bounded_show_bool(i32)}
+            invoke append using d, text{declare void @suru_bounded_list_int_init(ptr, i64, ptr, i64)}
+            invoke append using d, text{declare i64 @suru_bounded_list_int_len(ptr)}
+            invoke append using d, text{declare i64 @suru_bounded_list_int_at(ptr, i64)}
+            invoke append using d, text{declare void @suru_bounded_list_int_append(ptr, i64)}
+            invoke append using d, text{declare void @suru_bounded_list_int_replace(ptr, i64, i64)}
+            invoke append using d, text{declare void @suru_bounded_list_int_remove(ptr, i64)}
+    finish choose
     give d
 finish weave
 
@@ -161,6 +174,26 @@ weave llvm_rt_arg_types taking fname as Text gives List of Text
             set spec to text{ptr}
         when fname is text{suru_runtime_init} or fname is text{suru_runtime_shutdown} or fname is text{suru_args_count}
             set spec to text{}
+        when fname is text{suru_bounded_runtime_init}
+            set spec to text{i32, ptr}
+        when fname is text{suru_bounded_runtime_shutdown}
+            set spec to text{}
+        when fname is text{suru_bounded_show_int}
+            set spec to text{i64}
+        when fname is text{suru_bounded_show_bool}
+            set spec to text{i32}
+        when fname is text{suru_bounded_list_int_init}
+            set spec to text{ptr, i64, ptr, i64}
+        when fname is text{suru_bounded_list_int_len}
+            set spec to text{ptr}
+        when fname is text{suru_bounded_list_int_at}
+            set spec to text{ptr, i64}
+        when fname is text{suru_bounded_list_int_append}
+            set spec to text{ptr, i64}
+        when fname is text{suru_bounded_list_int_replace}
+            set spec to text{ptr, i64, i64}
+        when fname is text{suru_bounded_list_int_remove}
+            set spec to text{ptr, i64}
         when fname is text{suru_runtime_set_args}
             set spec to text{i32, ptr}
         when fname is text{suru_arg_text}

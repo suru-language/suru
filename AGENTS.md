@@ -357,8 +357,20 @@ Extra harnesses (also run by CTest):
   updated runtime inventory 0.14; `scripts/test-v0140-baseline.sh`; final
   report `reports/SURU_0.14.0_Final_Development_Report.md`; clean build
   0 warnings, full CTest 47/47 (710.93 s), historical tags v0.1.0-v0.13.0
-  unchanged/preserved. Annotated `v0.14.0` tag created;
+  unchanged/preserved. Annotated   `v0.14.0` tag created;
   `scripts/test-v0140-baseline.sh` green from the tag (47/47, 653.48 s).
+- v0.15.0 bounded memory architecture (prototype/slice): done. ADR +
+  safety/compiler/runtime docs; malloc-free bounded runtime archive
+  (`runtime/bounded/bounded_runtime.{c,h}`, `runtime/platform/*`), caller
+  region prototype, fixed List of Int try/strict ops; C+SURU LLVM backend
+  `--bounded` stack List of Int slice with capacity/bounds/escape checks and
+  separate bounded link/archive; C `ir_bounded_verify` + SURU storage/
+  lifetimes/regions/escapes modules; verifier OOM fail-closed C and
+  controlled SURU failure; tests `bounded_runtime`, `bounded_programs`
+  (`scripts/check-bounded-memory.sh`), allocation wrappers/nm audits; docs,
+  inventory 0.15, report, `scripts/test-v0150-baseline.sh`; clean build 0
+  warnings, full CTest 49/49 (656.48 s); legacy 0.14 runtime preserved as
+  compatibility. Annotated `v0.15.0` tag requires explicit approval.
 
 ## Conventions
 
@@ -373,4 +385,5 @@ Extra harnesses (also run by CTest):
   `docs/language/features-0.11.md`; for 0.12.0, use
   `docs/language/features-0.12.md`; for 0.13.0, use
   `docs/language/features-0.13.md`; for 0.14.0, use
-  `docs/language/features-0.14.md`.
+  `docs/language/features-0.14.md`; for 0.15.0, use
+  `docs/language/features-0.15.md`.

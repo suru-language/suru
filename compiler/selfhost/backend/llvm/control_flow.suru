@@ -17,7 +17,12 @@ note{ llvm_emit_ret: return (main -> shutdown + ret 0). }
 weave llvm_emit_ret taking rec as Map of Text to Text
     choose
         when llvm_cur_main
-            invoke llvm_rt_call_void using text{suru_runtime_shutdown}, empty List of Text
+            choose
+                when bounded_mode
+                    invoke llvm_rt_call_void using text{suru_bounded_runtime_shutdown}, empty List of Text
+                otherwise
+                    invoke llvm_rt_call_void using text{suru_runtime_shutdown}, empty List of Text
+            finish choose
             invoke llvm_emit using text{  ret i32 0}
         otherwise
             hold a as invoke instr_field using rec, text{a}

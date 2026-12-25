@@ -16,8 +16,39 @@ weave llvm_store_elem taking elemty as Text, arr as Text, idx as Int, v as Text
     invoke llvm_emit using (invoke join using text{  store }, elemty, text{ }, v, text{, ptr }, p, text{, align 8})
 finish weave
 
-note{ llvm_emit_list_make: dest = list of elements. }
+note{ llvm_emit_list_make: dest = list of elements (bounded slice or legacy). }
 weave llvm_emit_list_make taking rec as Map of Text to Text
+    choose
+        when bounded_mode
+            invoke llvm_emit_list_make_bounded using rec
+        otherwise
+            invoke llvm_emit_list_make_legacy using rec
+    finish choose
+finish weave
+
+weave llvm_emit_list_make_bounded taking rec as Map of Text to Text
+    hold dest as invoke instr_field using rec, text{dest}
+    hold args as invoke llvm_args_operands using rec
+    hold n as invoke length using args
+    vary cap as 8
+    choose
+        when n above 8
+            set cap to n
+    finish choose
+    hold storage as invoke llvm_entry_arr using text{i64}, (cap plus 2)
+    hold lenr as invoke llvm_emit_const using text{i64}, (invoke text_of using n)
+    hold capr as invoke llvm_emit_const using text{i64}, (invoke text_of using cap)
+    invoke llvm_store_elem using text{i64}, storage, 0, lenr
+    invoke llvm_store_elem using text{i64}, storage, 1, capr
+    vary i as 0
+    repeat while i below n
+        invoke llvm_store_elem using text{i64}, storage, (i plus 2), (args at i)
+        set i to i plus 1
+    finish repeat
+    invoke llvm_bind_temp using dest, storage
+finish weave
+
+weave llvm_emit_list_make_legacy taking rec as Map of Text to Text
     hold dest as invoke instr_field using rec, text{dest}
     hold dty as invoke instr_field using rec, text{dest_type}
     hold elem as invoke type_element using dty
@@ -187,6 +218,22 @@ finish weave
 
 note{ llvm_emit_list_at: dest = list.at(container, index). }
 weave llvm_emit_list_at taking rec as Map of Text to Text
+    choose
+        when bounded_mode
+            hold dest as invoke instr_field using rec, text{dest}
+            hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+            hold b as invoke llvm_temp_reg using (invoke instr_field using rec, text{b})
+            vary a2 as empty List of Text
+            invoke append using a2, a
+            invoke append using a2, b
+            hold r as invoke llvm_rt_call using text{i64}, text{suru_bounded_list_int_at}, a2
+            invoke llvm_bind_temp using dest, r
+        otherwise
+            invoke llvm_emit_list_at_legacy using rec
+    finish choose
+finish weave
+
+weave llvm_emit_list_at_legacy taking rec as Map of Text to Text
     hold dest as invoke instr_field using rec, text{dest}
     hold dty as invoke instr_field using rec, text{dest_type}
     hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
@@ -221,6 +268,20 @@ finish weave
 
 note{ llvm_emit_len: dest = collection/text length. }
 weave llvm_emit_len taking rec as Map of Text to Text
+    choose
+        when bounded_mode
+            hold dest as invoke instr_field using rec, text{dest}
+            hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
+            vary a1 as empty List of Text
+            invoke append using a1, a
+            hold r as invoke llvm_rt_call using text{i64}, text{suru_bounded_list_int_len}, a1
+            invoke llvm_bind_temp using dest, r
+        otherwise
+            invoke llvm_emit_len_legacy using rec
+    finish choose
+finish weave
+
+weave llvm_emit_len_legacy taking rec as Map of Text to Text
     hold dest as invoke instr_field using rec, text{dest}
     hold aty as invoke instr_field using rec, text{a_type}
     hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
@@ -454,6 +515,21 @@ finish weave
 
 note{ llvm_emit_list_append: list.append into a variable slot. }
 weave llvm_emit_list_append taking rec as Map of Text to Text
+    choose
+        when bounded_mode
+            hold listv as invoke llvm_mut_slot_load using rec
+            hold args as invoke llvm_args_operands using rec
+            hold v as args at 0
+            vary a2 as empty List of Text
+            invoke append using a2, listv
+            invoke append using a2, v
+            invoke llvm_rt_call_void using text{suru_bounded_list_int_append}, a2
+        otherwise
+            invoke llvm_emit_list_append_legacy using rec
+    finish choose
+finish weave
+
+weave llvm_emit_list_append_legacy taking rec as Map of Text to Text
     hold aty as invoke instr_field using rec, text{a_type}
     hold elem as invoke type_element using aty
     hold listv as invoke llvm_mut_slot_load using rec
@@ -481,6 +557,23 @@ finish weave
 
 note{ llvm_emit_list_replace: list.replace(slot, index, value). }
 weave llvm_emit_list_replace taking rec as Map of Text to Text
+    choose
+        when bounded_mode
+            hold listv as invoke llvm_mut_slot_load using rec
+            hold args as invoke llvm_args_operands using rec
+            hold idx as args at 0
+            hold v as args at 1
+            vary a3 as empty List of Text
+            invoke append using a3, listv
+            invoke append using a3, idx
+            invoke append using a3, v
+            invoke llvm_rt_call_void using text{suru_bounded_list_int_replace}, a3
+        otherwise
+            invoke llvm_emit_list_replace_legacy using rec
+    finish choose
+finish weave
+
+weave llvm_emit_list_replace_legacy taking rec as Map of Text to Text
     hold aty as invoke instr_field using rec, text{a_type}
     hold elem as invoke type_element using aty
     hold listv as invoke llvm_mut_slot_load using rec
@@ -512,6 +605,21 @@ finish weave
 
 note{ llvm_emit_list_remove: list.remove(slot, index). }
 weave llvm_emit_list_remove taking rec as Map of Text to Text
+    choose
+        when bounded_mode
+            hold listv as invoke llvm_mut_slot_load using rec
+            hold args as invoke llvm_args_operands using rec
+            hold idx as args at 0
+            vary a2 as empty List of Text
+            invoke append using a2, listv
+            invoke append using a2, idx
+            invoke llvm_rt_call_void using text{suru_bounded_list_int_remove}, a2
+        otherwise
+            invoke llvm_emit_list_remove_legacy using rec
+    finish choose
+finish weave
+
+weave llvm_emit_list_remove_legacy taking rec as Map of Text to Text
     hold listv as invoke llvm_mut_slot_load using rec
     hold args as invoke llvm_args_operands using rec
     hold idx as args at 0
@@ -633,21 +741,27 @@ finish weave
 
 note{ llvm_emit_detach: collection.detach(slot). }
 weave llvm_emit_detach taking rec as Map of Text to Text
-    hold slot as invoke instr_field using rec, text{slot}
-    hold ty as invoke instr_field using rec, text{ty}
-    hold ptr as invoke llvm_slot_reg using slot, ty
-    vary a1 as empty List of Text
-    invoke append using a1, ptr
-    invoke llvm_rt_call_void using text{suru_prepare_mutation}, a1
+    choose
+        when not bounded_mode
+            hold slot as invoke instr_field using rec, text{slot}
+            hold ty as invoke instr_field using rec, text{ty}
+            hold ptr as invoke llvm_slot_reg using slot, ty
+            vary a1 as empty List of Text
+            invoke append using a1, ptr
+            invoke llvm_rt_call_void using text{suru_prepare_mutation}, a1
+    finish choose
 finish weave
 
 note{ llvm_emit_coll_release: collection.release(slot). }
 weave llvm_emit_coll_release taking rec as Map of Text to Text
-    hold slot as invoke instr_field using rec, text{slot}
-    hold ty as invoke instr_field using rec, text{ty}
-    hold ptr as invoke llvm_slot_reg using slot, ty
-    hold old as invoke llvm_new_reg
-    invoke llvm_emit using (invoke join using text{  }, old, text{ = load ptr, ptr }, ptr, text{, align 8})
-    invoke llvm_release using old
-    invoke llvm_emit using (invoke join using text{  store ptr null, ptr }, ptr, text{, align 8})
+    choose
+        when not bounded_mode
+            hold slot as invoke instr_field using rec, text{slot}
+            hold ty as invoke instr_field using rec, text{ty}
+            hold ptr as invoke llvm_slot_reg using slot, ty
+            hold old as invoke llvm_new_reg
+            invoke llvm_emit using (invoke join using text{  }, old, text{ = load ptr, ptr }, ptr, text{, align 8})
+            invoke llvm_release using old
+            invoke llvm_emit using (invoke join using text{  store ptr null, ptr }, ptr, text{, align 8})
+    finish choose
 finish weave

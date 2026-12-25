@@ -56,8 +56,15 @@ runtime memory lifecycle and strengthens null/kind/overflow checks plus a
 debug-only lifecycle registry, and adds shared ownership fixtures and stress
 tests without changing language syntax, SIR 1, or the 84-symbol runtime ABI
 (`spec-0.14.md`, `docs/safety/`).
+**SURU 0.15.0** establishes the bounded-memory architecture (no general heap
+or GC, static/stack/fixed/region sources), adds bounded provenance/escape
+verification and verifier allocation fail-closed hardening, implements a
+malloc-free bounded runtime (fixed List of Int stack slice, caller region
+prototype, allocation instrumentation) in both C and SURU-written LLVM
+backends, and keeps the legacy 0.14 RC/COW runtime as a clearly labelled
+compatibility path (`spec-0.15.md`, `docs/safety/*-0.15.md`).
 
-## Status (0.14.0; last release 0.14.0)
+## Status (0.15.0 tree; last release 0.14.0; 0.15 tag pending approval)
 
 | Area | Status |
 |------|--------|
@@ -124,6 +131,8 @@ tests without changing language syntax, SIR 1, or the 84-symbol runtime ABI
 | 0.12.0 release | Released (`v0.12.0`) |
 | 0.13.0 release | Released (`v0.13.0`; baseline re-run 44/44 green) |
 | 0.14.0 release | Released (`v0.14.0`; baseline script 47/47 green) |
+| 0.15.0 release | Prepared (version/docs/tests; annotated tag pending approval) |
+| Bounded memory foundation | Prototype/implemented slice: fixed-capacity List of Int on stack via `--bounded` C/driver LLVM backends, caller-region C prototype, malloc-free runtime archive, allocation probe, verifier provenance/escape + OOM hardening; Text/Map/Set/nested/global static slice deferred; legacy 84-symbol runtime remains default |
 
 ## Building
 

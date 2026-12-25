@@ -58,7 +58,11 @@ void checked_free(void *p) {
     free(p);
 }
 
-void suru_runtime_init(void) { runtime_initialized = 1; }
+void suru_runtime_init(void) {
+    runtime_initialized = 1;
+    const char *af = getenv("SURU_TEST_ALLOC_FAIL_AFTER");
+    if (af && af[0]) suru_test_alloc_fail_after(atoll(af));
+}
 
 void suru_runtime_shutdown(void) {
     if (!runtime_initialized) return;

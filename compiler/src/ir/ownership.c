@@ -16,6 +16,47 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Fail-closed verifier allocation wrappers with deterministic failure
+ * injection for tests (SURU_VERIFY_FAIL_ALLOC_AFTER=N). Any allocation
+ * failure sets own_oom and the verifier rejects with verification-oom. */
+static int own_oom = 0;
+static long long own_alloc_limit = -2;
+static long long own_alloc_count = 0;
+
+static void *own_sys_malloc(size_t n) { return malloc(n); }
+static void *own_sys_calloc(size_t n, size_t s) { return calloc(n, s); }
+static void *own_sys_realloc(void *p, size_t n) { return realloc(p, n); }
+
+static int own_should_fail_alloc(void) {
+    if (own_alloc_limit == -2) {
+        const char *e = getenv("SURU_VERIFY_FAIL_ALLOC_AFTER");
+        own_alloc_limit = (e && e[0]) ? atoll(e) : -1;
+    }
+    long long cur = own_alloc_count++;
+    if (own_alloc_limit >= 0 && cur >= own_alloc_limit) {
+        own_oom = 1;
+        return 1;
+    }
+    return 0;
+}
+
+static void *own_xmalloc(size_t n) {
+    if (own_should_fail_alloc()) return NULL;
+    return own_sys_malloc(n);
+}
+static void *own_xcalloc(size_t n, size_t s) {
+    if (own_should_fail_alloc()) return NULL;
+    return own_sys_calloc(n, s);
+}
+static void *own_xrealloc(void *p, size_t n) {
+    if (own_should_fail_alloc()) return NULL;
+    return own_sys_realloc(p, n);
+}
+
+#define malloc own_xmalloc
+#define calloc own_xcalloc
+#define realloc own_xrealloc
+
 typedef enum {
     OWN_ABSENT = 0,
     OWN_UNINITIALIZED,
@@ -57,7 +98,7 @@ typedef struct {
 
 static char *own_strdup(const char *s) {
     size_t n = strlen(s) + 1;
-    char *r = (char *)malloc(n);
+    char *r = (char *)own_sys_malloc(n);
     if (r) memcpy(r, s, n);
     return r;
 }
@@ -236,9 +277,11 @@ static int own_map_equal(const OwnMap *a, const OwnMap *b) {
     if (!a || !b) return 0;
     if (a->slots != b->slots || a->max_temp != b->max_temp) return 0;
     if (a->slots && a->slots->n > 0 &&
-        memcmp(a->sv, b->sv, (size_t)a->slots->n) != 0) return 0;
+        (!a->sv || !b->sv ||
+         memcmp(a->sv, b->sv, (size_t)a->slots->n) != 0)) return 0;
     if (a->max_temp >= 0 &&
-        memcmp(a->tv, b->tv, (size_t)a->max_temp + 1) != 0) return 0;
+        (!a->tv || !b->tv ||
+         memcmp(a->tv, b->tv, (size_t)a->max_temp + 1) != 0)) return 0;
     return 1;
 }
 
@@ -257,7 +300,7 @@ static int own_fail(OwnCtx *ctx, const char *cls, const char *fmt, ...) {
         int n = vsnprintf(NULL, 0, fmt, ap);
         va_end(ap);
         if (n < 0) n = 0;
-        ctx->msg = (char *)malloc((size_t)n + 1);
+        ctx->msg = (char *)own_sys_malloc((size_t)n + 1);
         if (ctx->msg) vsnprintf(ctx->msg, (size_t)n + 1, fmt, ap2);
         va_end(ap2);
     }
@@ -1005,6 +1048,8 @@ static int own_join_maps(const IrFunction *fn, OwnMap *dst, const OwnMap *src,
                          OwnCtx *ctx, int *changed) {
     OwnMap merged;
     own_map_init(&merged, dst->slots, dst->max_temp);
+    if (own_oom) return own_fail(ctx, "verification-oom",
+        "function '%s': allocation failed during ownership join", fn->name);
     const OwnSlots *slots = dst->slots;
     if (slots) {
         for (int i = 0; i < slots->n; i++) {
@@ -1104,7 +1149,7 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
     own_slots_init(&slots, m, 0);
     if (!ins || !initial || !reach || !loop_header || !loop_related) {
         free(ins); free(initial); free(reach); free(loop_header); free(loop_related);
-        return own_fail(ctx, "unknown-ownership",
+        return own_fail(ctx, "verification-oom",
                         "function '%s': out of memory during ownership analysis",
                         fn->name);
     }
@@ -1147,6 +1192,11 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
     slots.is_entry = is_entry;
     own_collect_slots(&slots, fn);
     own_slots_build_hash(&slots);
+    if (own_oom) {
+        own_fail(ctx, "verification-oom",
+                 "function '%s': allocation failed during ownership analysis", fn->name);
+        goto fail;
+    }
     /* Precompute last-use positions so consumed SSA temporaries can be
      * pruned from live state maps (bounds per-block state size). */
     int max_temp = -1;
@@ -1160,7 +1210,7 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
     if (max_temp >= 0) {
         lastuse = (long long *)malloc((size_t)(max_temp + 1) * sizeof(long long));
         if (!lastuse) {
-            own_fail(ctx, "unknown-ownership",
+            own_fail(ctx, "verification-oom",
                      "function '%s': out of memory during ownership analysis",
                      fn->name);
             ctx->lastuse = NULL;
@@ -1182,7 +1232,7 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
             ctx->lastuse = NULL;
             ctx->max_temp = -1;
             ctx->stride = 1;
-            own_fail(ctx, "unknown-ownership",
+            own_fail(ctx, "verification-oom",
                      "function '%s': out of memory during ownership analysis",
                      fn->name);
             goto fail;
@@ -1204,6 +1254,11 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
     for (int i = 0; i < nb; i++) {
         own_map_init(&ins[i], &slots, max_temp);
         own_map_init(&initial[i], &slots, max_temp);
+    }
+    if (own_oom) {
+        own_fail(ctx, "verification-oom",
+                 "function '%s': allocation failed during ownership analysis", fn->name);
+        goto fail;
     }
     for (int p = 0; p < fn->n_params; p++) {
         if (suru_type_is_reference(fn->params[p].type)) {
@@ -1233,6 +1288,12 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
             if (!reach[bi]) continue;
             OwnMap cur;
             own_map_copy(&cur, &ins[bi]);
+            if (own_oom) {
+                own_map_free(&cur);
+                own_fail(ctx, "verification-oom",
+                         "function '%s': allocation failed during ownership analysis", fn->name);
+                goto fail;
+            }
             int diverged = 0;
             if (!own_block_exec(m, fn, &fn->blocks[bi], bi, &cur, is_entry, ctr,
                                 0, ctx, &diverged)) {
@@ -1295,6 +1356,12 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
         if (!reach[bi]) continue;
         OwnMap cur;
         own_map_copy(&cur, &ins[bi]);
+        if (own_oom) {
+            own_map_free(&cur);
+            own_fail(ctx, "verification-oom",
+                     "function '%s': allocation failed during ownership analysis", fn->name);
+            goto fail;
+        }
         int diverged = 0;
         if (!own_block_exec(m, fn, &fn->blocks[bi], bi, &cur, is_entry, ctr,
                             1, ctx, &diverged)) {
@@ -1318,6 +1385,9 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
     return 1;
 
 fail:
+    if (own_oom && !ctx->msg)
+        own_fail(ctx, "verification-oom",
+                 "function '%s': allocation failed during ownership analysis", fn->name);
     for (int i = 0; i < nb; i++) { own_map_free(&ins[i]); own_map_free(&initial[i]); }
     free(ins);
     free(initial);
@@ -1338,6 +1408,9 @@ int ir_ownership_verify_with_contracts(const IrModule *m,
                                        char **class_out, char **err_out) {
     if (class_out) *class_out = NULL;
     if (err_out) *err_out = NULL;
+    own_oom = 0;
+    own_alloc_limit = -2;
+    own_alloc_count = 0;
     OwnCtx ctx;
     ctx.cls = NULL;
     ctx.msg = NULL;

@@ -89,7 +89,7 @@ weave llvm_emit_load taking ty as Text, ptr as Text gives Text
     hold r as invoke llvm_new_reg
     invoke llvm_emit using (invoke join using text{  }, r, text{ = load }, (invoke llvm_type_of using ty), text{, ptr }, ptr, text{, align 8})
     choose
-        when (invoke llvm_is_ref using ty)
+        when (invoke llvm_is_ref using ty) and not bounded_mode
             invoke llvm_retain using r
     finish choose
     give r
@@ -99,7 +99,7 @@ note{ llvm_emit_store: store + release-previous for references. }
 weave llvm_emit_store taking ty as Text, ptr as Text, v as Text
     vary old as text{}
     choose
-        when (invoke llvm_is_ref using ty)
+        when (invoke llvm_is_ref using ty) and not bounded_mode
             set old to invoke llvm_new_reg
             invoke llvm_emit using (invoke join using text{  }, old, text{ = load ptr, ptr }, ptr, text{, align 8})
     finish choose
