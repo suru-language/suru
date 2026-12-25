@@ -50,7 +50,7 @@ weave own_compute_loops
                     hold tidx as invoke get using vfy_block_index, s
                     choose
                         when tidx at most bi
-                            invoke insert using own_loop_header, s, true
+                            set own_loop_header to invoke own_bset using own_loop_header, s, true
                     finish choose
             finish choose
         finish repeat
@@ -59,7 +59,7 @@ weave own_compute_loops
     repeat each label in own_order
         choose
             when invoke contains using own_loop_header, label
-                invoke insert using own_loop_region, label, true
+                set own_loop_region to invoke own_bset using own_loop_region, label, true
         finish choose
     finish repeat
     vary changed as true
@@ -84,7 +84,7 @@ weave own_compute_loops
                             when not seen
                                 choose
                                     when invoke contains using vfy_block_index, s2
-                                        invoke insert using own_loop_region, s2, true
+                                        set own_loop_region to invoke own_bset using own_loop_region, s2, true
                                         set changed to true
                                 finish choose
                         finish choose

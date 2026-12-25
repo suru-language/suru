@@ -87,6 +87,17 @@ weave own_mset taking m as Map of Text to Text, k as Text, s as Text gives Map o
     give out
 finish weave
 
+weave own_bset taking m as Map of Text to Bool, k as Text, v as Bool gives Map of Text to Bool
+    vary out as m
+    choose
+        when invoke contains using out, k
+            invoke replace using out, k, v
+        otherwise
+            invoke insert using out, k, v
+    finish choose
+    give out
+finish weave
+
 weave own_maps_equal taking a as Map of Text to Text, b as Map of Text to Text gives Bool
     choose
         when (invoke length using a) differs from (invoke length using b)
@@ -289,31 +300,36 @@ weave own_dest_is_ref taking rec as Map of Text to Text gives Bool
             choose
                 when (invoke length using (invoke own_mget using own_cur, slot)) above 0
                     give true
+            finish choose
         when op is text{list.at} or op is text{set.at} or op is text{map.get} or op is text{map.key_at}
             hold aty as invoke vfy_field using rec, text{a_type}
             choose
-                when (invoke type_is_list using aty)
+                when invoke type_is_list using aty
                     hold et as invoke type_element using aty
                     choose
                         when (invoke length using et) above 0 and (invoke type_is_reference using et)
                             give true
-                when (invoke type_is_set using aty)
+                    finish choose
+                when invoke type_is_set using aty
                     hold et2 as invoke type_element using aty
                     choose
                         when (invoke length using et2) above 0 and (invoke type_is_reference using et2)
                             give true
-                when (invoke type_is_map using aty)
+                    finish choose
+                when invoke type_is_map using aty
                     choose
                         when op is text{map.get}
                             hold vt as invoke type_value using aty
                             choose
                                 when (invoke length using vt) above 0 and (invoke type_is_reference using vt)
                                     give true
+                            finish choose
                         otherwise
                             hold kt as invoke type_key using aty
                             choose
                                 when (invoke length using kt) above 0 and (invoke type_is_reference using kt)
                                     give true
+                            finish choose
                     finish choose
             finish choose
     finish choose
