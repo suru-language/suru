@@ -534,6 +534,36 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 continue;
             }
             if (in->op == IR_STORE) {
+                if (in->a_type == TYPE_TEXT ||
+                    suru_type_kind(in->a_type) == SURU_TYPE_TEXT) {
+                    unsigned char k = bnd_text_temp_kind(&b, in->a_temp);
+                    if (k == BND_TX_NONE) {
+                        ok = bnd_fail(ctx, "unknown-storage",
+                            "function '%s' line %d: storing Text with unknown provenance",
+                            fn->name, in->line);
+                        break;
+                    }
+                    if (!bnd_is_bounded_slot_name(fn, in->target, 1)) {
+                        ok = bnd_fail(ctx, "storage-escape",
+                            "function '%s' line %d: Text storage escape on store",
+                            fn->name, in->line);
+                        break;
+                    }
+                    unsigned char oldk = bnd_text_slot_kind(&b, in->target);
+                    if (k == BND_TX_ITER && oldk != BND_TX_NONE &&
+                        oldk != BND_TX_ITER) {
+                        ok = bnd_fail(ctx, "storage-escape",
+                            "function '%s' line %d: iteration Text view escapes its temporary scope",
+                            fn->name, in->line);
+                        break;
+                    }
+                    if (!bnd_text_slot_set(&b, in->target, k)) {
+                        ok = bnd_fail(ctx, "verification-oom",
+                            "function '%s': allocation failed in bounded verifier", fn->name);
+                        break;
+                    }
+                    continue;
+                }
                 if (bnd_temp_bounded(&b, in->a_temp)) {
                     if (!bnd_is_bounded_slot_name(fn, in->target, m->n_globals > 0)) {
                         ok = bnd_fail(ctx, "storage-escape",
@@ -600,10 +630,111 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 }
                 continue;
             }
-            if (in->op == IR_SHOW) {
+            if (in->op == IR_CONST_TEXT) {
+                const char *imm = in->a_text ? in->a_text : "";
+                long long cp = 0;
+                if (!bnd_utf8_count((const unsigned char *)imm, strlen(imm), &cp)) {
+                    ok = bnd_fail(ctx, "invalid-utf8-literal",
+                        "function '%s' line %d: bounded Text literal is not valid UTF-8",
+                        fn->name, in->line);
+                    break;
+                }
+                bnd_text_temp_set(&b, in->dest, BND_TX_STATIC);
+                continue;
+            }
+            if (in->op == IR_TEXT_AT) {
+                unsigned char k = bnd_text_temp_kind(&b, in->a_temp);
+                if (k == BND_TX_NONE || in->dest_type != TYPE_TEXT) {
+                    ok = bnd_fail(ctx, "unknown-storage",
+                        "function '%s' line %d: bounded Text at requires Text source",
+                        fn->name, in->line);
+                    break;
+                }
+                if (!bnd_frame_add(&b, ctx, fn, 40, in->line)) { ok = 0; break; }
+                bnd_text_temp_set(&b, in->dest, BND_TX_VIEW);
+                continue;
+            }
+            if (in->op == IR_TEXT_BYTE_LEN) {
+                if (bnd_text_temp_kind(&b, in->a_temp) == BND_TX_NONE) {
+                    ok = bnd_fail(ctx, "unknown-storage",
+                        "function '%s' line %d: Text byte length requires Text source",
+                        fn->name, in->line);
+                    break;
+                }
+                continue;
+            }
+            if (in->op == IR_TEXT_CHAR_AT_BYTE) {
+                if (bnd_text_temp_kind(&b, in->a_temp) == BND_TX_NONE) {
+                    ok = bnd_fail(ctx, "unknown-storage",
+                        "function '%s' line %d: Text iteration requires Text source",
+                        fn->name, in->line);
+                    break;
+                }
+                if (!bnd_frame_add(&b, ctx, fn, 40, in->line)) { ok = 0; break; }
+                bnd_text_temp_set(&b, in->dest, BND_TX_ITER);
+                continue;
+            }
+            if (in->op == IR_TEXT_ADVANCE) {
+                if (bnd_text_temp_kind(&b, in->a_temp) == BND_TX_NONE) {
+                    ok = bnd_fail(ctx, "unknown-storage",
+                        "function '%s' line %d: Text advance requires Text source",
+                        fn->name, in->line);
+                    break;
+                }
+                continue;
+            }
+            if (in->op == IR_TEXT_JOIN) {
+                long long ba = bnd_text_temp_bound(m, fn, in->a_temp, 0);
+                long long bb = bnd_text_temp_bound(m, fn, in->b_temp, 0);
+                if (ba < 0 || bb < 0 || ba > 1048576 - bb) {
+                    ok = bnd_fail(ctx, ba < 0 || bb < 0 ? "text-capacity-unknown"
+                                                        : "text-capacity-overflow",
+                        "function '%s' line %d: bounded Text join capacity cannot be established",
+                        fn->name, in->line);
+                    break;
+                }
+                long long cap = ba + bb;
+                if (!bnd_frame_add(&b, ctx, fn, cap + 40, in->line)) { ok = 0; break; }
+                bnd_text_temp_set(&b, in->dest, BND_TX_STACK);
+                continue;
+            }
+            if (in->op == IR_TEXT_OF) {
+                if (suru_type_kind(in->a_type) == SURU_TYPE_TEXT) {
+                    unsigned char k = bnd_text_temp_kind(&b, in->a_temp);
+                    if (k == BND_TX_NONE) {
+                        ok = bnd_fail(ctx, "unknown-storage",
+                            "function '%s' line %d: Text conversion requires bounded Text source",
+                            fn->name, in->line);
+                        break;
+                    }
+                    bnd_text_temp_set(&b, in->dest, k);
+                    continue;
+                }
                 if (in->a_type != TYPE_INT && in->a_type != TYPE_BOOL) {
                     ok = bnd_fail(ctx, "bounded-unsupported",
-                        "function '%s' line %d: bounded show supports Int/Bool only",
+                        "function '%s' line %d: bounded text_of supports Int/Bool/Text only",
+                        fn->name, in->line);
+                    break;
+                }
+                long long cap = (in->a_type == TYPE_BOOL) ? 5 : 20;
+                if (!bnd_frame_add(&b, ctx, fn, cap + 40, in->line)) { ok = 0; break; }
+                bnd_text_temp_set(&b, in->dest, BND_TX_STACK);
+                continue;
+            }
+            if (in->op == IR_SHOW) {
+                if (in->a_type == TYPE_TEXT ||
+                    suru_type_kind(in->a_type) == SURU_TYPE_TEXT) {
+                    if (bnd_text_temp_kind(&b, in->a_temp) == BND_TX_NONE) {
+                        ok = bnd_fail(ctx, "unknown-storage",
+                            "function '%s' line %d: show Text with unknown provenance",
+                            fn->name, in->line);
+                        break;
+                    }
+                    continue;
+                }
+                if (in->a_type != TYPE_INT && in->a_type != TYPE_BOOL) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: bounded show supports Int/Bool/Text only",
                         fn->name, in->line);
                     break;
                 }
