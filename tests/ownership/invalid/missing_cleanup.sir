@@ -1,0 +1,7 @@
+sir 1
+source tests/ownership/invalid/missing_cleanup.sir
+fn _suru_entry Nothing
+block entry
+i op=const.text dest=%t0 dest_type=Text imm=leaked
+i op=ret
+end
