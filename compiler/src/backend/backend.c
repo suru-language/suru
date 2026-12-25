@@ -1372,7 +1372,9 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
         }
         case IR_RET: {
             if (g->is_main_entry) {
-                (void)rt_call(be, "suru_runtime_shutdown", NULL, 0, "");
+                (void)rt_call(be, be->bounded ? "suru_bounded_runtime_shutdown"
+                                              : "suru_runtime_shutdown",
+                              NULL, 0, "");
                 LLVMValueRef zero = LLVMConstInt(be->ty_i32, 0, 0);
                 LLVMBuildRet(be->builder, zero);
             } else if (in->a_temp >= 0) {
@@ -1519,6 +1521,42 @@ int backend_emit_object(const IrModule *m, const char *object_path,
     be.ty_i1 = LLVMInt1TypeInContext(be.ctx);
     be.ty_void = LLVMVoidTypeInContext(be.ctx);
     be.ty_ptr = LLVMPointerTypeInContext(be.ctx, 0);
+    be.bounded = m->bounded_mode;
+    if (be.bounded) {
+        LLVMTypeRef p_init[2] = { be.ty_i32, be.ty_ptr };
+        LLVMTypeRef ty_init = LLVMFunctionType(be.ty_void, p_init, 2, 0);
+        fn_type_put(&be, "suru_bounded_runtime_init", ty_init);
+        LLVMAddFunction(be.module, "suru_bounded_runtime_init", ty_init);
+        LLVMTypeRef ty_v0 = LLVMFunctionType(be.ty_void, NULL, 0, 0);
+        fn_type_put(&be, "suru_bounded_runtime_shutdown", ty_v0);
+        LLVMAddFunction(be.module, "suru_bounded_runtime_shutdown", ty_v0);
+        LLVMTypeRef p_show_i[1] = { be.ty_i64 };
+        LLVMTypeRef ty_show_i = LLVMFunctionType(be.ty_void, p_show_i, 1, 0);
+        fn_type_put(&be, "suru_bounded_show_int", ty_show_i);
+        LLVMAddFunction(be.module, "suru_bounded_show_int", ty_show_i);
+        LLVMTypeRef p_show_b[1] = { be.ty_i32 };
+        LLVMTypeRef ty_show_b = LLVMFunctionType(be.ty_void, p_show_b, 1, 0);
+        fn_type_put(&be, "suru_bounded_show_bool", ty_show_b);
+        LLVMAddFunction(be.module, "suru_bounded_show_bool", ty_show_b);
+        LLVMTypeRef p_len[1] = { be.ty_ptr };
+        LLVMTypeRef ty_len = LLVMFunctionType(be.ty_i64, p_len, 1, 0);
+        fn_type_put(&be, "suru_bounded_list_int_len", ty_len);
+        LLVMAddFunction(be.module, "suru_bounded_list_int_len", ty_len);
+        LLVMTypeRef p_at[2] = { be.ty_ptr, be.ty_i64 };
+        LLVMTypeRef ty_at = LLVMFunctionType(be.ty_i64, p_at, 2, 0);
+        fn_type_put(&be, "suru_bounded_list_int_at", ty_at);
+        LLVMAddFunction(be.module, "suru_bounded_list_int_at", ty_at);
+        LLVMTypeRef p_rep[3] = { be.ty_ptr, be.ty_i64, be.ty_i64 };
+        LLVMTypeRef ty_rep = LLVMFunctionType(be.ty_void, p_rep, 3, 0);
+        fn_type_put(&be, "suru_bounded_list_int_replace", ty_rep);
+        LLVMAddFunction(be.module, "suru_bounded_list_int_replace", ty_rep);
+        LLVMTypeRef p_app[2] = { be.ty_ptr, be.ty_i64 };
+        LLVMTypeRef ty_app = LLVMFunctionType(be.ty_void, p_app, 2, 0);
+        fn_type_put(&be, "suru_bounded_list_int_append", ty_app);
+        LLVMAddFunction(be.module, "suru_bounded_list_int_append", ty_app);
+        fn_type_put(&be, "suru_bounded_list_int_remove", ty_app);
+        LLVMAddFunction(be.module, "suru_bounded_list_int_remove", ty_app);
+    }
 
     /* Runtime declarations. */
     {
