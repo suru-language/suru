@@ -1443,11 +1443,18 @@ static int gen_function(Backend *be, IrFunction *fn,
         /* On entry, initialize the runtime and parameter allocas. */
         if (bi == 0) {
             if (is_main_entry) {
-                (void)rt_call(be, "suru_runtime_init", NULL, 0, "");
-                LLVMValueRef margs[2] = {
-                    LLVMGetParam(llvm_fn, 0), LLVMGetParam(llvm_fn, 1)
-                };
-                (void)rt_call(be, "suru_runtime_set_args", margs, 2, "");
+                if (be->bounded) {
+                    LLVMValueRef margs[2] = {
+                        LLVMGetParam(llvm_fn, 0), LLVMGetParam(llvm_fn, 1)
+                    };
+                    (void)rt_call(be, "suru_bounded_runtime_init", margs, 2, "");
+                } else {
+                    (void)rt_call(be, "suru_runtime_init", NULL, 0, "");
+                    LLVMValueRef margs[2] = {
+                        LLVMGetParam(llvm_fn, 0), LLVMGetParam(llvm_fn, 1)
+                    };
+                    (void)rt_call(be, "suru_runtime_set_args", margs, 2, "");
+                }
             }
             for (int p = 0; p < fn->n_params; p++) {
                 LLVMValueRef slot = vmap_get(&g.vars, fn->params[p].name);
