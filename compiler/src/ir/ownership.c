@@ -37,6 +37,8 @@ typedef struct {
     OwnEntry *items;
     int n;
     int cap;
+    int *table; /* entry index + 1, 0 = empty; power-of-two capacity */
+    int nbuckets;
 } OwnMap;
 
 typedef struct {
@@ -71,37 +73,77 @@ static const char *own_state_name(OwnState s) {
     return "unknown";
 }
 
+static unsigned int own_hash_str(const char *s) {
+    unsigned int h = 2166136261u;
+    while (*s) {
+        h ^= (unsigned char)*s++;
+        h *= 16777619u;
+    }
+    return h;
+}
+
+static void own_map_rehash(OwnMap *m, int nbuckets) {
+    int *t = (int *)calloc((size_t)nbuckets, sizeof(int));
+    if (!t) return;
+    for (int i = 0; i < m->n; i++) {
+        unsigned int h = own_hash_str(m->items[i].name) & (unsigned int)(nbuckets - 1);
+        while (t[h] != 0) h = (h + 1) & (unsigned int)(nbuckets - 1);
+        t[h] = i + 1;
+    }
+    free(m->table);
+    m->table = t;
+    m->nbuckets = nbuckets;
+}
+
 static void own_map_init(OwnMap *m) {
     m->items = NULL;
     m->n = 0;
     m->cap = 0;
+    m->table = NULL;
+    m->nbuckets = 0;
 }
 
 static void own_map_free(OwnMap *m) {
     if (!m) return;
     for (int i = 0; i < m->n; i++) free(m->items[i].name);
     free(m->items);
+    free(m->table);
     m->items = NULL;
+    m->table = NULL;
     m->n = 0;
     m->cap = 0;
+    m->nbuckets = 0;
+}
+
+static int own_map_find(const OwnMap *m, const char *name) {
+    if (!m || !name || m->n == 0) return -1;
+    if (m->table && m->nbuckets > 0) {
+        unsigned int mask = (unsigned int)(m->nbuckets - 1);
+        unsigned int h = own_hash_str(name) & mask;
+        for (int probe = 0; probe < m->nbuckets; probe++) {
+            int idx = m->table[h];
+            if (idx == 0) return -1;
+            if (strcmp(m->items[idx - 1].name, name) == 0) return idx - 1;
+            h = (h + 1) & mask;
+        }
+        return -1;
+    }
+    for (int i = 0; i < m->n; i++)
+        if (strcmp(m->items[i].name, name) == 0) return i;
+    return -1;
 }
 
 static OwnState own_map_get(const OwnMap *m, const char *name) {
-    if (!m || !name) return OWN_ABSENT;
-    for (int i = 0; i < m->n; i++) {
-        if (strcmp(m->items[i].name, name) == 0)
-            return (OwnState)m->items[i].state;
-    }
-    return OWN_ABSENT;
+    int idx = own_map_find(m, name);
+    return idx >= 0 ? (OwnState)m->items[idx].state : OWN_ABSENT;
 }
 
 static void own_map_set(OwnMap *m, const char *name, OwnState st) {
     if (!m || !name || !name[0]) return;
-    for (int i = 0; i < m->n; i++) {
-        if (strcmp(m->items[i].name, name) == 0) {
-            m->items[i].state = (unsigned char)st;
-            return;
-        }
+    int idx = own_map_find(m, name);
+    if (idx >= 0) {
+        m->items[idx].state = (unsigned char)st;
+        return;
     }
     if (m->n == m->cap) {
         int ncap = m->cap ? m->cap * 2 : 8;
@@ -113,6 +155,16 @@ static void own_map_set(OwnMap *m, const char *name, OwnState st) {
     m->items[m->n].name = own_strdup(name);
     m->items[m->n].state = (unsigned char)st;
     m->n++;
+    if (m->nbuckets == 0 || m->n * 10 >= m->nbuckets * 7) {
+        int nb = m->nbuckets ? m->nbuckets * 2 : 16;
+        while (m->n * 10 >= nb * 7) nb *= 2;
+        own_map_rehash(m, nb);
+    } else {
+        unsigned int mask = (unsigned int)(m->nbuckets - 1);
+        unsigned int h = own_hash_str(name) & mask;
+        while (m->table[h] != 0) h = (h + 1) & mask;
+        m->table[h] = m->n; /* entry index + 1 */
+    }
 }
 
 static void own_map_copy(OwnMap *dst, const OwnMap *src) {
