@@ -322,9 +322,11 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
     if (max_temp >= 0) {
         b.ttypes = (SuruType *)calloc((size_t)max_temp + 1, sizeof(SuruType));
         b.btemp = (unsigned char *)calloc((size_t)max_temp + 1, 1);
-        if (!b.ttypes || !b.btemp) {
+        b.tkind = (unsigned char *)calloc((size_t)max_temp + 1, 1);
+        if (!b.ttypes || !b.btemp || !b.tkind) {
             free(b.ttypes);
             free(b.btemp);
+            free(b.tkind);
             return bnd_fail(ctx, "verification-oom",
                 "function '%s': allocation failed in bounded verifier", fn->name);
         }
@@ -664,6 +666,8 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
 
     free(b.ttypes);
     free(b.btemp);
+    free(b.tkind);
+    free(b.tslots);
     free((void *)b.bslots);
     return ok;
 }
