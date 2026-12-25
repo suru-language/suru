@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <limits.h>
 
 /* Defined in runtime_platform.c (checked_alloc/checked_free/runtime_error). */
 
@@ -36,14 +37,59 @@ static int kind_is_scalar(int kind) {
     return kind == SURU_KIND_INT || kind == SURU_KIND_BOOL;
 }
 
+#ifdef SURU_RUNTIME_DEBUG
+/* Diagnostic-build lifecycle registry (not part of production semantics).
+ * Detects retain/release of pointers that are no longer live; does not make
+ * use-after-free memory-safe. */
+static SuruObject **dbg_objects = NULL;
+static size_t dbg_count = 0;
+static size_t dbg_cap = 0;
+
+static void dbg_register(SuruObject *o) {
+    if (dbg_count == dbg_cap) {
+        size_t ncap = dbg_cap ? dbg_cap * 2 : 64;
+        SuruObject **ni = (SuruObject **)realloc(dbg_objects, ncap * sizeof(*ni));
+        if (!ni) return;
+        dbg_objects = ni;
+        dbg_cap = ncap;
+    }
+    dbg_objects[dbg_count++] = o;
+}
+
+static int dbg_is_live(const SuruObject *o) {
+    for (size_t i = 0; i < dbg_count; i++)
+        if (dbg_objects[i] == o) return 1;
+    return 0;
+}
+
+static void dbg_unregister(SuruObject *o) {
+    for (size_t i = 0; i < dbg_count; i++) {
+        if (dbg_objects[i] == o) {
+            dbg_objects[i] = dbg_objects[dbg_count - 1];
+            dbg_count--;
+            return;
+        }
+    }
+}
+#endif
+
 void suru_retain(SuruObject *o) {
     if (!o) return;
+#ifdef SURU_RUNTIME_DEBUG
+    if (!dbg_is_live(o))
+        runtime_error(NULL, 0, "debug lifecycle: retain of a non-live object");
+#endif
     if (o->refs == 0) runtime_error(NULL, 0, "retain of a dead value");
+    if (o->refs == LLONG_MAX) runtime_error(NULL, 0, "retain reference count overflow");
     o->refs++;
 }
 
 void suru_release(SuruObject *o) {
     if (!o) return;
+#ifdef SURU_RUNTIME_DEBUG
+    if (!dbg_is_live(o))
+        runtime_error(NULL, 0, "debug lifecycle: release of a non-live object");
+#endif
     if (o->refs == 0) runtime_error(NULL, 0, "release of a dead value (double release)");
     if (--o->refs != 0) return;
     switch (o->obj_kind) {
@@ -69,6 +115,9 @@ void suru_release(SuruObject *o) {
             /* Text bytes are stored inline after the SuruObject header. */
             break;
     }
+#ifdef SURU_RUNTIME_DEBUG
+    dbg_unregister(o);
+#endif
     checked_free(o);
 }
 
@@ -77,6 +126,9 @@ static SuruObject *object_new(int obj_kind) {
     memset(o, 0, sizeof(SuruObject));
     o->refs = 1;
     o->obj_kind = obj_kind;
+#ifdef SURU_RUNTIME_DEBUG
+    dbg_register(o);
+#endif
     return o;
 }
 
@@ -235,6 +287,9 @@ static SuruObject *text_alloc_raw(size_t len) {
     t->obj_kind = OBJ_TEXT;
     t->u.text.bytes = (char *)(t + 1);
     t->u.text.len = len;
+#ifdef SURU_RUNTIME_DEBUG
+    dbg_register(t);
+#endif
     return t;
 }
 
@@ -253,6 +308,10 @@ SuruText *suru_text_from_cstr(const char *bytes) {
 }
 
 SuruText *suru_ref_text_join(const SuruText *a, const SuruText *b) {
+    if (a && a->obj_kind != OBJ_TEXT)
+        runtime_error(NULL, 0, "join on a non-text");
+    if (b && b->obj_kind != OBJ_TEXT)
+        runtime_error(NULL, 0, "join on a non-text");
     if (!a) return suru_text_from_cstr(b ? b->u.text.bytes : "");
     if (!b) return suru_text_from_cstr(a->u.text.bytes);
     size_t la = a->u.text.len, lb = b->u.text.len;
@@ -539,7 +598,10 @@ void suru_show_text(const SuruText *t) {
 static void seq_grow(SuruObject *o, long long need) {
     if (need <= o->u.seq.cap) return;
     long long cap = o->u.seq.cap ? o->u.seq.cap : 4;
-    while (cap < need) cap *= 2;
+    while (cap < need) {
+        if (cap > LLONG_MAX / 2) runtime_error(NULL, 0, "collection too large");
+        cap *= 2;
+    }
     V *items = (V *)checked_alloc((size_t)cap, sizeof(V));
     if (o->u.seq.length > 0)
         memcpy(items, o->u.seq.items, (size_t)o->u.seq.length * sizeof(V));
@@ -899,7 +961,10 @@ SuruObject *suru_set_at_ref(const SuruSet *s, long long i, const char *f, long l
 static void map_rebuild(SuruObject *m) {
     long long need = m->u.map.length + 1;
     long long cap = m->u.map.bucket_cap ? m->u.map.bucket_cap : 16;
-    while (cap * 3 / 4 < need) cap *= 2;
+    while (cap * 3 / 4 < need) {
+        if (cap > LLONG_MAX / 2) runtime_error(NULL, 0, "map too large");
+        cap *= 2;
+    }
     if (cap != m->u.map.bucket_cap) {
         checked_free(m->u.map.buckets);
         m->u.map.buckets = (long long *)checked_alloc((size_t)cap, sizeof(long long));
@@ -930,7 +995,10 @@ long long suru_map_length(const SuruMap *m) {
 static void map_reserve(SuruObject *m, long long need) {
     if (need <= m->u.map.cap) return;
     long long cap = m->u.map.cap ? m->u.map.cap : 4;
-    while (cap < need) cap *= 2;
+    while (cap < need) {
+        if (cap > LLONG_MAX / 2) runtime_error(NULL, 0, "map too large");
+        cap *= 2;
+    }
     MapEntry *e = (MapEntry *)checked_alloc((size_t)cap, sizeof(MapEntry));
     if (m->u.map.length > 0)
         memcpy(e, m->u.map.entries, (size_t)m->u.map.length * sizeof(MapEntry));
@@ -1246,6 +1314,9 @@ static SuruObject *list_clone(const SuruObject *src) {
 SuruObject *suru_prepare_mutation(SuruObject **slot) {
     if (!slot || !*slot) runtime_error(NULL, 0, "mutation of a null collection");
     SuruObject *old = *slot;
+    if (old->obj_kind != OBJ_LIST && old->obj_kind != OBJ_MAP &&
+        old->obj_kind != OBJ_SET)
+        runtime_error(NULL, 0, "mutation requires a collection");
     if (old->refs == 1) return old;
     SuruObject *clone = object_clone(old);
     *slot = clone;
