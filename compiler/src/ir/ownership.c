@@ -955,51 +955,50 @@ static int own_join_maps(const IrFunction *fn, OwnMap *dst, const OwnMap *src,
                          int loop_region, const OwnMap *initial,
                          OwnCtx *ctx, int *changed) {
     OwnMap merged;
-    own_map_init(&merged);
-    for (int i = 0; i < dst->n; i++) {
-        const char *name = dst->items[i].name;
-        OwnState ds = (OwnState)dst->items[i].state;
-        if (loop_region && name[0] == '%') {
-            /* SSA temporaries defined inside the loop are redefined on each
-             * iteration; their back-edge state does not reach the header. */
-            own_map_set(&merged, name, ds);
+    own_map_init(&merged, dst->slots, dst->max_temp);
+    const OwnSlots *slots = dst->slots;
+    if (slots) {
+        for (int i = 0; i < slots->n; i++) {
+            const char *name = slots->names[i];
+            OwnState ds = (OwnState)dst->sv[i];
+            OwnState ss = (OwnState)src->sv[i];
+            if (!slots->is_entry && own_is_global_slot(slots->m, name)) {
+                if (ds == OWN_ABSENT) ds = OWN_OWNED;
+                if (ss == OWN_ABSENT) ss = OWN_OWNED;
+            }
+            OwnState init_st = initial ? (OwnState)initial->sv[i] : OWN_ABSENT;
+            int allow = loop_region && (init_st == OWN_ABSENT ||
+                init_st == OWN_UNINITIALIZED || init_st == OWN_RELEASED);
+            OwnState joined;
+            if (!own_join_state(ds, ss, allow, &joined)) {
+                own_map_free(&merged);
+                return own_fail(ctx,
+                    loop_region ? "loop-ownership-mismatch" : "ownership-join-mismatch",
+                    "function '%s' join at '%s' from '%s': incompatible state for '%s' (%s vs %s)",
+                    fn->name, target_label, source_label, name,
+                    own_state_name(ds), own_state_name(ss));
+            }
+            merged.sv[i] = (unsigned char)joined;
+        }
+    }
+    for (int t = 0; t <= dst->max_temp; t++) {
+        OwnState ds = (OwnState)dst->tv[t];
+        OwnState ss = (OwnState)src->tv[t];
+        if (loop_region) {
+            merged.tv[t] = (unsigned char)ds;
             continue;
         }
-        OwnState ss = own_map_get(src, name);
-        OwnState init_st = initial ? own_map_get(initial, name) : OWN_ABSENT;
-        int allow_dead_live = loop_region &&
-            (init_st == OWN_ABSENT || init_st == OWN_UNINITIALIZED ||
-             init_st == OWN_RELEASED);
         OwnState joined;
-        if (!own_join_state(ds, ss, allow_dead_live, &joined)) {
+        if (!own_join_state(ds, ss, 0, &joined)) {
+            char tname[32];
+            own_temp_name(t, tname);
             own_map_free(&merged);
-            return own_fail(ctx,
-                loop_region ? "loop-ownership-mismatch" : "ownership-join-mismatch",
+            return own_fail(ctx, "ownership-join-mismatch",
                 "function '%s' join at '%s' from '%s': incompatible state for '%s' (%s vs %s)",
-                fn->name, target_label, source_label, name,
+                fn->name, target_label, source_label, tname,
                 own_state_name(ds), own_state_name(ss));
         }
-        if (joined != OWN_ABSENT) own_map_set(&merged, name, joined);
-    }
-    for (int i = 0; i < src->n; i++) {
-        const char *name = src->items[i].name;
-        if (loop_region && name[0] == '%') continue;
-        if (own_map_get(dst, name) != OWN_ABSENT) continue;
-        OwnState ss = (OwnState)src->items[i].state;
-        OwnState init_st = initial ? own_map_get(initial, name) : OWN_ABSENT;
-        int allow_dead_live = loop_region &&
-            (init_st == OWN_ABSENT || init_st == OWN_UNINITIALIZED ||
-             init_st == OWN_RELEASED);
-        OwnState joined;
-        if (!own_join_state(OWN_ABSENT, ss, allow_dead_live, &joined)) {
-            own_map_free(&merged);
-            return own_fail(ctx,
-                loop_region ? "loop-ownership-mismatch" : "ownership-join-mismatch",
-                "function '%s' join at '%s' from '%s': '%s' has state %s on one path only",
-                fn->name, target_label, source_label, name,
-                own_state_name(ss));
-        }
-        if (joined != OWN_ABSENT) own_map_set(&merged, name, joined);
+        merged.tv[t] = (unsigned char)joined;
     }
     if (changed) *changed = !own_map_equal(dst, &merged);
     own_map_free(dst);
