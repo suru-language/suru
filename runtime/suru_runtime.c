@@ -278,17 +278,21 @@ SuruText *suru_ref_text_of_bool(int value) {
 
 long long suru_text_length(const SuruText *t) {
     if (!t) runtime_error(NULL, 0, "length of a null text");
+    if (t->obj_kind != OBJ_TEXT) runtime_error(NULL, 0, "length of a non-text");
     return (long long)t->u.text.cp_len;
 }
 
 long long suru_text_byte_length(const SuruText *t) {
     if (!t) runtime_error(NULL, 0, "byte length of a null text");
+    if (t->obj_kind != OBJ_TEXT) runtime_error(NULL, 0, "byte length of a non-text");
     return (long long)t->u.text.len;
 }
 
 SuruText *suru_text_char_at_byte(const SuruText *t, long long offset,
                                  const char *file, long long line) {
     if (!t) runtime_error(file, line, "text iteration over a null text");
+    if (t->obj_kind != OBJ_TEXT)
+        runtime_error(file, line, "text iteration over a non-text");
     if (offset < 0 || (size_t)offset >= t->u.text.len)
         runtime_error(file, line,
                       "text byte offset %lld out of range for text of %zu bytes",
@@ -302,6 +306,8 @@ SuruText *suru_text_char_at_byte(const SuruText *t, long long offset,
 
 long long suru_text_advance(const SuruText *t, long long offset) {
     if (!t) runtime_error(NULL, 0, "text iteration over a null text");
+    if (t->obj_kind != OBJ_TEXT)
+        runtime_error(NULL, 0, "text iteration over a non-text");
     if (offset < 0 || (size_t)offset >= t->u.text.len)
         runtime_error(NULL, 0, "text iterator advanced past the end");
     size_t n = utf8_sequence_length(
@@ -402,6 +408,8 @@ long long suru_file_exists(const SuruText *path) {
 /* Code point of the first character of t, or -1 when empty. */
 long long suru_char_code(const SuruText *t, const char *file, long long line) {
     if (!t) runtime_error(file, line, "char_code on a null text");
+    if (t->obj_kind != OBJ_TEXT)
+        runtime_error(file, line, "char_code on a non-text");
     if (t->u.text.len == 0) return -1;
     const unsigned char *s = (const unsigned char *)t->u.text.bytes;
     size_t remaining = t->u.text.len;
