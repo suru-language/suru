@@ -504,19 +504,25 @@ static int own_process_instr(const IrModule *m, const IrFunction *fn,
                     return 0;
             }
             if (in->a_temp >= 0) {
-                char sname[32];
-                own_temp_name(in->a_temp, sname);
-                OwnState src = own_map_get(st, sname);
-                if (src != OWN_ABSENT) {
-                    if (!own_consume_temp(st, in->a_temp, OWN_TRANSFERRED,
-                                          strict, ctx, fname, blabel, in->line,
-                                          "global initializer"))
-                        return 0;
-                    own_map_set(st, slot, src == OWN_SHARED ? OWN_SHARED : OWN_OWNED);
-                }
+            char sname[32];
+            own_temp_name(in->a_temp, sname);
+            OwnState src = own_map_get(st, sname);
+            if (src != OWN_ABSENT) {
+                if (!own_consume_temp(st, in->a_temp, OWN_TRANSFERRED,
+                                      strict, ctx, fname, blabel, in->line,
+                                      "global initializer"))
+                    return 0;
+                own_map_set(st, slot, src == OWN_SHARED ? OWN_SHARED : OWN_OWNED);
+            } else {
+                /* Immediate literal initializer: backend creates a temporary
+                 * initializer; ownership is consumed by global.init. */
+                own_map_set(st, slot, OWN_OWNED);
             }
-            return 1;
+        } else {
+            own_map_set(st, slot, OWN_OWNED);
         }
+        return 1;
+    }
 
         case IR_GLOBAL_STORE: {
             if (!own_global_is_ref(m, in)) return 1;
@@ -556,7 +562,11 @@ static int own_process_instr(const IrModule *m, const IrFunction *fn,
                                           "global value"))
                         return 0;
                     own_map_set(st, slot, src == OWN_SHARED ? OWN_SHARED : OWN_OWNED);
+                } else {
+                    own_map_set(st, slot, OWN_OWNED);
                 }
+            } else {
+                own_map_set(st, slot, OWN_OWNED);
             }
             return 1;
         }
@@ -706,8 +716,20 @@ static int own_block_index(const IrFunction *fn, const char *label) {
     return -1;
 }
 
-static int own_join_state(OwnState a, OwnState b, OwnState *out) {
+static int own_join_state(OwnState a, OwnState b, int loop_edge, OwnState *out) {
     if (a == b) { *out = a; return 1; }
+    if (loop_edge) {
+        /* A loop-local reference slot may be first written in the body
+         * (absent at the header on entry, owned/shared on the back edge). */
+        if (a == OWN_ABSENT && (b == OWN_OWNED || b == OWN_SHARED)) {
+            *out = b;
+            return 1;
+        }
+        if (b == OWN_ABSENT && (a == OWN_OWNED || a == OWN_SHARED)) {
+            *out = a;
+            return 1;
+        }
+    }
     int da = (a == OWN_ABSENT || a == OWN_UNINITIALIZED || a == OWN_RELEASED);
     int db = (b == OWN_ABSENT || b == OWN_UNINITIALIZED || b == OWN_RELEASED);
     if (da && db) {
@@ -739,7 +761,7 @@ static int own_join_maps(const IrFunction *fn, OwnMap *dst, const OwnMap *src,
         }
         OwnState joined;
         if (!own_join_state((OwnState)dst->items[i].state,
-                            own_map_get(src, dst->items[i].name), &joined)) {
+                            own_map_get(src, dst->items[i].name), loop_edge, &joined)) {
             own_map_free(&merged);
             return own_fail(ctx,
                 loop_edge ? "loop-ownership-mismatch" : "ownership-join-mismatch",
@@ -754,7 +776,7 @@ static int own_join_maps(const IrFunction *fn, OwnMap *dst, const OwnMap *src,
         if (loop_edge && src->items[i].name[0] == '%') continue;
         if (own_map_get(dst, src->items[i].name) != OWN_ABSENT) continue;
         OwnState joined;
-        if (!own_join_state(OWN_ABSENT, (OwnState)src->items[i].state, &joined)) {
+        if (!own_join_state(OWN_ABSENT, (OwnState)src->items[i].state, loop_edge, &joined)) {
             own_map_free(&merged);
             return own_fail(ctx,
                 loop_edge ? "loop-ownership-mismatch" : "ownership-join-mismatch",
