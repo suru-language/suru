@@ -1266,8 +1266,8 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
     if (getenv("SURU_OWN_TIMING")) {
         long long ni = 0;
         for (int i = 0; i < nb; i++) ni += fn->blocks[i].n_instrs;
-        fprintf(stderr, "own %s fn=%s blocks=%d instrs=%lld ms=%.2f\n",
-                "ok", fn->name, nb, ni, own_now_ms() - own_t0);
+        fprintf(stderr, "own %s fn=%s blocks=%d instrs=%lld iters=%d ms=%.2f\n",
+                "ok", fn->name, nb, ni, iters, own_now_ms() - own_t0);
     }
     return 1;
 
