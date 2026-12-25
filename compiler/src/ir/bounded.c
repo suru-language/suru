@@ -227,10 +227,10 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                         "function '%s': allocation failed in bounded verifier", fn->name);
                     break;
                 }
-            } else if (in->op == IR_LOAD && bnd_is_int_list(in->a_type)) {
+            } else if (in->op == IR_LOAD && bnd_is_scalar_list(in->a_type)) {
                 if (!bnd_name_in(b.bslots, b.n_bslots, in->target)) {
                     ok = bnd_fail(ctx, "unknown-storage",
-                        "function '%s' line %d: load of List of Int with unknown bounded storage '%s'",
+                        "function '%s' line %d: load of bounded List with unknown storage '%s'",
                         fn->name, in->line, in->target ? in->target : "?");
                     break;
                 }
@@ -257,10 +257,10 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 continue;
             }
             if (in->op == IR_LIST_LEN) {
-                if (!bnd_is_int_list(in->a_type) ||
+                if (!bnd_is_scalar_list(in->a_type) ||
                     !bnd_temp_bounded(&b, in->a_temp)) {
                     ok = bnd_fail(ctx, "bounded-unsupported",
-                        "function '%s' line %d: bounded length requires local bounded List of Int",
+                        "function '%s' line %d: bounded length requires local bounded List of Int/Bool",
                         fn->name, in->line);
                     break;
                 }
@@ -268,11 +268,13 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 continue;
             }
             if (in->op == IR_LIST_AT) {
-                if (!bnd_is_int_list(in->a_type) ||
+                if (!bnd_is_scalar_list(in->a_type) ||
                     !bnd_temp_bounded(&b, in->a_temp) ||
-                    bnd_temp_bounded(&b, in->b_temp)) {
+                    bnd_temp_bounded(&b, in->b_temp) ||
+                    in->b_type != TYPE_INT ||
+                    in->dest_type != suru_type_element(in->a_type)) {
                     ok = bnd_fail(ctx, "bounded-unsupported",
-                        "function '%s' line %d: bounded at requires local bounded List of Int and Int index",
+                        "function '%s' line %d: bounded at requires local bounded List of Int/Bool and matching index/result types",
                         fn->name, in->line);
                     break;
                 }
@@ -281,10 +283,36 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
             }
             if (in->op == IR_LIST_APPEND || in->op == IR_LIST_REPLACE ||
                 in->op == IR_LIST_REMOVE) {
-                if (!bnd_is_int_list(in->a_type) ||
+                if (!bnd_is_scalar_list(in->a_type) ||
                     !bnd_name_in(b.bslots, b.n_bslots, in->target)) {
                     ok = bnd_fail(ctx, "bounded-unsupported",
-                        "function '%s' line %d: mutation requires local bounded List of Int",
+                        "function '%s' line %d: mutation requires local bounded List of Int/Bool",
+                        fn->name, in->line);
+                    break;
+                }
+                if (in->op == IR_LIST_APPEND &&
+                    (in->a_temp < 0 || in->a_temp > max_temp ||
+                     b.ttypes[in->a_temp] != suru_type_element(in->a_type))) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: bounded append element type mismatch",
+                        fn->name, in->line);
+                    break;
+                }
+                if (in->op == IR_LIST_REPLACE &&
+                    (in->a_temp < 0 || in->a_temp > max_temp ||
+                     b.ttypes[in->a_temp] != TYPE_INT ||
+                     in->b_temp < 0 || in->b_temp > max_temp ||
+                     b.ttypes[in->b_temp] != suru_type_element(in->a_type))) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: bounded replace index/value type mismatch",
+                        fn->name, in->line);
+                    break;
+                }
+                if (in->op == IR_LIST_REMOVE &&
+                    (in->a_temp < 0 || in->a_temp > max_temp ||
+                     b.ttypes[in->a_temp] != TYPE_INT)) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: bounded remove index type mismatch",
                         fn->name, in->line);
                     break;
                 }
@@ -293,17 +321,17 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 continue;
             }
             if (in->op == IR_COLLECTION_DETACH || in->op == IR_COLLECTION_RELEASE) {
-                if (!bnd_is_int_list(in->a_type) ||
+                if (!bnd_is_scalar_list(in->a_type) ||
                     !bnd_name_in(b.bslots, b.n_bslots, in->target)) {
                     ok = bnd_fail(ctx, "bounded-unsupported",
-                        "function '%s' line %d: bounded cleanup requires local bounded List of Int",
+                        "function '%s' line %d: bounded cleanup requires local bounded List of Int/Bool",
                         fn->name, in->line);
                     break;
                 }
                 continue;
             }
             if (in->op == IR_LOAD) {
-                if (bnd_is_int_list(in->a_type)) {
+                if (bnd_is_scalar_list(in->a_type)) {
                     /* already validated in first pass; no bounded operand */
                     continue;
                 }
