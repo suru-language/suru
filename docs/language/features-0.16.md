@@ -1,7 +1,6 @@
 # SURU Features - Version 0.16
 
-Status: 0.16.0 implementation complete; release tag requires explicit
-approval.
+Status: release 0.16.0.
 
 | Area | Status | Evidence / limits |
 |---|---|---|
@@ -17,7 +16,7 @@ approval.
 | Backend support | Done slice | C and SURU LLVM backends Bool lists/globals; opt verify/llc/native parity; legacy LLVM output unchanged |
 | Allocation-free audit | Done supported paths | wrappers active on Bool/global/slice/capacity/bounds paths; nm audits bounded archive no heap symbols and strict bins no legacy symbols; startup/libc outside guard documented |
 | Legacy compatibility | Preserved | default RC/COW runtime/ABI 84 symbols; SIR 1 legacy; bounded SIR rejected; historical tags/baselines preserved |
-| Docs/release | Prepared | spec/features, safety/compiler/runtime 0.16 docs, ADR, inventory, README/CHANGELOG/AGENTS/roadmap, final report; clean build 0 warnings, full CTest **49/49 passed** (1106.51 s); historical tags v0.1.0–v0.15.0 preserved; tag v0.16.0 pending explicit approval |
+| Docs/release | Done | spec/features, safety/compiler/runtime 0.16 docs, ADR, inventory, README/CHANGELOG/AGENTS/roadmap, final report; clean build 0 warnings, full CTest **49/49 passed** (1106.51 s); `scripts/test-v0160-baseline.sh` green from tag `v0.16.0` (**49/49**, 897.70 s); historical tags v0.1.0–v0.15.0 preserved |
 
 Not claimed: bounded Text/Map/Set/nested/global collections/region source
 values, full borrow inference, SIR 2, formal proof, complete memory safety.

@@ -70,7 +70,7 @@ structured diagnostics, unified `--bounded-stack-limit` configuration,
 canonical invalid-element checks and extended allocation audits
 (`spec-0.16.md`, `docs/safety/*-0.16.md`).
 
-## Status (0.16.0 tree; last release 0.15.0; 0.16 tag pending approval)
+## Status (0.16.0; last release 0.16.0)
 
 | Area | Status |
 |------|--------|
@@ -138,7 +138,7 @@ canonical invalid-element checks and extended allocation audits
 | 0.13.0 release | Released (`v0.13.0`; baseline re-run 44/44 green) |
 | 0.14.0 release | Released (`v0.14.0`; baseline script 47/47 green) |
 | 0.15.0 release | Released (`v0.15.0`; baseline script 49/49 green) |
-| 0.16.0 release | Prepared (version/docs/tests; annotated tag pending approval) |
+| 0.16.0 release | Released (`v0.16.0`; baseline script 49/49 green) |
 | Expanded bounded slice | Prototype/implemented slice: bounded List of Bool, bounded Int/Bool static globals, unified stack-limit flag, C/SURU parity classes/OOM diagnostics, allocation audits; Text/Map/Set/nested/regions source still deferred; legacy 84-symbol runtime remains default |
 | Bounded memory foundation | Prototype/implemented slice: fixed-capacity List of Int on stack via `--bounded` C/driver LLVM backends, caller-region C prototype, malloc-free runtime archive, allocation probe, verifier provenance/escape + OOM hardening; Text/Map/Set/nested/global static slice deferred; legacy 84-symbol runtime remains default |
 

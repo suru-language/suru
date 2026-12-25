@@ -383,8 +383,8 @@ Extra harnesses (also run by CTest):
   SURU `SURU_VERIFIER_MODE=1` structured verification-oom; extended
   allocation-wrapper/nm audits and programs/tests; 0.16 docs/inventory/
   benchmark/report and `scripts/test-v0160-baseline.sh`; clean build 0
-  warnings, full CTest 49/49 (1106.51 s). Annotated `v0.16.0` tag requires
-  explicit approval.
+  warnings, full CTest 49/49 (1106.51 s). Annotated `v0.16.0` tag created;
+  `scripts/test-v0160-baseline.sh` green from tag (49/49, 897.70 s).
 
 ## Conventions
 

@@ -1,8 +1,8 @@
 # SURU Specification - Version 0.16
 
-Status: 0.16.0 implementation complete; release tag requires explicit
-approval. Source syntax/keywords, type semantics, SIR 1, legacy public runtime
-ABI 0.5 (84 symbols) and default legacy execution are unchanged.
+Status: release 0.16.0. Source syntax/keywords, type semantics, SIR 1,
+legacy public runtime ABI 0.5 (84 symbols) and default legacy execution are
+unchanged.
 
 ## 0.16 delta
 

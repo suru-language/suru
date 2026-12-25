@@ -59,7 +59,8 @@ All notable changes to SURU will be documented in this file.
   source values remain deferred/rejected; no SIR 2.
 - Full region/child-lifetime side fixture suite and full interprocedural
   borrow inference remain partial/deferred; documented honestly.
-- Annotated `v0.16.0` tag requires explicit approval.
+- Annotated tag `v0.16.0` created; `scripts/test-v0160-baseline.sh` green
+  from the tag (49/49, 897.70 s).
 
 ## [0.15.0] - 2026-12-25
 
