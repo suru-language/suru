@@ -192,7 +192,15 @@ static int link_module(const IrModule *ir, const char *label,
     }
     fclose(rt_check);
     char cmd[4096];
-    snprintf(cmd, sizeof(cmd), "cc \"%s\" \"%s\" -o \"%s\"", obj_path, rt, out_exe);
+    const char *wrap = getenv("SURU_BOUNDED_WRAP_ALLOC");
+    if (ir->bounded_mode && wrap && wrap[0]) {
+        snprintf(cmd, sizeof(cmd),
+            "cc \"%s\" \"%s\" -o \"%s\" -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free",
+            obj_path, rt, out_exe);
+    } else {
+        snprintf(cmd, sizeof(cmd), "cc \"%s\" \"%s\" -o \"%s\"",
+                 obj_path, rt, out_exe);
+    }
     fflush(stdout);
     int rc = system(cmd);
     if (rc != 0) {

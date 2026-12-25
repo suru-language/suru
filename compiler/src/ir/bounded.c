@@ -128,8 +128,8 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 fn->name, fn->params[p].name);
     }
     if (suru_type_is_reference(fn->ret_type))
-        return bnd_fail(ctx, "bounded-unsupported",
-            "function '%s': reference return is not supported in the bounded slice",
+        return bnd_fail(ctx, "storage-escape",
+            "function '%s': returning reference/stack storage is forbidden in the bounded slice",
             fn->name);
 
     int max_temp = -1;
