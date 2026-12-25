@@ -7,7 +7,7 @@ weave own_consume_temp taking name as Text, newstate as Text, strict as Bool
             hold old as invoke own_mget using own_cur, name
             choose
                 when (invoke length using old) is 0
-                    note{ scalar / untracked }
+                    invoke own_noop_action
                 when old is own_owned or old is own_shared
                     set own_cur to invoke own_mset using own_cur, name, newstate
                 when old is own_borrowed
@@ -63,7 +63,7 @@ weave own_check_cleanup taking strict as Bool
             otherwise
                 choose
                     when own_is_entry is false and (invoke own_slot_is_global using k)
-                        note{ module globals are owned by entry }
+                        invoke own_noop_action
                     otherwise
                         choose
                             when s is own_owned or s is own_shared
@@ -341,7 +341,7 @@ weave own_process_instr taking rec as Map of Text to Text, strict as Bool
             finish choose
             choose
                 when ms is own_owned
-                    note{ unique detached target }
+                    invoke own_noop_action
                 when ms is own_shared
                     invoke own_err using strict, text{mutation-of-shared}
                 when ms is own_borrowed

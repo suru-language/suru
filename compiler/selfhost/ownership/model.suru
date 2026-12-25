@@ -27,6 +27,11 @@ vary own_conflict as false
 vary own_join_cls as text{}
 vary own_nblocks as 0
 vary own_contracts as empty Map of Text to Bool
+vary own_noop as 0
+
+weave own_noop_action
+    set own_noop to 0
+finish weave
 
 weave own_contract_reset
     set own_contracts to empty Map of Text to Bool
@@ -167,7 +172,7 @@ weave own_join_maps taking a as Map of Text to Text, b as Map of Text to Text, l
     repeat each k in b
         choose
             when loop_region and (invoke vfy_is_temp using k)
-                note{ skip back-edge temp state }
+                invoke own_noop_action
             otherwise
                 choose
                     when (invoke contains using a, k) is false
