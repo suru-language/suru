@@ -37,6 +37,8 @@ typedef struct {
     const char **names;
     int n;
     int cap;
+    int *table;
+    int nbuckets;
     const IrModule *m;
     int is_entry;
 } OwnSlots;
@@ -92,19 +94,33 @@ static int own_parse_temp(const char *name) {
     return (int)t;
 }
 
+static unsigned int own_hash_str(const char *s) {
+    unsigned int h = 2166136261u;
+    while (*s) {
+        h ^= (unsigned char)*s++;
+        h *= 16777619u;
+    }
+    return h;
+}
+
 static void own_slots_init(OwnSlots *s, const IrModule *m, int is_entry) {
     s->names = NULL;
     s->n = 0;
     s->cap = 0;
+    s->table = NULL;
+    s->nbuckets = 0;
     s->m = m;
     s->is_entry = is_entry;
 }
 
 static void own_slots_free(OwnSlots *s) {
     free(s->names);
+    free(s->table);
     s->names = NULL;
+    s->table = NULL;
     s->n = 0;
     s->cap = 0;
+    s->nbuckets = 0;
 }
 
 static void own_slots_add(OwnSlots *s, const char *name) {
@@ -122,8 +138,34 @@ static void own_slots_add(OwnSlots *s, const char *name) {
     s->names[s->n++] = name;
 }
 
+static void own_slots_build_hash(OwnSlots *s) {
+    int nb = 16;
+    while (nb < s->n * 2) nb *= 2;
+    int *t = (int *)calloc((size_t)nb, sizeof(int));
+    if (!t) return;
+    for (int i = 0; i < s->n; i++) {
+        unsigned int mask = (unsigned int)(nb - 1);
+        unsigned int h = own_hash_str(s->names[i]) & mask;
+        while (t[h] != 0) h = (h + 1) & mask;
+        t[h] = i + 1;
+    }
+    s->table = t;
+    s->nbuckets = nb;
+}
+
 static int own_slots_id(const OwnSlots *s, const char *name) {
     if (!s || !name) return -1;
+    if (s->table && s->nbuckets > 0) {
+        unsigned int mask = (unsigned int)(s->nbuckets - 1);
+        unsigned int h = own_hash_str(name) & mask;
+        for (int probe = 0; probe < s->nbuckets; probe++) {
+            int idx = s->table[h];
+            if (idx == 0) return -1;
+            if (strcmp(s->names[idx - 1], name) == 0) return idx - 1;
+            h = (h + 1) & mask;
+        }
+        return -1;
+    }
     for (int i = 0; i < s->n; i++)
         if (strcmp(s->names[i], name) == 0) return i;
     return -1;
@@ -1097,6 +1139,7 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
     int is_entry = strcmp(fn->name, "_suru_entry") == 0;
     slots.is_entry = is_entry;
     own_collect_slots(&slots, fn);
+    own_slots_build_hash(&slots);
     /* Precompute last-use positions so consumed SSA temporaries can be
      * pruned from live state maps (bounds per-block state size). */
     int max_temp = -1;
