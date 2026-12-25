@@ -27,6 +27,68 @@ static char *xdup(const char *s) {
     return p;
 }
 
+static int temp_used(IrFunction *fn, int temp);
+
+/* Insert a zeroed instruction immediately before a block terminator (or at
+ * the end when the block has no terminator). Used to release a reference
+ * temporary whose consumer was folded away. */
+static IrInstr *opt_insert_before_term(IrBlock *blk) {
+    int n = blk->n_instrs;
+    int pos = n;
+    if (n > 0) {
+        IrOp last = blk->instrs[n - 1].op;
+        if (last == IR_RET || last == IR_BR || last == IR_BR_COND ||
+            last == IR_UNREACHABLE)
+            pos = n - 1;
+    }
+    blk->instrs = (IrInstr *)realloc(blk->instrs,
+        (size_t)(n + 1) * sizeof(IrInstr));
+    if (!blk->instrs) return NULL;
+    if (pos < n)
+        memmove(&blk->instrs[pos + 1], &blk->instrs[pos],
+                (size_t)(n - pos) * sizeof(IrInstr));
+    memset(&blk->instrs[pos], 0, sizeof(IrInstr));
+    blk->n_instrs = n + 1;
+    return &blk->instrs[pos];
+}
+
+/* Release a reference temporary that became dead after folding its only
+ * consumer. Storing into a hidden slot then collection.release keeps the
+ * existing IR/backend ownership contract (there is no temp-release op). */
+static void opt_release_dead_temp(IrFunction *fn, IrBlock *blk, int temp,
+                                  SuruType ty) {
+    (void)fn;
+    if (temp < 0 || !suru_type_is_reference(ty)) return;
+    if (temp_used(fn, temp)) return;
+    char slot[64];
+    snprintf(slot, sizeof(slot), "$own_drop$%d", temp);
+    /* Ensure the temp is not released twice if the fold pass runs again. */
+    for (int b = 0; b < fn->n_blocks; b++) {
+        IrBlock *bb = &fn->blocks[b];
+        for (int k = 0; k < bb->n_instrs; k++) {
+            IrInstr *x = &bb->instrs[k];
+            if (x->op == IR_COLLECTION_RELEASE && x->target &&
+                strcmp(x->target, slot) == 0)
+                return;
+        }
+    }
+    IrInstr *st = opt_insert_before_term(blk);
+    if (!st) return;
+    st->op = IR_STORE;
+    st->dest = -1;
+    st->a_temp = temp;
+    st->a_type = ty;
+    st->target = xdup(slot);
+    IrInstr *rel = opt_insert_before_term(blk);
+    if (!rel) return;
+    rel->op = IR_COLLECTION_RELEASE;
+    rel->dest = -1;
+    rel->a_temp = -1;
+    rel->b_temp = -1;
+    rel->a_type = ty;
+    rel->target = xdup(slot);
+}
+
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                             */
 /* ------------------------------------------------------------------ */
@@ -148,9 +210,13 @@ static int def_is_const_instr(const IrInstr *d) {
                  d->op == IR_CONST_TEXT);
 }
 
-static int fold_set_algebra(IrFunction *fn, IrInstr *in) {
+static int fold_set_algebra(IrFunction *fn, IrBlock *blk, IrInstr *in) {
     if (in->op != IR_SET_UNION && in->op != IR_SET_INTERSECTION &&
         in->op != IR_SET_DIFFERENCE) return 0;
+    int old_a = in->a_temp;
+    int old_b = in->b_temp;
+    SuruType old_aty = in->a_type;
+    SuruType old_bty = in->b_type;
     IrInstr *da = find_def(fn, in->a_temp);
     IrInstr *db = find_def(fn, in->b_temp);
     if (!da || !db || da->op != IR_SET_MAKE || db->op != IR_SET_MAKE) return 0;
@@ -198,13 +264,19 @@ static int fold_set_algebra(IrFunction *fn, IrInstr *in) {
     in->b_temp = -1;
     in->arg_temps = result;
     in->n_args = n;
+    /* The original set operands are no longer consumed by this instruction;
+     * release them if nothing else uses them. */
+    opt_release_dead_temp(fn, blk, old_a, old_aty);
+    opt_release_dead_temp(fn, blk, old_b, old_bty);
     return 1;
 }
 
-static int fold_length(IrFunction *fn, IrInstr *in) {
+static int fold_length(IrFunction *fn, IrBlock *blk, IrInstr *in) {
     if (in->op != IR_LIST_LEN || in->dest < 0) return 0;
     IrInstr *d = find_def(fn, in->a_temp);
     if (!d) return 0;
+    int old_temp = d->dest;
+    SuruType old_ty = in->a_type;
     long n;
     if (d->op == IR_LIST_MAKE || d->op == IR_SET_MAKE) {
         int all_const = 1;
@@ -234,6 +306,7 @@ static int fold_length(IrFunction *fn, IrInstr *in) {
     in->b_temp = -1;
     in->a_type = TYPE_INT;
     in->dest_type = TYPE_INT;
+    opt_release_dead_temp(fn, blk, old_temp, old_ty);
     return 1;
 }
 
@@ -243,7 +316,7 @@ static int pass_fold(IrFunction *fn) {
         IrBlock *blk = &fn->blocks[b];
         for (int k = 0; k < blk->n_instrs; k++) {
             IrInstr *in = &blk->instrs[k];
-            if (fold_length(fn, in) || fold_set_algebra(fn, in)) {
+            if (fold_length(fn, blk, in) || fold_set_algebra(fn, blk, in)) {
                 changed = 1;
                 continue;
             }
@@ -383,6 +456,8 @@ static int pass_propagate(IrFunction *fn) {
 
 /* ------------------------------------------------------------------ */
 /*  Pass 3: dead code elimination (unused pure temps)                   */
+/* ------------------------------------------------------------------ *//* ------------------------------------------------------------------ */
+/*  Pass 3: dead code elimination (unused pure temps)                   */
 /* ------------------------------------------------------------------ */
 static int pass_dce(IrFunction *fn) {
     int changed = 0;
@@ -390,6 +465,9 @@ static int pass_dce(IrFunction *fn) {
         IrBlock *blk = &fn->blocks[b];
         for (int k = 0; k < blk->n_instrs; k++) {
             IrInstr *in = &blk->instrs[k];
+            if (in->op == IR_COLLECTION_RELEASE && in->target) {
+                /* Keep release instructions side-effecting. */
+            }
             if (instr_has_side_effects(in)) continue;
             if (in->dest < 0) continue;
             if (in->op == IR_CONST_I64 || in->op == IR_CONST_BOOL ||

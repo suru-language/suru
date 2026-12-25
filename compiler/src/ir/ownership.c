@@ -802,8 +802,9 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
     OwnMap *ins = (OwnMap *)calloc((size_t)nb, sizeof(OwnMap));
     int *reach = (int *)calloc((size_t)nb, sizeof(int));
     int *loop_header = (int *)calloc((size_t)nb, sizeof(int));
-    if (!ins || !reach || !loop_header) {
-        free(ins); free(reach); free(loop_header);
+    int *loop_related = (int *)calloc((size_t)nb, sizeof(int));
+    if (!ins || !reach || !loop_header || !loop_related) {
+        free(ins); free(reach); free(loop_header); free(loop_related);
         return own_fail(ctx, "unknown-ownership",
                         "function '%s': out of memory during ownership analysis",
                         fn->name);
@@ -821,6 +822,27 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
             int t2 = own_block_index(fn, last->target2);
             if (t >= 0 && t <= bi) loop_header[t] = 1;
             if (t2 >= 0 && t2 <= bi) loop_header[t2] = 1;
+        }
+    }
+    for (int bi = 0; bi < nb; bi++) loop_related[bi] = loop_header[bi];
+    int rel_changed = 1;
+    while (rel_changed) {
+        rel_changed = 0;
+        for (int bi = 0; bi < nb; bi++) {
+            if (loop_related[bi]) continue;
+            const IrBlock *b = &fn->blocks[bi];
+            if (b->n_instrs <= 0) continue;
+            const IrInstr *last = &b->instrs[b->n_instrs - 1];
+            int t = -1, t2 = -1;
+            if (last->op == IR_BR) t = own_block_index(fn, last->target);
+            else if (last->op == IR_BR_COND) {
+                t = own_block_index(fn, last->target);
+                t2 = own_block_index(fn, last->target2);
+            }
+            if ((t >= 0 && loop_related[t]) || (t2 >= 0 && loop_related[t2])) {
+                loop_related[bi] = 1;
+                rel_changed = 1;
+            }
         }
     }
     int entry = own_block_index(fn, "entry");
@@ -873,11 +895,11 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
                         changed = 1;
                     } else {
                         int ch = 0;
-                        int is_loop_header = loop_header[t];
+                        int is_loop_region = loop_header[t] || loop_related[t];
                         if (!own_join_maps(fn, &ins[t], &cur,
                                            fn->blocks[t].label,
                                            fn->blocks[bi].label,
-                                           is_loop_header, ctx, &ch)) {
+                                           is_loop_region, ctx, &ch)) {
                             own_map_free(&cur);
                             goto fail;
                         }
@@ -916,6 +938,7 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
     free(ins);
     free(reach);
     free(loop_header);
+    free(loop_related);
     return 1;
 
 fail:
@@ -923,6 +946,7 @@ fail:
     free(ins);
     free(reach);
     free(loop_header);
+    free(loop_related);
     return 0;
 }
 
