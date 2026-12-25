@@ -155,7 +155,7 @@ static void test_large_collections(void) {
 
     SuruMap *m = suru_map_empty(SURU_KIND_INT, SURU_KIND_INT);
     for (long long i = 0; i < 1000; i++)
-        suru_map_insert(m, 0, NULL, (long long)i * 7, NULL, NULL, 0);
+        suru_map_insert(m, i, NULL, i * 7, NULL, NULL, 0);
     CHECK(suru_map_length(m) == 1000, "large map length");
     suru_release((SuruObject *)m);
     expect_live(0, "large collections reclaimed");
