@@ -1,0 +1,176 @@
+# Runtime Inventory - Version 0.14
+
+Inventory of the exported runtime interface (`runtime/suru_runtime.h`,
+interface 0.5) and its implementation layering as of v0.14.0. This file is
+machine-checked by `scripts/check-runtime-inventory.sh`.
+
+0.14 changes no public symbol, signature, ownership contract, or migration
+owner. It adds runtime argument validation/overflow guards, a debug-only
+lifecycle registry (`SURU_RUNTIME_DEBUG`), and ownership-verifier test
+coverage for these functions. The 0.14 memory ownership/lifecycle audit is in
+`docs/runtime/memory-lifecycle-0.14.md`; ownership contracts are in
+`docs/compiler/ownership-ir-contract-0.14.md`.
+
+Format: each public symbol appears on exactly one line:
+
+```
+| `suru_name` | category | owner | ownership | migration |
+```
+
+- **owner**: `C reference` (implemented in `runtime/suru_runtime.c`), or
+  `bridge -> SURU` (thin C wrapper in `runtime/runtime_bridge.c` dispatching
+  to a SURU-written implementation under `suru_rt_*` in the mixed archive).
+- **ownership**: `scalar`, `borrow`, `owned` (returned reference is owned by
+  the caller), `consume-retain` (mutation retains its argument), or `void`.
+- **migration**: `migrated` (SURU implementation exists), `deferred`
+  (documented in `runtime-migration-0.13.md` with a reason), or `kept-c`
+  (stays in the C reference).
+
+## Public API (84 symbols from `runtime/suru_runtime.h`)
+
+| Symbol | Category | Owner | Ownership | Migration |
+|---|---|---|---|---|
+| `suru_runtime_init` | lifecycle | C reference | void | kept-c |
+| `suru_runtime_shutdown` | lifecycle | C reference | void | kept-c |
+| `suru_runtime_live_allocations` | lifecycle | C reference | scalar | kept-c |
+| `suru_test_alloc_fail_after` | lifecycle | C reference | void | kept-c |
+| `suru_runtime_set_args` | process | C reference | void | kept-c |
+| `suru_args_count` | process | C reference | scalar | kept-c |
+| `suru_arg_text` | process | C reference | owned | kept-c |
+| `suru_fail_with` | process | C reference | borrow | kept-c |
+| `suru_file_exists` | process | C reference | borrow | kept-c |
+| `suru_char_code` | text | C reference | borrow | kept-c |
+| `suru_retain` | reference | C reference | void | kept-c |
+| `suru_release` | reference | C reference | void | kept-c |
+| `suru_prepare_mutation` | reference | C reference | owned | kept-c |
+| `suru_show_int` | output | C reference | scalar | kept-c |
+| `suru_show_bool` | output | C reference | scalar | kept-c |
+| `suru_show_text` | output | C reference | borrow | kept-c |
+| `suru_show_list` | output | C reference | borrow | kept-c |
+| `suru_show_map` | output | C reference | borrow | kept-c |
+| `suru_show_set` | output | C reference | borrow | kept-c |
+| `suru_list_length` | length | C reference | borrow | kept-c |
+| `suru_map_length` | length | C reference | borrow | kept-c |
+| `suru_set_length` | length | C reference | borrow | kept-c |
+| `suru_text_length` | length | C reference | borrow | kept-c |
+| `suru_text_from_cstr` | text | C reference | owned | kept-c |
+| `suru_text_join` | text | bridge -> SURU | owned | migrated |
+| `suru_text_of_int` | text | bridge -> SURU | owned | migrated |
+| `suru_text_of_bool` | text | bridge -> SURU | owned | migrated |
+| `suru_list_int` | list | C reference | owned | kept-c |
+| `suru_list_bool` | list | C reference | owned | kept-c |
+| `suru_list_text` | list | C reference | owned | kept-c |
+| `suru_list_ref` | list | C reference | owned | kept-c |
+| `suru_list_ref_kind` | list | C reference | owned | kept-c |
+| `suru_list_at_int` | list | C reference | scalar | kept-c |
+| `suru_list_at_bool` | list | C reference | scalar | kept-c |
+| `suru_list_at_text` | list | C reference | owned | kept-c |
+| `suru_list_at_ref` | list | C reference | owned | kept-c |
+| `suru_list_append_int` | list | C reference | void | kept-c |
+| `suru_list_append_bool` | list | C reference | void | kept-c |
+| `suru_list_append_text` | list | C reference | consume-retain | kept-c |
+| `suru_list_append_ref` | list | C reference | consume-retain | kept-c |
+| `suru_list_replace_int` | list | C reference | void | kept-c |
+| `suru_list_replace_bool` | list | C reference | void | kept-c |
+| `suru_list_replace_text` | list | C reference | consume-retain | kept-c |
+| `suru_list_replace_ref` | list | C reference | consume-retain | kept-c |
+| `suru_list_remove` | list | C reference | void | kept-c |
+| `suru_set_empty` | set | C reference | owned | kept-c |
+| `suru_set_union` | set | bridge -> SURU | owned | migrated |
+| `suru_set_intersection` | set | bridge -> SURU | owned | migrated |
+| `suru_set_difference` | set | bridge -> SURU | owned | migrated |
+| `suru_set_sorted` | set | bridge -> SURU | owned | migrated |
+| `suru_map_sorted_keys` | map | C reference | owned | deferred |
+| `suru_text_at` | text | bridge -> SURU | owned | migrated |
+| `suru_text_read_file` | text | C reference | owned | kept-c |
+| `suru_text_gather` | text | C reference | owned | deferred |
+| `suru_text_byte_length` | text | C reference | borrow | kept-c |
+| `suru_text_char_at_byte` | text | C reference | owned | kept-c |
+| `suru_text_advance` | text | C reference | borrow | kept-c |
+| `suru_global_uninitialized` | process | C reference | void | kept-c |
+| `suru_set_at_int` | set | C reference | scalar | kept-c |
+| `suru_set_at_bool` | set | C reference | scalar | kept-c |
+| `suru_set_at_text` | set | C reference | owned | kept-c |
+| `suru_set_at_ref` | set | C reference | owned | kept-c |
+| `suru_set_add_int` | set | C reference | void | kept-c |
+| `suru_set_add_bool` | set | C reference | void | kept-c |
+| `suru_set_add_text` | set | C reference | consume-retain | kept-c |
+| `suru_set_add_ref` | set | C reference | consume-retain | kept-c |
+| `suru_set_discard_int` | set | C reference | void | kept-c |
+| `suru_set_discard_bool` | set | C reference | void | kept-c |
+| `suru_set_discard_text` | set | C reference | consume-retain | kept-c |
+| `suru_set_discard_ref` | set | C reference | consume-retain | kept-c |
+| `suru_set_contains_int` | set | C reference | scalar | kept-c |
+| `suru_set_contains_bool` | set | C reference | scalar | kept-c |
+| `suru_set_contains_text` | set | C reference | borrow | kept-c |
+| `suru_set_contains_ref` | set | C reference | borrow | kept-c |
+| `suru_map_empty` | map | C reference | owned | kept-c |
+| `suru_map_contains` | map | C reference | borrow | kept-c |
+| `suru_map_get` | map | C reference | owned | kept-c |
+| `suru_map_insert` | map | C reference | consume-retain | kept-c |
+| `suru_map_replace` | map | C reference | consume-retain | kept-c |
+| `suru_map_remove` | map | C reference | void | kept-c |
+| `suru_map_key_at` | map | C reference | owned | kept-c |
+| `suru_equal_int` | equality | C reference | scalar | kept-c |
+| `suru_equal_bool` | equality | C reference | scalar | kept-c |
+| `suru_equal_ref` | equality | C reference | borrow | kept-c |
+
+## Internal (non-public) symbols
+
+| Symbol | Unit | Purpose |
+|---|---|---|
+| `suru_ref_text_of_int` | suru_runtime.c | C reference implementation of `suru_text_of_int`; fallback target and differential baseline |
+| `suru_ref_text_of_bool` | suru_runtime.c | C reference implementation of `suru_text_of_bool` |
+| `suru_ref_text_join` | suru_runtime.c | C reference implementation of `suru_text_join` (null-operand path stays here) |
+| `suru_ref_text_at` | suru_runtime.c | C reference code-point Text access; fallback for null, non-Text, negative, malformed UTF-8, and out-of-range cases |
+| `suru_ref_set_union` | suru_runtime.c | C reference set union (non-set, null, mismatched-kind, and non-Int/Bool/Text fallback) |
+| `suru_ref_set_intersection` | suru_runtime.c | C reference set intersection (same fallback conditions) |
+| `suru_ref_set_difference` | suru_runtime.c | C reference set difference (same fallback conditions) |
+| `suru_ref_set_sorted` | suru_runtime.c | C reference sorted set view; fallback for Text, non-orderable kinds, null/non-set, and nested-kind behavior |
+| `suru_rt_text_of_int` | SURU (`runtime/suru/text.suru`) | migrated implementation emitted as `@suru_rt_text_of_int` |
+| `suru_rt_text_of_bool` | SURU (`runtime/suru/text.suru`) | migrated implementation |
+| `suru_rt_text_join` | SURU (`runtime/suru/text.suru`) | migrated implementation |
+| `suru_rt_text_at` | SURU (`runtime/suru/text.suru`) | migrated code-point Text access for prevalidated inputs |
+| `suru_rt_digit_text` | SURU (`runtime/suru/text.suru`) | helper: single-digit Text |
+| `suru_rt_text_digits_low_first` | SURU (`runtime/suru/text.suru`) | helper: non-negative decimal digits |
+| `suru_rt_text_digits_negative` | SURU (`runtime/suru/text.suru`) | helper: negative decimal digits (INT64_MIN-safe) |
+| `suru_rt_set_union_int/bool/text` | SURU (`runtime/suru/set_algebra.suru`) | migrated typed set union |
+| `suru_rt_set_intersection_int/bool/text` | SURU (`runtime/suru/set_algebra.suru`) | migrated typed set intersection |
+| `suru_rt_set_difference_int/bool/text` | SURU (`runtime/suru/set_algebra.suru`) | migrated typed set difference |
+| `suru_rt_set_sorted_int` | SURU (`runtime/suru/set_algebra.suru`) | migrated ascending Int sorted view (insertion sort) |
+| `suru_rt_set_sorted_bool` | SURU (`runtime/suru/set_algebra.suru`) | migrated ascending Bool sorted view (false before true) |
+| `checked_alloc`/`checked_free` | runtime_platform.c | allocation accounting and simulated failure |
+| `runtime_error` | runtime_platform.c | diagnostic termination |
+
+## Callers of migrated entry points
+
+- C backend (`compiler/src/backend/backend.c`): `suru_text_of_int`,
+  `suru_text_of_bool`, `suru_text_join`, `suru_text_at`, `suru_set_union`,
+  `suru_set_intersection`, `suru_set_difference`, `suru_set_sorted`.
+- LLVM backend ABI declarations (`compiler/selfhost/backend/llvm/runtime_abi.suru`)
+  and instruction emitters (`misc.suru`, `collections.suru`): same set of
+  public symbols.
+- Runtime internals: `suru_runtime.c` calls its own `suru_ref_*` reference
+  functions directly, never the migrated public wrappers, so the mixed build
+  cannot recurse back through the bridge.
+
+## Internal callers of migrated symbols
+
+`runtime/suru_runtime.c` has no calls to the migrated public names; the
+reference bodies are `suru_ref_*`. `runtime/runtime_bridge.c` is the only
+caller of `suru_rt_*`, and only under `SURU_RUNTIME_USE_SURU`.
+
+## 0.13 migration notes
+
+- `suru_text_at`: bridge prevalidates Text kind, non-negative index, valid
+  UTF-8 up to and including the target code point, and in-range index, then
+  retains the input and calls `suru_rt_text_at`. Everything else falls back to
+  `suru_ref_text_at` with original arguments, preserving exact diagnostics.
+- `suru_set_sorted`: bridge dispatches Int and Bool element kinds only,
+  retaining the set before `suru_rt_set_sorted_{int,bool}`. Text element kinds
+  (byte-lexicographic ordering), null/non-set, mixed/unsupported element kinds,
+  and empty/singleton non-orderable sets fall back to `suru_ref_set_sorted`.
+- `suru_text_gather` and `suru_map_sorted_keys` remain C reference; reasons
+  are recorded in `runtime-migration-0.13.md`.
+- `suru_equal_*` remain C reference; exact semantics are recorded in
+  `runtime-migration-0.13.md` and the 0.13 decision record.
