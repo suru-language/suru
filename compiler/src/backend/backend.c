@@ -1214,6 +1214,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             return 0;
         }
         case IR_COLLECTION_DETACH: {
+            if (be->bounded) return 0;
             LLVMValueRef slot = var_alloca(
                 g, llvm_type_of(be, in->a_type), in->target);
             LLVMValueRef args[1] = { slot };
@@ -1221,6 +1222,7 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             return 0;
         }
         case IR_COLLECTION_RELEASE: {
+            if (be->bounded) return 0;
             LLVMValueRef slot = var_alloca(
                 g, llvm_type_of(be, in->a_type), in->target);
             LLVMValueRef old = LLVMBuildLoad2(be->builder, be->ty_ptr, slot, "rel");
@@ -1234,6 +1236,14 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef listv = LLVMBuildLoad2(be->builder, be->ty_ptr, slot, "list");
             LLVMValueRef v = temp_get(g, in->a_temp);
             if (!v) return 1;
+            if (be->bounded) {
+                if (!suru_type_is_list(in->a_type) ||
+                    suru_type_element(in->a_type) != TYPE_INT)
+                    return 1;
+                LLVMValueRef bargs[2] = { listv, v };
+                if (!rt_call(be, "suru_bounded_list_int_append", bargs, 2, "")) return 1;
+                return 0;
+            }
             SuruType elem = suru_type_element(in->a_type);
             LLVMValueRef args[2] = { listv, as_rt_scalar(be, v, elem) };
             const char *name = (elem == TYPE_TEXT) ? "suru_list_append_text"
@@ -1251,6 +1261,14 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef idx = temp_get(g, in->a_temp);
             LLVMValueRef val = temp_get(g, in->b_temp);
             if (!idx || !val) return 1;
+            if (be->bounded) {
+                if (!suru_type_is_list(in->a_type) ||
+                    suru_type_element(in->a_type) != TYPE_INT)
+                    return 1;
+                LLVMValueRef bargs[3] = { listv, idx, val };
+                if (!rt_call(be, "suru_bounded_list_int_replace", bargs, 3, "")) return 1;
+                return 0;
+            }
             SuruType elem = suru_type_element(in->a_type);
             LLVMValueRef args[5] = {
                 listv, idx, as_rt_scalar(be, val, elem),
@@ -1270,6 +1288,14 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef listv = LLVMBuildLoad2(be->builder, be->ty_ptr, slot, "list");
             LLVMValueRef idx = temp_get(g, in->a_temp);
             if (!idx) return 1;
+            if (be->bounded) {
+                if (!suru_type_is_list(in->a_type) ||
+                    suru_type_element(in->a_type) != TYPE_INT)
+                    return 1;
+                LLVMValueRef bargs[2] = { listv, idx };
+                if (!rt_call(be, "suru_bounded_list_int_remove", bargs, 2, "")) return 1;
+                return 0;
+            }
             LLVMValueRef args[4] = {
                 listv, idx, src_file_ptr(g), line_const(g, in->line)
             };
