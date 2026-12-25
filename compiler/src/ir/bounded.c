@@ -434,7 +434,10 @@ int ir_bounded_verify(const IrModule *m, char **class_out, char **err_out) {
     return 1;
 failed:
     if (class_out) *class_out = ctx.cls ? bnd_strdup(ctx.cls) : NULL;
-    if (err_out) *err_out = ctx.msg ? ctx.msg : bnd_strdup("bounded verification failed");
+    if (err_out) {
+        *err_out = ctx.msg ? ctx.msg : bnd_strdup("bounded verification failed");
+        ctx.msg = NULL;
+    }
     free(ctx.msg);
     return 0;
 }
