@@ -1,0 +1,8 @@
+# Side contract overrides for tests/ownership fixtures.
+# Format: fixture function param_index kind
+# param_index >= 0 marks that function parameter borrowed; -1 marks the
+# function's reference return borrowed. Normal lowering uses owned
+# parameters/returns.
+release_of_borrowed f 0 borrowed
+missing_transfer f 0 borrowed
+incorrect_contract f -1 borrowed

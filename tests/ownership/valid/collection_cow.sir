@@ -1,0 +1,16 @@
+sir 1
+source tests/ownership/valid/collection_cow.sir
+fn _suru_entry Nothing
+block entry
+i op=const.i64 dest=%t0 dest_type=Int imm=1
+i op=list.make dest=%t1 dest_type=List\sof\sInt a_type=Int args=%t0
+i op=store a=%t1 a_type=List\sof\sInt slot=x$1000
+i op=load dest=%t2 dest_type=List\sof\sInt a_type=List\sof\sInt slot=x$1000
+i op=store a=%t2 a_type=List\sof\sInt slot=y$1001
+i op=collection.detach slot=x$1000 ty=List\sof\sInt
+i op=const.i64 dest=%t3 dest_type=Int imm=2
+i op=list.append a_type=List\sof\sInt args=%t3 slot=x$1000
+i op=collection.release slot=x$1000 ty=List\sof\sInt
+i op=collection.release slot=y$1001 ty=List\sof\sInt
+i op=ret
+end

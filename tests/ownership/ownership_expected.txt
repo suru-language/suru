@@ -1,0 +1,13 @@
+# Fixture expected canonical ownership class (or ok).
+valid/owned_transfer.sir ok
+valid/collection_cow.sir ok
+invalid/use_after_release.sir use-after-release
+invalid/double_release.sir double-release
+invalid/missing_cleanup.sir missing-cleanup
+invalid/missing_transfer.sir invalid-return-ownership
+invalid/use_after_transfer.sir use-after-transfer
+invalid/join_mismatch.sir ownership-join-mismatch
+invalid/loop_mismatch.sir loop-ownership-mismatch
+invalid/invalid_mutation_shared.sir mutation-of-shared
+invalid/incorrect_contract.sir invalid-return-ownership
+invalid/release_of_borrowed.sir release-of-borrowed
