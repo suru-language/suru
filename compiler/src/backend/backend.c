@@ -667,7 +667,8 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
         case IR_LIST_MAKE: {
             SuruType elem = suru_type_element(in->dest_type);
             if (be->bounded) {
-                if (!suru_type_is_list(in->dest_type) || elem != TYPE_INT)
+                if (!suru_type_is_list(in->dest_type) ||
+                    (elem != TYPE_INT && elem != TYPE_BOOL))
                     return 1;
                 int cap = in->n_args > 8 ? in->n_args : 8;
                 if (cap > 1048576) return 1;
@@ -689,6 +690,8 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
                 for (int a = 0; a < in->n_args; a++) {
                     LLVMValueRef v = temp_get(g, in->arg_temps[a]);
                     if (!v) return 1;
+                    if (elem == TYPE_BOOL)
+                        v = LLVMBuildZExt(be->builder, v, be->ty_i64, "bzext");
                     LLVMValueRef idx = LLVMConstInt(be->ty_i64,
                         (unsigned long long)(a + 2), 0);
                     LLVMValueRef slot = LLVMBuildGEP2(be->builder, be->ty_i64,
@@ -751,13 +754,19 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef idx = temp_get(g, in->b_temp);
             if (!listv || !idx) return 1;
             if (be->bounded) {
+                SuruType elem = suru_type_element(in->a_type);
                 if (!suru_type_is_list(in->a_type) ||
-                    suru_type_element(in->a_type) != TYPE_INT ||
-                    in->dest_type != TYPE_INT)
+                    (elem != TYPE_INT && elem != TYPE_BOOL) ||
+                    in->dest_type != elem)
                     return 1;
-                LLVMValueRef bargs[2] = { listv, idx };
-                LLVMValueRef r = rt_call(be, "suru_bounded_list_int_at", bargs, 2, "bat");
+                LLVMValueRef barg[2] = { listv, idx };
+                const char *bfn = elem == TYPE_BOOL
+                    ? "suru_bounded_list_bool_at"
+                    : "suru_bounded_list_int_at";
+                LLVMValueRef r = rt_call(be, bfn, barg, 2, "bat");
                 if (!r) return 1;
+                if (elem == TYPE_BOOL)
+                    r = LLVMBuildTrunc(be->builder, r, be->ty_i1, "batb");
                 temp_set(g, in->dest, r);
                 return 0;
             }
@@ -791,11 +800,15 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef listv = temp_get(g, in->a_temp);
             if (!listv) return 1;
             if (be->bounded) {
+                SuruType elem = suru_type_element(in->a_type);
                 if (!suru_type_is_list(in->a_type) ||
-                    suru_type_element(in->a_type) != TYPE_INT)
+                    (elem != TYPE_INT && elem != TYPE_BOOL))
                     return 1;
+                const char *bfn = elem == TYPE_BOOL
+                    ? "suru_bounded_list_bool_len"
+                    : "suru_bounded_list_int_len";
                 LLVMValueRef barg[1] = { listv };
-                LLVMValueRef r = rt_call(be, "suru_bounded_list_int_len", barg, 1, "blen");
+                LLVMValueRef r = rt_call(be, bfn, barg, 1, "blen");
                 if (!r) return 1;
                 temp_set(g, in->dest, r);
                 return 0;
@@ -1556,6 +1569,18 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         LLVMAddFunction(be.module, "suru_bounded_list_int_append", ty_app);
         fn_type_put(&be, "suru_bounded_list_int_remove", ty_app);
         LLVMAddFunction(be.module, "suru_bounded_list_int_remove", ty_app);
+        fn_type_put(&be, "suru_bounded_list_bool_init", ty_init);
+        LLVMAddFunction(be.module, "suru_bounded_list_bool_init", ty_init);
+        fn_type_put(&be, "suru_bounded_list_bool_len", ty_len);
+        LLVMAddFunction(be.module, "suru_bounded_list_bool_len", ty_len);
+        fn_type_put(&be, "suru_bounded_list_bool_at", ty_at);
+        LLVMAddFunction(be.module, "suru_bounded_list_bool_at", ty_at);
+        fn_type_put(&be, "suru_bounded_list_bool_append", ty_app);
+        LLVMAddFunction(be.module, "suru_bounded_list_bool_append", ty_app);
+        fn_type_put(&be, "suru_bounded_list_bool_replace", ty_rep);
+        LLVMAddFunction(be.module, "suru_bounded_list_bool_replace", ty_rep);
+        fn_type_put(&be, "suru_bounded_list_bool_remove", ty_app);
+        LLVMAddFunction(be.module, "suru_bounded_list_bool_remove", ty_app);
     }
 
     /* Runtime declarations. */
