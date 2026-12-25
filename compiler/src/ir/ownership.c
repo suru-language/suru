@@ -39,6 +39,7 @@ typedef struct {
     int cap;
     int *table;
     int nbuckets;
+    unsigned char *global_flag;
     const IrModule *m;
     int is_entry;
 } OwnSlots;
@@ -109,6 +110,7 @@ static void own_slots_init(OwnSlots *s, const IrModule *m, int is_entry) {
     s->cap = 0;
     s->table = NULL;
     s->nbuckets = 0;
+    s->global_flag = NULL;
     s->m = m;
     s->is_entry = is_entry;
 }
@@ -116,8 +118,10 @@ static void own_slots_init(OwnSlots *s, const IrModule *m, int is_entry) {
 static void own_slots_free(OwnSlots *s) {
     free(s->names);
     free(s->table);
+    free(s->global_flag);
     s->names = NULL;
     s->table = NULL;
+    s->global_flag = NULL;
     s->n = 0;
     s->cap = 0;
     s->nbuckets = 0;
@@ -151,6 +155,10 @@ static void own_slots_build_hash(OwnSlots *s) {
     }
     s->table = t;
     s->nbuckets = nb;
+    s->global_flag = (unsigned char *)calloc((size_t)(s->n > 0 ? s->n : 1), 1);
+    if (s->global_flag)
+        for (int i = 0; i < s->n; i++)
+            s->global_flag[i] = (unsigned char)own_is_global_slot(s->m, s->names[i]);
 }
 
 static int own_slots_id(const OwnSlots *s, const char *name) {
@@ -510,7 +518,8 @@ static int own_check_cleanup(const IrModule *m, const IrFunction *fn,
                     return 0;
                 continue;
             }
-            if (!is_entry && own_is_global_slot(m, name)) continue;
+            if (!is_entry && st->slots->global_flag &&
+                st->slots->global_flag[i]) continue;
             if (s == OWN_OWNED || s == OWN_SHARED) {
                 if (strict && !own_fail(ctx, "missing-cleanup",
                         "function '%s' block '%s' line %d: slot '%s' still %s at exit",
@@ -1004,7 +1013,8 @@ static int own_join_maps(const IrFunction *fn, OwnMap *dst, const OwnMap *src,
             const char *name = slots->names[i];
             OwnState ds = (OwnState)dst->sv[i];
             OwnState ss = (OwnState)src->sv[i];
-            if (!slots->is_entry && own_is_global_slot(slots->m, name)) {
+            if (!slots->is_entry && slots->global_flag &&
+                slots->global_flag[i]) {
                 if (ds == OWN_ABSENT) ds = OWN_OWNED;
                 if (ss == OWN_ABSENT) ss = OWN_OWNED;
             }
