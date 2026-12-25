@@ -666,6 +666,38 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
         }
         case IR_LIST_MAKE: {
             SuruType elem = suru_type_element(in->dest_type);
+            if (be->bounded) {
+                if (!suru_type_is_list(in->dest_type) || elem != TYPE_INT)
+                    return 1;
+                int cap = in->n_args > 8 ? in->n_args : 8;
+                if (cap > 1048576) return 1;
+                char bnm[64];
+                snprintf(bnm, sizeof(bnm), "blist.%d", g->list_counter++);
+                LLVMValueRef storage = entry_array_alloca(
+                    g, be->ty_i64, (unsigned)(cap + 2), bnm);
+                LLVMValueRef zero = LLVMConstInt(be->ty_i64, 0, 0);
+                LLVMValueRef p0 = LLVMBuildGEP2(be->builder, be->ty_i64, storage,
+                                                &zero, 1, "bhd");
+                LLVMBuildStore(be->builder,
+                               LLVMConstInt(be->ty_i64, (unsigned long long)in->n_args, 0),
+                               p0);
+                LLVMValueRef one = LLVMConstInt(be->ty_i64, 1, 0);
+                LLVMValueRef p1 = LLVMBuildGEP2(be->builder, be->ty_i64, storage,
+                                                &one, 1, "bcap");
+                LLVMBuildStore(be->builder,
+                               LLVMConstInt(be->ty_i64, (unsigned long long)cap, 0), p1);
+                for (int a = 0; a < in->n_args; a++) {
+                    LLVMValueRef v = temp_get(g, in->arg_temps[a]);
+                    if (!v) return 1;
+                    LLVMValueRef idx = LLVMConstInt(be->ty_i64,
+                        (unsigned long long)(a + 2), 0);
+                    LLVMValueRef slot = LLVMBuildGEP2(be->builder, be->ty_i64,
+                                                      storage, &idx, 1, "bdata");
+                    LLVMBuildStore(be->builder, v, slot);
+                }
+                temp_set(g, in->dest, storage);
+                return 0;
+            }
             if (!suru_type_is_value(elem)) return 1;
             LLVMTypeRef elem_ty = (elem == TYPE_TEXT) ? be->ty_ptr : be->ty_i64;
             char nm[64];
@@ -718,6 +750,17 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef listv = temp_get(g, in->a_temp);
             LLVMValueRef idx = temp_get(g, in->b_temp);
             if (!listv || !idx) return 1;
+            if (be->bounded) {
+                if (!suru_type_is_list(in->a_type) ||
+                    suru_type_element(in->a_type) != TYPE_INT ||
+                    in->dest_type != TYPE_INT)
+                    return 1;
+                LLVMValueRef bargs[2] = { listv, idx };
+                LLVMValueRef r = rt_call(be, "suru_bounded_list_int_at", bargs, 2, "bat");
+                if (!r) return 1;
+                temp_set(g, in->dest, r);
+                return 0;
+            }
             LLVMValueRef file = LLVMBuildGlobalStringPtr(
                 be->builder, be->source_file ? be->source_file : "", "srcfile");
             LLVMValueRef line = LLVMConstInt(be->ty_i64, (unsigned long long)in->line, 0);
@@ -747,6 +790,16 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
         case IR_LIST_LEN: {
             LLVMValueRef listv = temp_get(g, in->a_temp);
             if (!listv) return 1;
+            if (be->bounded) {
+                if (!suru_type_is_list(in->a_type) ||
+                    suru_type_element(in->a_type) != TYPE_INT)
+                    return 1;
+                LLVMValueRef barg[1] = { listv };
+                LLVMValueRef r = rt_call(be, "suru_bounded_list_int_len", barg, 1, "blen");
+                if (!r) return 1;
+                temp_set(g, in->dest, r);
+                return 0;
+            }
             LLVMValueRef args[1] = { listv };
             LLVMValueRef r;
             if (suru_type_is_map(in->a_type)) {
