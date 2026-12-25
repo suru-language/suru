@@ -55,22 +55,25 @@ static int load_contracts(ContractRow *rows, int max) {
     char *text = NULL;
     if (!read_file_text(path, &text)) return 0;
     int n = 0;
-    char *line = strtok(text, "\n");
-    while (line && n < max) {
+    char *line = text;
+    while (line && *line && n < max) {
+        char *next = strchr(line, '\n');
+        if (next) { *next = '\0'; next++; }
         char *p = line;
         while (*p == ' ' || *p == '\t') p++;
-        if (*p == '#' || *p == '\0') { line = strtok(NULL, "\n"); continue; }
-        char fixture[128], function[128], kind[64];
-        int idx = 0;
-        if (sscanf(p, "%127s %127s %d %63s", fixture, function, &idx, kind) == 4) {
-            if (strcmp(kind, "borrowed") == 0) {
-                snprintf(rows[n].fixture, sizeof(rows[n].fixture), "%s", fixture);
-                snprintf(rows[n].function, sizeof(rows[n].function), "%s", function);
-                rows[n].param_index = idx;
-                n++;
+        if (*p != '#' && *p != '\0') {
+            char fixture[128], function[128], kind[64];
+            int idx = 0;
+            if (sscanf(p, "%127s %127s %d %63s", fixture, function, &idx, kind) == 4) {
+                if (strcmp(kind, "borrowed") == 0) {
+                    snprintf(rows[n].fixture, sizeof(rows[n].fixture), "%s", fixture);
+                    snprintf(rows[n].function, sizeof(rows[n].function), "%s", function);
+                    rows[n].param_index = idx;
+                    n++;
+                }
             }
         }
-        line = strtok(NULL, "\n");
+        line = next;
     }
     free(text);
     return n;
@@ -134,8 +137,12 @@ int main(int argc, char **argv) {
         return 1;
     }
     int checks = 0, failures = 0;
-    char *line = strtok(text, "\n");
-    while (line) {
+    ContractRow rows[64];
+    int nrows = load_contracts(rows, 64);
+    char *line = text;
+    while (line && *line) {
+        char *next = strchr(line, '\n');
+        if (next) { *next = '\0'; next++; }
         char *p = line;
         while (*p == ' ' || *p == '\t') p++;
         if (*p != '#' && *p != '\0') {
@@ -144,8 +151,6 @@ int main(int argc, char **argv) {
                 checks++;
                 char full[1024];
                 snprintf(full, sizeof(full), "%s/tests/ownership/%s", SURU_SOURCE_DIR, fixture);
-                ContractRow rows[64];
-                int nrows = load_contracts(rows, 64);
                 char base[128];
                 fixture_base(full, base, sizeof(base));
                 IrOwnershipContract contracts[64];
@@ -181,7 +186,7 @@ int main(int argc, char **argv) {
                 }
             }
         }
-        line = strtok(NULL, "\n");
+        line = next;
     }
     free(text);
     printf("ownership C fixtures: %d checks, %d failures\n", checks, failures);

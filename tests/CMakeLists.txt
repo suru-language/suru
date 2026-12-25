@@ -280,6 +280,23 @@ add_test(NAME sir_sanitized
 set_tests_properties(sir_sanitized PROPERTIES
     ENVIRONMENT "ASAN_OPTIONS=detect_leaks=1:abort_on_error=1")
 
+# ---- 0.14 ownership verifier fixture agreement (C + SURU) -----------
+add_executable(test_ownership
+    ownership/test_ownership.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/sir/sir.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ir/ir.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ir/ownership.c
+    ${PROJECT_SOURCE_DIR}/compiler/src/ast/types.c
+)
+target_compile_options(test_ownership PRIVATE -Wall -Wextra -Wpedantic)
+target_compile_definitions(test_ownership PRIVATE
+    SURU_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+add_test(NAME ownership_verify
+         COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-ownership-verify.sh)
+set_tests_properties(ownership_verify PROPERTIES
+    ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru;OWNERSHIP_C=${CMAKE_BINARY_DIR}/tests/test_ownership"
+    TIMEOUT 900)
+
 # ---- 0.4 runtime memory tests (sanitized where available) -----------
 include(CheckCSourceCompiles)
 check_c_source_compiles("int main(void){return 0;}" SURU_HAVE_SANITIZE)

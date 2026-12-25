@@ -1,0 +1,104 @@
+note{ SURU 0.14 ownership fixture driver: read a SIR 1 fixture, apply }
+note{ compiler-internal borrowed-contract overlays, verify, print class. }
+
+weave od_read_file taking path as Text gives Text
+    choose
+        when invoke file_exists using path
+            give invoke read_text using path
+    finish choose
+    give text{}
+finish weave
+
+weave od_to_int taking s as Text gives Int
+    hold n as invoke length using s
+    choose
+        when n is 0
+            give 0
+    finish choose
+    choose
+        when (invoke at using s, 0) is text{-}
+            give 0 minus (invoke text_to_int using (invoke type_substring using s, 1, (n minus 1)))
+    finish choose
+    give invoke text_to_int using s
+finish weave
+
+weave od_base_name taking path as Text gives Text
+    hold n as invoke length using path
+    vary start as 0
+    vary i as 0
+    repeat while i below n
+        choose
+            when (invoke at using path, i) is text{/}
+                set start to i plus 1
+        finish choose
+        set i to i plus 1
+    finish repeat
+    vary stop as n
+    choose
+        when stop minus start at least 4
+            hold tail as invoke type_substring using path, start, (stop minus start)
+            choose
+                when invoke text_ends_with using tail, text{.sir}
+                    set stop to stop minus 4
+            finish choose
+    finish choose
+    give invoke type_substring using path, start, (stop minus start)
+finish weave
+
+weave od_load_contracts taking path as Text, base as Text
+    invoke own_contract_reset
+    hold text as invoke od_read_file using path
+    choose
+        when (invoke length using text) is 0
+            give 0
+    finish choose
+    hold lines as invoke sir_split_lines using text
+    repeat each line in lines
+        choose
+            when (invoke length using line) above 0
+                choose
+                    when (invoke at using line, 0) differs from text{#
+                        hold parts as invoke sir_split_spaces using line
+                        choose
+                            when (invoke length using parts) at least 4
+                                choose
+                                    when (parts at 0) is base and (parts at 3) is text{borrowed}
+                                        invoke own_contract_borrow using (parts at 1), (invoke od_to_int using (parts at 2))
+                                    finish choose
+                            finish choose
+                    finish choose
+            finish choose
+    finish repeat
+finish weave
+
+hold od_nargs as invoke argument_count using
+choose
+    when od_nargs above 0
+        hold od_fixture as invoke argument using 0
+        vary od_contracts as text{tests/ownership/contracts.txt}
+        choose
+            when od_nargs above 1
+                set od_contracts to invoke argument using 1
+        finish choose
+        hold od_base as invoke od_base_name using od_fixture
+        invoke od_load_contracts using od_contracts, od_base
+        hold od_text as invoke od_read_file using od_fixture
+        choose
+            when (invoke length using od_text) is 0
+                show invoke join using text{OWNERSHIP }, od_fixture, text{ ERR}
+            otherwise
+                choose
+                    when invoke sir_read using od_text
+                        choose
+                            when invoke verify_module
+                                show invoke join using text{OWNERSHIP }, od_fixture, text{ ok}
+                            otherwise
+                                show invoke join using text{OWNERSHIP }, od_fixture, text{ }, vfy_class
+                        finish choose
+                    otherwise
+                        show invoke join using text{OWNERSHIP }, od_fixture, text{ ERR}
+                finish choose
+        finish choose
+    otherwise
+        invoke fail_with using 2, text{usage: ownership-driver <fixture.sir> [contracts.txt]}
+finish choose
