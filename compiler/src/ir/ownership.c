@@ -829,7 +829,7 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
     while (rel_changed) {
         rel_changed = 0;
         for (int bi = 0; bi < nb; bi++) {
-            if (loop_related[bi]) continue;
+            if (!loop_related[bi]) continue;
             const IrBlock *b = &fn->blocks[bi];
             if (b->n_instrs <= 0) continue;
             const IrInstr *last = &b->instrs[b->n_instrs - 1];
@@ -839,10 +839,8 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
                 t = own_block_index(fn, last->target);
                 t2 = own_block_index(fn, last->target2);
             }
-            if ((t >= 0 && loop_related[t]) || (t2 >= 0 && loop_related[t2])) {
-                loop_related[bi] = 1;
-                rel_changed = 1;
-            }
+            if (t >= 0 && !loop_related[t]) { loop_related[t] = 1; rel_changed = 1; }
+            if (t2 >= 0 && !loop_related[t2]) { loop_related[t2] = 1; rel_changed = 1; }
         }
     }
     int entry = own_block_index(fn, "entry");

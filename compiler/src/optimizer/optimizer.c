@@ -77,6 +77,7 @@ static void opt_release_dead_temp(IrFunction *fn, IrBlock *blk, int temp,
     st->op = IR_STORE;
     st->dest = -1;
     st->a_temp = temp;
+    st->b_temp = -1;
     st->a_type = ty;
     st->target = xdup(slot);
     IrInstr *rel = opt_insert_before_term(blk);
