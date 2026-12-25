@@ -291,9 +291,6 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 }
                 ok = bnd_check_no_bounded_operands(&b, in, ctx, 0);
                 if (!ok) break;
-                if (in->dest >= 0 || in->b_temp >= 0 && in->op == IR_LIST_REMOVE) {
-                    /* type/arity checked by existing verifier; reject unexpected bounded refs */
-                }
                 continue;
             }
             if (in->op == IR_COLLECTION_DETACH || in->op == IR_COLLECTION_RELEASE) {

@@ -33,6 +33,7 @@ void suru_bounded_runtime_shutdown(void);
 void suru_bounded_alloc_guard_begin(void);
 void suru_bounded_alloc_guard_end(void);
 long long suru_bounded_alloc_guard_count(void);
+void suru_bounded_alloc_note(void);
 
 /* Checked arithmetic helpers exposed for tests/tools. */
 int suru_bounded_checked_add(size_t a, size_t b, size_t *out);

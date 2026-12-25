@@ -25,6 +25,7 @@ add_library(suru-bounded-runtime STATIC
     bounded/bounded_runtime.c
     platform/process_boundary.c
     platform/allocation_boundary.c
+    platform/alloc_wrap.c
 )
 target_include_directories(suru-bounded-runtime PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/bounded

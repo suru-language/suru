@@ -122,6 +122,10 @@ static void bnd_note_alloc(void) {
     }
 }
 
+void suru_bounded_alloc_note(void) {
+    bnd_note_alloc();
+}
+
 void suru_bounded_runtime_init(int argc, char **argv) {
     (void)argc;
     (void)argv;
@@ -131,33 +135,3 @@ void suru_bounded_runtime_init(int argc, char **argv) {
 void suru_bounded_runtime_shutdown(void) {
     suru_bounded_alloc_guard_end();
 }
-
-/* Wrappers active when linked with --wrap=malloc etc. They are plain
- * functions; without --wrap they are unused. Weak references allow the
- * bounded runtime unit tests to link without libc symbols being wrapped. */
-#if defined(SURU_BOUNDED_TEST_WRAP_ALLOC)
-void *__real_malloc(size_t size);
-void *__real_calloc(size_t n, size_t size);
-void *__real_realloc(void *ptr, size_t size);
-void __real_free(void *ptr);
-
-void *__wrap_malloc(size_t size) {
-    bnd_note_alloc();
-    return __real_malloc(size);
-}
-
-void *__wrap_calloc(size_t n, size_t size) {
-    bnd_note_alloc();
-    return __real_calloc(n, size);
-}
-
-void *__wrap_realloc(void *ptr, size_t size) {
-    bnd_note_alloc();
-    return __real_realloc(ptr, size);
-}
-
-void __wrap_free(void *ptr) {
-    bnd_note_alloc();
-    __real_free(ptr);
-}
-#endif
