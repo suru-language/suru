@@ -116,7 +116,6 @@ weave own_init_function taking fname as Text, order as List of Text
     set own_nblocks to invoke length using order
     set own_is_entry to fname is text{_suru_entry}
     invoke own_collect_origins
-    invoke own_collect_last_uses
     invoke own_compute_loops
     set own_in to empty List of Map of Text to Text
     set own_initial to empty List of Map of Text to Text
@@ -174,21 +173,11 @@ weave own_exec_block taking blk as Text, strict as Bool
     hold instrs as invoke blocks_of using own_fn, blk
     set own_blk to blk
     set own_stop to false
-    vary bi as 0
-    choose
-        when invoke contains using vfy_block_index, blk
-            set bi to invoke get using vfy_block_index, blk
-    finish choose
     vary k as 0
     hold n as invoke length using instrs
     repeat while k below n and not own_stop and not (invoke vfy_failed)
         hold rec as instrs at k
         invoke own_process_instr using rec, strict
-        choose
-            when not (invoke vfy_failed) and not own_stop
-                hold pos as (bi times own_stride) plus k
-                invoke own_prune_after using rec, pos
-        finish choose
         set k to k plus 1
     finish repeat
 finish weave

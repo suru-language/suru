@@ -32,7 +32,12 @@ finish weave
 weave own_record_token taking tok as Text, pos as Int
     choose
         when invoke vfy_is_temp using tok
-            invoke insert using own_last_use, tok, pos
+            choose
+                when invoke contains using own_last_use, tok
+                    invoke replace using own_last_use, tok, pos
+                otherwise
+                    invoke insert using own_last_use, tok, pos
+            finish choose
     finish choose
 finish weave
 
@@ -103,7 +108,7 @@ weave own_prune_token taking tok as Text, pos as Int
                     hold st as invoke own_mget using own_cur, tok
                     choose
                         when st is own_released or st is own_transferred or st is own_unknown or st is own_invalid
-                            invoke remove using own_cur, tok
+                            invoke own_cur_set using tok, text{}
                     finish choose
             finish choose
     finish choose

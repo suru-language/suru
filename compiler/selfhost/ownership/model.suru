@@ -101,6 +101,18 @@ weave own_cur_set taking k as Text, s as Text
     finish choose
 finish weave
 
+weave own_compact gives Map of Text to Text
+    vary out as empty Map of Text to Text
+    repeat each k in own_cur
+        hold s as invoke own_mget using own_cur, k
+        choose
+            when (invoke length using s) above 0
+                invoke insert using out, k, s
+        finish choose
+    finish repeat
+    give out
+finish weave
+
 weave own_bset taking m as Map of Text to Bool, k as Text, v as Bool gives Map of Text to Bool
     vary out as m
     choose

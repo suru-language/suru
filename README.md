@@ -50,8 +50,14 @@ and Int/Bool sorted set views behind the unchanged ABI, documents exact
 structural-equality semantics and deferred operations, expands differential/
 failure-injection/randomized tests, and inlines Text object+bytes allocation
 for lower RSS and ~6% faster combined SIR->LLVM emission (`spec-0.13.md`).
+**SURU 0.14.0** formalizes memory-safety/ownership/borrowing rules, adds
+C and SURU-written ownership verification before/after optimization, audits
+runtime memory lifecycle and strengthens null/kind/overflow checks plus a
+debug-only lifecycle registry, and adds shared ownership fixtures and stress
+tests without changing language syntax, SIR 1, or the 84-symbol runtime ABI
+(`spec-0.14.md`, `docs/safety/`).
 
-## Status (0.13.0; last release 0.13.0)
+## Status (0.14.0; last release 0.13.0; 0.14 tag pending approval)
 
 | Area | Status |
 |------|--------|
@@ -101,6 +107,8 @@ for lower RSS and ~6% faster combined SIR->LLVM emission (`spec-0.13.md`).
 | Runtime layering + bridge | Implemented (`runtime/runtime_platform.*`, `runtime/runtime_bridge.c`, C-only + mixed archives) |
 | SURU runtime subset | Implemented (`runtime/suru/{text,set_algebra}.suru`; 0.12 Text constructors/join + typed set algebra; 0.13 Text `at` + Int/Bool sorted set views) |
 | Runtime tests | Implemented (`runtime_values` 803 checks, `runtime_inventory`, `runtime_differential` 39 checks incl. deterministic archive rebuild; `runtime_memory` green) |
+| Memory-safety foundation | Implemented (formal safety/ownership/borrowing/invariants/unsafe-boundary docs, hybrid RC+COW ADR, C+SURU ownership verifiers integrated before/after optimization, 12 ownership fixtures C/SURU agreement, runtime validation/overflow fixes, `SURU_RUNTIME_DEBUG` lifecycle registry, `runtime_safety`/`runtime_debug` stress tests) |
+| Ownership checks | Implemented (use-after-release, double-release, borrowed release/return, missing transfer/cleanup, transfer reuse, CFG join/loop mismatch, shared mutation, globals; C class diagnostics, SURU class parity) |
 | Deferred runtime items | Documented (`suru_text_gather`, `suru_map_sorted_keys`, Text/nested sorted views, structural equality kept C with exact semantics) |
 | `--emit=llvm-lib` | Implemented (declared functions only; rejects entry statements/globals) |
 | 0.2.0 release | Released (`v0.2.0`) |
@@ -115,6 +123,7 @@ for lower RSS and ~6% faster combined SIR->LLVM emission (`spec-0.13.md`).
 | 0.11.0 release | Released (`v0.11.0`) |
 | 0.12.0 release | Released (`v0.12.0`) |
 | 0.13.0 release | Released (`v0.13.0`; baseline re-run 44/44 green) |
+| 0.14.0 release | Prepared (version/docs/tests; annotated tag pending approval) |
 
 ## Building
 
@@ -190,8 +199,10 @@ See `docs/language/spec-0.9.md` for the language specification,
 `docs/language/spec-0.11.md` for the LLVM backend,
 `docs/language/spec-0.12.md` for the initial runtime migration, and
 `docs/language/spec-0.13.md` for expanded runtime migration and equality
-semantics (see `docs/runtime/` for runtime architecture/ownership/testing and
-`docs/decisions/2026-12-24_suru-0.13-runtime-decisions.md`).
+semantics, and `docs/language/spec-0.14.md` with `docs/safety/*-0.14.md`
+and `docs/compiler/ownership-*-0.14.md` for memory safety and ownership
+verification (see `docs/runtime/` for runtime architecture/ownership/testing
+and the 0.13/0.14 decision records).
 
 ## Repository layout
 

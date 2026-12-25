@@ -2,6 +2,64 @@
 
 All notable changes to SURU will be documented in this file.
 
+## [0.14.0] - 2026-12-24
+
+### Added
+
+- Formal memory-safety specification and model:
+  `docs/safety/{memory-safety-specification,ownership-model,
+  borrowing-and-lifetimes,memory-safety-invariants,unsafe-boundaries,
+  runtime-memory-model}-0.14.md`, `docs/decisions/2026-12-24_suru-0.14-memory-safety-architecture.md`
+  (A–E comparison, hybrid RC+COW + static ownership verification selected),
+  `docs/language/{spec,features}-0.14.md`.
+- SURU-written ownership verifier (`compiler/selfhost/ownership/{model,classify,
+  control_flow,driver}.suru`) and C parity verifier
+  (`compiler/src/ir/ownership.c`, `ir_ownership_verify[_with_contracts]`)
+  integrated after structural/type checks in `verify_function`/`ir_verify`,
+  running before and after optimization; backends require verified IR.
+- Ownership states/joins/loops/function/collection/global/return cleanup
+  rules; compiler-internal borrowed parameter/return contract overlays;
+  canonical ownership error classes; optimizer releases folded dead reference
+  temps via hidden slot store/release.
+- Shared ownership fixtures: 2 valid + 10 invalid SIR fixtures under
+  `tests/ownership/`, `contracts.txt`, `ownership_expected.txt`; C/SURU
+  agreement harness `scripts/check-ownership-verify.sh` (CTest
+  `ownership_verify`) requiring identical canonical classes.
+- Runtime safety validation: Text/collection null/kind checks, gather/join/
+  fail_with/file_exists checks, `suru_prepare_mutation` collection-kind check,
+  signed growth overflow guards; diagnostic-only `SURU_RUNTIME_DEBUG`
+  live-object registry.
+- `tests/runtime/test_runtime_safety.c` (CTest `runtime_safety` ASan+UBSan,
+  `runtime_debug` with `SURU_RUNTIME_DEBUG`) covering large Text/collections,
+  COW/nested values, repeated execution, allocation failure, invalid access,
+  re-init/shutdown, debug dead-object detection.
+- `docs/compiler/{ownership-verifier,ownership-ir-contract,
+  ownership-performance}-0.14.md`, `docs/runtime/{memory-lifecycle,
+  memory-safety-testing,runtime-inventory}-0.14.md`,
+  `scripts/test-v0140-baseline.sh`.
+
+### Changed
+
+- C ownership verifier uses dense per-function slot/temp state arrays with
+  last-use temp pruning and precomputed slot/global/origin tables, keeping
+  combined compiler-source `suru ir` near 1.2 s (vs ~39 s before
+  optimization). SURU ownership uses in-place state updates and global join
+  normalization; selfhost verification remains near its 0.13 baseline.
+- Runtime public ABI remains interface 0.5 with 84 declarations; runtime
+  units/migration set unchanged; SIR 1 and source syntax unchanged.
+
+### Notes
+
+- Structural equality, migration ownership and deferred runtime operations
+  remain as in 0.13 (no cycle support/equality semantics change).
+- Borrowing is compiler-internal contract-overlay/foundation only; no source
+  borrow/move syntax. SURU harness records canonical class; detailed
+  diagnostics are C-side.
+- Not claimed: complete memory safety, formal proof, C-free runtime/compiler,
+  full Rust-style borrow checking, universal C runtime safety, or cycle
+  support. Direct C API cyclic graphs remain outside the supported model.
+- Annotated `v0.14.0` tag requires explicit approval.
+
 ## [0.13.0] - 2026-12-24
 
 ### Added

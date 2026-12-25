@@ -347,6 +347,16 @@ Extra harnesses (also run by CTest):
   (373.30 s), warning-free clean build, baselines v0.1.0-v0.12.0 re-run
   green. Annotated `v0.13.0` tag created; `scripts/test-v0130-baseline.sh`
   green from the tag (44/44).
+- v0.14.0 memory-safety foundation: done. Formal safety/ownership/borrowing/
+  invariants/unsafe-boundary docs + hybrid ADR; C + SURU ownership verifiers
+  integrated in `ir_verify`/`verify_module` with CFG/loop/global/return/
+  mutation rules and canonical classes; optimizer folded-temp cleanup;
+  shared `tests/ownership` SIR fixtures (2 valid/10 invalid) with C/SURU
+  agreement (CTest `ownership_verify`); runtime null/kind/overflow guards,
+  `SURU_RUNTIME_DEBUG` registry, `runtime_safety`/`runtime_debug` tests;
+  updated runtime inventory 0.14; `scripts/test-v0140-baseline.sh`; final
+  report `reports/SURU_0.14.0_Final_Development_Report.md`. Annotated
+  `v0.14.0` tag requires explicit approval.
 
 ## Conventions
 
