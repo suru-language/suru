@@ -57,7 +57,7 @@ weave od_load_contracts taking path as Text, base as Text
         choose
             when (invoke length using line) above 0
                 choose
-                    when (invoke at using line, 0) differs from text{#
+                    when (invoke at using line, 0) differs from text{#}
                         hold parts as invoke sir_split_spaces using line
                         choose
                             when (invoke length using parts) at least 4
