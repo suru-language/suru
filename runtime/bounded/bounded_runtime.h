@@ -19,7 +19,8 @@ enum SuruBoundedError {
     SURU_BND_ERR_ALIGNMENT = 9,
     SURU_BND_ERR_STORAGE_ESCAPE = 10,
     SURU_BND_ERR_STACK_LIMIT = 11,
-    SURU_BND_ERR_UNSUPPORTED = 12
+    SURU_BND_ERR_UNSUPPORTED = 12,
+    SURU_BND_ERR_INVALID_ELEMENT = 13
 };
 
 /* Process/platform boundary: allocation-free diagnostics and output. */
@@ -81,5 +82,27 @@ void suru_bounded_list_int_replace(void *storage, long long index,
                                   long long value);
 void suru_bounded_list_int_append(void *storage, long long value);
 void suru_bounded_list_int_remove(void *storage, long long index);
+
+/* Fixed-capacity List of Bool over supplied storage. Same i64 header/data
+ * layout; elements are canonical 0/1 values; non-0/1 try inputs are rejected
+ * with SURU_BND_ERR_INVALID_ELEMENT. */
+int suru_bounded_list_bool_try_init(void *storage, long long cap,
+                                    const long long *values, long long count);
+int suru_bounded_list_bool_try_len(const void *storage, long long *out);
+int suru_bounded_list_bool_try_at(const void *storage, long long index,
+                                  long long *out);
+int suru_bounded_list_bool_try_replace(void *storage, long long index,
+                                       long long value);
+int suru_bounded_list_bool_try_append(void *storage, long long value);
+int suru_bounded_list_bool_try_remove(void *storage, long long index);
+
+void suru_bounded_list_bool_init(void *storage, long long cap,
+                                 const long long *values, long long count);
+long long suru_bounded_list_bool_len(const void *storage);
+long long suru_bounded_list_bool_at(const void *storage, long long index);
+void suru_bounded_list_bool_replace(void *storage, long long index,
+                                    long long value);
+void suru_bounded_list_bool_append(void *storage, long long value);
+void suru_bounded_list_bool_remove(void *storage, long long index);
 
 #endif /* SURU_BOUNDED_RUNTIME_H */

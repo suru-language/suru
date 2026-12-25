@@ -34,6 +34,8 @@ static const char *bnd_err_text(int code) {
             return "bounded runtime: stack resource limit exceeded\n";
         case SURU_BND_ERR_UNSUPPORTED:
             return "bounded runtime: unsupported bounded operation\n";
+        case SURU_BND_ERR_INVALID_ELEMENT:
+            return "bounded runtime: invalid collection element\n";
         default:
             return "bounded runtime: error\n";
     }

@@ -32,6 +32,7 @@ vary own_nblocks as 0
 vary own_contracts as empty Map of Text to Bool
 vary own_noop as 0
 vary bounded_mode as false
+vary bounded_stack_limit as 1048576
 
 weave own_noop_action
     set own_noop to 0

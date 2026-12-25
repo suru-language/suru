@@ -115,12 +115,8 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
     memset(&b, 0, sizeof(b));
     b.m = m;
     b.fn = fn;
-    b.stack_limit = 1048576LL;
-    const char *lim = getenv("SURU_BOUNDED_STACK_LIMIT_BYTES");
-    if (lim && lim[0]) {
-        long long v = atoll(lim);
-        if (v > 0) b.stack_limit = v;
-    }
+    b.stack_limit = m->bounded_stack_limit > 0 ? m->bounded_stack_limit
+                                              : 1048576LL;
     for (int p = 0; p < fn->n_params; p++) {
         if (suru_type_is_reference(fn->params[p].type))
             return bnd_fail(ctx, "bounded-unsupported",

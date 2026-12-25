@@ -213,8 +213,23 @@ static int link_module(const IrModule *ir, const char *label,
 }
 
 /* Compile: front end -> IR -> object -> native executable.
- * Output executable path: derived from source (dir/<base>) unless -o given. */static int cmd_build(const char *path, const char *out_override, int opt_level,
-                     int bounded) {
+ * Output executable path: derived from source (dir/<base>) unless -o given. */
+static int parse_bounded_stack_limit(const char *s, long long *out) {
+    if (!s || !s[0]) return 0;
+    long long v = 0;
+    for (const char *p = s; *p; p++) {
+        if (*p < '0' || *p > '9') return 0;
+        int d = *p - '0';
+        if (v > (1073741824LL - d) / 10) return 0;
+        v = v * 10 + d;
+    }
+    if (v <= 0 || v > 1073741824LL) return 0;
+    *out = v;
+    return 1;
+}
+
+static int cmd_build(const char *path, const char *out_override, int opt_level,
+                     int bounded, long long bounded_stack_limit) {
     /* 1. front end through verified IR */
     char *modules_error = NULL;
     AstNode *program = modules_load_program(path, &modules_error);
@@ -240,6 +255,8 @@ static int link_module(const IrModule *ir, const char *label,
     if (ir) {
         ir_set_source_file(ir, path);
         ir->bounded_mode = bounded;
+        ir->bounded_stack_limit = bounded_stack_limit > 0 ? bounded_stack_limit
+                                                          : 1048576LL;
     }
     if (!ir) {
         fprintf(stderr, "%s: error: IR lowering failed\n", path);
@@ -309,12 +326,13 @@ static int link_module(const IrModule *ir, const char *label,
 }
 
 /* Build then execute the produced binary. */
-static int cmd_run(const char *path, int opt_level, int bounded) {
+static int cmd_run(const char *path, int opt_level, int bounded,
+                   long long bounded_stack_limit) {
     char out_exe[1024];
     derive_out_path(path, out_exe, sizeof(out_exe));
     (void)remove(out_exe); /* force rebuild */
 
-    int rc = cmd_build(path, NULL, opt_level, bounded);
+    int rc = cmd_build(path, NULL, opt_level, bounded, bounded_stack_limit);
     if (rc != 0) return rc;
     /* Relative paths without a directory component need a ./ prefix for
      * the shell to execute them. */
@@ -509,15 +527,25 @@ int main(int argc, char **argv) {
         return cmd_sir_build(argv[2], out, opt);
     }
     if (strcmp(argv[1], "build") == 0) {
-        /* Grammar: build <file> [-o <out>] [-O0|-O1] [--bounded]. */
+        /* Grammar: build <file> [-o <out>] [-O0|-O1] [--bounded] [--bounded-stack-limit=N]. */
         if (argc < 3) { usage(stderr); return 2; }
         const char *out = NULL;
         int opt = 0;
         int bounded = 0;
+        int slim_set = 0;
+        long long slim = 0;
         for (int i = 3; i < argc; i++) {
             int lvl = parse_opt_flag(argv[i]);
             if (lvl >= 0) { opt = lvl; continue; }
             if (strcmp(argv[i], "--bounded") == 0) { bounded = 1; continue; }
+            if (strncmp(argv[i], "--bounded-stack-limit=", 22) == 0) {
+                if (!parse_bounded_stack_limit(argv[i] + 22, &slim)) {
+                    fprintf(stderr, "invalid-stack-limit: %s\n", argv[i]);
+                    return 2;
+                }
+                slim_set = 1;
+                continue;
+            }
             if (strcmp(argv[i], "-o") == 0 && i + 1 < argc) {
                 out = argv[++i];
                 continue;
@@ -525,20 +553,38 @@ int main(int argc, char **argv) {
             fprintf(stderr, "suru: invalid build option '%s'\n", argv[i]);
             return 2;
         }
-        return cmd_build(argv[2], out, opt, bounded);
+        if (slim_set && !bounded) {
+            fprintf(stderr, "invalid-stack-limit: --bounded-stack-limit requires --bounded\n");
+            return 2;
+        }
+        return cmd_build(argv[2], out, opt, bounded, slim);
     }
     if (strcmp(argv[1], "run") == 0) {
         if (argc < 3) { usage(stderr); return 2; }
         int opt = 0;
         int bounded = 0;
+        int slim_set = 0;
+        long long slim = 0;
         for (int i = 3; i < argc; i++) {
             int lvl = parse_opt_flag(argv[i]);
             if (lvl >= 0) { opt = lvl; continue; }
             if (strcmp(argv[i], "--bounded") == 0) { bounded = 1; continue; }
+            if (strncmp(argv[i], "--bounded-stack-limit=", 22) == 0) {
+                if (!parse_bounded_stack_limit(argv[i] + 22, &slim)) {
+                    fprintf(stderr, "invalid-stack-limit: %s\n", argv[i]);
+                    return 2;
+                }
+                slim_set = 1;
+                continue;
+            }
             fprintf(stderr, "suru: invalid run option '%s'\n", argv[i]);
             return 2;
         }
-        return cmd_run(argv[2], opt, bounded);
+        if (slim_set && !bounded) {
+            fprintf(stderr, "invalid-stack-limit: --bounded-stack-limit requires --bounded\n");
+            return 2;
+        }
+        return cmd_run(argv[2], opt, bounded, slim);
     }
     fprintf(stderr, "suru: unknown command '%s'\n", argv[1]);
     usage(stderr);

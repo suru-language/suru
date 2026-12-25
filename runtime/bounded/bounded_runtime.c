@@ -218,3 +218,117 @@ void suru_bounded_list_int_remove(void *storage, long long index) {
     int st = suru_bounded_list_int_try_remove(storage, index);
     if (st != SURU_BND_OK) suru_bounded_fail(st);
 }
+
+/* ---------------- fixed-capacity List of Bool ---------------- */
+
+static int bnd_bool_value(long long value) {
+    return value == 0 || value == 1;
+}
+
+int suru_bounded_list_bool_try_init(void *storage, long long cap,
+                                    const long long *values, long long count) {
+    if (!storage) return SURU_BND_ERR_INVALID_ACCESS;
+    if (cap < 0 || cap > BND_MAX_LIST_CAP) return SURU_BND_ERR_INVALID_CAPACITY;
+    if (count < 0 || count > cap) return SURU_BND_ERR_CAPACITY_EXHAUSTED;
+    if (count > 0 && !values) return SURU_BND_ERR_INVALID_ACCESS;
+    for (long long i = 0; i < count; i++)
+        if (!bnd_bool_value(values[i])) return SURU_BND_ERR_INVALID_ELEMENT;
+    long long *h = bnd_hdr(storage);
+    h[0] = count;
+    h[1] = cap;
+    for (long long i = 0; i < count; i++) h[2 + i] = values[i];
+    return SURU_BND_OK;
+}
+
+int suru_bounded_list_bool_try_len(const void *storage, long long *out) {
+    const long long *data = NULL;
+    long long len = 0, cap = 0;
+    int st = bnd_list_validate(storage, &data, &len, &cap);
+    if (st != SURU_BND_OK) return st;
+    if (out) *out = len;
+    return SURU_BND_OK;
+}
+
+int suru_bounded_list_bool_try_at(const void *storage, long long index,
+                                  long long *out) {
+    const long long *data = NULL;
+    long long len = 0, cap = 0;
+    int st = bnd_list_validate(storage, &data, &len, &cap);
+    if (st != SURU_BND_OK) return st;
+    if (index < 0 || index >= len) return SURU_BND_ERR_BOUNDS;
+    if (!bnd_bool_value(data[index])) return SURU_BND_ERR_INVALID_ELEMENT;
+    if (out) *out = data[index];
+    return SURU_BND_OK;
+}
+
+int suru_bounded_list_bool_try_replace(void *storage, long long index,
+                                       long long value) {
+    const long long *data = NULL;
+    long long len = 0, cap = 0;
+    int st = bnd_list_validate(storage, &data, &len, &cap);
+    if (st != SURU_BND_OK) return st;
+    if (!bnd_bool_value(value)) return SURU_BND_ERR_INVALID_ELEMENT;
+    if (index < 0 || index >= len) return SURU_BND_ERR_BOUNDS;
+    bnd_hdr(storage)[2 + index] = value;
+    return SURU_BND_OK;
+}
+
+int suru_bounded_list_bool_try_append(void *storage, long long value) {
+    const long long *data = NULL;
+    long long len = 0, cap = 0;
+    int st = bnd_list_validate(storage, &data, &len, &cap);
+    if (st != SURU_BND_OK) return st;
+    if (!bnd_bool_value(value)) return SURU_BND_ERR_INVALID_ELEMENT;
+    if (len >= cap) return SURU_BND_ERR_CAPACITY_EXHAUSTED;
+    bnd_hdr(storage)[2 + len] = value;
+    bnd_hdr(storage)[0] = len + 1;
+    return SURU_BND_OK;
+}
+
+int suru_bounded_list_bool_try_remove(void *storage, long long index) {
+    const long long *data = NULL;
+    long long len = 0, cap = 0;
+    int st = bnd_list_validate(storage, &data, &len, &cap);
+    if (st != SURU_BND_OK) return st;
+    if (index < 0 || index >= len) return SURU_BND_ERR_BOUNDS;
+    long long *h = bnd_hdr(storage);
+    for (long long i = index; i + 1 < len; i++) h[2 + i] = h[2 + i + 1];
+    h[0] = len - 1;
+    return SURU_BND_OK;
+}
+
+void suru_bounded_list_bool_init(void *storage, long long cap,
+                                 const long long *values, long long count) {
+    int st = suru_bounded_list_bool_try_init(storage, cap, values, count);
+    if (st != SURU_BND_OK) suru_bounded_fail(st);
+}
+
+long long suru_bounded_list_bool_len(const void *storage) {
+    long long out = 0;
+    int st = suru_bounded_list_bool_try_len(storage, &out);
+    if (st != SURU_BND_OK) suru_bounded_fail(st);
+    return out;
+}
+
+long long suru_bounded_list_bool_at(const void *storage, long long index) {
+    long long out = 0;
+    int st = suru_bounded_list_bool_try_at(storage, index, &out);
+    if (st != SURU_BND_OK) suru_bounded_fail(st);
+    return out;
+}
+
+void suru_bounded_list_bool_replace(void *storage, long long index,
+                                    long long value) {
+    int st = suru_bounded_list_bool_try_replace(storage, index, value);
+    if (st != SURU_BND_OK) suru_bounded_fail(st);
+}
+
+void suru_bounded_list_bool_append(void *storage, long long value) {
+    int st = suru_bounded_list_bool_try_append(storage, value);
+    if (st != SURU_BND_OK) suru_bounded_fail(st);
+}
+
+void suru_bounded_list_bool_remove(void *storage, long long index) {
+    int st = suru_bounded_list_bool_try_remove(storage, index);
+    if (st != SURU_BND_OK) suru_bounded_fail(st);
+}

@@ -136,6 +136,7 @@ typedef struct IrModule {
     int cap_globals;
     char *source_file;   /* optional; used for runtime diagnostics */
     int bounded_mode;    /* 0.15: strict bounded-memory prototype mode */
+    long long bounded_stack_limit; /* 0 => default 1 MiB */
 } IrModule;
 
 /* Attach the source file name used in runtime error messages. */

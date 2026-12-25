@@ -376,12 +376,40 @@ weave emit_llvm_sir taking path as Text, level as Int
     finish choose
 finish weave
 
+weave parse_bounded_stack_limit taking s as Text gives Int
+    hold n as invoke length using s
+    choose
+        when n is 0 or n above 10
+            give 0 minus 1
+    finish choose
+    vary ok as true
+    vary i as 0
+    repeat while i below n
+        choose
+            when not (invoke is_digit_char using (invoke at using s, i))
+                set ok to false
+        finish choose
+        set i to i plus 1
+    finish repeat
+    choose
+        when not ok
+            give 0 minus 1
+    finish choose
+    hold v as invoke text_to_int using s
+    choose
+        when v below 1 or v above 1073741824
+            give 0 minus 1
+    finish choose
+    give v
+finish weave
+
 note{ ---- main dispatch ---- }
 hold nargs as invoke argument_count using
 vary file as text{}
 vary mode as text{sir}
 vary level as 0
 vary bounded_flag as false
+vary slim_set as false
 vary i as 0
 repeat while i below nargs
     hold arg as invoke argument using i
@@ -392,6 +420,14 @@ repeat while i below nargs
             set level to 1
         when arg is text{--bounded}
             set bounded_flag to true
+        when (invoke length using arg) above 22 and (invoke type_substring using arg, 0, 22) is text{--bounded-stack-limit=}
+            hold slim as invoke parse_bounded_stack_limit using (invoke type_substring using arg, 22, (invoke length using arg) minus 22)
+            choose
+                when slim below 0
+                    invoke fail_with using 2, text{invalid-stack-limit}
+            finish choose
+            set bounded_stack_limit to slim
+            set slim_set to true
         when (invoke length using arg) above 7 and (invoke type_substring using arg, 0, 7) is text{--emit=}
             set mode to invoke type_substring using arg, 7, (invoke length using arg) minus 7
         otherwise
@@ -404,7 +440,9 @@ repeat while i below nargs
 finish repeat
 choose
     when (invoke length using file) is 0
-        invoke fail_with using 2, text{usage: <driver> <file.suru|.sir> [--emit=ast|sem|ir|ir-verified|optimized|sir|llvm|llvm-lib] [-O0|-O1] [--bounded]}
+        invoke fail_with using 2, text{usage: <driver> <file.suru|.sir> [--emit=ast|sem|ir|ir-verified|optimized|sir|llvm|llvm-lib] [-O0|-O1] [--bounded] [--bounded-stack-limit=N]}
+    when slim_set and not bounded_flag
+        invoke fail_with using 2, text{invalid-stack-limit}
     when bounded_flag and (invoke length using file) above 4 and (invoke type_substring using file, (invoke length using file) minus 4, 4) is text{.sir}
         invoke fail_with using 2, text{bounded mode requires .suru source; SIR 1 has no provenance metadata}
 finish choose
