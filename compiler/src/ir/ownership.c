@@ -5,8 +5,9 @@
  * SIR 1 or the runtime ABI: reference loads retain (producing a shared
  * owned temp), stores transfer, calls consume caller argument temps, mutators
  * require a detached unique target, and exits must have released owned
- * slots/temps. Mirrored by compiler/selfhost/ownership/*.suru; canonical
- * classes are compared by tests/ownership.
+ * slots/temps. Mirrored by the SURU ownership units in
+ * compiler/selfhost/ownership; canonical classes are compared by
+ * tests/ownership.
  */
 #include "suru/ir.h"
 
@@ -42,6 +43,13 @@ typedef struct {
     const char *cls;
     char *msg;
 } OwnCtx;
+
+static char *own_strdup(const char *s) {
+    size_t n = strlen(s) + 1;
+    char *r = (char *)malloc(n);
+    if (r) memcpy(r, s, n);
+    return r;
+}
 
 typedef struct {
     const IrOwnershipContract *items;
@@ -102,7 +110,7 @@ static void own_map_set(OwnMap *m, const char *name, OwnState st) {
         m->items = ni;
         m->cap = ncap;
     }
-    m->items[m->n].name = strdup(name);
+    m->items[m->n].name = own_strdup(name);
     m->items[m->n].state = (unsigned char)st;
     m->n++;
 }
@@ -879,9 +887,9 @@ int ir_ownership_verify_with_contracts(const IrModule *m,
     }
     return 1;
 failed:
-    if (class_out) *class_out = ctx.cls ? strdup(ctx.cls) : NULL;
+    if (class_out) *class_out = ctx.cls ? own_strdup(ctx.cls) : NULL;
     if (err_out) {
-        *err_out = ctx.msg ? ctx.msg : strdup("ownership verification failed");
+        *err_out = ctx.msg ? ctx.msg : own_strdup("ownership verification failed");
         ctx.msg = NULL;
     }
     free(ctx.msg);

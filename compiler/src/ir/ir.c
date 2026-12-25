@@ -2434,7 +2434,7 @@ int ir_verify(const IrModule *m, char **err_out) {
                          own_msg ? own_msg : "ownership verification failed");
                 *err_out = buf;
             } else {
-                *err_out = strdup("ownership verification failed");
+                *err_out = xstrdup("ownership verification failed");
             }
             free(own_cls);
             free(own_msg);
