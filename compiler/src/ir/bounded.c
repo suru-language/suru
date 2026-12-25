@@ -41,8 +41,10 @@ static int bnd_fail(BndCtx *ctx, const char *cls, const char *fmt, ...) {
     return 0;
 }
 
-static int bnd_is_int_list(SuruType ty) {
-    return suru_type_is_list(ty) && suru_type_element(ty) == TYPE_INT;
+static int bnd_is_scalar_list(SuruType ty) {
+    if (!suru_type_is_list(ty)) return 0;
+    SuruType elem = suru_type_element(ty);
+    return elem == TYPE_INT || elem == TYPE_BOOL;
 }
 
 static int bnd_is_bounded_slot_name(const IrFunction *fn, const char *name,
@@ -168,17 +170,18 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
         for (int k = 0; k < blk->n_instrs && ok; k++) {
             const IrInstr *in = &blk->instrs[k];
             if (in->op == IR_LIST_MAKE) {
-                if (!bnd_is_int_list(in->dest_type)) {
+                if (!bnd_is_scalar_list(in->dest_type)) {
                     ok = bnd_fail(ctx, "bounded-unsupported",
-                        "function '%s' line %d: only fixed-capacity List of Int is supported",
+                        "function '%s' line %d: only fixed-capacity List of Int/Bool is supported",
                         fn->name, in->line);
                     break;
                 }
+                SuruType elem = suru_type_element(in->dest_type);
                 for (int a = 0; a < in->n_args; a++) {
                     int t = in->arg_temps[a];
-                    if (t < 0 || t > max_temp || b.ttypes[t] != TYPE_INT) {
+                    if (t < 0 || t > max_temp || b.ttypes[t] != elem) {
                         ok = bnd_fail(ctx, "bounded-unsupported",
-                            "function '%s' line %d: bounded list elements must be Int",
+                            "function '%s' line %d: bounded list elements must match Int/Bool element type",
                             fn->name, in->line);
                         break;
                     }
