@@ -1172,6 +1172,14 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
         case IR_TEXT_BYTE_LEN: {
             LLVMValueRef a = temp_get(g, in->a_temp);
             if (!a) return 1;
+            if (be->bounded) {
+                LLVMValueRef barg[1] = { a };
+                LLVMValueRef r = rt_call(be, "suru_bounded_text_byte_len",
+                                         barg, 1, "tbl");
+                if (!r) return 1;
+                temp_set(g, in->dest, r);
+                return 0;
+            }
             LLVMValueRef args[1] = { a };
             LLVMValueRef r = rt_call(be, "suru_text_byte_length", args, 1, "tbl");
             if (!r) return 1;
@@ -1183,6 +1191,16 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef a = temp_get(g, in->a_temp);
             LLVMValueRef b = temp_get(g, in->b_temp);
             if (!a || !b) return 1;
+            if (be->bounded) {
+                char nm[64];
+                snprintf(nm, sizeof(nm), "btext_ch.%d", g->list_counter++);
+                LLVMValueRef out = text_desc_alloca(g, nm);
+                LLVMValueRef barg[3] = { a, b, out };
+                if (!rt_call(be, "suru_bounded_text_char_at_byte",
+                             barg, 3, "")) return 1;
+                temp_set(g, in->dest, out);
+                return 0;
+            }
             LLVMValueRef args[4] = { a, b, src_file_ptr(g), line_const(g, in->line) };
             LLVMValueRef r = rt_call(be, "suru_text_char_at_byte", args, 4, "tcb");
             if (!r) return 1;
@@ -1194,6 +1212,14 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef a = temp_get(g, in->a_temp);
             LLVMValueRef b = temp_get(g, in->b_temp);
             if (!a || !b) return 1;
+            if (be->bounded) {
+                LLVMValueRef barg[2] = { a, b };
+                LLVMValueRef r = rt_call(be, "suru_bounded_text_advance",
+                                         barg, 2, "tad");
+                if (!r) return 1;
+                temp_set(g, in->dest, r);
+                return 0;
+            }
             LLVMValueRef args[2] = { a, b };
             LLVMValueRef r = rt_call(be, "suru_text_advance", args, 2, "tad");
             if (!r) return 1;
@@ -1316,6 +1342,23 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef a = temp_get(g, in->a_temp);
             LLVMValueRef b = temp_get(g, in->b_temp);
             if (!a || !b) return 1;
+            if (be->bounded) {
+                long long ba = text_temp_bound(g, in->a_temp, 0);
+                long long bb = text_temp_bound(g, in->b_temp, 0);
+                if (ba < 0 || bb < 0 || ba > 1048576 - bb) return 1;
+                long long cap = ba + bb;
+                char bnm[64], dnm[64];
+                snprintf(bnm, sizeof(bnm), "btext_buf.%d", g->list_counter++);
+                snprintf(dnm, sizeof(dnm), "btext_join.%d", g->list_counter++);
+                LLVMValueRef buf = text_buf_alloca(g, cap, bnm);
+                LLVMValueRef out = text_desc_alloca(g, dnm);
+                LLVMValueRef capv = LLVMConstInt(be->ty_i64,
+                                                 (unsigned long long)cap, 0);
+                LLVMValueRef jargs[5] = { a, b, buf, capv, out };
+                if (!rt_call(be, "suru_bounded_text_join", jargs, 5, "")) return 1;
+                temp_set(g, in->dest, out);
+                return 0;
+            }
             LLVMValueRef args[2] = { a, b };
             LLVMValueRef r = rt_call(be, "suru_text_join", args, 2, "txt");
             if (!r) return 1;
@@ -1328,6 +1371,29 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef a = temp_get(g, in->a_temp);
             if (!a) return 1;
             LLVMValueRef r;
+            if (be->bounded) {
+                if (suru_type_kind(in->a_type) == SURU_TYPE_TEXT) {
+                    temp_set(g, in->dest, a);
+                    return 0;
+                }
+                long long cap = (in->a_type == TYPE_BOOL) ? 5 : 20;
+                char bnm[64], dnm[64];
+                snprintf(bnm, sizeof(bnm), "btext_ofbuf.%d", g->list_counter++);
+                snprintf(dnm, sizeof(dnm), "btext_of.%d", g->list_counter++);
+                LLVMValueRef buf = text_buf_alloca(g, cap, bnm);
+                LLVMValueRef out = text_desc_alloca(g, dnm);
+                LLVMValueRef capv = LLVMConstInt(be->ty_i64,
+                                                 (unsigned long long)cap, 0);
+                LLVMValueRef val = a;
+                if (in->a_type == TYPE_BOOL)
+                    val = LLVMBuildZExt(be->builder, a, be->ty_i64, "btextbool");
+                LLVMValueRef oargs[4] = { val, buf, capv, out };
+                const char *fn = in->a_type == TYPE_BOOL
+                    ? "suru_bounded_text_of_bool" : "suru_bounded_text_of_int";
+                if (!rt_call(be, fn, oargs, 4, "")) return 1;
+                temp_set(g, in->dest, out);
+                return 0;
+            }
             if (suru_type_kind(in->a_type) == SURU_TYPE_TEXT) {
                 /* text_of(Text) copies via join with empty text */
                 LLVMValueRef empty_args[1] = {
