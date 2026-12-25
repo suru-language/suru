@@ -1,8 +1,7 @@
 # SURU Specification - Version 0.15
 
-Status: 0.15.0 implementation complete; release tag requires explicit
-approval. Source syntax/keywords, type system, module semantics, SIR 1 and
-legacy public runtime ABI 0.5 (84 symbols) are unchanged.
+Status: release 0.15.0. Source syntax/keywords, type system, module semantics,
+SIR 1 and legacy public runtime ABI 0.5 (84 symbols) are unchanged.
 
 ## 0.15 delta
 

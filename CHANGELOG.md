@@ -59,7 +59,8 @@ All notable changes to SURU will be documented in this file.
   (no acceptance); detailed C `verification-oom` class on C path.
 - Legacy 84-symbol RC/COW runtime remains default and available; bounded
   executables link only the bounded archive and pass allocation-probe audits.
-- Annotated `v0.15.0` tag requires explicit approval.
+- Annotated `v0.15.0` tag created; `scripts/test-v0150-baseline.sh` green
+  from the tag (49/49 tests, 933.96 s).
 
 ## [0.14.0] - 2026-12-24
 

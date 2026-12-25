@@ -370,7 +370,8 @@ Extra harnesses (also run by CTest):
   (`scripts/check-bounded-memory.sh`), allocation wrappers/nm audits; docs,
   inventory 0.15, report, `scripts/test-v0150-baseline.sh`; clean build 0
   warnings, full CTest 49/49 (656.48 s); legacy 0.14 runtime preserved as
-  compatibility. Annotated `v0.15.0` tag requires explicit approval.
+  compatibility. Annotated `v0.15.0` tag created;
+  `scripts/test-v0150-baseline.sh` green from the tag (49/49, 933.96 s).
 
 ## Conventions
 

@@ -64,7 +64,7 @@ prototype, allocation instrumentation) in both C and SURU-written LLVM
 backends, and keeps the legacy 0.14 RC/COW runtime as a clearly labelled
 compatibility path (`spec-0.15.md`, `docs/safety/*-0.15.md`).
 
-## Status (0.15.0 tree; last release 0.14.0; 0.15 tag pending approval)
+## Status (0.15.0; last release 0.15.0)
 
 | Area | Status |
 |------|--------|
@@ -131,7 +131,7 @@ compatibility path (`spec-0.15.md`, `docs/safety/*-0.15.md`).
 | 0.12.0 release | Released (`v0.12.0`) |
 | 0.13.0 release | Released (`v0.13.0`; baseline re-run 44/44 green) |
 | 0.14.0 release | Released (`v0.14.0`; baseline script 47/47 green) |
-| 0.15.0 release | Prepared (version/docs/tests; annotated tag pending approval) |
+| 0.15.0 release | Released (`v0.15.0`; baseline script 49/49 green) |
 | Bounded memory foundation | Prototype/implemented slice: fixed-capacity List of Int on stack via `--bounded` C/driver LLVM backends, caller-region C prototype, malloc-free runtime archive, allocation probe, verifier provenance/escape + OOM hardening; Text/Map/Set/nested/global static slice deferred; legacy 84-symbol runtime remains default |
 
 ## Building

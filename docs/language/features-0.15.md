@@ -1,7 +1,6 @@
 # SURU Features - Version 0.15
 
-Status: 0.15.0 implementation complete; release tag requires explicit
-approval.
+Status: release 0.15.0.
 
 | Area | Status | Evidence / limits |
 |---|---|---|
@@ -20,7 +19,7 @@ approval.
 | Backend integration | Done slice | SURU LLVM backend + C reference backend bounded lowering; opt verify/llc/native; fixed scalar signature/call constraints; legacy path unchanged |
 | Sanitizers/failure injection | Done | bounded runtime ASan/UBSan; verifier OOM injection; existing 0.14 sanitizer/leak/failure suites green |
 | Documentation | Done | spec/features, safety/compiler/runtime docs, ADR, inventory, README/CHANGELOG/AGENTS/roadmap, final report |
-| Full regression/baselines | Done | clean build 0 warnings; full CTest **49/49 passed** (656.48 s) including `bounded_runtime`/`bounded_programs`; historical tags v0.1.0–v0.14.0 unchanged and prior baselines preserved; v0.15 tag pending explicit approval |
+| Full regression/baselines | Done | clean build 0 warnings; full CTest **49/49 passed** (656.48 s); `scripts/test-v0150-baseline.sh` green from annotated tag `v0.15.0` (**49/49**, 933.96 s); historical tags v0.1.0–v0.14.0 unchanged and prior baselines preserved |
 
 Not claimed: full allocation-free language, bounded Text/Map/Set/nested/
 global/region source execution, formal proof, SIR 2, user capacity/region
