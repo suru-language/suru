@@ -319,6 +319,37 @@ add_test(NAME runtime_memory COMMAND test_runtime_memory)
 set_tests_properties(runtime_memory PROPERTIES
     ENVIRONMENT "ASAN_OPTIONS=detect_leaks=1:abort_on_error=1")
 
+add_executable(test_runtime_safety
+    runtime/test_runtime_safety.c
+    ${PROJECT_SOURCE_DIR}/runtime/suru_runtime.c
+    ${PROJECT_SOURCE_DIR}/runtime/runtime_platform.c
+    ${PROJECT_SOURCE_DIR}/runtime/runtime_bridge.c
+)
+target_include_directories(test_runtime_safety PRIVATE
+    ${PROJECT_SOURCE_DIR}/runtime)
+target_compile_options(test_runtime_safety PRIVATE -Wall -Wextra -Wpedantic)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_runtime_safety PRIVATE
+        -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(test_runtime_safety PRIVATE
+        -fsanitize=address,undefined)
+endif()
+add_test(NAME runtime_safety COMMAND test_runtime_safety)
+set_tests_properties(runtime_safety PROPERTIES
+    ENVIRONMENT "ASAN_OPTIONS=detect_leaks=1:abort_on_error=1")
+
+add_executable(test_runtime_debug
+    runtime/test_runtime_safety.c
+    ${PROJECT_SOURCE_DIR}/runtime/suru_runtime.c
+    ${PROJECT_SOURCE_DIR}/runtime/runtime_platform.c
+    ${PROJECT_SOURCE_DIR}/runtime/runtime_bridge.c
+)
+target_include_directories(test_runtime_debug PRIVATE
+    ${PROJECT_SOURCE_DIR}/runtime)
+target_compile_options(test_runtime_debug PRIVATE -Wall -Wextra -Wpedantic)
+target_compile_definitions(test_runtime_debug PRIVATE SURU_RUNTIME_DEBUG)
+add_test(NAME runtime_debug COMMAND test_runtime_debug)
+
 # ---- 0.12 runtime values (migrated bridge/SURU semantics, sanitized) --
 add_executable(test_runtime_values
     runtime/test_runtime_values.c
