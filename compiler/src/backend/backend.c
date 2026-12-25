@@ -1250,11 +1250,17 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef v = temp_get(g, in->a_temp);
             if (!v) return 1;
             if (be->bounded) {
+                SuruType elem = suru_type_element(in->a_type);
                 if (!suru_type_is_list(in->a_type) ||
-                    suru_type_element(in->a_type) != TYPE_INT)
+                    (elem != TYPE_INT && elem != TYPE_BOOL))
                     return 1;
+                if (elem == TYPE_BOOL)
+                    v = LLVMBuildZExt(be->builder, v, be->ty_i64, "bzext");
+                const char *bfn = elem == TYPE_BOOL
+                    ? "suru_bounded_list_bool_append"
+                    : "suru_bounded_list_int_append";
                 LLVMValueRef bargs[2] = { listv, v };
-                if (!rt_call(be, "suru_bounded_list_int_append", bargs, 2, "")) return 1;
+                if (!rt_call(be, bfn, bargs, 2, "")) return 1;
                 return 0;
             }
             SuruType elem = suru_type_element(in->a_type);
@@ -1275,11 +1281,17 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef val = temp_get(g, in->b_temp);
             if (!idx || !val) return 1;
             if (be->bounded) {
+                SuruType elem = suru_type_element(in->a_type);
                 if (!suru_type_is_list(in->a_type) ||
-                    suru_type_element(in->a_type) != TYPE_INT)
+                    (elem != TYPE_INT && elem != TYPE_BOOL))
                     return 1;
+                if (elem == TYPE_BOOL)
+                    val = LLVMBuildZExt(be->builder, val, be->ty_i64, "bzext");
+                const char *bfn = elem == TYPE_BOOL
+                    ? "suru_bounded_list_bool_replace"
+                    : "suru_bounded_list_int_replace";
                 LLVMValueRef bargs[3] = { listv, idx, val };
-                if (!rt_call(be, "suru_bounded_list_int_replace", bargs, 3, "")) return 1;
+                if (!rt_call(be, bfn, bargs, 3, "")) return 1;
                 return 0;
             }
             SuruType elem = suru_type_element(in->a_type);
@@ -1302,11 +1314,15 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef idx = temp_get(g, in->a_temp);
             if (!idx) return 1;
             if (be->bounded) {
+                SuruType elem = suru_type_element(in->a_type);
                 if (!suru_type_is_list(in->a_type) ||
-                    suru_type_element(in->a_type) != TYPE_INT)
+                    (elem != TYPE_INT && elem != TYPE_BOOL))
                     return 1;
+                const char *bfn = elem == TYPE_BOOL
+                    ? "suru_bounded_list_bool_remove"
+                    : "suru_bounded_list_int_remove";
                 LLVMValueRef bargs[2] = { listv, idx };
-                if (!rt_call(be, "suru_bounded_list_int_remove", bargs, 2, "")) return 1;
+                if (!rt_call(be, bfn, bargs, 2, "")) return 1;
                 return 0;
             }
             LLVMValueRef args[4] = {
