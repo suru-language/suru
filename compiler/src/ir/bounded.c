@@ -57,10 +57,9 @@ static int bnd_is_scalar_list(SuruType ty) {
 
 static int bnd_is_bounded_slot_name(const IrFunction *fn, const char *name,
                                     int has_globals) {
+    (void)fn;
+    (void)has_globals;
     if (!name || !name[0]) return 0;
-    if (has_globals) return 0; /* globals rejected in this slice */
-    for (int p = 0; p < fn->n_params; p++)
-        if (strcmp(fn->params[p].name, name) == 0) return 0;
     const char *dollar = strchr(name, '$');
     if (!dollar) return 0;
     char *end = NULL;
@@ -68,6 +67,44 @@ static int bnd_is_bounded_slot_name(const IrFunction *fn, const char *name,
     if (!end || *end != '\0' || idx < 1000) return 0;
     return 1;
 }
+
+static int bnd_utf8_count(const unsigned char *s, size_t len,
+                          long long *cp_out) {
+    size_t i = 0;
+    long long cp = 0;
+    while (i < len) {
+        unsigned char c = s[i];
+        size_t n;
+        unsigned int val;
+        if (c < 0x80) { n = 1; i++; cp++; continue; }
+        if ((c & 0xE0) == 0xC0) { n = 2; val = c & 0x1F; }
+        else if ((c & 0xF0) == 0xE0) { n = 3; val = c & 0x0F; }
+        else if ((c & 0xF8) == 0xF0) { n = 4; val = c & 0x07; }
+        else return 0;
+        if (i + n > len) return 0;
+        for (size_t k = 1; k < n; k++) {
+            if ((s[i + k] & 0xC0) != 0x80) return 0;
+            val = (val << 6) | (s[i + k] & 0x3F);
+        }
+        if ((n == 2 && val < 0x80) || (n == 3 && val < 0x800) ||
+            (n == 4 && val < 0x10000)) return 0;
+        if (val >= 0xD800 && val <= 0xDFFF) return 0;
+        if (val > 0x10FFFF) return 0;
+        cp++;
+        i += n;
+    }
+    if (cp_out) *cp_out = cp;
+    return 1;
+}
+
+typedef struct { const char *name; unsigned char kind; } BndTextSlot;
+enum {
+    BND_TX_NONE = 0,
+    BND_TX_STATIC = 1,
+    BND_TX_STACK = 2,
+    BND_TX_VIEW = 3,
+    BND_TX_ITER = 4
+};
 
 static int bnd_name_in(const char **names, int n, const char *name) {
     for (int i = 0; i < n; i++)
@@ -93,9 +130,140 @@ typedef struct {
     unsigned char *btemp;
     const char **bslots;
     int n_bslots;
+    unsigned char *tkind;
+    BndTextSlot *tslots;
+    int n_tslots;
+    int tslots_cap;
     long long frame_bytes;
     long long stack_limit;
 } BndFn;
+
+static unsigned char bnd_text_temp_kind(const BndFn *b, int t) {
+    return (t >= 0 && t <= b->max_temp && b->tkind) ? b->tkind[t] : 0;
+}
+static void bnd_text_temp_set(BndFn *b, int t, unsigned char k) {
+    if (t >= 0 && t <= b->max_temp && b->tkind) b->tkind[t] = k;
+}
+static int bnd_text_slot_find(const BndFn *b, const char *slot) {
+    for (int i = 0; i < b->n_tslots; i++)
+        if (strcmp(b->tslots[i].name, slot) == 0) return i;
+    return -1;
+}
+static unsigned char bnd_text_slot_kind(const BndFn *b, const char *slot) {
+    int i = bnd_text_slot_find(b, slot);
+    return i >= 0 ? b->tslots[i].kind : 0;
+}
+static int bnd_text_slot_set(BndFn *b, const char *slot, unsigned char kind) {
+    int i = bnd_text_slot_find(b, slot);
+    if (i >= 0) { b->tslots[i].kind = kind; return 1; }
+    if (b->n_tslots == b->tslots_cap) {
+        int nc = b->tslots_cap ? b->tslots_cap * 2 : 8;
+        BndTextSlot *ni = (BndTextSlot *)realloc(b->tslots,
+            (size_t)nc * sizeof(BndTextSlot));
+        if (!ni) return 0;
+        b->tslots = ni;
+        b->tslots_cap = nc;
+    }
+    b->tslots[b->n_tslots].name = slot;
+    b->tslots[b->n_tslots].kind = kind;
+    b->n_tslots++;
+    return 1;
+}
+
+static const IrInstr *bnd_find_temp_def(const IrFunction *fn, int temp) {
+    if (temp < 0) return NULL;
+    for (int bi = 0; bi < fn->n_blocks; bi++) {
+        const IrBlock *blk = &fn->blocks[bi];
+        for (int k = 0; k < blk->n_instrs; k++)
+            if (blk->instrs[k].dest == temp && blk->instrs[k].dest >= 0)
+                return &blk->instrs[k];
+    }
+    return NULL;
+}
+
+static long long bnd_text_slot_bound(const IrModule *m, const IrFunction *fn,
+                                     const char *slot, int depth);
+static long long bnd_text_temp_bound(const IrModule *m, const IrFunction *fn,
+                                     int temp, int depth) {
+    if (temp < 0 || depth > 32) return -1;
+    const IrInstr *def = bnd_find_temp_def(fn, temp);
+    if (!def) return -1;
+    switch (def->op) {
+        case IR_CONST_TEXT:
+            return def->a_text ? (long long)strlen(def->a_text) : 0;
+        case IR_TEXT_AT:
+        case IR_TEXT_CHAR_AT_BYTE:
+            return 4;
+        case IR_TEXT_JOIN: {
+            long long x = bnd_text_temp_bound(m, fn, def->a_temp, depth + 1);
+            long long y = bnd_text_temp_bound(m, fn, def->b_temp, depth + 1);
+            if (x < 0 || y < 0 || x > 1048576 - y) return -1;
+            return x + y;
+        }
+        case IR_TEXT_OF:
+            if (suru_type_kind(def->a_type) == SURU_TYPE_TEXT)
+                return bnd_text_temp_bound(m, fn, def->a_temp, depth + 1);
+            if (def->a_type == TYPE_BOOL) return 5;
+            if (def->a_type == TYPE_INT) return 20;
+            return -1;
+        case IR_LOAD:
+            return bnd_text_slot_bound(m, fn, def->target, depth + 1);
+        case IR_GLOBAL_LOAD: {
+            for (int fi = 0; fi < m->n_functions; fi++) {
+                const IrFunction *f2 = &m->functions[fi];
+                for (int bi = 0; bi < f2->n_blocks; bi++) {
+                    const IrBlock *blk = &f2->blocks[bi];
+                    for (int k = 0; k < blk->n_instrs; k++) {
+                        const IrInstr *in = &blk->instrs[k];
+                        if (in->op == IR_GLOBAL_INIT && in->target &&
+                            def->target &&
+                            strcmp(in->target, def->target) == 0)
+                            return bnd_text_temp_bound(m, fn, in->a_temp,
+                                                       depth + 1);
+                    }
+                }
+            }
+            return -1;
+        }
+        default:
+            return -1;
+    }
+}
+
+static long long bnd_text_slot_bound(const IrModule *m, const IrFunction *fn,
+                                     const char *slot, int depth) {
+    if (!slot || depth > 32) return -1;
+    long long best = -1;
+    for (int bi = 0; bi < fn->n_blocks; bi++) {
+        const IrBlock *blk = &fn->blocks[bi];
+        for (int k = 0; k < blk->n_instrs; k++) {
+            const IrInstr *in = &blk->instrs[k];
+            if ((in->op == IR_STORE || in->op == IR_GLOBAL_INIT) &&
+                in->target && strcmp(in->target, slot) == 0 &&
+                (in->a_type == TYPE_TEXT ||
+                 suru_type_kind(in->a_type) == SURU_TYPE_TEXT)) {
+                long long b = bnd_text_temp_bound(m, fn, in->a_temp, depth + 1);
+                if (b < 0) return -1;
+                if (b > best) best = b;
+            }
+        }
+    }
+    return best;
+}
+
+static int bnd_frame_add(BndFn *b, BndCtx *ctx, const IrFunction *fn,
+                         long long bytes, int line) {
+    if (bytes < 0 || b->frame_bytes > 1048576LL * 1024LL - bytes)
+        return bnd_fail(ctx, "stack-limit-exceeded",
+            "function '%s' line %d: bounded frame storage overflow",
+            fn->name, line);
+    b->frame_bytes += bytes;
+    if (b->frame_bytes > b->stack_limit)
+        return bnd_fail(ctx, "stack-limit-exceeded",
+            "function '%s': bounded frame bytes %lld exceed limit %lld",
+            fn->name, b->frame_bytes, b->stack_limit);
+    return 1;
+}
 
 static int bnd_temp_bounded(const BndFn *b, int t) {
     return t >= 0 && t <= b->max_temp && b->btemp[t];
