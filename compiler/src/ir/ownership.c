@@ -1252,8 +1252,6 @@ static int own_analyze_function(const IrModule *m, const IrFunction *fn,
         if (ctx->msg) goto fail;
     }
     for (int i = 0; i < nb; i++) { own_map_free(&ins[i]); own_map_free(&initial[i]); }
-    free(ins);
-    free(initial);
     free(reach);
     free(loop_header);
     free(loop_related);
@@ -1283,6 +1281,7 @@ fail:
     ctx->lastuse = NULL;
     free(ctx->origin);
     ctx->origin = NULL;
+    own_slots_free(&slots);
     return 0;
 }
 
