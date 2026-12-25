@@ -70,6 +70,25 @@ native executable (Linux x86-64)
 - `repeat each` iterates List elements, Map keys, and Set elements from a
   retained snapshot.
 
+## 0.14 additions
+
+- Ownership verification is a required compiler stage after structural/type
+  checks in both pipelines: SURU units under `compiler/selfhost/ownership/`
+  called from `verify_function`, and C parity pass
+  `compiler/src/ir/ownership.c` called from `ir_verify`. Both consume existing
+  IR operations (no SIR 1 changes).
+- Analysis states: uninitialized/owned/borrowed/shared/transferred/released/
+  invalid/unknown; reference loads retain, stores transfer, calls consume
+  caller temps and transfer owned callee copies, returns transfer owned
+  values, mutators require detached unique targets, exits require cleanup,
+  and entry releases globals. CFG joins and loop fixed points use the lattice
+  documented in `docs/safety/ownership-model-0.14.md`.
+- Compiler-internal borrowed parameter/return contract overlays exist for
+  fixtures/future analysis; default ABI remains owned-in/owned-out.
+- Optimizer releases reference temps whose only consumer is folded away
+  (store into hidden slot + release) so re-verification preserves ownership.
+- Backend emission requires verified IR; optimization output is re-verified.
+
 ## 0.4 additions
 
 - Collections are reference-counted with copy-on-write mutation. The compiler
