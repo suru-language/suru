@@ -116,7 +116,7 @@ weave own_compact taking endpos as Int gives Map of Text to Text
                                 choose
                                     when lp at most endpos
                                         choose
-                                            when s is not own_released and s is not own_transferred and s is not own_unknown and s is not own_invalid
+                                            when s differs from own_released and s differs from own_transferred and s differs from own_unknown and s differs from own_invalid
                                                 set keep to true
                                         finish choose
                                     otherwise
