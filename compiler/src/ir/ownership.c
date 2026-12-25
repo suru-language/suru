@@ -553,7 +553,13 @@ static int own_process_instr(const IrModule *m, const IrFunction *fn,
             if (!own_global_is_ref(m, in)) return 1;
             const char *slot = in->target ? in->target : "";
             OwnState old = own_map_get(st, slot);
-            if (old != OWN_ABSENT && old != OWN_UNINITIALIZED) {
+            if (old == OWN_BORROWED) {
+                if (strict && !own_fail(ctx, "release-of-borrowed",
+                        "function '%s' block '%s' line %d: reinitialization of borrowed global '%s'",
+                        fname, blabel, in->line, slot))
+                    return 0;
+            } else if (old == OWN_TRANSFERRED || old == OWN_INVALID ||
+                       old == OWN_UNKNOWN) {
                 if (strict && !own_fail(ctx, "invalid-global-state",
                         "function '%s' block '%s' line %d: global '%s' initialized while %s",
                         fname, blabel, in->line, slot, own_state_name(old)))
@@ -800,13 +806,18 @@ static int own_join_state(OwnState a, OwnState b, int allow_absent_owned,
                           OwnState *out) {
     if (a == b) { *out = a; return 1; }
     if (allow_absent_owned) {
-        /* A loop header may see a slot absent on the entry edge and
-         * owned/shared from the back edge (loop-local or first-write slot). */
-        if (a == OWN_ABSENT && (b == OWN_OWNED || b == OWN_SHARED)) {
+        /* Loop bodies/headers may be re-entered or first entered with a
+         * null-initialized slot dead on one edge and live on another; the
+         * body overwrites before use. */
+        int dead_a = (a == OWN_ABSENT || a == OWN_UNINITIALIZED ||
+                      a == OWN_RELEASED);
+        int dead_b = (b == OWN_ABSENT || b == OWN_UNINITIALIZED ||
+                      b == OWN_RELEASED);
+        if (dead_a && (b == OWN_OWNED || b == OWN_SHARED)) {
             *out = b;
             return 1;
         }
-        if (b == OWN_ABSENT && (a == OWN_OWNED || a == OWN_SHARED)) {
+        if (dead_b && (a == OWN_OWNED || a == OWN_SHARED)) {
             *out = a;
             return 1;
         }
