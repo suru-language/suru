@@ -124,6 +124,9 @@ typedef struct {
     struct { char *name; LLVMTypeRef ty; } *fn_types;
     int n_fn_types;
     int bounded;
+    LLVMTypeRef ty_btext;
+    struct { char *imm; LLVMValueRef desc; } *btext_lits;
+    int n_btext_lits;
 } Backend;
 
 static void fn_type_put(Backend *b, const char *name, LLVMTypeRef ty) {
@@ -191,6 +194,134 @@ static void temp_set(FnGen *g, int id, LLVMValueRef v) {
 static LLVMValueRef temp_get(FnGen *g, int id) {
     if (id < 0 || id >= g->temps_cap) return NULL;
     return g->temps[id];
+}
+
+static long long btext_cp_count(const char *s) {
+    long long count = 0;
+    for (const unsigned char *p = (const unsigned char *)(s ? s : ""); *p; p++)
+        if ((*p & 0xC0) != 0x80) count++;
+    return count;
+}
+
+static LLVMValueRef backend_btext_literal(Backend *be, const char *imm) {
+    const char *s = imm ? imm : "";
+    for (int i = 0; i < be->n_btext_lits; i++)
+        if (strcmp(be->btext_lits[i].imm, s) == 0)
+            return be->btext_lits[i].desc;
+    unsigned len = (unsigned)strlen(s);
+    LLVMValueRef bytes = LLVMConstStringInContext(be->ctx, s, len, 0);
+    char bname[64], dname[64];
+    int id = be->n_btext_lits;
+    snprintf(bname, sizeof(bname), "btext_bytes.%d", id);
+    snprintf(dname, sizeof(dname), "btext.%d", id);
+    LLVMValueRef bg = LLVMAddGlobal(be->module, LLVMTypeOf(bytes), bname);
+    LLVMSetInitializer(bg, bytes);
+    LLVMSetGlobalConstant(bg, 1);
+    LLVMSetLinkage(bg, LLVMInternalLinkage);
+    LLVMValueRef fields[5] = {
+        bg,
+        LLVMConstInt(be->ty_i64, (unsigned long long)len, 0),
+        LLVMConstInt(be->ty_i64, (unsigned long long)btext_cp_count(s), 0),
+        LLVMConstInt(be->ty_i64, 0, 0),
+        LLVMConstInt(be->ty_i64, 1, 0)
+    };
+    LLVMValueRef init = LLVMConstNamedStruct(be->ty_btext, fields, 5);
+    LLVMValueRef dg = LLVMAddGlobal(be->module, be->ty_btext, dname);
+    LLVMSetInitializer(dg, init);
+    LLVMSetGlobalConstant(dg, 1);
+    LLVMSetLinkage(dg, LLVMInternalLinkage);
+    be->btext_lits = realloc(be->btext_lits,
+        (size_t)(be->n_btext_lits + 1) * sizeof(*be->btext_lits));
+    be->btext_lits[be->n_btext_lits].imm = strdup(s);
+    be->btext_lits[be->n_btext_lits].desc = dg;
+    be->n_btext_lits++;
+    return dg;
+}
+
+static long long text_slot_bound(FnGen *g, const char *slot, int depth);
+static long long text_temp_bound(FnGen *g, int temp, int depth) {
+    if (temp < 0 || depth > 32) return -1;
+    const IrInstr *def = NULL;
+    for (int bi = 0; bi < g->fn->n_blocks && !def; bi++) {
+        const IrBlock *blk = &g->fn->blocks[bi];
+        for (int k = 0; k < blk->n_instrs; k++) {
+            if (blk->instrs[k].dest == temp && blk->instrs[k].dest >= 0) {
+                def = &blk->instrs[k];
+                break;
+            }
+        }
+    }
+    if (!def) return -1;
+    switch (def->op) {
+        case IR_CONST_TEXT:
+            return (long long)strlen(def->a_text ? def->a_text : "");
+        case IR_TEXT_AT:
+        case IR_TEXT_CHAR_AT_BYTE:
+            return 4;
+        case IR_TEXT_JOIN: {
+            long long a = text_temp_bound(g, def->a_temp, depth + 1);
+            long long b = text_temp_bound(g, def->b_temp, depth + 1);
+            if (a < 0 || b < 0 || a > 1048576 - b) return -1;
+            return a + b;
+        }
+        case IR_TEXT_OF:
+            if (suru_type_kind(def->a_type) == SURU_TYPE_TEXT)
+                return text_temp_bound(g, def->a_temp, depth + 1);
+            if (def->a_type == TYPE_BOOL) return 5;
+            if (def->a_type == TYPE_INT) return 20;
+            return -1;
+        case IR_LOAD:
+            return text_slot_bound(g, def->target, depth + 1);
+        case IR_GLOBAL_LOAD: {
+            const IrModule *m = g->be->ir_module;
+            if (!m) return -1;
+            for (int fi = 0; fi < m->n_functions; fi++) {
+                const IrFunction *fn = &m->functions[fi];
+                for (int bi = 0; bi < fn->n_blocks; bi++) {
+                    const IrBlock *blk = &fn->blocks[bi];
+                    for (int k = 0; k < blk->n_instrs; k++) {
+                        const IrInstr *in = &blk->instrs[k];
+                        if (in->op == IR_GLOBAL_INIT && in->target &&
+                            def->target && strcmp(in->target, def->target) == 0)
+                            return text_temp_bound(g, in->a_temp, depth + 1);
+                    }
+                }
+            }
+            return -1;
+        }
+        default:
+            return -1;
+    }
+}
+
+static long long text_slot_bound(FnGen *g, const char *slot, int depth) {
+    if (!slot || depth > 32) return -1;
+    long long best = -1;
+    const IrFunction *fn = g->fn;
+    for (int bi = 0; bi < fn->n_blocks; bi++) {
+        const IrBlock *blk = &fn->blocks[bi];
+        for (int k = 0; k < blk->n_instrs; k++) {
+            const IrInstr *in = &blk->instrs[k];
+            if ((in->op == IR_STORE || in->op == IR_GLOBAL_INIT) &&
+                in->target && strcmp(in->target, slot) == 0 &&
+                suru_type_is_reference(in->a_type)) {
+                long long b = text_temp_bound(g, in->a_temp, depth + 1);
+                if (b < 0) return -1;
+                if (b > best) best = b;
+            }
+        }
+    }
+    return best;
+}
+
+static LLVMValueRef text_desc_alloca(FnGen *g, const char *name) {
+    return entry_array_alloca(g, g->be->ty_btext, 1, name);
+}
+
+static LLVMValueRef text_buf_alloca(FnGen *g, long long cap, const char *name) {
+    unsigned n = (unsigned)(cap > 0 ? cap : 1);
+    if (n > 1048576u) n = 1048576u;
+    return entry_array_alloca(g, LLVMInt8TypeInContext(g->be->ctx), n, name);
 }
 
 static LLVMValueRef rt_call(Backend *be, const char *name,
@@ -1597,6 +1728,46 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         LLVMAddFunction(be.module, "suru_bounded_list_bool_replace", ty_rep);
         fn_type_put(&be, "suru_bounded_list_bool_remove", ty_app);
         LLVMAddFunction(be.module, "suru_bounded_list_bool_remove", ty_app);
+        LLVMTypeRef btext_types[5] = {
+            be.ty_ptr, be.ty_i64, be.ty_i64, be.ty_i64, be.ty_i64
+        };
+        be.ty_btext = LLVMStructTypeInContext(be.ctx, btext_types, 5, 0);
+        LLVMTypeRef p_one[1] = { be.ty_ptr };
+        LLVMTypeRef ty_show_text = LLVMFunctionType(be.ty_void, p_one, 1, 0);
+        fn_type_put(&be, "suru_bounded_show_text", ty_show_text);
+        LLVMAddFunction(be.module, "suru_bounded_show_text", ty_show_text);
+        LLVMTypeRef ty_tlen = LLVMFunctionType(be.ty_i64, p_one, 1, 0);
+        fn_type_put(&be, "suru_bounded_text_len", ty_tlen);
+        LLVMAddFunction(be.module, "suru_bounded_text_len", ty_tlen);
+        fn_type_put(&be, "suru_bounded_text_byte_len", ty_tlen);
+        LLVMAddFunction(be.module, "suru_bounded_text_byte_len", ty_tlen);
+        LLVMTypeRef p_teq[2] = { be.ty_ptr, be.ty_ptr };
+        LLVMTypeRef ty_teq = LLVMFunctionType(be.ty_i64, p_teq, 2, 0);
+        fn_type_put(&be, "suru_bounded_text_equal", ty_teq);
+        LLVMAddFunction(be.module, "suru_bounded_text_equal", ty_teq);
+        LLVMTypeRef p_tadv[2] = { be.ty_ptr, be.ty_i64 };
+        LLVMTypeRef ty_tadv = LLVMFunctionType(be.ty_i64, p_tadv, 2, 0);
+        fn_type_put(&be, "suru_bounded_text_advance", ty_tadv);
+        LLVMAddFunction(be.module, "suru_bounded_text_advance", ty_tadv);
+        LLVMTypeRef p_tat[3] = { be.ty_ptr, be.ty_i64, be.ty_ptr };
+        LLVMTypeRef ty_tat = LLVMFunctionType(be.ty_void, p_tat, 3, 0);
+        fn_type_put(&be, "suru_bounded_text_at", ty_tat);
+        LLVMAddFunction(be.module, "suru_bounded_text_at", ty_tat);
+        fn_type_put(&be, "suru_bounded_text_char_at_byte", ty_tat);
+        LLVMAddFunction(be.module, "suru_bounded_text_char_at_byte", ty_tat);
+        LLVMTypeRef p_tjoin[5] = { be.ty_ptr, be.ty_ptr, be.ty_ptr,
+                                   be.ty_i64, be.ty_ptr };
+        LLVMTypeRef ty_tjoin = LLVMFunctionType(be.ty_void, p_tjoin, 5, 0);
+        fn_type_put(&be, "suru_bounded_text_join", ty_tjoin);
+        LLVMAddFunction(be.module, "suru_bounded_text_join", ty_tjoin);
+        LLVMTypeRef p_tof[4] = { be.ty_i64, be.ty_ptr, be.ty_i64, be.ty_ptr };
+        LLVMTypeRef ty_tof = LLVMFunctionType(be.ty_void, p_tof, 4, 0);
+        fn_type_put(&be, "suru_bounded_text_of_int", ty_tof);
+        LLVMAddFunction(be.module, "suru_bounded_text_of_int", ty_tof);
+        fn_type_put(&be, "suru_bounded_text_of_bool", ty_tof);
+        LLVMAddFunction(be.module, "suru_bounded_text_of_bool", ty_tof);
+        be.btext_lits = NULL;
+        be.n_btext_lits = 0;
     }
 
     /* Runtime declarations. */
