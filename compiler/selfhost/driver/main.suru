@@ -408,7 +408,7 @@ weave report_verify_failure taking structured as Bool
         when structured
             invoke fail_with using 3, (invoke join using text{verify_failure class=}, vfy_class)
         otherwise
-            invoke report_verify_failure using diag_structured
+            invoke fail_with using 3, text{verify_failure}
     finish choose
 finish weave
 
