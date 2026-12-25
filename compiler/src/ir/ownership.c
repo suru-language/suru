@@ -44,7 +44,6 @@ typedef struct {
 typedef struct {
     const char *cls;
     char *msg;
-type    const IrFunction *fn_unused;
     long long *lastuse;
     const char **origin;
     int max_temp;
@@ -332,26 +331,12 @@ static void own_prune_temps(OwnMap *st, const OwnCtx *ctx, long long pos) {
     }
 }
 
-static const IrInstr *own_find_temp_def(const IrFunction *fn, int temp) {
-    if (!fn || temp < 0) return NULL;
-    for (int b = 0; b < fn->n_blocks; b++) {
-        const IrBlock *blk = &fn->blocks[b];
-        for (int k = 0; k < blk->n_instrs; k++) {
-            if (blk->instrs[k].dest == temp && blk->instrs[k].dest >= 0)
-                return &blk->instrs[k];
-        }
-    }
-    return NULL;
+static const char *own_temp_origin(const OwnCtx *ctx, int temp) {
+    if (!ctx || !ctx->origin || temp < 0 || temp > ctx->max_temp) return NULL;
+    return ctx->origin[temp];
 }
 
-static const char *own_temp_origin_slot(const IrFunction *fn, int temp) {
-    const IrInstr *d = own_find_temp_def(fn, temp);
-    if (!d) return NULL;
-    if (d->op == IR_LOAD || d->op == IR_GLOBAL_LOAD) return d->target;
-    return NULL;
-}
-
-static int own_live_loaded_from(const OwnMap *st, const IrFunction *fn,
+static int own_live_loaded_from(const OwnMap *st, const OwnCtx *ctx,
                                 const char *slot) {
     for (int i = 0; i < st->n; i++) {
         const char *name = st->items[i].name;
@@ -359,9 +344,9 @@ static int own_live_loaded_from(const OwnMap *st, const IrFunction *fn,
         OwnState s = (OwnState)st->items[i].state;
         if (s != OWN_OWNED && s != OWN_SHARED && s != OWN_BORROWED) continue;
         char *end = NULL;
-        long t = strtol(name + 1, &end, 10);
+        long t = strtol(name + 2, &end, 10);
         if (!end || *end != '\0' || t < 0) continue;
-        const char *origin = own_temp_origin_slot(fn, (int)t);
+        const char *origin = own_temp_origin(ctx, (int)t);
         if (origin && strcmp(origin, slot) == 0) return 1;
     }
     return 0;
@@ -614,7 +599,7 @@ static int own_process_instr(const IrModule *m, const IrFunction *fn,
             if (!own_consume_temp(st, in->a_temp, OWN_TRANSFERRED, strict, ctx,
                                   fname, blabel, in->line, "stored value"))
                 return 0;
-            const char *origin = own_temp_origin_slot(fn, in->a_temp);
+            const char *origin = own_temp_origin(ctx, in->a_temp);
             if (origin && strcmp(origin, slot) != 0) {
                 OwnState os = own_map_get(st, origin);
                 if (os != OWN_ABSENT) own_map_set(st, origin, OWN_SHARED);
@@ -687,7 +672,7 @@ static int own_process_instr(const IrModule *m, const IrFunction *fn,
                                           strict, ctx, fname, blabel, in->line,
                                           "global initializer"))
                         return 0;
-                    const char *origin = own_temp_origin_slot(fn, in->a_temp);
+                    const char *origin = own_temp_origin(ctx, in->a_temp);
                     if (origin && strcmp(origin, slot) != 0) {
                         OwnState os = own_map_get(st, origin);
                         if (os != OWN_ABSENT) own_map_set(st, origin, OWN_SHARED);
@@ -743,7 +728,7 @@ static int own_process_instr(const IrModule *m, const IrFunction *fn,
                                           strict, ctx, fname, blabel, in->line,
                                           "global value"))
                         return 0;
-                    const char *origin = own_temp_origin_slot(fn, in->a_temp);
+                    const char *origin = own_temp_origin(ctx, in->a_temp);
                     if (origin && strcmp(origin, slot) != 0) {
                         OwnState os = own_map_get(st, origin);
                         if (os != OWN_ABSENT) own_map_set(st, origin, OWN_SHARED);
@@ -830,7 +815,7 @@ static int own_process_instr(const IrModule *m, const IrFunction *fn,
                 s = OWN_OWNED;
                 own_map_set(st, slot, s);
             }
-            if (s == OWN_OWNED && own_live_loaded_from(st, fn, slot))
+            if (s == OWN_OWNED && own_live_loaded_from(st, ctx, slot))
                 s = OWN_SHARED;
             if (s != OWN_OWNED) {
                 const char *cls = s == OWN_ABSENT ? "use-of-uninitialized"
