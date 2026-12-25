@@ -338,15 +338,11 @@ static const char *own_temp_origin(const OwnCtx *ctx, int temp) {
 
 static int own_live_loaded_from(const OwnMap *st, const OwnCtx *ctx,
                                 const char *slot) {
-    for (int i = 0; i < st->n; i++) {
-        const char *name = st->items[i].name;
-        if (name[0] != '%') continue;
-        OwnState s = (OwnState)st->items[i].state;
+    if (!st || !st->tv || !ctx || !ctx->origin) return 0;
+    for (int t = 0; t <= st->max_temp; t++) {
+        OwnState s = (OwnState)st->tv[t];
         if (s != OWN_OWNED && s != OWN_SHARED && s != OWN_BORROWED) continue;
-        char *end = NULL;
-        long t = strtol(name + 2, &end, 10);
-        if (!end || *end != '\0' || t < 0) continue;
-        const char *origin = own_temp_origin(ctx, (int)t);
+        const char *origin = own_temp_origin(ctx, t);
         if (origin && strcmp(origin, slot) == 0) return 1;
     }
     return 0;
@@ -461,31 +457,46 @@ static int own_consume_operands(OwnMap *st, const IrInstr *in, int strict,
 static int own_check_cleanup(const IrModule *m, const IrFunction *fn,
                              const OwnMap *st, int is_entry, int strict,
                              OwnCtx *ctx, const char *blk, int line) {
-    for (int i = 0; i < st->n; i++) {
-        const char *name = st->items[i].name;
-        OwnState s = (OwnState)st->items[i].state;
-        if (s == OWN_INVALID || s == OWN_UNKNOWN) {
-            if (strict && !own_fail(ctx, "unknown-ownership",
-                    "function '%s' block '%s' line %d: location '%s' has %s ownership",
-                    fn->name, blk ? blk : "?", line, name, own_state_name(s)))
-                return 0;
-            continue;
-        }
-        if (name[0] == '%') {
+    if (st->slots) {
+        for (int i = 0; i < st->slots->n; i++) {
+            const char *name = st->slots->names[i];
+            OwnState s = (OwnState)st->sv[i];
+            if (s == OWN_INVALID || s == OWN_UNKNOWN) {
+                if (strict && !own_fail(ctx, "unknown-ownership",
+                        "function '%s' block '%s' line %d: location '%s' has %s ownership",
+                        fn->name, blk ? blk : "?", line, name, own_state_name(s)))
+                    return 0;
+                continue;
+            }
+            if (!is_entry && own_is_global_slot(m, name)) continue;
             if (s == OWN_OWNED || s == OWN_SHARED) {
                 if (strict && !own_fail(ctx, "missing-cleanup",
-                        "function '%s' block '%s' line %d: temporary '%s' still %s at exit",
+                        "function '%s' block '%s' line %d: slot '%s' still %s at exit",
                         fn->name, blk ? blk : "?", line, name, own_state_name(s)))
                     return 0;
             }
-            continue;
         }
-        if (!is_entry && own_is_global_slot(m, name)) continue;
-        if (s == OWN_OWNED || s == OWN_SHARED) {
-            if (strict && !own_fail(ctx, "missing-cleanup",
-                    "function '%s' block '%s' line %d: slot '%s' still %s at exit",
-                    fn->name, blk ? blk : "?", line, name, own_state_name(s)))
-                return 0;
+    }
+    if (st->tv) {
+        for (int t = 0; t <= st->max_temp; t++) {
+            OwnState s = (OwnState)st->tv[t];
+            if (s == OWN_INVALID || s == OWN_UNKNOWN) {
+                char tname[32];
+                own_temp_name(t, tname);
+                if (strict && !own_fail(ctx, "unknown-ownership",
+                        "function '%s' block '%s' line %d: location '%s' has %s ownership",
+                        fn->name, blk ? blk : "?", line, tname, own_state_name(s)))
+                    return 0;
+                continue;
+            }
+            if (s == OWN_OWNED || s == OWN_SHARED) {
+                char tname[32];
+                own_temp_name(t, tname);
+                if (strict && !own_fail(ctx, "missing-cleanup",
+                        "function '%s' block '%s' line %d: temporary '%s' still %s at exit",
+                        fn->name, blk ? blk : "?", line, tname, own_state_name(s)))
+                    return 0;
+            }
         }
     }
     return 1;
