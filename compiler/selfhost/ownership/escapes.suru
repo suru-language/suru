@@ -350,6 +350,8 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                             choose
                                                 when invoke bnd_local_slot using cslot
                                                     invoke own_noop_action
+                                                when (fname is text{_suru_entry}) and (invoke own_slot_is_global using cslot)
+                                                    invoke own_noop_action
                                                 otherwise
                                                     invoke bnd_fail using text{bounded-unsupported}
                                             finish choose
@@ -360,8 +362,9 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                     finish choose
                                 when op is text{load}
                                     hold aty2 as invoke vfy_field using rec, text{a_type}
+                                    hold dty2 as invoke vfy_field using rec, text{dest_type}
                                     choose
-                                        when aty2 is text{Text}
+                                        when aty2 is text{Text} or dty2 is text{Text}
                                             hold ld_slot as invoke vfy_field using rec, text{slot}
                                             hold ld_k as invoke bnd_text_slot_kind using ld_slot
                                             choose
