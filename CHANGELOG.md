@@ -44,6 +44,23 @@ All notable changes to SURU will be documented in this file.
 - Fixed a pre-existing SURU verifier dominance bug (unreachable predecessors
   wrongly invalidated dominance), which rejected `leave repeat` loops; now
   matches the C verifier for both bounded and legacy programs.
+- Fixed optimizer interaction on bounded Text: `-O1` constant propagation
+  inlines `const.text` into `IR_BINOP` A operands, which previously made
+  valid Text equality (`is`/`differs from`) fail with `unknown-storage` at
+  `-O1`. The C and SURU bounded verifiers now accept the inline literal
+  operand and the C backend materializes it via the bounded static literal
+  path (not the legacy Text constructor).
+- Fixed SURU/C call-verification parity: the SURU bounded call branch now
+  checks the callee's parameter/return signatures and classifies reference
+  parameters/returns/arguments as `bounded-unsupported` like C, so rejection
+  classes no longer depend on function declaration order.
+- Fixed ownership verification of optimized `leave repeat` loops: a join
+  that merges an owned path with an absent path into a block that releases
+  the slot before any use now joins to owned (matching the unoptimized
+  loop-region rule). Applied to both the C and SURU ownership verifiers.
+- Fixed a compiler-host leak in the C backend: bounded static literal
+  descriptor state (`btext_lits`) is now freed on every backend teardown
+  path.
 
 ### Tests
 
@@ -54,10 +71,13 @@ All notable changes to SURU will be documented in this file.
 - `tests/bounded/programs/` bounded Text fixtures (literals, length, index,
   iteration, iteration control, join, text_of, equality, rebinding, global,
   join chain, indexing failure, unsupported List of Text, Text param/return/
-  view/iteration escape, self-referential join growth); `unsupported_text`
-  updated from a now-valid literal to a rejected List of Text.
+  view/iteration escape, self-referential join growth, caller-before-callee
+  param/return order); `unsupported_text` updated from a now-valid literal to
+  a rejected List of Text.
 - `scripts/check-bounded-memory.sh` section 14: C/SURU output parity over 11
-  valid Text fixtures, allocation wrappers and `nm` legacy-symbol audits,
+  valid Text fixtures at `-O0` and `-O1` (including allocation wrappers,
+  legacy-symbol audit, `opt`/`llc`/native run), allocation wrappers and `nm`
+  legacy-symbol audits,
   static literal dedup/deterministic emit, runtime failure parity,
   compile-time rejection class parity, exact stack-limit boundaries,
   legacy-vs-bounded output differential, plus bounded Text verifier OOM
