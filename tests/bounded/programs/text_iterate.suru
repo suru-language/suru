@@ -1,0 +1,6 @@
+repeat each ch in text{café😀}
+    show ch
+finish repeat
+repeat each ch in text{}
+    show ch
+finish repeat

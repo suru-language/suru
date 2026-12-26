@@ -1,0 +1,3 @@
+show invoke length using text{}
+show invoke length using text{Hello}
+show invoke length using text{café😀}

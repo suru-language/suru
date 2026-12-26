@@ -1,1 +1,6 @@
-show text{not bounded}
+weave drive
+    vary xs as empty List of Text
+    invoke append using xs, text{hi}
+    show invoke length using xs
+finish weave
+invoke drive

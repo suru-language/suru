@@ -1,0 +1,7 @@
+weave drive
+    hold a as invoke join using text{aa}, text{bb}
+    hold b as invoke join using a, text{cc}
+    show b
+    show invoke length using b
+finish weave
+invoke drive

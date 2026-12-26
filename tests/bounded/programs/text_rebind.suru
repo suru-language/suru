@@ -1,0 +1,10 @@
+weave drive
+    vary t as text{one}
+    show t
+    set t to text{two}
+    show t
+    set t to invoke join using text{pre}, text{fix}
+    show t
+    show invoke length using t
+finish weave
+invoke drive

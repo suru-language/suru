@@ -1,0 +1,6 @@
+show invoke text_of using 42
+show invoke text_of using (0 minus 7)
+show invoke text_of using 9223372036854775807
+show invoke text_of using ((0 minus 9223372036854775807) minus 1)
+show invoke text_of using true
+show invoke text_of using false

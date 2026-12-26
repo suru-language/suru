@@ -1,0 +1,6 @@
+weave drive
+    vary t as text{one}
+    set t to invoke join using t, text{-x}
+    show t
+finish weave
+invoke drive

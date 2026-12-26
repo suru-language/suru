@@ -1,0 +1,7 @@
+weave f gives Text
+    give invoke at using text{abc}, 0
+finish weave
+weave drive
+    show invoke f using
+finish weave
+invoke drive

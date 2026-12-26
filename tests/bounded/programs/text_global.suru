@@ -1,0 +1,7 @@
+hold g as text{global-lit}
+weave drive
+    show g
+    show invoke length using g
+    show invoke at using g, 0
+finish weave
+invoke drive

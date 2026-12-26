@@ -1,0 +1,11 @@
+repeat each ch in text{café}
+    show ch
+    leave repeat
+finish repeat
+repeat each ch in text{abc}
+    choose
+        when ch is text{b}
+            skip repeat
+    finish choose
+    show ch
+finish repeat

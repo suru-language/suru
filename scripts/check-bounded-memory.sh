@@ -235,4 +235,119 @@ set -e
 [ "$rc_inv_c" -ne 0 ] && grep -q "invalid-stack-limit" "$TMP/sl0c.out"
 [ "$rc_inv_s" -eq 2 ] && grep -q "invalid-stack-limit" "$TMP/slbad.err"
 
-echo "bounded_programs: Int/Bool lists, globals, capacity, bounds, rejection parity, allocation audit, stack limits, verifier OOM OK"
+# 14. 0.17 bounded Text: literals, length, at/indexing, iteration + control
+# flow, join, text_of, equality, local rebinding, immutable literal global,
+# multi-step capacity inference; C/SURU output parity, allocation wrappers,
+# no legacy Text/runtime symbols, runtime failure, compile-time rejection
+# parity, stack-limit boundary parity, legacy-vs-bounded differential.
+text_want() {
+    case "$1" in
+        text_literal) printf '\nHello\ncafé😀\nÀéîõü\na\na\n' ;;
+        text_length) printf '0\n5\n5\n' ;;
+        text_index) printf 'c\n😀\né\né\ne\n' ;;
+        text_iterate) printf 'c\na\nf\né\n😀\n' ;;
+        text_iterate_control) printf 'c\na\nc\n' ;;
+        text_join) printf 'Hello World\nempty-a\nempty-b\n\ncafé😀\n' ;;
+        text_of) printf '42\n-7\n9223372036854775807\n-9223372036854775808\ntrue\nfalse\n' ;;
+        text_equal) printf 'true\nfalse\ntrue\ntrue\ntrue\nfalse\n' ;;
+        text_rebind) printf 'one\ntwo\nprefix\n6\n' ;;
+        text_global) printf 'global-lit\n10\ng\n' ;;
+        text_join_chain) printf 'aabbcc\n6\n' ;;
+    esac
+}
+text_ok() {
+    n="$1"
+    f="$PROGS/$n.suru"
+    text_want "$n" > "$TMP/$n.want"
+    SURU_BOUNDED_WRAP_ALLOC=1 "$SURU_BIN" build "$f" --bounded -o "$TMP/$n.c" \
+        > "$TMP/$n.cbuild" 2>&1 || { echo "FAIL: C build $n"; cat "$TMP/$n.cbuild"; exit 1; }
+    "$TMP/$n.c" > "$TMP/$n.co" 2> "$TMP/$n.ce" || { echo "FAIL: C run $n"; cat "$TMP/$n.ce"; exit 1; }
+    cmp "$TMP/$n.co" "$TMP/$n.want"
+    if nm "$TMP/$n.c" 2>/dev/null | grep -qE 'suru_runtime_|suru_text_|suru_list_|suru_retain$|suru_release$'; then
+        echo "FAIL: legacy runtime/Text symbol in C bounded Text $n"; exit 1
+    fi
+    "$DRIVER" "$f" --emit=llvm --bounded > "$TMP/$n.ll" 2> "$TMP/$n.se"
+    /usr/lib/llvm-21/bin/opt -passes=verify -disable-output "$TMP/$n.ll"
+    /usr/lib/llvm-21/bin/llc -relocation-model=pic -filetype=obj "$TMP/$n.ll" -o "$TMP/$n.o"
+    cc "$TMP/$n.o" "$ROOT/build/runtime/libsuru-bounded-runtime.a" -o "$TMP/$n.s" \
+        -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free \
+        -Wl,-u,__wrap_malloc -Wl,-u,__wrap_calloc -Wl,-u,__wrap_realloc -Wl,-u,__wrap_free
+    "$TMP/$n.s" > "$TMP/$n.so" 2> "$TMP/$n.serr" || { echo "FAIL: SURU run $n"; cat "$TMP/$n.serr"; exit 1; }
+    cmp "$TMP/$n.so" "$TMP/$n.want"
+    if nm "$TMP/$n.s" 2>/dev/null | grep -qE 'suru_runtime_|suru_text_|suru_list_|suru_retain$|suru_release$'; then
+        echo "FAIL: legacy runtime/Text symbol in SURU bounded Text $n"; exit 1
+    fi
+    "$SURU_BIN" build "$f" -o "$TMP/$n.l" > "$TMP/$n.lbuild" 2>&1 || {
+        echo "FAIL: legacy build $n"; cat "$TMP/$n.lbuild"; exit 1; }
+    "$TMP/$n.l" > "$TMP/$n.lo" 2> "$TMP/$n.le" || { echo "FAIL: legacy run $n"; cat "$TMP/$n.le"; exit 1; }
+    cmp "$TMP/$n.lo" "$TMP/$n.want"
+}
+for n in text_literal text_length text_index text_iterate text_iterate_control \
+         text_join text_of text_equal text_rebind text_global text_join_chain; do
+    text_ok "$n"
+done
+# Static literal dedup: repeated text{a} shares one string constant/descriptor.
+[ "$(grep -c 'c"a\\00"' "$TMP/text_literal.ll")" -eq 1 ]
+# Deterministic emit: two runs produce byte-identical LLVM IR.
+"$DRIVER" "$PROGS/text_literal.suru" --emit=llvm --bounded > "$TMP/lit2.ll"
+cmp "$TMP/text_literal.ll" "$TMP/lit2.ll"
+
+# Runtime failure: scalar indexing past the end is a bounded runtime error.
+SURU_BOUNDED_WRAP_ALLOC=1 "$SURU_BIN" build "$PROGS/text_index_bad.suru" \
+    --bounded -o "$TMP/tib_c"
+set +e
+"$TMP/tib_c" > "$TMP/tib_c.out" 2> "$TMP/tib_c.err"
+tib_c_rc=$?
+set -e
+[ "$tib_c_rc" -eq 1 ] && [ ! -s "$TMP/tib_c.out" ]
+grep -q "text index out of range" "$TMP/tib_c.err"
+"$DRIVER" "$PROGS/text_index_bad.suru" --emit=llvm --bounded > "$TMP/tib.ll"
+/usr/lib/llvm-21/bin/llc -relocation-model=pic -filetype=obj "$TMP/tib.ll" -o "$TMP/tib.o"
+cc "$TMP/tib.o" "$ROOT/build/runtime/libsuru-bounded-runtime.a" -o "$TMP/tib_s" \
+    -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free \
+    -Wl,-u,__wrap_malloc -Wl,-u,__wrap_calloc -Wl,-u,__wrap_realloc -Wl,-u,__wrap_free
+set +e
+"$TMP/tib_s" > "$TMP/tib_s.out" 2> "$TMP/tib_s.err"
+tib_s_rc=$?
+set -e
+[ "$tib_s_rc" -eq 1 ] && [ ! -s "$TMP/tib_s.out" ]
+grep -q "text index out of range" "$TMP/tib_s.err"
+
+# Compile-time Text rejection parity (C detailed class vs SURU structured).
+check_reject_parity "$PROGS/unsupported_text.suru" "bounded-unsupported"
+check_reject_parity "$PROGS/text_param.suru" "bounded-unsupported"
+check_reject_parity "$PROGS/text_return.suru" "storage-escape"
+check_reject_parity "$PROGS/text_view_escape.suru" "storage-escape"
+check_reject_parity "$PROGS/text_join_growth.suru" "text-capacity-unknown"
+
+# Bounded Text stack-limit boundaries agree C/SURU (exact limit accepted,
+# limit-1 rejected with stack-limit-exceeded).
+for spec in "text_join_chain 90 89" "text_join 234 233"; do
+    set -- $spec
+    tn="$1"; ok="$2"; bad="$3"
+    "$SURU_BIN" build "$PROGS/$tn.suru" --bounded --bounded-stack-limit=$ok \
+        -o "$TMP/$tn.ok" > "$TMP/$tn.okc" 2>&1 || { echo "FAIL: $tn limit $ok C"; cat "$TMP/$tn.okc"; exit 1; }
+    "$DRIVER" "$PROGS/$tn.suru" --emit=llvm --bounded --bounded-stack-limit=$ok \
+        > "$TMP/$tn.ok.ll" 2> "$TMP/$tn.ok.se"
+    set +e
+    "$SURU_BIN" build "$PROGS/$tn.suru" --bounded --bounded-stack-limit=$bad \
+        -o "$TMP/$tn.bad" > "$TMP/$tn.badc" 2>&1
+    rc_bad_c=$?
+    "$DRIVER" "$PROGS/$tn.suru" --emit=llvm --bounded --bounded-stack-limit=$bad \
+        --diagnostics=structured > /dev/null 2> "$TMP/$tn.bad.se"
+    rc_bad_s=$?
+    set -e
+    [ "$rc_bad_c" -ne 0 ] && grep -q "stack-limit-exceeded" "$TMP/$tn.badc"
+    [ "$rc_bad_s" -eq 3 ] && grep -q "verify_failure class=stack-limit-exceeded" "$TMP/$tn.bad.se"
+done
+
+# C-only valid-literal check: invalid UTF-8 bytes in a literal are rejected by
+# the C bounded verifier (the SURU lexer rejects non-UTF-8 source earlier).
+printf 'show text{a\377b}\n' > "$TMP/badutf8.suru"
+set +e
+"$SURU_BIN" build "$TMP/badutf8.suru" --bounded -o "$TMP/bu_c" > "$TMP/bu.out" 2>&1
+bu_rc=$?
+set -e
+[ "$bu_rc" -ne 0 ] && grep -q "invalid-utf8-literal" "$TMP/bu.out"
+
+echo "bounded_programs: Int/Bool lists, globals, Text, capacity, bounds, rejection parity, allocation audit, stack limits, verifier OOM OK"

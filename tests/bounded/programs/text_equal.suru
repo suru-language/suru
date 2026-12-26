@@ -1,0 +1,6 @@
+show (text{abc} is text{abc})
+show (text{abc} is text{abd})
+show (text{abc} differs from text{abd})
+show (text{café} is text{café})
+show (text{} is text{})
+show (text{abc} is text{abcd})

@@ -1,0 +1,5 @@
+show invoke join using text{Hello}, text{ World}
+show invoke join using text{}, text{empty-a}
+show invoke join using text{empty-b}, text{}
+show invoke join using text{}, text{}
+show invoke join using text{café}, text{😀}

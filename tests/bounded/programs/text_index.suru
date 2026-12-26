@@ -1,0 +1,5 @@
+show invoke at using text{café😀}, 0
+show invoke at using text{café😀}, 4
+show invoke at using text{café😀}, 3
+show invoke at using text{café}, 3
+show invoke at using text{Hello}, 1
