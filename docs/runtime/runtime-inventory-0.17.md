@@ -179,3 +179,33 @@ caller of `suru_rt_*`, and only under `SURU_RUNTIME_USE_SURU`.
   are recorded in `runtime-migration-0.13.md`.
 - `suru_equal_*` remain C reference; exact semantics are recorded in
   `runtime-migration-0.13.md` and the 0.13 decision record.
+
+## 0.17 bounded Text internal symbols (non-public)
+
+These live in `runtime/bounded/bounded_text.{c,h}` and
+`runtime/platform/process_boundary.c`, are compiled into
+`libsuru-bounded-runtime.a` only, and are never part of the 0.5 public ABI:
+
+| Symbol | Unit | Purpose |
+|---|---|---|
+| `suru_bounded_text_try_validate` | bounded_text.c | descriptor field/kind/capacity validation (`SURU_BND_ERR_INVALID_TEXT`) |
+| `suru_bounded_text_try_len` | bounded_text.c | Unicode scalar length (descriptor `scalar_len`) |
+| `suru_bounded_text_try_byte_len` | bounded_text.c | exact UTF-8 byte length |
+| `suru_bounded_text_try_at` | bounded_text.c | code-point index -> non-owning one-scalar view (`kind=3`); bounds/invalid UTF-8 errors |
+| `suru_bounded_text_try_char_at_byte` | bounded_text.c | byte offset -> one-scalar view (iteration); boundary/UTF-8 errors |
+| `suru_bounded_text_try_advance` | bounded_text.c | next scalar byte offset from a boundary; invalid boundary rejected |
+| `suru_bounded_text_try_equal` | bounded_text.c | byte-length + raw-byte equality |
+| `suru_bounded_text_try_join` | bounded_text.c | copy two descriptors into a supplied stack buffer with capacity check; failure preserves buffer/out |
+| `suru_bounded_text_try_of_int` | bounded_text.c | decimal Int -> stack buffer (INT64_MIN/MAX-safe); capacity check |
+| `suru_bounded_text_try_of_bool` | bounded_text.c | `true`/`false` -> stack buffer; capacity check |
+| `suru_bounded_text_*` (strict) | bounded_text.c | strict wrappers calling `suru_bounded_fail` on failure |
+| `suru_bounded_show_text` | process_boundary.c | allocation-free show of exact Text bytes + newline |
+
+Bounded error codes added in `runtime/bounded/bounded_runtime.h`:
+`SURU_BND_ERR_TEXT_INDEX` (14, text index out of range),
+`SURU_BND_ERR_TEXT_BUFFER_EXHAUSTED` (15, text buffer exhausted),
+`SURU_BND_ERR_INVALID_UTF8` (16, invalid UTF-8 text),
+`SURU_BND_ERR_INVALID_TEXT` (17, invalid text descriptor/view),
+`SURU_BND_ERR_TEXT_CAPACITY_OVERFLOW` (18, invalid text capacity/overflow).
+`BND_TEXT_MAX_CAP` is 1 MiB. None of these are exported by the legacy
+`libsuru-runtime.a` public ABI.
