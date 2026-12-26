@@ -206,7 +206,25 @@ weave own_join_state taking a as Text, b as Text, allow_dead_live as Bool gives 
     give own_unknown
 finish weave
 
-weave own_join_maps taking a as Map of Text to Text, b as Map of Text to Text, loop_region as Bool, initial as Map of Text to Text gives Map of Text to Text
+weave own_block_releases_before_use taking label as Text, slot as Text gives Bool
+    hold instrs as invoke blocks_of using own_fn, label
+    repeat each rec in instrs
+        hold op as invoke vfy_op using rec
+        hold rslot as invoke vfy_field using rec, text{slot}
+        choose
+            when rslot is slot
+                choose
+                    when op is text{collection.release} or op is text{collection.detach}
+                        give true
+                    otherwise
+                        give false
+                finish choose
+        finish choose
+    finish repeat
+    give false
+finish weave
+
+weave own_join_maps taking a as Map of Text to Text, b as Map of Text to Text, target as Text, loop_region as Bool, initial as Map of Text to Text gives Map of Text to Text
     vary out as empty Map of Text to Text
     repeat each k in a
         vary sa as invoke own_mget using a, k
@@ -231,6 +249,10 @@ weave own_join_maps taking a as Map of Text to Text, b as Map of Text to Text, l
                         vary allow as false
                         choose
                             when loop_region and (invoke own_is_dead using (invoke own_mget using initial, k))
+                                set allow to true
+                        finish choose
+                        choose
+                            when (not allow) and (invoke own_block_releases_before_use using target, k)
                                 set allow to true
                         finish choose
                         hold j as invoke own_join_state using sa, sb, allow
@@ -270,6 +292,10 @@ weave own_join_maps taking a as Map of Text to Text, b as Map of Text to Text, l
                         vary allow2 as false
                         choose
                             when loop_region and (invoke own_is_dead using (invoke own_mget using initial, k))
+                                set allow2 to true
+                        finish choose
+                        choose
+                            when (not allow2) and (invoke own_block_releases_before_use using target, k)
                                 set allow2 to true
                         finish choose
                         hold j2 as invoke own_join_state using text{}, sb2, allow2

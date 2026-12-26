@@ -1006,6 +1006,28 @@ static int own_block_index(const IrFunction *fn, const char *label) {
     return -1;
 }
 
+/* 1 when the target block releases or detaches `name` before any other
+ * instruction touches the slot. Such a block consumes a conditionally owned
+ * value: joining an owned path with an absent path yields owned, and the
+ * release executes once. Optimized loops whose unreachable back edge was
+ * removed lose their loop-region flag, so this preserves the same join
+ * decision as the unoptimized loop-exit merge. */
+static int own_block_releases_before_use(const IrFunction *fn,
+                                         const char *label, const char *name) {
+    if (!name) return 0;
+    int bi = own_block_index(fn, label);
+    if (bi < 0) return 0;
+    const IrBlock *blk = &fn->blocks[bi];
+    for (int k = 0; k < blk->n_instrs; k++) {
+        const IrInstr *in = &blk->instrs[k];
+        if (!in->target || strcmp(in->target, name) != 0) continue;
+        if (in->op == IR_COLLECTION_RELEASE || in->op == IR_COLLECTION_DETACH)
+            return 1;
+        return 0;
+    }
+    return 0;
+}
+
 static int own_join_state(OwnState a, OwnState b, int allow_absent_owned,
                           OwnState *out) {
     if (a == b) { *out = a; return 1; }
@@ -1064,6 +1086,9 @@ static int own_join_maps(const IrFunction *fn, OwnMap *dst, const OwnMap *src,
             OwnState init_st = initial ? (OwnState)initial->sv[i] : OWN_ABSENT;
             int allow = loop_region && (init_st == OWN_ABSENT ||
                 init_st == OWN_UNINITIALIZED || init_st == OWN_RELEASED);
+            if (!allow &&
+                own_block_releases_before_use(fn, target_label, name))
+                allow = 1;
             OwnState joined;
             if (!own_join_state(ds, ss, allow, &joined)) {
                 own_map_free(&merged);

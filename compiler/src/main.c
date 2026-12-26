@@ -120,8 +120,6 @@ static int build_pipeline(const char *path, int dump_ir, int opt_level) {
     }
     free(oerr);
 
-    if (getenv("SURU_DUMP_OPT")) ir_dump(ir);
-
     /* Re-verify after optimization: passes must preserve validity. */
     if (!ir_verify(ir, &verr)) {
         fprintf(stderr, "%s: IR verification failed after optimization: %s\n",

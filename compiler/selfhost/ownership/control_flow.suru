@@ -213,7 +213,7 @@ weave own_propagate taking target as Text, loop_region as Bool gives Bool
     finish choose
     hold old as own_in at tidx
     hold inits as own_initial at tidx
-    hold merged as invoke own_join_maps using old, own_cur, loop_region, inits
+    hold merged as invoke own_join_maps using old, own_cur, target, loop_region, inits
     choose
         when own_conflict
             invoke vfy_fail using own_join_cls
