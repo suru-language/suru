@@ -385,6 +385,32 @@ Extra harnesses (also run by CTest):
   benchmark/report and `scripts/test-v0160-baseline.sh`; clean build 0
   warnings, full CTest 49/49 (1106.51 s). Annotated `v0.16.0` tag created;
   `scripts/test-v0160-baseline.sh` green from tag (49/49, 897.70 s).
+- v0.17.0 bounded Text: done. Internal 40-byte Text descriptor
+  `{bytes, byte_len, scalar_len, capacity, kind}` (static literal/stack/view;
+  explicit byte length, strict UTF-8 matching legacy); static literal bytes/
+  descriptors deduped and compile-validated (`invalid-utf8-literal`);
+  local bindings/rebinding and immutable literal globals (mutable Text globals
+  rejected); scalar `length` vs byte length, scalar `at` views, `repeat each`
+  with skip/leave, bounded `show`, equality, capacity-inferred stack `join`
+  and Int/Bool `text_of`; allocation-free `runtime/bounded/bounded_text.{c,h}`
+  with try/strict APIs and bounded errors 14..18 plus allocation-free
+  `suru_bounded_show_text` in `runtime/platform/process_boundary.c`; Text
+  provenance/lifetime/escape + capacity/frame inference in C
+  `compiler/src/ir/bounded.c` and SURU `ownership/{storage,lifetimes,escapes}.
+  suru` (kind tracking static/stack/view/iter, self-referential growth
+  `text-capacity-unknown`, exact stack-limit boundaries, verifier OOM,
+  rejection class parity); fixed generic SURU dominance for unreachable
+  predecessors (`leave repeat`, matching C); C + SURU-written LLVM backend
+  lowering (`backend/llvm/text.suru`, `runtime_abi/writer/instructions/misc/
+  collections/functions.suru`); `bounded_runtime` 124 checks; bounded Text
+  fixtures (11 valid, `text_index_bad`, 5 rejection + updated
+  `unsupported_text`); `check-bounded-memory.sh` section 14 (parity, wrappers,
+  nm audits, dedup/determinism, stack limits, legacy differential, Text
+  verifier OOM); 0.17 docs/safety/compiler/runtime/ADR/inventory/benchmark
+  (`scripts/bench-bounded-text-0.17.sh`) and roadmap; clean build 0
+  warnings, full CTest 49/49 (1146.24 s); version `0.17.0`;
+  `scripts/test-v0170-baseline.sh`. Annotated `v0.17.0` tag created only after
+  explicit approval (baseline result recorded in the final report).
 
 ## Conventions
 
