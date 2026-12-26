@@ -355,6 +355,8 @@ static LLVMValueRef a_operand(FnGen *g, const IrInstr *in, int *owned) {
         case SURU_TYPE_BOOL:
             return LLVMConstInt(be->ty_i1, in->a_bool ? 1 : 0, 0);
         case SURU_TYPE_TEXT: {
+            if (be->bounded)
+                return backend_btext_literal(be, in->a_text ? in->a_text : "");
             LLVMValueRef cstr = LLVMBuildGlobalStringPtr(
                 be->builder, in->a_text ? in->a_text : "", "immtext");
             LLVMValueRef arg[1] = { cstr };

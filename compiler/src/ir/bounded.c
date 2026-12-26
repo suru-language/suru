@@ -842,7 +842,8 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                             fn->name, in->line);
                         break;
                     }
-                    if (bnd_text_temp_kind(&b, in->a_temp) == BND_TX_NONE ||
+                    if ((in->a_temp >= 0 &&
+                         bnd_text_temp_kind(&b, in->a_temp) == BND_TX_NONE) ||
                         bnd_text_temp_kind(&b, in->b_temp) == BND_TX_NONE) {
                         ok = bnd_fail(ctx, "unknown-storage",
                             "function '%s' line %d: Text equality with unknown provenance",
