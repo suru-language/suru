@@ -43,14 +43,14 @@ finish weave
 
 weave llvm_btext_global_bound taking slot as Text gives Int
     repeat each fname in ir_mod_fns
-        hold labels as empty List of Text
+        vary labels as empty List of Text
         choose
             when invoke contains using ir_mod_order, fname
                 set labels to invoke get using ir_mod_order, fname
         finish choose
         repeat each label in labels
             hold key as invoke join using fname, text{|}, label
-            hold instrs as empty List of Map of Text to Text
+            vary instrs as empty List of Map of Text to Text
             choose
                 when invoke contains using ir_mod_blocks, key
                     set instrs to invoke get using ir_mod_blocks, key
@@ -64,14 +64,14 @@ weave llvm_btext_global_bound taking slot as Text gives Int
                             when sl is slot
                                 hold src as invoke instr_field using rec, text{a}
                                 vary found as false
-                                hold labels2 as empty List of Text
+                                vary labels2 as empty List of Text
                                 choose
                                     when invoke contains using ir_mod_order, fname
                                         set labels2 to invoke get using ir_mod_order, fname
                                 finish choose
                                 repeat each label2 in labels2
                                     hold key2 as invoke join using fname, text{|}, label2
-                                    hold instrs2 as empty List of Map of Text to Text
+                                    vary instrs2 as empty List of Map of Text to Text
                                     choose
                                         when invoke contains using ir_mod_blocks, key2
                                             set instrs2 to invoke get using ir_mod_blocks, key2
@@ -99,14 +99,14 @@ weave llvm_btext_prepare taking fname as Text
     set llvm_txt_sbound to empty Map of Text to Int
     vary pass as 0
     repeat while pass below 5
-        hold labels as empty List of Text
+        vary labels as empty List of Text
         choose
             when invoke contains using ir_mod_order, fname
                 set labels to invoke get using ir_mod_order, fname
         finish choose
         repeat each label in labels
             hold key as invoke join using fname, text{|}, label
-            hold instrs as empty List of Map of Text to Text
+            vary instrs as empty List of Map of Text to Text
             choose
                 when invoke contains using ir_mod_blocks, key
                     set instrs to invoke get using ir_mod_blocks, key
@@ -124,7 +124,7 @@ weave llvm_btext_prepare taking fname as Text
                         hold a as invoke instr_field using rec, text{a}
                         hold b as invoke instr_field using rec, text{b}
                         choose
-                            when invoke contains using llvm_txt_tbound, a and invoke contains using llvm_txt_tbound, b
+                            when (invoke contains using llvm_txt_tbound, a) and (invoke contains using llvm_txt_tbound, b)
                                 hold ba as invoke get using llvm_txt_tbound, a
                                 hold bb as invoke get using llvm_txt_tbound, b
                                 invoke llvm_txt_set_t using dest, (ba plus bb)
@@ -144,40 +144,24 @@ weave llvm_btext_prepare taking fname as Text
                                 finish choose
                         finish choose
                     when op is text{load}
-                        vary lty as invoke instr_field using rec, text{a_type}
+                        hold sl as invoke instr_field using rec, text{slot}
                         choose
-                            when (invoke length using lty) is 0
-                                set lty to invoke instr_field using rec, text{dest_type}
-                        finish choose
-                        choose
-                            when lty is text{Text}
-                                hold sl as invoke instr_field using rec, text{slot}
-                                choose
-                                    when invoke contains using llvm_txt_sbound, sl
-                                        invoke llvm_txt_set_t using dest, (invoke get using llvm_txt_sbound, sl)
-                                finish choose
+                            when invoke contains using llvm_txt_sbound, sl
+                                invoke llvm_txt_set_t using dest, (invoke get using llvm_txt_sbound, sl)
                         finish choose
                     when op is text{store}
-                        hold sty as invoke instr_field using rec, text{a_type}
+                        hold sa as invoke instr_field using rec, text{a}
+                        hold sl2 as invoke instr_field using rec, text{slot}
                         choose
-                            when sty is text{Text}
-                                hold sa as invoke instr_field using rec, text{a}
-                                hold sl2 as invoke instr_field using rec, text{slot}
-                                choose
-                                    when invoke contains using llvm_txt_tbound, sa
-                                        invoke llvm_txt_set_s using sl2, (invoke get using llvm_txt_tbound, sa)
-                                finish choose
+                            when invoke contains using llvm_txt_tbound, sa
+                                invoke llvm_txt_set_s using sl2, (invoke get using llvm_txt_tbound, sa)
                         finish choose
                     when op is text{global.load}
-                        hold dty2 as invoke instr_field using rec, text{dest_type}
+                        hold sl3 as invoke instr_field using rec, text{slot}
+                        hold gb as invoke llvm_btext_global_bound using sl3
                         choose
-                            when dty2 is text{Text}
-                                hold sl3 as invoke instr_field using rec, text{slot}
-                                hold gb as invoke llvm_btext_global_bound using sl3
-                                choose
-                                    when gb at least 0
-                                        invoke llvm_txt_set_t using dest, gb
-                                finish choose
+                            when gb at least 0
+                                invoke llvm_txt_set_t using dest, gb
                         finish choose
                 finish choose
             finish repeat

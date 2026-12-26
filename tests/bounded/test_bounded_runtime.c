@@ -1,6 +1,7 @@
 /* SURU 0.15 bounded runtime unit tests: storage, capacity, alignment,
  * regions, fixed List of Int, allowed failure preservation/recovery. */
 #include "bounded_runtime.h"
+#include "bounded_text.h"
 
 #include <stdio.h>
 #include <string.h>

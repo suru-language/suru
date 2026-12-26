@@ -249,10 +249,12 @@ weave llvm_emit_text_join taking rec as Map of Text to Text
     choose
         when bounded_mode
             hold dest as invoke instr_field using rec, text{dest}
-            hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
-            hold b as invoke llvm_temp_reg using (invoke instr_field using rec, text{b})
-            hold ba as invoke llvm_btext_tbound_of using a
-            hold bb as invoke llvm_btext_tbound_of using b
+            hold atmp as invoke instr_field using rec, text{a}
+            hold btmp as invoke instr_field using rec, text{b}
+            hold a as invoke llvm_temp_reg using atmp
+            hold b as invoke llvm_temp_reg using btmp
+            hold ba as invoke llvm_btext_tbound_of using atmp
+            hold bb as invoke llvm_btext_tbound_of using btmp
             choose
                 when ba below 0 or bb below 0 or ba above (1048576 minus bb)
                     invoke fail_with using 3, text{text-capacity-unknown}

@@ -25,6 +25,10 @@ finish weave
 
 weave bnd_type_is_scalar_list taking ty as Text gives Bool
     choose
+        when (invoke length using ty) is 0
+            give false
+    finish choose
+    choose
         when invoke type_is_list using ty
             hold elem as invoke type_element using ty
             give elem is text{Int} or elem is text{Bool}
@@ -70,7 +74,7 @@ weave bnd_check_entry_globals
                                 set gty to invoke get using ir_mod_global_types, base
                         finish choose
                         choose
-                            when gty is not text{Int} and gty is not text{Bool}
+                            when gty differs from text{Int} and gty differs from text{Bool}
                                 choose
                                     when gty is text{Text}
                                         vary gmut as false
@@ -142,7 +146,7 @@ weave bnd_check_global_op taking rec as Map of Text to Text, op as Text, fname a
                 when gty is text{Text}
                     hold src as invoke instr_field using rec, text{a}
                     vary islit as false
-                    hold labels3 as empty List of Text
+                    vary labels3 as empty List of Text
                     choose
                         when invoke contains using ir_mod_order, fname
                             set labels3 to invoke get using ir_mod_order, fname
@@ -352,10 +356,18 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                             invoke own_noop_action
                                         when invoke bnd_type_is_scalar_list using aty2
                                             invoke own_noop_action
-                                        when (invoke length using aty2) above 0 and (invoke type_is_reference using aty2)
-                                            invoke bnd_fail using text{bounded-unsupported}
                                         otherwise
-                                            invoke own_noop_action
+                                            choose
+                                                when (invoke length using aty2) above 0
+                                                    choose
+                                                        when (invoke type_is_reference using aty2)
+                                                            invoke bnd_fail using text{bounded-unsupported}
+                                                        otherwise
+                                                            invoke own_noop_action
+                                                    finish choose
+                                                otherwise
+                                                    invoke own_noop_action
+                                            finish choose
                                     finish choose
                                 when op is text{store}
                                     hold sa as invoke vfy_field using rec, text{a}
@@ -394,10 +406,13 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                     hold cargs as invoke vfy_split_args using (invoke vfy_field using rec, text{args})
                                     repeat each ca in cargs
                                         choose
-                                            when invoke contains using vfy_def_type, ca
+                                            when (invoke length using ca) above 0
                                                 choose
-                                                    when invoke type_is_reference using (invoke get using vfy_def_type, ca)
-                                                        invoke bnd_fail using text{storage-escape}
+                                                    when invoke contains using vfy_def_type, ca
+                                                        choose
+                                                            when invoke type_is_reference using (invoke get using vfy_def_type, ca)
+                                                                invoke bnd_fail using text{storage-escape}
+                                                        finish choose
                                                 finish choose
                                         finish choose
                                     finish repeat
