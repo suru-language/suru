@@ -71,14 +71,39 @@ Text provenance, capacity, frame accounting and rejection parity.
    `undefined-temp` on `leave repeat`. Fixed to ignore unreachable
    predecessors when checking dominance (matching `compiler/src/ir/ir.c`).
    This also fixed non-bounded `leave repeat` loops.
+6. **Optimizer-inlined Text literals (`-O1`)**: local constant propagation
+   folds `const.text` into the A operand of `IR_BINOP` (`a_temp = -1` with
+   `a_text` in C; `a` = `%t-1` with `imm` in the SURU IR). Both bounded
+   verifiers now accept an inline Text literal as a static operand for Text
+   equality (`is`/`differs from`), and the C backend's `a_operand` emits the
+   bounded static literal descriptor instead of the legacy Text constructor
+   in bounded mode. Previously `show (text{a} is text{b})` failed at `-O1`
+   with `unknown-storage`; the harness now builds/executes all valid Text
+   fixtures at `-O1` on both pipelines.
+7. **Call rejection parity**: the SURU bounded call branch now looks up the
+   callee signature (`ir_mod_ret`, `ir_mod_param_order`/`ir_mod_param_types`)
+   and rejects reference parameters/returns (and reference-typed arguments)
+   with `bounded-unsupported`, matching C. Previously the class depended on
+   function order (`storage-escape` or `unknown-storage` when the caller was
+   verified before the callee). Fixtures `text_call_param_order.suru` and
+   `text_call_ret_order.suru` cover caller-before-callee order.
+8. **Optimized `leave` loop ownership join**: both the C
+   (`compiler/src/ir/ownership.c`) and SURU (`ownership/model.suru`,
+   `ownership/control_flow.suru`) ownership verifiers now allow joining an
+   owned path with an absent path when the target block releases/detaches the
+   slot before any other use, merging to owned (same result as the
+   unoptimized loop-region rule). Previously removing the unreachable
+   back-edge block at `-O1` made such loop exits fail with
+   `ownership-join-mismatch`.
 
 ## Evidence
 
 `scripts/check-bounded-memory.sh` section 14 asserts class parity for
-Text rejections and exact stack-limit boundaries C vs SURU; `bounded_programs`
-CTest covers the full fixture set. `tests/ownership` fixtures are SIR-level
-and cannot express bounded Text (source-only), so Text parity lives in the
-source fixtures and harness rather than those SIR fixtures.
+Text rejections and exact stack-limit boundaries C vs SURU over 11 valid
+fixtures at `-O0` and `-O1`; `bounded_programs` CTest covers the full fixture
+set. `tests/ownership` fixtures are SIR-level and cannot express bounded Text
+(source-only), so Text parity lives in the source fixtures and harness rather
+than those SIR fixtures.
 
 ## Limits
 

@@ -400,15 +400,22 @@ Extra harnesses (also run by CTest):
   suru` (kind tracking static/stack/view/iter, self-referential growth
   `text-capacity-unknown`, exact stack-limit boundaries, verifier OOM,
   rejection class parity); fixed generic SURU dominance for unreachable
-  predecessors (`leave repeat`, matching C); C + SURU-written LLVM backend
+  predecessors (`leave repeat`, matching C); review follow-up fixed
+  optimizer-inlined Text literal equality at `-O1` in both verifiers and the
+  C backend, SURU call callee-signature/class parity (caller-before-callee),
+  optimized leave-loop ownership joins (released-before-use owned/absent
+  merge) in both ownership verifiers, and C backend static-literal teardown
+  leak; C + SURU-written LLVM backend
   lowering (`backend/llvm/text.suru`, `runtime_abi/writer/instructions/misc/
   collections/functions.suru`); `bounded_runtime` 124 checks; bounded Text
-  fixtures (11 valid, `text_index_bad`, 5 rejection + updated
-  `unsupported_text`); `check-bounded-memory.sh` section 14 (parity, wrappers,
-  nm audits, dedup/determinism, stack limits, legacy differential, Text
-  verifier OOM); 0.17 docs/safety/compiler/runtime/ADR/inventory/benchmark
-  (`scripts/bench-bounded-text-0.17.sh`) and roadmap; clean build 0
-  warnings, full CTest 49/49 (1146.24 s); version `0.17.0`;
+  fixtures (11 valid, `text_index_bad`, 8 rejection incl.
+  `unsupported_text` and call-order variants); `check-bounded-memory.sh`
+  section 14 (C/SURU parity at `-O0`/`-O1`, wrappers, nm audits,
+  dedup/determinism, stack limits, legacy differential, Text verifier OOM);
+  0.17 docs/safety/compiler/runtime/ADR/inventory/benchmark
+  (`scripts/bench-bounded-text-0.17.sh`) and roadmap; clean build 0 warnings
+  after fixes, full CTest 49/49 (tests 1-25 and 27-49 in one clean-build run;
+  `bootstrap_0_10` re-run separately, 798.98 s); version `0.17.0`;
   `scripts/test-v0170-baseline.sh`. Annotated `v0.17.0` tag created only after
   explicit approval (baseline result recorded in the final report).
 
