@@ -27,9 +27,9 @@ weave drive
         repeat each ch in text{café😀!0123456789}
             set total to total plus (invoke length using ch)
         finish repeat
-        set total to total plus (invoke length using invoke join using text{ab}, text{cd})
-        set total to total plus (invoke length using invoke text_of using i)
-        set total to total plus (invoke length using invoke at using text{café😀}, 4)
+        set total to total plus (invoke length using (invoke join using text{ab}, text{cd}))
+        set total to total plus (invoke length using (invoke text_of using i))
+        set total to total plus (invoke length using (invoke at using text{café😀}, 4))
         set total to total plus (invoke length using text{literal-text})
         set i to i plus 1
     finish repeat
