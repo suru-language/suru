@@ -69,8 +69,16 @@ provenance/lifetime/escape verification with C/SURU class parity and
 structured diagnostics, unified `--bounded-stack-limit` configuration,
 canonical invalid-element checks and extended allocation audits
 (`spec-0.16.md`, `docs/safety/*-0.16.md`).
+**SURU 0.17.0** adds bounded `Text` to the allocation-free slice: static
+literals with shared read-only descriptors, local immutable/mutable bindings,
+immutable literal globals, Unicode scalar `length` and `at` views, `repeat
+each` iteration, bounded `show`, equality, capacity-inferred stack `join` /
+Int/Bool `text_of`, provenance/lifetime/escape verification with C/SURU parity
+(including self-referential capacity rejection), and C + SURU-written LLVM
+backend lowering with no legacy Text/heap calls (`spec-0.17.md`,
+`docs/safety/*-0.17.md`, `docs/compiler/*-0.17.md`, `docs/runtime/*-0.17.md`).
 
-## Status (0.16.0; last release 0.16.0)
+## Status (0.17.0; last release 0.17.0)
 
 | Area | Status |
 |------|--------|
