@@ -305,6 +305,19 @@ text_ok() {
         echo "FAIL: legacy build $n"; cat "$TMP/$n.lbuild"; exit 1; }
     "$TMP/$n.l" > "$TMP/$n.lo" 2> "$TMP/$n.le" || { echo "FAIL: legacy run $n"; cat "$TMP/$n.le"; exit 1; }
     cmp "$TMP/$n.lo" "$TMP/$n.want"
+    # -O1 must keep accepting and behaving identically on both pipelines.
+    SURU_BOUNDED_WRAP_ALLOC=1 "$SURU_BIN" build "$f" --bounded -O1 -o "$TMP/$n.c1" \
+        > "$TMP/$n.c1build" 2>&1 || { echo "FAIL: C -O1 build $n"; cat "$TMP/$n.c1build"; exit 1; }
+    "$TMP/$n.c1" > "$TMP/$n.c1o" 2> "$TMP/$n.c1e" || { echo "FAIL: C -O1 run $n"; cat "$TMP/$n.c1e"; exit 1; }
+    cmp "$TMP/$n.c1o" "$TMP/$n.want"
+    "$DRIVER" "$f" --emit=llvm --bounded -O1 > "$TMP/$n.o1.ll" 2> "$TMP/$n.o1.se"
+    /usr/lib/llvm-21/bin/opt -passes=verify -disable-output "$TMP/$n.o1.ll"
+    /usr/lib/llvm-21/bin/llc -relocation-model=pic -filetype=obj "$TMP/$n.o1.ll" -o "$TMP/$n.o1.o"
+    cc "$TMP/$n.o1.o" "$ROOT/build/runtime/libsuru-bounded-runtime.a" -o "$TMP/$n.o1.s" \
+        -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free \
+        -Wl,-u,__wrap_malloc -Wl,-u,__wrap_calloc -Wl,-u,__wrap_realloc -Wl,-u,__wrap_free
+    "$TMP/$n.o1.s" > "$TMP/$n.o1.so" 2> "$TMP/$n.o1.serr" || { echo "FAIL: SURU -O1 run $n"; cat "$TMP/$n.o1.serr"; exit 1; }
+    cmp "$TMP/$n.o1.so" "$TMP/$n.want"
 }
 for n in text_literal text_length text_index text_iterate text_iterate_control \
          text_join text_of text_equal text_rebind text_global text_join_chain; do
@@ -340,6 +353,8 @@ grep -q "text index out of range" "$TMP/tib_s.err"
 # Compile-time Text rejection parity (C detailed class vs SURU structured).
 check_reject_parity "$PROGS/unsupported_text.suru" "bounded-unsupported"
 check_reject_parity "$PROGS/text_param.suru" "bounded-unsupported"
+check_reject_parity "$PROGS/text_call_param_order.suru" "bounded-unsupported"
+check_reject_parity "$PROGS/text_call_ret_order.suru" "bounded-unsupported"
 check_reject_parity "$PROGS/text_return.suru" "storage-escape"
 check_reject_parity "$PROGS/text_view_escape.suru" "storage-escape"
 check_reject_parity "$PROGS/text_iter_escape.suru" "storage-escape"
