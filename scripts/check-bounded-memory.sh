@@ -342,6 +342,7 @@ check_reject_parity "$PROGS/unsupported_text.suru" "bounded-unsupported"
 check_reject_parity "$PROGS/text_param.suru" "bounded-unsupported"
 check_reject_parity "$PROGS/text_return.suru" "storage-escape"
 check_reject_parity "$PROGS/text_view_escape.suru" "storage-escape"
+check_reject_parity "$PROGS/text_iter_escape.suru" "storage-escape"
 check_reject_parity "$PROGS/text_join_growth.suru" "text-capacity-unknown"
 
 # Bounded Text stack-limit boundaries agree C/SURU (exact limit accepted,
