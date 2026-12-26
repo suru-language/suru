@@ -1,0 +1,7 @@
+weave drive
+    show invoke f using text{abc}
+finish weave
+weave f taking t as Text gives Int
+    give invoke length using t
+finish weave
+invoke drive
