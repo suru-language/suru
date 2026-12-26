@@ -204,11 +204,104 @@ static int test_list_bool(void) {
     return failures;
 }
 
+static int test_bounded_text(void) {
+    const unsigned char cake[] = {'c','a','f',0xC3,0xA9,'!',0xF0,0x9F,0x98,0x80};
+    SuruBoundedText t = {cake, (long long)sizeof(cake), 6, 0, 1};
+    long long out = 0;
+    SuruBoundedText v;
+    CHECK(suru_bounded_text_try_validate(&t) == SURU_BND_OK, "text validate");
+    CHECK(suru_bounded_text_try_len(&t, &out) == SURU_BND_OK && out == 6,
+          "text scalar length");
+    CHECK(suru_bounded_text_try_byte_len(&t, &out) == SURU_BND_OK &&
+          out == 10, "text byte length");
+    CHECK(suru_bounded_text_try_at(&t, 3, &v) == SURU_BND_OK &&
+          v.byte_len == 2 && v.scalar_len == 1 && v.kind == 3 &&
+          memcmp(v.bytes, "\xc3\xa9", 2) == 0, "text at two-byte scalar");
+    CHECK(suru_bounded_text_try_at(&t, 5, &v) == SURU_BND_OK &&
+          v.byte_len == 4 && memcmp(v.bytes, "\xf0\x9f\x98\x80", 4) == 0,
+          "text at four-byte scalar");
+    CHECK(suru_bounded_text_try_at(&t, 0, &v) == SURU_BND_OK &&
+          v.byte_len == 1 && v.bytes[0] == 'c', "text at first scalar");
+    CHECK(suru_bounded_text_try_at(&t, 6, &v) == SURU_BND_ERR_TEXT_INDEX,
+          "text at index == scalar len");
+    CHECK(suru_bounded_text_try_at(&t, -1, &v) == SURU_BND_ERR_TEXT_INDEX,
+          "text at negative index");
+    /* Iteration walk over scalar boundaries. */
+    long long off = 0;
+    int chars = 0;
+    long long end = 0;
+    while (suru_bounded_text_try_advance(&t, off, &end) == SURU_BND_OK) {
+        CHECK(suru_bounded_text_try_char_at_byte(&t, off, &v) == SURU_BND_OK,
+              "text char_at_byte iteration");
+        CHECK(v.scalar_len == 1 && v.byte_len > 0, "text iteration view size");
+        chars++;
+        off = end;
+        if (off >= t.byte_len) break;
+    }
+    CHECK(chars == 6 && off == t.byte_len, "text iteration scalar count");
+    CHECK(suru_bounded_text_try_advance(&t, 4, &end) == SURU_BND_ERR_INVALID_UTF8,
+          "text invalid boundary offset");
+    const unsigned char bad[] = {'a', 0xFF};
+    SuruBoundedText badt = {bad, 2, 2, 0, 1};
+    CHECK(suru_bounded_text_try_at(&badt, 1, &v) == SURU_BND_ERR_INVALID_UTF8,
+          "text at invalid UTF-8");
+    CHECK(suru_bounded_text_try_at(&badt, 0, &v) == SURU_BND_OK &&
+          v.byte_len == 1, "text at before invalid trailing");
+    SuruBoundedText empty = {cake, 0, 0, 0, 1};
+    CHECK(suru_bounded_text_try_len(&empty, &out) == SURU_BND_OK && out == 0,
+          "empty text length");
+    CHECK(suru_bounded_text_try_at(&empty, 0, &v) == SURU_BND_ERR_TEXT_INDEX,
+          "empty text at out of range");
+    SuruBoundedText inval = {NULL, 2, 2, 0, 1};
+    CHECK(suru_bounded_text_try_validate(&inval) == SURU_BND_ERR_INVALID_TEXT,
+          "invalid text descriptor null bytes");
+    /* Equality raw bytes. */
+    SuruBoundedText t2 = {cake, (long long)sizeof(cake), 6, 0, 1};
+    const unsigned char diffb[] = {'c','a','f','e'};
+    SuruBoundedText td = {diffb, 4, 4, 0, 1};
+    CHECK(suru_bounded_text_try_equal(&t, &t2, &out) == SURU_BND_OK && out == 1,
+          "text equality equal bytes");
+    CHECK(suru_bounded_text_try_equal(&t, &td, &out) == SURU_BND_OK && out == 0,
+          "text equality different bytes");
+    /* Join with inferred/exact capacity and failure preservation. */
+    unsigned char jbuf[32];
+    SuruBoundedText jr = {{0}, 0, 0, 0, 0};
+    CHECK(suru_bounded_text_try_join(&t, &td, jbuf, 14, &jr) == SURU_BND_OK &&
+          jr.byte_len == 14 && jr.scalar_len == 10 && jr.kind == 2 &&
+          memcmp(jbuf, cake, sizeof(cake)) == 0 &&
+          memcmp(jbuf + sizeof(cake), diffb, 4) == 0, "text join");
+    unsigned char small[4] = {'x','y','z','w'};
+    SuruBoundedText jr2 = {{0}, 0, 0, 0, 0};
+    CHECK(suru_bounded_text_try_join(&t, &td, small, 4, &jr2) ==
+          SURU_BND_ERR_TEXT_BUFFER_EXHAUSTED && jr2.byte_len == 0 &&
+          memcmp(small, "xyzw", 4) == 0, "text join capacity failure preserved");
+    /* Int/Bool conversions. */
+    unsigned char nbuf[20], bbuf[5];
+    SuruBoundedText nr = {{0}, 0, 0, 0, 0};
+    CHECK(suru_bounded_text_try_of_int(9223372036854775807LL, nbuf, 20, &nr) ==
+          SURU_BND_OK && nr.byte_len == 19 &&
+          memcmp(nbuf, "9223372036854775807", 19) == 0, "text_of_int max");
+    CHECK(suru_bounded_text_try_of_int((-9223372036854775807LL - 1), nbuf, 20, &nr) ==
+          SURU_BND_OK && nr.byte_len == 20 &&
+          memcmp(nbuf, "-9223372036854775808", 20) == 0, "text_of_int min");
+    CHECK(suru_bounded_text_try_of_int(7, nbuf, 1, &nr) ==
+          SURU_BND_ERR_TEXT_BUFFER_EXHAUSTED, "text_of_int capacity failure");
+    SuruBoundedText br = {{0}, 0, 0, 0, 0};
+    CHECK(suru_bounded_text_try_of_bool(1, bbuf, 5, &br) == SURU_BND_OK &&
+          br.byte_len == 4 && memcmp(bbuf, "true", 4) == 0, "text_of_bool true");
+    CHECK(suru_bounded_text_try_of_bool(0, bbuf, 5, &br) == SURU_BND_OK &&
+          br.byte_len == 5 && memcmp(bbuf, "false", 5) == 0, "text_of_bool false");
+    CHECK(suru_bounded_text_try_of_bool(0, bbuf, 4, &br) ==
+          SURU_BND_ERR_TEXT_BUFFER_EXHAUSTED, "text_of_bool capacity failure");
+    return failures;
+}
+
 int main(void) {
     test_capacity_arithmetic();
     test_regions();
     test_list_fixed();
     test_list_bool();
+    test_bounded_text();
     printf("bounded runtime: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
