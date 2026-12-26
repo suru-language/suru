@@ -2,12 +2,50 @@ note{ SURU 0.15 bounded storage provenance helpers (compiler-internal). }
 
 vary bnd_btemps as empty Map of Text to Bool
 vary bnd_bslots as empty Map of Text to Bool
+vary bnd_tkind as empty Map of Text to Text
+vary bnd_skind as empty Map of Text to Text
 vary bnd_frame as 0
 
 weave bnd_reset
     set bnd_btemps to empty Map of Text to Bool
     set bnd_bslots to empty Map of Text to Bool
+    set bnd_tkind to empty Map of Text to Text
+    set bnd_skind to empty Map of Text to Text
     set bnd_frame to 0
+finish weave
+
+weave bnd_text_temp_kind taking t as Text gives Text
+    choose
+        when invoke contains using bnd_tkind, t
+            give invoke get using bnd_tkind, t
+    finish choose
+    give text{}
+finish weave
+
+weave bnd_text_slot_kind taking s as Text gives Text
+    choose
+        when invoke contains using bnd_skind, s
+            give invoke get using bnd_skind, s
+    finish choose
+    give text{}
+finish weave
+
+weave bnd_text_temp_set taking t as Text, k as Text
+    choose
+        when invoke contains using bnd_tkind, t
+            invoke replace using bnd_tkind, t, k
+        otherwise
+            invoke insert using bnd_tkind, t, k
+    finish choose
+finish weave
+
+weave bnd_text_slot_set taking s as Text, k as Text
+    choose
+        when invoke contains using bnd_skind, s
+            invoke replace using bnd_skind, s, k
+        otherwise
+            invoke insert using bnd_skind, s, k
+    finish choose
 finish weave
 
 weave bnd_fail taking cls as Text
