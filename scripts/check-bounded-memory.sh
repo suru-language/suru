@@ -126,6 +126,21 @@ while [ "$n" -le 10 ]; do
     n=$((n + 1))
 done
 
+# 8b. Same allocation-failure hardening over a bounded Text verifier path.
+n=0
+while [ "$n" -le 12 ]; do
+    set +e
+    SURU_VERIFY_FAIL_ALLOC_AFTER="$n" "$SURU_BIN" build "$PROGS/text_join_chain.suru" \
+        --bounded -o "$TMP/toom_$n" > "$TMP/toom.out" 2>&1
+    toom_rc=$?
+    set -e
+    if [ "$toom_rc" -eq 0 ] || [ "$toom_rc" -ge 128 ]; then
+        echo "FAIL: C Text verifier allocation failure $n rc=$toom_rc"; cat "$TMP/toom.out"; exit 1
+    fi
+    grep -q "verification-oom" "$TMP/toom.out"
+    n=$((n + 1))
+done
+
 # 9. SURU verifier allocation failure: structured verification-oom failure,
 # non-zero and no output accepted.
 set +e
@@ -135,6 +150,15 @@ soom_rc=$?
 set -e
 [ "$soom_rc" -ne 0 ] && [ "$soom_rc" -lt 128 ] && [ ! -s "$TMP/soom.ll" ]
 grep -q "verification-oom" "$TMP/soom.err"
+
+# 9b. SURU verifier allocation failure on a bounded Text program.
+set +e
+SURU_VERIFIER_MODE=1 SURU_TEST_ALLOC_FAIL_AFTER=0 "$DRIVER" "$PROGS/text_join_chain.suru" \
+    --emit=llvm --bounded > "$TMP/soomt.ll" 2> "$TMP/soomt.err"
+soomt_rc=$?
+set -e
+[ "$soomt_rc" -ne 0 ] && [ "$soomt_rc" -lt 128 ] && [ ! -s "$TMP/soomt.ll" ]
+grep -q "verification-oom" "$TMP/soomt.err"
 
 # 10. 0.16 Bool lists: C and SURU backend success, capacity failure, allocation
 # wrappers and legacy-symbol audits.
