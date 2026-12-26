@@ -175,6 +175,23 @@ component on shared fixtures.
   Bounded Text/Map/Set/nested/regions source, full region side fixtures and
   SIR 2 remain deferred.
 
+## 0.17 bounded Text
+
+- Bounded Text in the strict slice: internal 40-byte descriptor
+  (`{bytes, byte_len, scalar_len, capacity, kind}`; static literal/stack/view),
+  static literal bytes/descriptors with dedup, local bindings/rebinding,
+  immutable literal globals, scalar `length`/`at` views, `repeat each`
+  iteration with skip/leave, bounded `show`, equality, capacity-inferred
+  stack `join` and Int/Bool `text_of`, allocation-free runtime helpers and
+  bounded error codes, Text provenance/lifetime/escape verification with
+  C/SURU parity (kind tracking, self-referential capacity rejection, exact
+  stack-limit boundaries, verifier OOM), C and SURU-written LLVM backend
+  lowering, allocation audits and legacy-vs-bounded differential. Fixed a
+  pre-existing SURU verifier dominance bug for unreachable predecessors
+  (`leave repeat`). Text parameters/returns, Text collections, `read_text`,
+  dynamic capacity growth, source regions, `char_code` on bounded Text and
+  SIR 2 remain rejected/deferred; legacy 84-symbol runtime remains default.
+
 ## Next step
 
 Stages 1-10 are complete at prototype/implementation level: the compiler source
