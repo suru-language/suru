@@ -284,7 +284,7 @@ static int test_bounded_text(void) {
     CHECK(suru_bounded_text_try_of_int((-9223372036854775807LL - 1), nbuf, 20, &nr) ==
           SURU_BND_OK && nr.byte_len == 20 &&
           memcmp(nbuf, "-9223372036854775808", 20) == 0, "text_of_int min");
-    CHECK(suru_bounded_text_try_of_int(7, nbuf, 1, &nr) ==
+    CHECK(suru_bounded_text_try_of_int(12, nbuf, 1, &nr) ==
           SURU_BND_ERR_TEXT_BUFFER_EXHAUSTED, "text_of_int capacity failure");
     SuruBoundedText br = {0, 0, 0, 0, 0};
     CHECK(suru_bounded_text_try_of_bool(1, bbuf, 5, &br) == SURU_BND_OK &&
