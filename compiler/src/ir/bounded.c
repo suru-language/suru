@@ -64,7 +64,7 @@ static int bnd_is_bounded_slot_name(const IrFunction *fn, const char *name,
     if (!dollar) return 0;
     char *end = NULL;
     long idx = strtol(dollar + 1, &end, 10);
-    if (!end || *end != '\0' || idx < 1000) return 0;
+    if (!end || *end != '\0' || idx < 0) return 0;
     return 1;
 }
 
