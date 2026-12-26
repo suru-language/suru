@@ -182,9 +182,10 @@ static const IrInstr *bnd_find_temp_def(const IrFunction *fn, int temp) {
 }
 
 static long long bnd_text_slot_bound(const IrModule *m, const IrFunction *fn,
-                                     const char *slot, int depth);
+                                     const char *slot, int depth,
+                                     const char *guard);
 static long long bnd_text_temp_bound(const IrModule *m, const IrFunction *fn,
-                                     int temp, int depth) {
+                                     int temp, int depth, const char *guard) {
     if (temp < 0 || depth > 32) return -1;
     const IrInstr *def = bnd_find_temp_def(fn, temp);
     if (!def) return -1;
@@ -195,19 +196,22 @@ static long long bnd_text_temp_bound(const IrModule *m, const IrFunction *fn,
         case IR_TEXT_CHAR_AT_BYTE:
             return 4;
         case IR_TEXT_JOIN: {
-            long long x = bnd_text_temp_bound(m, fn, def->a_temp, depth + 1);
-            long long y = bnd_text_temp_bound(m, fn, def->b_temp, depth + 1);
+            long long x = bnd_text_temp_bound(m, fn, def->a_temp, depth + 1,
+                                              guard);
+            long long y = bnd_text_temp_bound(m, fn, def->b_temp, depth + 1,
+                                              guard);
             if (x < 0 || y < 0 || x > 1048576 - y) return -1;
             return x + y;
         }
         case IR_TEXT_OF:
             if (suru_type_kind(def->a_type) == SURU_TYPE_TEXT)
-                return bnd_text_temp_bound(m, fn, def->a_temp, depth + 1);
+                return bnd_text_temp_bound(m, fn, def->a_temp, depth + 1,
+                                           guard);
             if (def->a_type == TYPE_BOOL) return 5;
             if (def->a_type == TYPE_INT) return 20;
             return -1;
         case IR_LOAD:
-            return bnd_text_slot_bound(m, fn, def->target, depth + 1);
+            return bnd_text_slot_bound(m, fn, def->target, depth + 1, guard);
         case IR_GLOBAL_LOAD: {
             for (int fi = 0; fi < m->n_functions; fi++) {
                 const IrFunction *f2 = &m->functions[fi];
@@ -241,8 +245,14 @@ static long long bnd_text_temp_bound(const IrModule *m, const IrFunction *fn,
 }
 
 static long long bnd_text_slot_bound(const IrModule *m, const IrFunction *fn,
-                                     const char *slot, int depth) {
+                                     const char *slot, int depth,
+                                     const char *guard) {
     if (!slot || depth > 32) return -1;
+    /* Re-entering the slot whose bound is being derived is a capacity cycle
+     * (e.g. `set t to join(t, ...)`): the static bound cannot be established,
+     * so the slot bound fails closed instead of recursing forever. */
+    if (guard && strcmp(slot, guard) == 0) return -1;
+    const char *g = guard ? guard : slot;
     long long best = -1;
     for (int bi = 0; bi < fn->n_blocks; bi++) {
         const IrBlock *blk = &fn->blocks[bi];
@@ -252,7 +262,8 @@ static long long bnd_text_slot_bound(const IrModule *m, const IrFunction *fn,
                 in->target && strcmp(in->target, slot) == 0 &&
                 (in->a_type == TYPE_TEXT ||
                  suru_type_kind(in->a_type) == SURU_TYPE_TEXT)) {
-                long long b = bnd_text_temp_bound(m, fn, in->a_temp, depth + 1);
+                long long b = bnd_text_temp_bound(m, fn, in->a_temp,
+                                                  depth + 1, g);
                 if (b < 0) return -1;
                 if (b > best) best = b;
             }
@@ -728,8 +739,8 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 continue;
             }
             if (in->op == IR_TEXT_JOIN) {
-                long long ba = bnd_text_temp_bound(m, fn, in->a_temp, 0);
-                long long bb = bnd_text_temp_bound(m, fn, in->b_temp, 0);
+                long long ba = bnd_text_temp_bound(m, fn, in->a_temp, 0, NULL);
+                long long bb = bnd_text_temp_bound(m, fn, in->b_temp, 0, NULL);
                 if (ba < 0 || bb < 0 || ba > 1048576 - bb) {
                     ok = bnd_fail(ctx, ba < 0 || bb < 0 ? "text-capacity-unknown"
                                                         : "text-capacity-overflow",
