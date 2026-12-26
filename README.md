@@ -147,6 +147,8 @@ backend lowering with no legacy Text/heap calls (`spec-0.17.md`,
 | 0.14.0 release | Released (`v0.14.0`; baseline script 47/47 green) |
 | 0.15.0 release | Released (`v0.15.0`; baseline script 49/49 green) |
 | 0.16.0 release | Released (`v0.16.0`; baseline script 49/49 green) |
+| 0.17.0 release | Released (`v0.17.0`; baseline script result recorded in the final report) |
+| Bounded Text slice | Prototype/implemented slice: static literal descriptors, local bindings/rebinding, immutable literal globals, scalar `length`/`at`, `repeat each`, `show`, equality, capacity-inferred stack `join`/`text_of`, Text provenance/lifetime/escape verification C/SURU parity, allocation-free runtime/audits; Text params/returns, Text collections, `read_text`, dynamic growth, SIR 2 still rejected/deferred; legacy 84-symbol runtime remains default |
 | Expanded bounded slice | Prototype/implemented slice: bounded List of Bool, bounded Int/Bool static globals, unified stack-limit flag, C/SURU parity classes/OOM diagnostics, allocation audits; Text/Map/Set/nested/regions source still deferred; legacy 84-symbol runtime remains default |
 | Bounded memory foundation | Prototype/implemented slice: fixed-capacity List of Int on stack via `--bounded` C/driver LLVM backends, caller-region C prototype, malloc-free runtime archive, allocation probe, verifier provenance/escape + OOM hardening; Text/Map/Set/nested/global static slice deferred; legacy 84-symbol runtime remains default |
 

@@ -2,6 +2,67 @@
 
 All notable changes to SURU will be documented in this file.
 
+## [0.17.0] - 2026-12-26
+
+### Added
+
+- Bounded `Text` in the strict `--bounded` slice, using a compiler-internal
+  40-byte descriptor `{bytes, byte_len, scalar_len, capacity, kind}`
+  (1=static literal, 2=stack-owned, 3=view; align 8) with no SIR 1 change
+  and no public 84-symbol runtime ABI change:
+  - static read-only literal bytes and descriptors emitted once per distinct
+    literal (deterministic dedup), strict compile-time UTF-8 validation
+    (`invalid-utf8-literal` in the C verifier; SURU lexer rejects non-UTF-8
+    source);
+  - local immutable/mutable Text bindings and literal/join rebinding;
+    immutable module-level `hold` Text globals initialized from literals;
+    mutable Text globals rejected;
+  - Unicode scalar `length` (distinct from byte length), scalar `at` views,
+    `repeat each` iteration (including `skip`/`leave`), bounded `show` (exact
+    bytes + newline), byte-length equality, two-operand `join`, and Int/Bool
+    `text_of` into compiler-capacity-inferred stack buffers (view max 4,
+    Int 20, Bool 5, checked overflow);
+  - allocation-free runtime `runtime/bounded/bounded_text.{c,h}` with
+    `try_*`/strict APIs and new bounded errors 14..18
+    (`SURU_BND_ERR_TEXT_INDEX`, `TEXT_BUFFER_EXHAUSTED`, `INVALID_UTF8`,
+    `INVALID_TEXT`, `TEXT_CAPACITY_OVERFLOW`), and allocation-free
+    `suru_bounded_show_text` in the bounded platform boundary.
+- Bounded Text provenance/lifetime/escape verification in the C verifier
+  (`compiler/src/ir/bounded.c`) and SURU verifier
+  (`compiler/selfhost/ownership/{storage,lifetimes,escapes}.suru`): Text
+  kinds static/stack/view/iter, unknown fails closed (`unknown-storage`),
+  iteration-view retention rejected (`storage-escape`), Text param/return/
+  collection escapes rejected, self-referential `join` growth rejected
+  (`text-capacity-unknown`), stack-frame accounting against the shared
+  `--bounded-stack-limit` with exact C/SURU boundary parity, Text verifier
+  OOM fail-closed.
+- C reference and SURU-written LLVM backends lower the bounded Text subset
+  (new `compiler/selfhost/backend/llvm/text.suru` capacity prepass; runtime
+  declarations/descriptor constants/instruction, show/equality and Text
+  collection lowering); strict binaries link only the bounded runtime archive
+  with no legacy Text/runtime symbols.
+- Fixed a pre-existing SURU verifier dominance bug (unreachable predecessors
+  wrongly invalidated dominance), which rejected `leave repeat` loops; now
+  matches the C verifier for both bounded and legacy programs.
+
+### Tests
+
+- `bounded_runtime` expanded with 124 bounded Text unit checks (descriptor
+  validation, multibyte UTF-8, scalar/byte length, `at`, iteration walk,
+  invalid UTF-8/boundaries, equality, `join` capacity/exhaustion, `text_of`
+  Int/Bool extremes and capacity failure).
+- `tests/bounded/programs/` bounded Text fixtures (literals, length, index,
+  iteration, iteration control, join, text_of, equality, rebinding, global,
+  join chain, indexing failure, unsupported List of Text, Text param/return/
+  view/iteration escape, self-referential join growth); `unsupported_text`
+  updated from a now-valid literal to a rejected List of Text.
+- `scripts/check-bounded-memory.sh` section 14: C/SURU output parity over 11
+  valid Text fixtures, allocation wrappers and `nm` legacy-symbol audits,
+  static literal dedup/deterministic emit, runtime failure parity,
+  compile-time rejection class parity, exact stack-limit boundaries,
+  legacy-vs-bounded output differential, plus bounded Text verifier OOM
+  injection coverage.
+
 ## [0.16.0] - 2026-12-25
 
 ### Added
