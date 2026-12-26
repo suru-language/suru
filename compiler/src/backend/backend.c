@@ -240,6 +240,14 @@ static LLVMValueRef backend_btext_literal(Backend *be, const char *imm) {
     return dg;
 }
 
+static void backend_free_btext_lits(Backend *be) {
+    for (int i = 0; i < be->n_btext_lits; i++)
+        free(be->btext_lits[i].imm);
+    free(be->btext_lits);
+    be->btext_lits = NULL;
+    be->n_btext_lits = 0;
+}
+
 static long long text_slot_bound(FnGen *g, const char *slot, int depth);
 static long long text_temp_bound(FnGen *g, int temp, int depth) {
     if (temp < 0 || depth > 32) return -1;
@@ -2234,6 +2242,7 @@ int backend_emit_object(const IrModule *m, const char *object_path,
     free(is_main);
 
     if (rc != 0) {
+        backend_free_btext_lits(&be);
         LLVMDisposeBuilder(be.builder);
         LLVMDisposeModule(be.module);
         LLVMContextDispose(be.ctx);
@@ -2246,6 +2255,7 @@ int backend_emit_object(const IrModule *m, const char *object_path,
     if (LLVMVerifyModule(be.module, LLVMAbortProcessAction, &verr) != 0) {
         fail(&be, verr ? verr : "LLVM verification failed");
         if (verr) LLVMDisposeMessage(verr);
+        backend_free_btext_lits(&be);
         LLVMDisposeBuilder(be.builder);
         LLVMDisposeModule(be.module);
         LLVMContextDispose(be.ctx);
@@ -2255,6 +2265,7 @@ int backend_emit_object(const IrModule *m, const char *object_path,
     LLVMTargetRef target = LLVMGetFirstTarget();
     if (!target) {
         fail(&be, "no LLVM target available");
+        backend_free_btext_lits(&be);
         LLVMDisposeBuilder(be.builder);
         LLVMDisposeModule(be.module);
         LLVMContextDispose(be.ctx);
@@ -2267,6 +2278,7 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         LLVMRelocPIC, LLVMCodeModelDefault);
     if (!tm) {
         fail(&be, "failed to create target machine");
+        backend_free_btext_lits(&be);
         LLVMDisposeBuilder(be.builder);
         LLVMDisposeModule(be.module);
         LLVMContextDispose(be.ctx);
@@ -2277,6 +2289,7 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         fail(&be, err_msg ? err_msg : "object emission failed");
         if (err_msg) LLVMDisposeMessage(err_msg);
         LLVMDisposeTargetMachine(tm);
+        backend_free_btext_lits(&be);
         LLVMDisposeBuilder(be.builder);
         LLVMDisposeModule(be.module);
         LLVMContextDispose(be.ctx);
@@ -2284,6 +2297,7 @@ int backend_emit_object(const IrModule *m, const char *object_path,
     }
 
     LLVMDisposeTargetMachine(tm);
+    backend_free_btext_lits(&be);
     LLVMDisposeBuilder(be.builder);
     LLVMDisposeModule(be.module);
     LLVMContextDispose(be.ctx);
