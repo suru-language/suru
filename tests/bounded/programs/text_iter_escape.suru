@@ -1,0 +1,8 @@
+weave drive
+    vary t as text{a}
+    repeat each ch in text{abc}
+        set t to ch
+    finish repeat
+    show t
+finish weave
+invoke drive
