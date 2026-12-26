@@ -200,7 +200,12 @@ turns SIR into LLVM IR, and a compiler built through that backend reproduces
 its own `.ll` and reference SIR. 0.13 extends the SURU-written runtime subset
 (Text `at`, Int/Bool sorted set views), documents exact structural equality and
 deferred runtime operations, and reduces Text allocation overhead. 0.14 adds
-the formal memory-safety model and ownership-verification foundations.
+the formal memory-safety model and ownership-verification foundations. 0.15-
+0.17 build the opt-in allocation-free bounded slice (fixed-capacity List of
+Int/Bool on stack, static Int/Bool globals, bounded Text descriptors/views/
+stack `join`/`text_of`) with C/SURU verifier parity and no legacy runtime in
+strict binaries; bounded Map/Set/nested/Text collections, Text parameters/
+returns, source regions and SIR 2 remain future work.
 Remaining dependencies are the C bootstrap compiler (trust anchor), the C
 reference backend, LLVM 21 tools, the host linker, and the C runtime
 core/platform (including deferred/non-migrated runtime functions). A fully
