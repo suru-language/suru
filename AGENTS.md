@@ -427,4 +427,5 @@ Extra harnesses (also run by CTest):
   `docs/language/features-0.13.md`; for 0.14.0, use
   `docs/language/features-0.14.md`; for 0.15.0, use
   `docs/language/features-0.15.md`; for 0.16.0, use
-  `docs/language/features-0.16.md`.
+  `docs/language/features-0.16.md`; for 0.17.0, use
+  `docs/language/features-0.17.md`.
