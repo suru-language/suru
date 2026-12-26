@@ -577,7 +577,7 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                             finish choose
                                             hold bin_a as invoke vfy_field using rec, text{a}
                                             hold bin_b as invoke vfy_field using rec, text{b}
-                                            hold bkind_a as invoke bnd_text_temp_kind using bin_a
+                                            vary bkind_a as invoke bnd_text_temp_kind using bin_a
                                             choose
                                                 when bin_a is text{%t-1}
                                                     set bkind_a to text{static}
