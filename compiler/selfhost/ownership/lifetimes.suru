@@ -25,3 +25,197 @@ weave bnd_account_make taking count as Int
             finish choose
     finish choose
 finish weave
+
+note{ 0.17 bounded Text capacity/frame inference. Mirrors compiler/src/ir/ }
+note{ bounded.c bnd_text_temp_bound/slot_bound and bnd_frame_add. }
+
+weave bnd_utf8_bytes taking s as Text gives Int
+    vary n as 0
+    repeat each c in s
+        hold cp as invoke char_code using c
+        choose
+            when cp below 128
+                set n to n plus 1
+        finish choose
+        choose
+            when cp at least 128 and cp below 2048
+                set n to n plus 2
+        finish choose
+        choose
+            when cp at least 2048 and cp below 65536
+                set n to n plus 3
+        finish choose
+        choose
+            when cp at least 65536
+                set n to n plus 4
+        finish choose
+    finish repeat
+    give n
+finish weave
+
+weave bnd_find_temp_def taking fname as Text, order as List of Text, temp as Text gives Map of Text to Text
+    choose
+        when (invoke length using temp) is 0
+            give empty Map of Text to Text
+    finish choose
+    repeat each label in order
+        hold instrs as invoke blocks_of using fname, label
+        repeat each rec in instrs
+            hold d as invoke vfy_field using rec, text{dest}
+            choose
+                when d is temp
+                    give rec
+            finish choose
+        finish repeat
+    finish repeat
+    give empty Map of Text to Text
+finish weave
+
+weave bnd_text_global_bound taking slot as Text gives Int
+    repeat each fname in ir_mod_fns
+        vary order as empty List of Text
+        choose
+            when invoke contains using ir_mod_order, fname
+                set order to invoke get using ir_mod_order, fname
+        finish choose
+        repeat each label in order
+            hold instrs as invoke blocks_of using fname, label
+            repeat each rec in instrs
+                hold op as invoke vfy_op using rec
+                hold rslot as invoke vfy_field using rec, text{slot}
+                choose
+                    when op is text{global.init} and rslot is slot
+                        hold src as invoke vfy_field using rec, text{a}
+                        repeat each label2 in order
+                            hold instrs2 as invoke blocks_of using fname, label2
+                            repeat each rec2 in instrs2
+                                hold op2 as invoke vfy_op using rec2
+                                hold d2 as invoke vfy_field using rec2, text{dest}
+                                choose
+                                    when op2 is text{const.text} and d2 is src
+                                        give invoke bnd_utf8_bytes using (invoke vfy_field using rec2, text{imm})
+                                finish choose
+                            finish repeat
+                        finish repeat
+                        give 0 minus 1
+                finish choose
+            finish repeat
+        finish repeat
+    finish repeat
+    give 0 minus 1
+finish weave
+
+weave bnd_text_temp_bound taking fname as Text, order as List of Text, temp as Text, depth as Int, guard as Text gives Int
+    choose
+        when depth above 32
+            give 0 minus 1
+    finish choose
+    hold def as invoke bnd_find_temp_def using fname, order, temp
+    choose
+        when (invoke length using def) is 0
+            give 0 minus 1
+    finish choose
+    hold op as invoke vfy_op using def
+    choose
+        when op is text{const.text}
+            give invoke bnd_utf8_bytes using (invoke vfy_field using def, text{imm})
+    finish choose
+    choose
+        when op is text{text.at} or op is text{text.char_at_byte}
+            give 4
+    finish choose
+    choose
+        when op is text{text.join}
+            hold ta as invoke vfy_field using def, text{a}
+            hold tb as invoke vfy_field using def, text{b}
+            hold x as invoke bnd_text_temp_bound using fname, order, ta, depth plus 1, guard
+            hold y as invoke bnd_text_temp_bound using fname, order, tb, depth plus 1, guard
+            choose
+                when x below 0 or y below 0 or x above (1048576 minus y)
+                    give 0 minus 1
+            finish choose
+            give x plus y
+    finish choose
+    choose
+        when op is text{text.of}
+            hold aty as invoke vfy_field using def, text{a_type}
+            choose
+                when aty is text{Text}
+                    give invoke bnd_text_temp_bound using fname, order, (invoke vfy_field using def, text{a}), depth plus 1, guard
+            finish choose
+            choose
+                when aty is text{Bool}
+                    give 5
+            finish choose
+            choose
+                when aty is text{Int}
+                    give 20
+            finish choose
+            give 0 minus 1
+    finish choose
+    choose
+        when op is text{load}
+            give invoke bnd_text_slot_bound using fname, order, (invoke vfy_field using def, text{slot}), depth plus 1, guard
+    finish choose
+    choose
+        when op is text{global.load}
+            give invoke bnd_text_global_bound using (invoke vfy_field using def, text{slot})
+    finish choose
+    give 0 minus 1
+finish weave
+
+weave bnd_text_slot_bound taking fname as Text, order as List of Text, slot as Text, depth as Int, guard as Text gives Int
+    choose
+        when depth above 32
+            give 0 minus 1
+    finish choose
+    choose
+        when (invoke length using guard) above 0 and guard is slot
+            give 0 minus 1
+    finish choose
+    vary g as slot
+    choose
+        when (invoke length using guard) above 0
+            set g to guard
+    finish choose
+    vary best as 0 minus 1
+    repeat each label in order
+        hold instrs as invoke blocks_of using fname, label
+        repeat each rec in instrs
+            hold op as invoke vfy_op using rec
+            hold rslot as invoke vfy_field using rec, text{slot}
+            choose
+                when (op is text{store} or op is text{global.init}) and rslot is slot
+                    hold aty as invoke vfy_field using rec, text{a_type}
+                    choose
+                        when aty is text{Text}
+                            hold ta as invoke vfy_field using rec, text{a}
+                            hold b as invoke bnd_text_temp_bound using fname, order, ta, depth plus 1, g
+                            choose
+                                when b below 0
+                                    give 0 minus 1
+                            finish choose
+                            choose
+                                when b above best
+                                    set best to b
+                            finish choose
+                    finish choose
+            finish choose
+        finish repeat
+    finish repeat
+    give best
+finish weave
+
+weave bnd_account_text taking cap as Int
+    hold bytes as cap plus 40
+    choose
+        when cap below 0 or bnd_frame above (1073741824 minus bytes)
+            invoke bnd_fail using text{stack-limit-exceeded}
+        otherwise
+            set bnd_frame to bnd_frame plus bytes
+            choose
+                when bnd_frame above bounded_stack_limit
+                    invoke bnd_fail using text{stack-limit-exceeded}
+            finish choose
+    finish choose
+finish weave

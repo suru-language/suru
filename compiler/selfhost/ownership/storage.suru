@@ -84,5 +84,5 @@ weave bnd_local_slot taking slot as Text gives Bool
         when (invoke length using suffix) above 0
             set idx to invoke text_to_int using suffix
     finish choose
-    give idx at least 1000
+    give idx at least 0
 finish weave
