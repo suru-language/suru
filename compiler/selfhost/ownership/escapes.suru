@@ -314,6 +314,10 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                     hold ltmp as invoke vfy_field using rec, text{a}
                                     choose
                                         when lty is text{Text}
+                                            choose
+                                                when (invoke length using (invoke bnd_text_temp_kind using ltmp)) is 0
+                                                    invoke bnd_fail using text{unknown-storage}
+                                            finish choose
                                             invoke bnd_check_no_bounded using rec, false
                                         when (invoke bnd_type_is_scalar_list using lty) and (invoke bnd_is_bounded_temp using ltmp)
                                             invoke bnd_check_no_bounded using rec, true
