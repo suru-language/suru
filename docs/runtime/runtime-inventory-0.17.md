@@ -4,13 +4,17 @@ Inventory of the exported runtime interface (`runtime/suru_runtime.h`,
 interface 0.5) and its implementation layering as of v0.17.0. This file is
 machine-checked by `scripts/check-runtime-inventory.sh`.
 
-0.16 keeps the legacy 84-symbol public ABI and migration owners unchanged
-(legacy compatibility path) and expands the separate allocation-free bounded
-runtime with canonical Bool list APIs and bounded static scalar globals
-(compiler-emitted static storage; no legacy runtime calls). Candidate/legacy
+0.17 keeps the legacy 84-symbol public ABI and migration owners unchanged
+(legacy compatibility path). The separate allocation-free bounded runtime is
+extended with bounded Text (descriptor/UTF-8 helpers, stack-buffer `join`/
+`text_of`, allocation-free `show_text`) as internal, non-public symbols; no
+public 0.5 symbol was added, removed, or changed. Candidate/legacy
 runtime relocation inventory and bounded-vs-legacy categorization are in
 `docs/runtime/bounded-collections-0.16.md`,
-`docs/runtime/bounded-global-storage-0.16.md` and final report.
+`docs/runtime/bounded-global-storage-0.16.md`,
+`docs/runtime/bounded-text-runtime-0.17.md`,
+`docs/runtime/utf8-bounded-operations-0.17.md`,
+`docs/runtime/text-allocation-audit-0.17.md` and the final report.
 
 Format: each public symbol appears on exactly one line:
 
