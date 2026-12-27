@@ -1,0 +1,10 @@
+weave inner taking t as Text gives Text
+    give invoke at using t, 1
+finish weave
+weave outer taking t as Text gives Text
+    give invoke inner using t
+finish weave
+weave drive
+    show invoke outer using text{abcd}
+finish weave
+invoke drive

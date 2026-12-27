@@ -1,0 +1,1271 @@
+note{ SURU 0.18 bounded Text CFG provenance, lifetime and summary analysis. }
+note{ Mirrors compiler/src/ir/bounded.c (C reference): reachable CFG }
+note{ dataflow over backing-storage origins, loop joins with maybe-uninit }
+note{ states, module-level Text return-origin summaries with recursive }
+note{ fixed point, and call/return lifetime rules. }
+
+vary bnd_tok_static as text{S}
+vary bnd_tok_local as text{L}
+vary bnd_tok_iter as text{I}
+vary bnd_tok_unknown as text{U}
+
+vary bnd_sums_origins as empty Map of Text to Text
+vary bnd_sums_ok as empty Map of Text to Bool
+
+vary bnd_b_fn as text{}
+vary bnd_b_order as empty List of Text
+vary bnd_b_bidx as empty Map of Text to Int
+vary bnd_b_nblocks as 0
+vary bnd_b_collect as false
+vary bnd_b_ret_state as text{}
+vary bnd_b_ttypes as empty Map of Text to Text
+vary bnd_b_slots as empty List of Text
+vary bnd_b_slots_set as empty Map of Text to Bool
+vary bnd_b_in_slots as empty List of Map of Text to Text
+vary bnd_b_in_temps as empty List of Map of Text to Text
+vary bnd_b_in_maybe as empty List of Map of Text to Bool
+vary bnd_b_init_slots as empty List of Map of Text to Text
+vary bnd_b_init_maybe as empty List of Map of Text to Bool
+vary bnd_b_reach as empty Map of Text to Bool
+vary bnd_b_loop_header as empty Map of Text to Bool
+vary bnd_b_loop_region as empty Map of Text to Bool
+vary bnd_b_cur_slots as empty Map of Text to Text
+vary bnd_b_cur_temps as empty Map of Text to Text
+vary bnd_b_cur_maybe as empty Map of Text to Bool
+vary bnd_b_out_slots as empty Map of Text to Text
+vary bnd_b_out_temps as empty Map of Text to Text
+vary bnd_b_out_maybe as empty Map of Text to Bool
+
+weave bnd_b_list_has taking items as List of Text, item as Text gives Bool
+    vary found as false
+    repeat each x in items
+        choose
+            when x is item
+                set found to true
+        finish choose
+    finish repeat
+    give found
+finish weave
+
+weave bnd_b_tokens taking state as Text gives List of Text
+    vary out as empty List of Text
+    hold n as invoke length using state
+    choose
+        when n is 0
+            give out
+    finish choose
+    vary cur as empty List of Text
+    vary i as 0
+    repeat while i below n
+        hold c as invoke at using state, i
+        choose
+            when c is text{,}
+                invoke append using out, (invoke gather using cur)
+                set cur to empty List of Text
+            otherwise
+                invoke append using cur, c
+        finish choose
+        set i to i plus 1
+    finish repeat
+    choose
+        when (invoke length using cur) above 0
+            invoke append using out, (invoke gather using cur)
+    finish choose
+    give out
+finish weave
+
+weave bnd_b_join_tokens taking toks as List of Text gives Text
+    vary out as text{}
+    repeat each t in toks
+        choose
+            when (invoke length using out) is 0
+                set out to t
+            otherwise
+                set out to invoke join using out, text{,}, t
+        finish choose
+    finish repeat
+    give out
+finish weave
+
+weave bnd_b_has taking state as Text, tok as Text gives Bool
+    choose
+        when (invoke length using state) is 0
+            give false
+    finish choose
+    give invoke bnd_b_list_has using (invoke bnd_b_tokens using state), tok
+finish weave
+
+weave bnd_b_known taking state as Text gives Bool
+    choose
+        when (invoke length using state) is 0
+            give false
+    finish choose
+    choose
+        when invoke bnd_b_has using state, bnd_tok_unknown
+            give false
+    finish choose
+    give true
+finish weave
+
+weave bnd_b_union taking a as Text, b as Text gives Text
+    vary out as empty List of Text
+    repeat each t in invoke bnd_b_tokens using a
+        choose
+            when not (invoke bnd_b_list_has using out, t)
+                invoke append using out, t
+        finish choose
+    finish repeat
+    repeat each t2 in invoke bnd_b_tokens using b
+        choose
+            when not (invoke bnd_b_list_has using out, t2)
+                invoke append using out, t2
+        finish choose
+    finish repeat
+    give invoke bnd_b_join_tokens using out
+finish weave
+
+weave bnd_b_add taking state as Text, tok as Text gives Text
+    choose
+        when invoke bnd_b_has using state, tok
+            give state
+    finish choose
+    choose
+        when (invoke length using state) is 0
+            give tok
+    finish choose
+    give invoke join using state, text{,}, tok
+finish weave
+
+weave bnd_b_same taking a as Text, b as Text gives Bool
+    hold ta as invoke bnd_b_tokens using a
+    hold tb as invoke bnd_b_tokens using b
+    choose
+        when (invoke length using ta) differs from (invoke length using tb)
+            give false
+    finish choose
+    vary ok as true
+    repeat each x in ta
+        choose
+            when not (invoke bnd_b_list_has using tb, x)
+                set ok to false
+        finish choose
+    finish repeat
+    give ok
+finish weave
+
+weave bnd_b_has_param taking state as Text gives Bool
+    vary found as false
+    repeat each t in invoke bnd_b_tokens using state
+        choose
+            when (invoke length using t) above 1 and (invoke at using t, 0) is text{P}
+                set found to true
+        finish choose
+    finish repeat
+    give found
+finish weave
+
+weave bnd_b_is_text_list taking ty as Text gives Bool
+    choose
+        when (invoke length using ty) is 0
+            give false
+    finish choose
+    choose
+        when invoke type_is_list using ty
+            give (invoke type_element using ty) is text{Text}
+    finish choose
+    give false
+finish weave
+
+weave bnd_b_strip_iter taking state as Text gives Text
+    vary out as empty List of Text
+    repeat each t in invoke bnd_b_tokens using state
+        choose
+            when t differs from bnd_tok_iter and t differs from bnd_tok_unknown
+                invoke append using out, t
+        finish choose
+    finish repeat
+    give invoke bnd_b_join_tokens using out
+finish weave
+
+weave bnd_b_mset_text taking m as Map of Text to Text, k as Text, v as Text gives Map of Text to Text
+    vary out as m
+    choose
+        when invoke contains using out, k
+            invoke replace using out, k, v
+        otherwise
+            invoke insert using out, k, v
+    finish choose
+    give out
+finish weave
+
+weave bnd_b_mset_bool taking m as Map of Text to Bool, k as Text, v as Bool gives Map of Text to Bool
+    vary out as m
+    choose
+        when invoke contains using out, k
+            invoke replace using out, k, v
+        otherwise
+            invoke insert using out, k, v
+    finish choose
+    give out
+finish weave
+
+weave bnd_b_bset taking m as Map of Text to Bool, k as Text gives Map of Text to Bool
+    vary out as m
+    choose
+        when invoke contains using out, k
+            invoke replace using out, k, true
+        otherwise
+            invoke insert using out, k, true
+    finish choose
+    give out
+finish weave
+
+weave bnd_b_mget taking m as Map of Text to Text, k as Text gives Text
+    choose
+        when invoke contains using m, k
+            give invoke get using m, k
+    finish choose
+    give text{}
+finish weave
+
+weave bnd_b_bget taking m as Map of Text to Bool, k as Text gives Bool
+    choose
+        when invoke contains using m, k
+            give invoke get using m, k
+    finish choose
+    give false
+finish weave
+
+weave bnd_b_maps_same taking a as Map of Text to Text, b as Map of Text to Text gives Bool
+    choose
+        when (invoke length using a) differs from (invoke length using b)
+            give false
+    finish choose
+    vary ok as true
+    repeat each k in a
+        choose
+            when invoke contains using b, k
+                hold av as invoke bnd_b_mget using a, k
+                hold bv as invoke bnd_b_mget using b, k
+                choose
+                    when not (invoke bnd_b_same using av, bv)
+                        set ok to false
+                finish choose
+            otherwise
+                set ok to false
+        finish choose
+    finish repeat
+    give ok
+finish weave
+
+weave bnd_b_bmaps_same taking a as Map of Text to Bool, b as Map of Text to Bool gives Bool
+    choose
+        when (invoke length using a) differs from (invoke length using b)
+            give false
+    finish choose
+    vary ok as true
+    repeat each k in a
+        choose
+            when invoke contains using b, k
+                hold av as invoke bnd_b_bget using a, k
+                hold bv as invoke bnd_b_bget using b, k
+                choose
+                    when av differs from bv
+                        set ok to false
+                finish choose
+            otherwise
+                set ok to false
+        finish choose
+    finish repeat
+    give ok
+finish weave
+
+weave bnd_b_add_slot taking name as Text
+    choose
+        when (invoke length using name) above 0
+            choose
+                when not (invoke contains using bnd_b_slots_set, name)
+                    invoke append using bnd_b_slots, name
+                    invoke insert using bnd_b_slots_set, name, true
+                finish choose
+    finish choose
+finish weave
+
+weave bnd_b_build_index taking order as List of Text
+    set bnd_b_bidx to empty Map of Text to Int
+    vary i as 0
+    repeat each label in order
+        invoke insert using bnd_b_bidx, label, i
+        set i to i plus 1
+    finish repeat
+finish weave
+
+weave bnd_b_succ taking label as Text gives List of Text
+    vary out as empty List of Text
+    hold instrs as invoke blocks_of using bnd_b_fn, label
+    hold n as invoke length using instrs
+    choose
+        when n above 0
+            hold rec as instrs at (n minus 1)
+            hold op as invoke vfy_op using rec
+            choose
+                when op is text{br}
+                    invoke append using out, (invoke vfy_field using rec, text{label})
+                when op is text{br_cond}
+                    invoke append using out, (invoke vfy_field using rec, text{l1})
+                    invoke append using out, (invoke vfy_field using rec, text{l2})
+            finish choose
+    finish choose
+    give out
+finish weave
+
+weave bnd_b_compute_loops
+    set bnd_b_loop_header to empty Map of Text to Bool
+    set bnd_b_loop_region to empty Map of Text to Bool
+    vary bi as 0
+    repeat each label in bnd_b_order
+        hold succs as invoke bnd_b_succ using label
+        repeat each s in succs
+            choose
+                when invoke contains using bnd_b_bidx, s
+                    hold tidx as invoke get using bnd_b_bidx, s
+                    choose
+                        when tidx at most bi
+                            set bnd_b_loop_header to invoke bnd_b_bset using bnd_b_loop_header, s
+                    finish choose
+            finish choose
+        finish repeat
+        set bi to bi plus 1
+    finish repeat
+    repeat each label2 in bnd_b_order
+        choose
+            when invoke contains using bnd_b_loop_header, label2
+                set bnd_b_loop_region to invoke bnd_b_bset using bnd_b_loop_region, label2
+        finish choose
+    finish repeat
+    vary ch as true
+    repeat while ch
+        set ch to false
+        repeat each label3 in bnd_b_order
+            vary inreg as false
+            choose
+                when invoke contains using bnd_b_loop_region, label3
+                    set inreg to invoke get using bnd_b_loop_region, label3
+            finish choose
+            choose
+                when inreg
+                    hold s2s as invoke bnd_b_succ using label3
+                    repeat each s2 in s2s
+                        vary seen as false
+                        choose
+                            when invoke contains using bnd_b_loop_region, s2
+                                set seen to invoke get using bnd_b_loop_region, s2
+                        finish choose
+                        choose
+                            when not seen
+                                choose
+                                    when invoke contains using bnd_b_bidx, s2
+                                        set bnd_b_loop_region to invoke bnd_b_bset using bnd_b_loop_region, s2
+                                        set ch to true
+                                finish choose
+                        finish choose
+                    finish repeat
+            finish choose
+        finish repeat
+    finish repeat
+finish weave
+
+weave bnd_b_param_order taking fn as Text gives List of Text
+    choose
+        when invoke contains using ir_mod_param_order, fn
+            give invoke get using ir_mod_param_order, fn
+    finish choose
+    give empty List of Text
+finish weave
+
+weave bnd_b_param_type taking fn as Text, pn as Text gives Text
+    hold key as invoke join using fn, text{|}, pn
+    choose
+        when invoke contains using ir_mod_param_types, key
+            give invoke get using ir_mod_param_types, key
+    finish choose
+    give text{}
+finish weave
+
+weave bnd_b_fn_ret taking fn as Text gives Text
+    choose
+        when invoke contains using ir_mod_ret, fn
+            give invoke get using ir_mod_ret, fn
+    finish choose
+    give text{}
+finish weave
+
+weave bnd_b_treset
+    set bnd_b_fn to text{}
+    set bnd_b_order to empty List of Text
+    set bnd_b_bidx to empty Map of Text to Int
+    set bnd_b_nblocks to 0
+    set bnd_b_collect to false
+    set bnd_b_ret_state to text{}
+    set bnd_b_ttypes to empty Map of Text to Text
+    set bnd_b_slots to empty List of Text
+    set bnd_b_slots_set to empty Map of Text to Bool
+    set bnd_b_in_slots to empty List of Map of Text to Text
+    set bnd_b_in_temps to empty List of Map of Text to Text
+    set bnd_b_in_maybe to empty List of Map of Text to Bool
+    set bnd_b_init_slots to empty List of Map of Text to Text
+    set bnd_b_init_maybe to empty List of Map of Text to Bool
+    set bnd_b_reach to empty Map of Text to Bool
+    set bnd_b_loop_header to empty Map of Text to Bool
+    set bnd_b_loop_region to empty Map of Text to Bool
+    set bnd_b_cur_slots to empty Map of Text to Text
+    set bnd_b_cur_temps to empty Map of Text to Text
+    set bnd_b_cur_maybe to empty Map of Text to Bool
+    set bnd_b_out_slots to empty Map of Text to Text
+    set bnd_b_out_temps to empty Map of Text to Text
+    set bnd_b_out_maybe to empty Map of Text to Bool
+finish weave
+
+weave bnd_b_reset taking fname as Text, order as List of Text, collect as Bool
+    invoke bnd_b_treset
+    set bnd_b_fn to fname
+    set bnd_b_order to order
+    set bnd_b_collect to collect
+    set bnd_b_nblocks to invoke length using order
+    invoke bnd_b_build_index using order
+    repeat each label in order
+        hold ems as empty Map of Text to Text
+        hold emb as empty Map of Text to Bool
+        invoke append using bnd_b_in_slots, ems
+        invoke append using bnd_b_in_temps, ems
+        invoke append using bnd_b_in_maybe, emb
+        invoke append using bnd_b_init_slots, ems
+        invoke append using bnd_b_init_maybe, emb
+    finish repeat
+    hold pnames as invoke bnd_b_param_order using fname
+    repeat each pn in pnames
+        invoke bnd_b_add_slot using pn
+    finish repeat
+    repeat each label2 in order
+        hold instrs as invoke blocks_of using fname, label2
+        repeat each rec in instrs
+            hold dest as invoke vfy_field using rec, text{dest}
+            hold dty as invoke vfy_field using rec, text{dest_type}
+            choose
+                when (invoke length using dest) above 0 and (invoke length using dty) above 0
+                    set bnd_b_ttypes to invoke bnd_b_mset_text using bnd_b_ttypes, dest, dty
+            finish choose
+            hold op as invoke vfy_op using rec
+            choose
+                when op is text{load} or op is text{store} or op is text{collection.release} or op is text{collection.detach} or op is text{list.append} or op is text{list.replace} or op is text{list.remove}
+                    invoke bnd_b_add_slot using (invoke vfy_field using rec, text{slot})
+            finish choose
+        finish repeat
+    finish repeat
+    invoke bnd_b_compute_loops
+finish weave
+
+weave bnd_b_seed_entry
+    vary entry as text{entry}
+    vary has as false
+    choose
+        when invoke contains using bnd_b_bidx, entry
+            set has to true
+        otherwise
+            choose
+                when (invoke length using bnd_b_order) above 0
+                    set entry to bnd_b_order at 0
+                    set has to true
+            finish choose
+    finish choose
+    choose
+        when has
+            hold eidx as invoke get using bnd_b_bidx, entry
+            vary init as empty Map of Text to Text
+            hold pnames as invoke bnd_b_param_order using bnd_b_fn
+            vary pi as 0
+            repeat each pn in pnames
+                hold pty as invoke bnd_b_param_type using bnd_b_fn, pn
+                choose
+                    when pty is text{Text}
+                        hold tok as invoke join using text{P}, (invoke text_of using pi)
+                        set init to invoke bnd_b_mset_text using init, pn, tok
+                finish choose
+                set pi to pi plus 1
+            finish repeat
+            hold ems as empty Map of Text to Text
+            hold emb as empty Map of Text to Bool
+            invoke replace using bnd_b_in_slots, eidx, init
+            invoke replace using bnd_b_init_slots, eidx, init
+            invoke replace using bnd_b_in_temps, eidx, ems
+            invoke replace using bnd_b_in_maybe, eidx, emb
+            invoke replace using bnd_b_init_maybe, eidx, emb
+            invoke insert using bnd_b_reach, entry, true
+    finish choose
+finish weave
+
+weave bnd_b_tget taking t as Text gives Text
+    choose
+        when invoke contains using bnd_b_cur_temps, t
+            give invoke get using bnd_b_cur_temps, t
+    finish choose
+    give text{}
+finish weave
+
+weave bnd_b_tset taking t as Text, st as Text
+    choose
+        when (invoke length using t) above 0
+            set bnd_b_cur_temps to invoke bnd_b_mset_text using bnd_b_cur_temps, t, st
+    finish choose
+finish weave
+
+weave bnd_b_sset taking s as Text, st as Text
+    set bnd_b_cur_slots to invoke bnd_b_mset_text using bnd_b_cur_slots, s, st
+    set bnd_b_cur_maybe to invoke bnd_b_mset_bool using bnd_b_cur_maybe, s, false
+finish weave
+
+weave bnd_b_arg_type taking t as Text gives Text
+    choose
+        when invoke contains using bnd_b_ttypes, t
+            give invoke get using bnd_b_ttypes, t
+    finish choose
+    give text{}
+finish weave
+
+weave bnd_b_exec taking rec as Map of Text to Text
+    choose
+        when invoke vfy_failed
+            give
+    finish choose
+    hold op as invoke vfy_op using rec
+    hold aty as invoke vfy_field using rec, text{a_type}
+    hold dty as invoke vfy_field using rec, text{dest_type}
+    hold dest as invoke vfy_field using rec, text{dest}
+    choose
+        when op is text{const.text}
+            invoke bnd_b_tset using dest, bnd_tok_static
+    finish choose
+    choose
+        when not (invoke vfy_failed) and op is text{global.load} and dty is text{Text}
+            invoke bnd_b_tset using dest, bnd_tok_static
+    finish choose
+    choose
+        when not (invoke vfy_failed) and op is text{load} and (aty is text{Text} or dty is text{Text})
+            hold slot as invoke vfy_field using rec, text{slot}
+            vary present as false
+            vary st as text{}
+            choose
+                when invoke contains using bnd_b_cur_slots, slot
+                    set present to true
+                    set st to invoke get using bnd_b_cur_slots, slot
+            finish choose
+            hold maybe as invoke bnd_b_bget using bnd_b_cur_maybe, slot
+            choose
+                when maybe
+                    choose
+                        when bnd_b_collect
+                            invoke bnd_b_tset using dest, bnd_tok_unknown
+                        otherwise
+                            invoke vfy_fail using text{text-lifetime-conflict}
+                    finish choose
+                otherwise
+                    choose
+                        when present
+                            invoke bnd_b_tset using dest, st
+                        otherwise
+                            choose
+                                when bnd_b_collect
+                                    invoke bnd_b_tset using dest, bnd_tok_unknown
+                                otherwise
+                                    invoke vfy_fail using text{unknown-storage}
+                            finish choose
+                    finish choose
+            finish choose
+    finish choose
+    choose
+        when not (invoke vfy_failed) and op is text{store} and aty is text{Text}
+            hold slot as invoke vfy_field using rec, text{slot}
+            hold src as invoke vfy_field using rec, text{a}
+            hold st as invoke bnd_b_tget using src
+            choose
+                when not (invoke bnd_b_known using st)
+                    choose
+                        when bnd_b_collect
+                            invoke bnd_b_sset using slot, bnd_tok_unknown
+                        otherwise
+                            invoke vfy_fail using text{unknown-storage}
+                    finish choose
+                otherwise
+                    choose
+                        when not (invoke bnd_local_slot using slot)
+                            invoke vfy_fail using text{storage-escape}
+                    finish choose
+                    choose
+                        when not (invoke vfy_failed) and (invoke bnd_b_has using st, bnd_tok_iter) and (invoke contains using bnd_b_cur_slots, slot)
+                            hold old as invoke get using bnd_b_cur_slots, slot
+                            choose
+                                when not (invoke bnd_b_has using old, bnd_tok_iter)
+                                    invoke vfy_fail using text{storage-escape}
+                            finish choose
+                    finish choose
+                    choose
+                        when not (invoke vfy_failed)
+                            invoke bnd_b_sset using slot, st
+                    finish choose
+            finish choose
+    finish choose
+    choose
+        when not (invoke vfy_failed) and op is text{text.at}
+            hold src as invoke bnd_b_tget using (invoke vfy_field using rec, text{a})
+            choose
+                when invoke bnd_b_known using src
+                    invoke bnd_b_tset using dest, src
+                otherwise
+                    choose
+                        when bnd_b_collect
+                            invoke bnd_b_tset using dest, bnd_tok_unknown
+                        otherwise
+                            invoke vfy_fail using text{unknown-storage}
+                    finish choose
+            finish choose
+    finish choose
+    choose
+        when not (invoke vfy_failed) and op is text{text.char_at_byte}
+            hold src as invoke bnd_b_tget using (invoke vfy_field using rec, text{a})
+            choose
+                when invoke bnd_b_known using src
+                    invoke bnd_b_tset using dest, (invoke bnd_b_add using src, bnd_tok_iter)
+                otherwise
+                    choose
+                        when bnd_b_collect
+                            invoke bnd_b_tset using dest, bnd_tok_unknown
+                        otherwise
+                            invoke vfy_fail using text{unknown-storage}
+                    finish choose
+            finish choose
+    finish choose
+    choose
+        when not (invoke vfy_failed) and (op is text{text.byte_len} or op is text{text.advance})
+            hold src as invoke bnd_b_tget using (invoke vfy_field using rec, text{a})
+            choose
+                when not (invoke bnd_b_known using src) and not bnd_b_collect
+                    invoke vfy_fail using text{unknown-storage}
+            finish choose
+    finish choose
+    choose
+        when not (invoke vfy_failed) and op is text{text.join}
+            hold sa as invoke bnd_b_tget using (invoke vfy_field using rec, text{a})
+            hold sb as invoke bnd_b_tget using (invoke vfy_field using rec, text{b})
+            choose
+                when (invoke bnd_b_known using sa) and (invoke bnd_b_known using sb)
+                    invoke bnd_b_tset using dest, bnd_tok_local
+                otherwise
+                    choose
+                        when bnd_b_collect
+                            invoke bnd_b_tset using dest, bnd_tok_unknown
+                        otherwise
+                            invoke vfy_fail using text{unknown-storage}
+                    finish choose
+            finish choose
+    finish choose
+    choose
+        when not (invoke vfy_failed) and op is text{text.of}
+            choose
+                when aty is text{Text}
+                    hold src as invoke bnd_b_tget using (invoke vfy_field using rec, text{a})
+                    choose
+                        when invoke bnd_b_known using src
+                            invoke bnd_b_tset using dest, src
+                        otherwise
+                            choose
+                                when bnd_b_collect
+                                    invoke bnd_b_tset using dest, bnd_tok_unknown
+                                otherwise
+                                    invoke vfy_fail using text{unknown-storage}
+                            finish choose
+                    finish choose
+                otherwise
+                    invoke bnd_b_tset using dest, bnd_tok_local
+            finish choose
+    finish choose
+    choose
+        when not (invoke vfy_failed) and (op is text{show} or op is text{collection.len}) and aty is text{Text}
+            hold src as invoke bnd_b_tget using (invoke vfy_field using rec, text{a})
+            choose
+                when not (invoke bnd_b_known using src) and not bnd_b_collect
+                    invoke vfy_fail using text{unknown-storage}
+            finish choose
+    finish choose
+    choose
+        when not (invoke vfy_failed) and op is text{binop} and aty is text{Text}
+            hold an as invoke vfy_field using rec, text{a}
+            hold bn as invoke vfy_field using rec, text{b}
+            vary aok as true
+            choose
+                when an is text{%t-1}
+                    set aok to true
+                otherwise
+                    choose
+                        when not (invoke bnd_b_known using (invoke bnd_b_tget using an))
+                            set aok to false
+                    finish choose
+            finish choose
+            vary bok as invoke bnd_b_known using (invoke bnd_b_tget using bn)
+            choose
+                when not aok
+                    choose
+                        when not bnd_b_collect
+                            invoke vfy_fail using text{unknown-storage}
+                    finish choose
+            finish choose
+            choose
+                when not bok
+                    choose
+                        when not bnd_b_collect
+                            invoke vfy_fail using text{unknown-storage}
+                    finish choose
+            finish choose
+    finish choose
+    choose
+        when not (invoke vfy_failed) and op is text{list.make} and (invoke bnd_b_is_text_list using dty)
+            vary mborrow as false
+            hold margs as invoke vfy_split_args using (invoke vfy_field using rec, text{args})
+            repeat each ma in margs
+                hold mst as invoke bnd_b_tget using ma
+                choose
+                    when invoke bnd_b_has_param using mst
+                        set mborrow to true
+                finish choose
+            finish repeat
+            choose
+                when mborrow
+                    invoke vfy_fail using text{text-borrow-escape}
+                otherwise
+                    invoke vfy_fail using text{bounded-unsupported}
+            finish choose
+    finish choose
+    choose
+        when not (invoke vfy_failed) and (op is text{list.append} or op is text{list.replace}) and (invoke bnd_b_is_text_list using aty)
+            vary mval as text{}
+            choose
+                when op is text{list.replace}
+                    set mval to invoke vfy_field using rec, text{b}
+                otherwise
+                    set mval to invoke vfy_field using rec, text{a}
+            finish choose
+            hold mst2 as invoke bnd_b_tget using mval
+            choose
+                when invoke bnd_b_has_param using mst2
+                    invoke vfy_fail using text{text-borrow-escape}
+                otherwise
+                    invoke vfy_fail using text{bounded-unsupported}
+            finish choose
+    finish choose
+    choose
+        when not (invoke vfy_failed) and (op is text{text.char_code} or op is text{text.read})
+            hold cst as invoke bnd_b_tget using (invoke vfy_field using rec, text{a})
+            choose
+                when invoke bnd_b_has_param using cst
+                    invoke vfy_fail using text{text-borrow-invalid}
+                otherwise
+                    invoke vfy_fail using text{bounded-unsupported}
+            finish choose
+    finish choose
+    choose
+        when not (invoke vfy_failed) and op is text{text.gather}
+            vary gborrow as false
+            hold gargs as invoke vfy_split_args using (invoke vfy_field using rec, text{args})
+            repeat each ga in gargs
+                hold gst as invoke bnd_b_tget using ga
+                choose
+                    when invoke bnd_b_has_param using gst
+                        set gborrow to true
+                finish choose
+            finish repeat
+            choose
+                when gborrow
+                    invoke vfy_fail using text{text-borrow-invalid}
+                otherwise
+                    invoke vfy_fail using text{bounded-unsupported}
+            finish choose
+    finish choose
+    choose
+        when not (invoke vfy_failed) and op is text{call}
+            invoke bnd_b_exec_call using rec, dty, dest
+    finish choose
+    choose
+        when not (invoke vfy_failed) and op is text{ret} and (invoke bnd_b_fn_ret using bnd_b_fn) is text{Text}
+            hold av as invoke vfy_field using rec, text{a}
+            choose
+                when (invoke length using av) is 0
+                    choose
+                        when not bnd_b_collect
+                            invoke vfy_fail using text{text-return-local}
+                    finish choose
+                otherwise
+                    hold st as invoke bnd_b_tget using av
+                    choose
+                        when not (invoke bnd_b_known using st)
+                            choose
+                                when not bnd_b_collect
+                                    invoke vfy_fail using text{unknown-storage}
+                            finish choose
+                        otherwise
+                            choose
+                                when (invoke bnd_b_has using st, bnd_tok_local) or (invoke bnd_b_has using st, bnd_tok_iter)
+                                    invoke vfy_fail using text{text-return-local}
+                                otherwise
+                                    choose
+                                        when bnd_b_collect
+                                            set bnd_b_ret_state to invoke bnd_b_union using bnd_b_ret_state, st
+                                    finish choose
+                            finish choose
+                    finish choose
+            finish choose
+    finish choose
+finish weave
+
+weave bnd_b_exec_call taking rec as Map of Text to Text, dty as Text, dest as Text
+    hold callee as invoke vfy_field using rec, text{name}
+    hold args as invoke vfy_split_args using (invoke vfy_field using rec, text{args})
+    vary cknown as false
+    choose
+        when invoke contains using ir_mod_ret, callee
+            set cknown to true
+    finish choose
+    choose
+        when not cknown
+            vary has_text as dty is text{Text}
+            choose
+                when not has_text
+                    repeat each arg in args
+                        hold argty as invoke bnd_b_arg_type using arg
+                        choose
+                            when argty is text{Text}
+                                set has_text to true
+                        finish choose
+                    finish repeat
+            finish choose
+            choose
+                when has_text
+                    invoke vfy_fail using text{text-summary-unknown}
+            finish choose
+    finish choose
+    choose
+        when not (invoke vfy_failed)
+            hold params as invoke bnd_b_param_order using callee
+            vary pi as 0
+            repeat each pn in params
+                hold pty as invoke bnd_b_param_type using callee, pn
+                choose
+                    when not (invoke vfy_failed) and pty is text{Text}
+                        choose
+                            when pi below (invoke length using args)
+                                hold akey as args at pi
+                                hold ast as invoke bnd_b_tget using akey
+                                choose
+                                    when not (invoke bnd_b_known using ast) and not bnd_b_collect
+                                        invoke vfy_fail using text{unknown-storage}
+                                finish choose
+                            otherwise
+                                invoke vfy_fail using text{bounded-unsupported}
+                        finish choose
+                finish choose
+                set pi to pi plus 1
+            finish repeat
+    finish choose
+    choose
+        when not (invoke vfy_failed)
+            hold rty as invoke bnd_b_fn_ret using callee
+            choose
+                when rty is text{Text}
+                    vary smok as false
+                    choose
+                        when invoke contains using bnd_sums_ok, callee
+                            set smok to invoke get using bnd_sums_ok, callee
+                    finish choose
+                    vary sm as text{}
+                    choose
+                        when invoke contains using bnd_sums_origins, callee
+                            set sm to invoke get using bnd_sums_origins, callee
+                    finish choose
+                    choose
+                        when (not smok) or (invoke length using sm) is 0
+                            choose
+                                when bnd_b_collect
+                                    invoke bnd_b_tset using dest, bnd_tok_unknown
+                                otherwise
+                                    invoke vfy_fail using text{text-summary-unknown}
+                            finish choose
+                        otherwise
+                            vary res as text{}
+                            vary pun as false
+                            repeat each tok in invoke bnd_b_tokens using sm
+                                choose
+                                    when tok is text{S}
+                                        set res to invoke bnd_b_add using res, text{S}
+                                    otherwise
+                                        choose
+                                            when (invoke length using tok) above 1 and (invoke at using tok, 0) is text{P}
+                                                hold sub as invoke type_substring using tok, 1, (invoke length using tok) minus 1
+                                                hold pidx as invoke text_to_int using sub
+                                                choose
+                                                    when pidx at least 0 and pidx below (invoke length using args)
+                                                        hold akey2 as args at pidx
+                                                        hold ast2 as invoke bnd_b_tget using akey2
+                                                        choose
+                                                            when invoke bnd_b_known using ast2
+                                                                set res to invoke bnd_b_union using res, ast2
+                                                            otherwise
+                                                                set pun to true
+                                                        finish choose
+                                                    otherwise
+                                                        set pun to true
+                                                finish choose
+                                            otherwise
+                                                set pun to true
+                                        finish choose
+                                finish choose
+                            finish repeat
+                            choose
+                                when pun or (invoke length using res) is 0 or (invoke bnd_b_has using res, bnd_tok_unknown)
+                                    choose
+                                        when bnd_b_collect
+                                            invoke bnd_b_tset using dest, bnd_tok_unknown
+                                        otherwise
+                                            invoke vfy_fail using text{unknown-storage}
+                                    finish choose
+                                otherwise
+                                    invoke bnd_b_tset using dest, (invoke bnd_b_strip_iter using res)
+                            finish choose
+                    finish choose
+            finish choose
+    finish choose
+finish weave
+
+weave bnd_b_releases_first taking label as Text, slot as Text gives Bool
+    hold instrs as invoke blocks_of using bnd_b_fn, label
+    repeat each rec in instrs
+        hold rslot as invoke vfy_field using rec, text{slot}
+        choose
+            when rslot is slot
+                hold op as invoke vfy_op using rec
+                choose
+                    when op is text{collection.release} or op is text{collection.detach}
+                        give true
+                    otherwise
+                        give false
+                finish choose
+        finish choose
+    finish repeat
+    give false
+finish weave
+
+weave bnd_b_propagate taking target as Text gives Bool
+    choose
+        when not (invoke contains using bnd_b_bidx, target)
+            give false
+    finish choose
+    hold tidx as invoke get using bnd_b_bidx, target
+    vary was as false
+    choose
+        when invoke contains using bnd_b_reach, target
+            set was to invoke get using bnd_b_reach, target
+    finish choose
+    choose
+        when not was
+            invoke replace using bnd_b_in_slots, tidx, bnd_b_out_slots
+            invoke replace using bnd_b_in_temps, tidx, bnd_b_out_temps
+            invoke replace using bnd_b_in_maybe, tidx, bnd_b_out_maybe
+            invoke replace using bnd_b_init_slots, tidx, bnd_b_out_slots
+            invoke replace using bnd_b_init_maybe, tidx, bnd_b_out_maybe
+            invoke insert using bnd_b_reach, target, true
+            give true
+    finish choose
+    hold old_slots as bnd_b_in_slots at tidx
+    hold old_temps as bnd_b_in_temps at tidx
+    hold old_maybe as bnd_b_in_maybe at tidx
+    hold init_slots as bnd_b_init_slots at tidx
+    vary merged_slots as old_slots
+    vary merged_temps as old_temps
+    vary merged_maybe as old_maybe
+    vary lreg as false
+    choose
+        when invoke contains using bnd_b_loop_region, target
+            set lreg to invoke get using bnd_b_loop_region, target
+    finish choose
+    repeat each k in bnd_b_out_slots
+        choose
+            when not (invoke vfy_failed)
+                hold sv as invoke bnd_b_mget using bnd_b_out_slots, k
+                hold srcm as invoke bnd_b_bget using bnd_b_out_maybe, k
+                choose
+                    when invoke contains using old_slots, k
+                        hold dv as invoke bnd_b_mget using old_slots, k
+                        set merged_slots to invoke bnd_b_mset_text using merged_slots, k, (invoke bnd_b_union using dv, sv)
+                        hold dm as invoke bnd_b_bget using old_maybe, k
+                        vary nm as dm or srcm
+                        set merged_maybe to invoke bnd_b_mset_bool using merged_maybe, k, nm
+                    otherwise
+                        set merged_slots to invoke bnd_b_mset_text using merged_slots, k, sv
+                        set merged_maybe to invoke bnd_b_mset_bool using merged_maybe, k, true
+                finish choose
+        finish choose
+    finish repeat
+    choose
+        when not (invoke vfy_failed)
+            repeat each k2 in old_slots
+                choose
+                    when not (invoke vfy_failed) and not (invoke contains using bnd_b_out_slots, k2)
+                        set merged_maybe to invoke bnd_b_mset_bool using merged_maybe, k2, true
+                finish choose
+            finish repeat
+    finish choose
+    choose
+        when not (invoke vfy_failed)
+            repeat each k3 in bnd_b_out_temps
+                hold sv3 as invoke bnd_b_mget using bnd_b_out_temps, k3
+                choose
+                    when invoke contains using old_temps, k3
+                        hold dv3 as invoke bnd_b_mget using old_temps, k3
+                        set merged_temps to invoke bnd_b_mset_text using merged_temps, k3, (invoke bnd_b_union using dv3, sv3)
+                    otherwise
+                        set merged_temps to invoke bnd_b_mset_text using merged_temps, k3, sv3
+                finish choose
+            finish repeat
+    finish choose
+    choose
+        when not (invoke vfy_failed)
+            vary ch2 as false
+            choose
+                when not (invoke bnd_b_maps_same using old_slots, merged_slots)
+                    set ch2 to true
+                otherwise
+                    choose
+                        when not (invoke bnd_b_maps_same using old_temps, merged_temps)
+                            set ch2 to true
+                        otherwise
+                            choose
+                                when not (invoke bnd_b_bmaps_same using old_maybe, merged_maybe)
+                                    set ch2 to true
+                            finish choose
+                    finish choose
+            finish choose
+            choose
+                when ch2
+                    invoke replace using bnd_b_in_slots, tidx, merged_slots
+                    invoke replace using bnd_b_in_temps, tidx, merged_temps
+                    invoke replace using bnd_b_in_maybe, tidx, merged_maybe
+                    give true
+            finish choose
+            give false
+    finish choose
+    give false
+finish weave
+
+weave bnd_b_cfg_run taking fname as Text, order as List of Text, collect as Bool gives Bool
+    invoke bnd_b_reset using fname, order, collect
+    invoke bnd_b_seed_entry
+    vary changed as true
+    vary iters as 0
+    hold maxit as (bnd_b_nblocks times 8) plus 32
+    repeat while changed and iters below maxit and not (invoke vfy_failed)
+        set changed to false
+        vary bi as 0
+        repeat each label in bnd_b_order
+            choose
+                when not (invoke vfy_failed)
+                    vary reachable as false
+                    choose
+                        when invoke contains using bnd_b_reach, label
+                            set reachable to invoke get using bnd_b_reach, label
+                    finish choose
+                    choose
+                        when reachable
+                            set bnd_b_cur_slots to bnd_b_in_slots at bi
+                            set bnd_b_cur_temps to bnd_b_in_temps at bi
+                            set bnd_b_cur_maybe to bnd_b_in_maybe at bi
+                            hold instrs as invoke blocks_of using fname, label
+                            repeat each rec in instrs
+                                choose
+                                    when invoke vfy_failed
+                                        leave repeat
+                                finish choose
+                                invoke bnd_b_exec using rec
+                            finish repeat
+                            choose
+                                when not (invoke vfy_failed)
+                                    set bnd_b_out_slots to bnd_b_cur_slots
+                                    set bnd_b_out_temps to bnd_b_cur_temps
+                                    set bnd_b_out_maybe to bnd_b_cur_maybe
+                                    hold succs as invoke bnd_b_succ using label
+                                    repeat each s in succs
+                                        choose
+                                            when not (invoke vfy_failed)
+                                                hold ch as invoke bnd_b_propagate using s
+                                                choose
+                                                    when ch
+                                                        set changed to true
+                                                finish choose
+                                        finish choose
+                                    finish repeat
+                            finish choose
+                    finish choose
+            finish choose
+            set bi to bi plus 1
+        finish repeat
+        set iters to iters plus 1
+    finish repeat
+    choose
+        when changed and iters at least maxit and not (invoke vfy_failed)
+            invoke vfy_fail using text{text-lifetime-conflict}
+    finish choose
+    give not (invoke vfy_failed)
+finish weave
+
+weave bnd_fn_uses_text taking fname as Text gives Bool
+    choose
+        when (invoke bnd_b_fn_ret using fname) is text{Text}
+            give true
+    finish choose
+    hold pnames as invoke bnd_b_param_order using fname
+    repeat each pn in pnames
+        hold pty as invoke bnd_b_param_type using fname, pn
+        choose
+            when pty is text{Text}
+                give true
+    finish choose
+    finish repeat
+    vary order as empty List of Text
+    choose
+        when invoke contains using ir_mod_order, fname
+            set order to invoke get using ir_mod_order, fname
+    finish choose
+    vary found as false
+    repeat each label in order
+        choose
+            when not found
+                hold instrs as invoke blocks_of using fname, label
+                repeat each rec in instrs
+                    choose
+                        when not found
+                            hold op as invoke vfy_op using rec
+                            choose
+                                when op is text{const.text} or op is text{text.at} or op is text{text.gather} or op is text{text.read} or op is text{text.join} or op is text{text.of} or op is text{text.byte_len} or op is text{text.char_at_byte} or op is text{text.advance} or op is text{text.char_code}
+                                    set found to true
+                            finish choose
+                            hold aty as invoke vfy_field using rec, text{a_type}
+                            hold bty as invoke vfy_field using rec, text{b_type}
+                            hold dty as invoke vfy_field using rec, text{dest_type}
+                            choose
+                                when aty is text{Text} or bty is text{Text} or dty is text{Text}
+                                    set found to true
+                            finish choose
+                    finish choose
+                finish repeat
+        finish choose
+    finish repeat
+    give found
+finish weave
+
+weave bnd_verify_text_module gives Bool
+    set bnd_sums_origins to empty Map of Text to Text
+    set bnd_sums_ok to empty Map of Text to Bool
+    choose
+        when not bounded_mode
+            give true
+    finish choose
+    vary cap as 8
+    repeat each fname in ir_mod_fns
+        choose
+            when (invoke bnd_b_fn_ret using fname) is text{Text}
+                set cap to cap plus 1
+                hold pnames as invoke bnd_b_param_order using fname
+                repeat each pn in pnames
+                    hold pty as invoke bnd_b_param_type using fname, pn
+                    choose
+                        when pty is text{Text}
+                            set cap to cap plus 1
+                    finish choose
+                finish repeat
+        finish choose
+    finish repeat
+    set cap to cap plus (invoke length using ir_mod_fns)
+    vary converged as false
+    vary iters as 0
+    repeat while not converged and iters below cap and not (invoke vfy_failed)
+        vary changed as false
+        repeat each fname2 in ir_mod_fns
+            choose
+                when not (invoke vfy_failed) and (invoke bnd_b_fn_ret using fname2) is text{Text}
+                    vary order2 as empty List of Text
+                    choose
+                        when invoke contains using ir_mod_order, fname2
+                            set order2 to invoke get using ir_mod_order, fname2
+                    finish choose
+                    hold okc as invoke bnd_b_cfg_run using fname2, order2, true
+                    choose
+                        when okc
+                            hold sym as invoke bnd_b_strip_iter using bnd_b_ret_state
+                            vary old as text{}
+                            choose
+                                when invoke contains using bnd_sums_origins, fname2
+                                    set old to invoke get using bnd_sums_origins, fname2
+                            finish choose
+                            hold merged as invoke bnd_b_union using old, sym
+                            choose
+                                when not (invoke bnd_b_same using old, merged)
+                                    set changed to true
+                            finish choose
+                            set bnd_sums_origins to invoke bnd_b_mset_text using bnd_sums_origins, fname2, merged
+                            set bnd_sums_ok to invoke bnd_b_mset_bool using bnd_sums_ok, fname2, true
+                    finish choose
+            finish choose
+        finish repeat
+        choose
+            when not changed and not (invoke vfy_failed)
+                set converged to true
+        finish choose
+        set iters to iters plus 1
+    finish repeat
+    choose
+        when not (invoke vfy_failed) and not converged
+            invoke vfy_fail using text{text-recursive-summary-unknown}
+    finish choose
+    choose
+        when not (invoke vfy_failed)
+            repeat each fname3 in ir_mod_fns
+                choose
+                    when not (invoke vfy_failed) and (invoke bnd_b_fn_ret using fname3) is text{Text}
+                        vary o3 as text{}
+                        choose
+                            when invoke contains using bnd_sums_origins, fname3
+                                set o3 to invoke get using bnd_sums_origins, fname3
+                        finish choose
+                        choose
+                            when (invoke length using o3) is 0
+                                invoke vfy_fail using text{text-recursive-summary-unknown}
+                        finish choose
+                finish choose
+            finish repeat
+    finish choose
+    choose
+        when not (invoke vfy_failed)
+            repeat each fname4 in ir_mod_fns
+                choose
+                    when not (invoke vfy_failed)
+                        hold uses as invoke bnd_fn_uses_text using fname4
+                        choose
+                            when uses
+                                vary order4 as empty List of Text
+                                choose
+                                    when invoke contains using ir_mod_order, fname4
+                                        set order4 to invoke get using ir_mod_order, fname4
+                                finish choose
+                                invoke bnd_b_cfg_run using fname4, order4, false
+                        finish choose
+                finish choose
+            finish repeat
+    finish choose
+    give not (invoke vfy_failed)
+finish weave

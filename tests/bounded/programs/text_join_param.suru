@@ -1,0 +1,7 @@
+weave f taking t as Text gives Text
+    give invoke join using t, text{x}
+finish weave
+weave drive
+    show invoke f using text{hi}
+finish weave
+invoke drive

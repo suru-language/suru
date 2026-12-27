@@ -1,0 +1,11 @@
+weave count taking t as Text gives Int
+    vary n as 0
+    repeat each ch in t
+        set n to n plus 1
+    finish repeat
+    give n
+finish weave
+weave drive
+    show invoke count using text{café}
+finish weave
+invoke drive

@@ -218,6 +218,17 @@ int suru_bounded_text_try_of_bool(long long value, unsigned char *buf,
     return SURU_BND_OK;
 }
 
+/* Copy a validated descriptor into caller-provided storage (bounded function
+ * Text return convention). Allocation-free; never moves backing bytes. */
+int suru_bounded_text_try_copy(SuruBoundedText *dst, const SuruBoundedText *src) {
+    int st = suru_bounded_text_try_validate(src);
+    if (st != SURU_BND_OK) return st;
+    if (!dst) return SURU_BND_ERR_INVALID_ACCESS;
+    if (dst == src) return SURU_BND_OK;
+    *dst = *src;
+    return SURU_BND_OK;
+}
+
 /* Strict wrappers for generated bounded code. */
 void suru_bounded_text_validate(const SuruBoundedText *t) {
     int st = suru_bounded_text_try_validate(t);
@@ -281,5 +292,10 @@ void suru_bounded_text_of_int(long long value, unsigned char *buf,
 void suru_bounded_text_of_bool(long long value, unsigned char *buf,
                                long long cap, SuruBoundedText *out) {
     int st = suru_bounded_text_try_of_bool(value, buf, cap, out);
+    if (st != SURU_BND_OK) suru_bounded_fail(st);
+}
+
+void suru_bounded_text_copy(SuruBoundedText *dst, const SuruBoundedText *src) {
+    int st = suru_bounded_text_try_copy(dst, src);
     if (st != SURU_BND_OK) suru_bounded_fail(st);
 }

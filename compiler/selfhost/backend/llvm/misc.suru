@@ -120,17 +120,23 @@ weave llvm_emit_call taking rec as Map of Text to Text
         choose
             when i below (invoke length using ptypes)
                 choose
-                    when (invoke llvm_is_ref using (ptypes at i))
-                        invoke llvm_retain using (args at i)
-                        invoke append using retained, (args at i)
+                    when invoke llvm_is_ref using (ptypes at i)
+                        choose
+                            when not bounded_mode
+                                invoke llvm_retain using (args at i)
+                                invoke append using retained, (args at i)
+                        finish choose
                 finish choose
         finish choose
         set i to i plus 1
     finish repeat
-    vary retty as text{void}
+    vary ret_text as false
     choose
-        when (invoke length using dty) above 0
-            set retty to invoke llvm_type_of using dty
+        when bounded_mode
+            choose
+                when (invoke llvm_ret_type_of using fname) is text{Text}
+                    set ret_text to true
+            finish choose
     finish choose
     vary targs as empty List of Text
     vary ai as 0
@@ -145,11 +151,27 @@ weave llvm_emit_call taking rec as Map of Text to Text
     finish repeat
     hold callee as invoke llvm_fn_ll_name using fname
     choose
-        when (invoke length using dest) above 0
-            hold r as invoke llvm_raw_call using retty, callee, targs
-            invoke llvm_bind_temp using dest, r
-        otherwise
+        when ret_text
+            hold out as invoke llvm_entry_arr using text{{ ptr, i64, i64, i64, i64 }}, 1
+            invoke append using targs, (invoke llvm_arg_text using text{ptr}, out)
             invoke llvm_raw_call_void using callee, targs
+            choose
+                when (invoke length using dest) above 0
+                    invoke llvm_bind_temp using dest, out
+            finish choose
+        otherwise
+            vary retty as text{void}
+            choose
+                when (invoke length using dty) above 0
+                    set retty to invoke llvm_type_of using dty
+            finish choose
+            choose
+                when (invoke length using dest) above 0
+                    hold r as invoke llvm_raw_call using retty, callee, targs
+                    invoke llvm_bind_temp using dest, r
+                otherwise
+                    invoke llvm_raw_call_void using callee, targs
+            finish choose
     finish choose
     repeat each v in retained
         invoke llvm_release using v

@@ -63,7 +63,19 @@ weave llvm_emit_signature taking fname as Text
         when fname is text{_suru_entry}
             invoke llvm_emit using text{define i32 @main(i32 %arg0, ptr %arg1) \{}
         otherwise
-            hold retll as invoke llvm_type_of using llvm_cur_ret
+            vary ret_text as false
+            choose
+                when bounded_mode
+                    choose
+                        when llvm_cur_ret is text{Text}
+                            set ret_text to true
+                    finish choose
+            finish choose
+            vary retll as invoke llvm_type_of using llvm_cur_ret
+            choose
+                when ret_text
+                    set retll to text{void}
+            finish choose
             hold ptypes as invoke llvm_param_types_of using fname
             vary ptext as empty List of Text
             vary i as 0
@@ -72,6 +84,10 @@ weave llvm_emit_signature taking fname as Text
                 invoke append using ptext, (invoke join using lty, text{ %arg}, (invoke text_of using i))
                 set i to i plus 1
             finish repeat
+            choose
+                when ret_text
+                    invoke append using ptext, (invoke join using text{ptr %arg}, (invoke text_of using (invoke length using ptypes)))
+            finish choose
             invoke llvm_emit using (invoke join using text{define }, retll, text{ @}, (invoke llvm_fn_ll_name using fname), text{(}, (invoke join_list using ptext), text{) \{})
     finish choose
 finish weave
@@ -82,6 +98,14 @@ weave llvm_emit_function taking fname as Text
     set llvm_cur_fn to fname
     set llvm_cur_ret to invoke llvm_ret_type_of using fname
     set llvm_cur_main to fname is text{_suru_entry}
+    choose
+        when bounded_mode and not llvm_cur_main
+            choose
+                when llvm_cur_ret is text{Text}
+                    hold bpc as invoke length using (invoke llvm_param_types_of using fname)
+                    set llvm_btext_out_reg to invoke join using text{%arg}, (invoke text_of using bpc)
+            finish choose
+    finish choose
     invoke llvm_emit_signature using fname
     invoke llvm_pre_scan_fn using fname
     choose

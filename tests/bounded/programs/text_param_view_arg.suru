@@ -1,0 +1,7 @@
+weave first taking t as Text gives Text
+    give invoke at using t, 0
+finish weave
+weave drive
+    show invoke first using (invoke at using text{hello}, 1)
+finish weave
+invoke drive

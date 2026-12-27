@@ -293,6 +293,22 @@ static int test_bounded_text(void) {
           br.byte_len == 5 && memcmp(bbuf, "false", 5) == 0, "text_of_bool false");
     CHECK(suru_bounded_text_try_of_bool(0, bbuf, 4, &br) ==
           SURU_BND_ERR_TEXT_BUFFER_EXHAUSTED, "text_of_bool capacity failure");
+    /* Descriptor copy (bounded function Text return convention). */
+    SuruBoundedText cp = {0, 0, 0, 0, 0};
+    CHECK(suru_bounded_text_try_copy(&cp, &t) == SURU_BND_OK &&
+          cp.bytes == t.bytes && cp.byte_len == t.byte_len &&
+          cp.scalar_len == t.scalar_len && cp.capacity == t.capacity &&
+          cp.kind == t.kind, "text copy descriptor");
+    CHECK(suru_bounded_text_try_copy(&cp, &td) == SURU_BND_OK &&
+          cp.kind == 1 && cp.byte_len == 4, "text copy view descriptor");
+    SuruBoundedText cps = {0, 0, 0, 0, 0};
+    CHECK(suru_bounded_text_try_copy(&cps, &cps) == SURU_BND_ERR_INVALID_TEXT,
+          "text copy uninitialized self rejected");
+    SuruBoundedText cpbad = {0, 0, 0, 0, 0};
+    CHECK(suru_bounded_text_try_copy(&cpbad, &inval) == SURU_BND_ERR_INVALID_TEXT &&
+          cpbad.byte_len == 0, "text copy invalid source rejected");
+    CHECK(suru_bounded_text_try_copy(NULL, &t) == SURU_BND_ERR_INVALID_ACCESS,
+          "text copy null destination rejected");
     return failures;
 }
 

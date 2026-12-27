@@ -30,6 +30,7 @@ compiler/selfhost/ownership/control_flow.suru
 compiler/selfhost/ownership/storage.suru
 compiler/selfhost/ownership/lifetimes.suru
 compiler/selfhost/ownership/regions.suru
+compiler/selfhost/ownership/borrowing.suru
 compiler/selfhost/ownership/escapes.suru
 compiler/selfhost/verify/verifier.suru
 compiler/selfhost/optimizer/optimizer_model.suru

@@ -1,0 +1,16 @@
+weave f taking n as Int gives Int
+    choose
+        when (n is 1)
+            vary x as text{a}
+            show x
+        otherwise
+            show text{b}
+    finish choose
+    show n
+    give 7
+finish weave
+weave drive
+    show invoke f using 1
+    show invoke f using 2
+finish weave
+invoke drive

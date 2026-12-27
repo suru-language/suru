@@ -18,6 +18,7 @@ vary llvm_cur_fn as text{}
 vary llvm_cur_main as false
 vary llvm_cur_ret as text{Nothing}
 vary llvm_operand_owned as false
+vary llvm_btext_out_reg as text{}
 
 note{ llvm_reset: clear all emission state (once per module). }
 weave llvm_reset
@@ -35,6 +36,7 @@ weave llvm_reset
     set llvm_cur_main to false
     set llvm_cur_ret to text{Nothing}
     set llvm_operand_owned to false
+    set llvm_btext_out_reg to text{}
 finish weave
 
 note{ llvm_fn_reset: clear per-function emission state. }
@@ -44,6 +46,7 @@ weave llvm_fn_reset
     set llvm_slots to empty Map of Text to Text
     set llvm_reg_n to 0
     set llvm_operand_owned to false
+    set llvm_btext_out_reg to text{}
 finish weave
 
 weave llvm_emit taking s as Text

@@ -384,7 +384,7 @@ add_test(NAME bounded_programs
          COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-bounded-memory.sh)
 set_tests_properties(bounded_programs PROPERTIES
     ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru"
-    TIMEOUT 300)
+    TIMEOUT 600)
 
 # ---- 0.12 runtime values (migrated bridge/SURU semantics, sanitized) --
 add_executable(test_runtime_values

@@ -1,0 +1,9 @@
+weave f taking t as Text gives Text
+    vary x as t
+    set x to invoke at using t, 0
+    give x
+finish weave
+weave drive
+    show invoke f using text{abc}
+finish weave
+invoke drive

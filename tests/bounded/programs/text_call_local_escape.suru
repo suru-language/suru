@@ -1,0 +1,11 @@
+weave id taking t as Text gives Text
+    give t
+finish weave
+weave f gives Text
+    hold j as invoke join using text{a}, text{b}
+    give invoke id using j
+finish weave
+weave drive
+    show invoke f using
+finish weave
+invoke drive

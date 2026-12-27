@@ -1,0 +1,12 @@
+weave f taking t as Text gives Text
+    choose
+        when ((invoke length using t) is 0)
+            give text{empty}
+    finish choose
+    give t
+finish weave
+weave drive
+    show invoke f using text{}
+    show invoke f using text{hi}
+finish weave
+invoke drive

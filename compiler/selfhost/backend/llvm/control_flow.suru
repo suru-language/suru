@@ -26,13 +26,34 @@ weave llvm_emit_ret taking rec as Map of Text to Text
             invoke llvm_emit using text{  ret i32 0}
         otherwise
             hold a as invoke instr_field using rec, text{a}
+            vary bret as false
             choose
-                when (invoke length using a) above 0
-                    hold v as invoke llvm_temp_reg using a
-                    hold retty as invoke llvm_type_of using llvm_cur_ret
-                    invoke llvm_emit using (invoke join using text{  ret }, retty, text{ }, v)
-                otherwise
+                when bounded_mode
+                    choose
+                        when llvm_cur_ret is text{Text}
+                            set bret to true
+                    finish choose
+            finish choose
+            choose
+                when bret
+                    choose
+                        when (invoke length using a) above 0
+                            hold v as invoke llvm_temp_reg using a
+                            vary cargs as empty List of Text
+                            invoke append using cargs, llvm_btext_out_reg
+                            invoke append using cargs, v
+                            invoke llvm_rt_call_void using text{suru_bounded_text_copy}, cargs
+                    finish choose
                     invoke llvm_emit using text{  ret void}
+                otherwise
+                    choose
+                        when (invoke length using a) above 0
+                            hold v2 as invoke llvm_temp_reg using a
+                            hold retty as invoke llvm_type_of using llvm_cur_ret
+                            invoke llvm_emit using (invoke join using text{  ret }, retty, text{ }, v2)
+                        otherwise
+                            invoke llvm_emit using text{  ret void}
+                    finish choose
             finish choose
     finish choose
 finish weave

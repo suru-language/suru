@@ -1,0 +1,10 @@
+weave drive
+    vary t as text{start}
+    vary n as 0
+    repeat while n below 3
+        set t to invoke join using text{a}, text{b}
+        set n to n plus 1
+    finish repeat
+    show t
+finish weave
+invoke drive

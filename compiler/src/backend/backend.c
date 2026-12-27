@@ -165,6 +165,12 @@ static LLVMTypeRef llvm_type_of(Backend *b, SuruType t) {
     }
 }
 
+static int bnd_ret_is_text(const IrFunction *fn) {
+    if (!fn) return 0;
+    return fn->ret_type == TYPE_TEXT ||
+           suru_type_kind(fn->ret_type) == SURU_TYPE_TEXT;
+}
+
 /* ------------------------------------------------------------------ */
 /*  Function generation                                                 */
 /* ------------------------------------------------------------------ */
@@ -177,6 +183,7 @@ typedef struct {
     ValMap vars;                /* slot name -> alloca */
     int is_main_entry;
     int list_counter;           /* unique names for list value arrays */
+    LLVMValueRef btext_out;     /* bounded Text-return caller out descriptor */
 } FnGen;
 
 static void temp_set(FnGen *g, int id, LLVMValueRef v) {
@@ -772,7 +779,8 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
                 }
             }
             int *arg_is_collection = (int *)calloc((size_t)(n > 0 ? n : 1), sizeof(int));
-            if (sig) {
+            int bounded_text_ret = be->bounded && sig && bnd_ret_is_text(sig);
+            if (sig && !be->bounded) {
                 for (int i = 0; i < n && i < sig->n_params; i++) {
                     arg_is_collection[i] =
                         suru_type_is_reference(sig->params[i].type);
@@ -781,13 +789,29 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             for (int i = 0; i < n; i++) {
                 if (arg_is_collection[i]) rt_retain(be, args[i]);
             }
-            LLVMValueRef r = LLVMBuildCall2(be->builder, callee_ty, callee, args, n,
-                                            in->dest >= 0 ? "call" : "");
+            LLVMValueRef bout = NULL;
+            if (bounded_text_ret) {
+                bout = text_desc_alloca(g, "bret");
+                if (!bout) { free(arg_is_collection); return 1; }
+                LLVMValueRef *nargs = (LLVMValueRef *)alloca(
+                    (size_t)(n + 1) * sizeof(LLVMValueRef));
+                for (int i = 0; i < n; i++) nargs[i] = args[i];
+                nargs[n] = bout;
+                LLVMValueRef r = LLVMBuildCall2(be->builder, callee_ty, callee,
+                                                nargs, (unsigned)n + 1, "");
+                (void)r;
+            } else {
+                LLVMValueRef r = LLVMBuildCall2(be->builder, callee_ty, callee,
+                                                args, n,
+                                                in->dest >= 0 ? "call" : "");
+                if (in->dest >= 0) temp_set(g, in->dest, r);
+            }
+            if (bounded_text_ret && in->dest >= 0)
+                temp_set(g, in->dest, bout);
             for (int i = 0; i < n; i++) {
                 if (arg_is_collection[i]) rt_release(be, args[i]);
             }
             free(arg_is_collection);
-            if (in->dest >= 0) temp_set(g, in->dest, r);
             return 0;
         }
         case IR_SHOW: {
@@ -1657,6 +1681,17 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             return 0;
         }
         case IR_RET: {
+            if (be->bounded && !g->is_main_entry &&
+                bnd_ret_is_text(g->fn)) {
+                if (in->a_temp < 0 || !g->btext_out) return 1;
+                LLVMValueRef rv = temp_get(g, in->a_temp);
+                if (!rv) return 1;
+                LLVMValueRef cargs[2] = { g->btext_out, rv };
+                if (!rt_call(be, "suru_bounded_text_copy", cargs, 2, ""))
+                    return 1;
+                LLVMBuildRetVoid(be->builder);
+                return 0;
+            }
             if (g->is_main_entry) {
                 (void)rt_call(be, be->bounded ? "suru_bounded_runtime_shutdown"
                                               : "suru_runtime_shutdown",
@@ -1696,6 +1731,10 @@ static int gen_function(Backend *be, IrFunction *fn,
 
     for (int i = 0; i < n_blocks; i++) {
         g.blocks[i] = LLVMAppendBasicBlock(llvm_fn, fn->blocks[i].label);
+    }
+
+    if (be->bounded && bnd_ret_is_text(fn)) {
+        g.btext_out = LLVMGetParam(llvm_fn, (unsigned)fn->n_params);
     }
 
     /* Params: each becomes an alloca in entry initialized from the arg. */
@@ -1892,6 +1931,10 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         LLVMAddFunction(be.module, "suru_bounded_text_of_int", ty_tof);
         fn_type_put(&be, "suru_bounded_text_of_bool", ty_tof);
         LLVMAddFunction(be.module, "suru_bounded_text_of_bool", ty_tof);
+        LLVMTypeRef p_tcopy[2] = { be.ty_ptr, be.ty_ptr };
+        LLVMTypeRef ty_tcopy = LLVMFunctionType(be.ty_void, p_tcopy, 2, 0);
+        fn_type_put(&be, "suru_bounded_text_copy", ty_tcopy);
+        LLVMAddFunction(be.module, "suru_bounded_text_copy", ty_tcopy);
         be.btext_lits = NULL;
         be.n_btext_lits = 0;
     }
@@ -2214,16 +2257,20 @@ int backend_emit_object(const IrModule *m, const char *object_path,
             fn_type_put(&be, fn->name, ty);
         } else {
             /* build param types + ret type */
+            int ret_text = be.bounded && bnd_ret_is_text(fn);
+            unsigned nps = (unsigned)fn->n_params + (ret_text ? 1u : 0u);
             LLVMTypeRef *params = NULL;
-            if (fn->n_params > 0) {
-                params = (LLVMTypeRef *)malloc((size_t)fn->n_params * sizeof(LLVMTypeRef));
+            if (nps > 0) {
+                params = (LLVMTypeRef *)malloc((size_t)nps * sizeof(LLVMTypeRef));
                 for (int p = 0; p < fn->n_params; p++) {
                     params[p] = llvm_type_of(&be, fn->params[p].type);
                 }
+                if (ret_text) params[nps - 1] = be.ty_ptr;
             }
-            LLVMTypeRef ret = llvm_type_of(&be, fn->ret_type);
-            if (fn->ret_type == TYPE_NOTHING) ret = be.ty_void;
-            LLVMTypeRef ty = LLVMFunctionType(ret, params, (unsigned)fn->n_params, 0);
+            LLVMTypeRef ret = ret_text ? be.ty_void
+                                       : llvm_type_of(&be, fn->ret_type);
+            if (!ret_text && fn->ret_type == TYPE_NOTHING) ret = be.ty_void;
+            LLVMTypeRef ty = LLVMFunctionType(ret, params, nps, 0);
             free(params);
             /* `main` is an ordinary SURU identifier (0.2 spec); never let a
                user function collide with the native entry symbol. */

@@ -224,5 +224,9 @@ weave verify_module gives Bool
                 give false
         finish choose
     finish repeat
+    choose
+        when bounded_mode
+            give invoke bnd_verify_text_module using
+    finish choose
     give true
 finish weave

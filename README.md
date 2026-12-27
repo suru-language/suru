@@ -77,8 +77,18 @@ Int/Bool `text_of`, provenance/lifetime/escape verification with C/SURU parity
 (including self-referential capacity rejection), and C + SURU-written LLVM
 backend lowering with no legacy Text/heap calls (`spec-0.17.md`,
 `docs/safety/*-0.17.md`, `docs/compiler/*-0.17.md`, `docs/runtime/*-0.17.md`).
+**SURU 0.18.0** adds interprocedural bounded `Text` borrowing and CFG-based
+lifetime verification: borrowed read-only Text parameters, conservative
+borrowed returns (static literal, parameter, parameter-derived views, nested
+verified calls; local stack returns rejected `text-return-local`), function
+lifetime summaries with recursive fixed-point failure
+(`text-recursive-summary-unknown`), module-qualified Text calls, a caller-owned
+out-descriptor function ABI, new diagnostics (`text-borrow-invalid`,
+`text-borrow-escape`, `text-lifetime-conflict`, `text-summary-unknown`), and
+C/SURU verifier + backend parity (`spec-0.18.md`, `docs/safety/*-0.18.md`,
+`docs/compiler/*-0.18.md`, `docs/runtime/borrowed-text-boundaries-0.18.md`).
 
-## Status (0.17.0; last release 0.17.0)
+## Status (0.18.0; last release 0.18.0)
 
 | Area | Status |
 |------|--------|
@@ -148,6 +158,8 @@ backend lowering with no legacy Text/heap calls (`spec-0.17.md`,
 | 0.15.0 release | Released (`v0.15.0`; baseline script 49/49 green) |
 | 0.16.0 release | Released (`v0.16.0`; baseline script 49/49 green) |
 | 0.17.0 release | Released (`v0.17.0`; baseline script result recorded in the final report) |
+| 0.18.0 release | Released (`v0.18.0`; baseline script result recorded in the final report) |
+| Bounded Text borrowing (0.18) | Prototype/implemented slice: borrowed Text parameters, static/parameter-derived borrowed returns, CFG provenance/lifetime dataflow, function summaries with recursive fixed point, module-qualified calls, caller-owned out-descriptor ABI, C/SURU parity; `join` with unknown-bound borrowed operand, Text collections/globals of borrowed Text, `char_code`/`gather`/`read` on borrowed Text, `fail_with`, dynamic growth, regions, SIR 2 still rejected/deferred; legacy 84-symbol runtime remains default |
 | Bounded Text slice | Prototype/implemented slice: static literal descriptors, local bindings/rebinding, immutable literal globals, scalar `length`/`at`, `repeat each`, `show`, equality, capacity-inferred stack `join`/`text_of`, Text provenance/lifetime/escape verification C/SURU parity, allocation-free runtime/audits; Text params/returns, Text collections, `read_text`, dynamic growth, SIR 2 still rejected/deferred; legacy 84-symbol runtime remains default |
 | Expanded bounded slice | Prototype/implemented slice: bounded List of Bool, bounded Int/Bool static globals, unified stack-limit flag, C/SURU parity classes/OOM diagnostics, allocation audits; Text/Map/Set/nested/regions source still deferred; legacy 84-symbol runtime remains default |
 | Bounded memory foundation | Prototype/implemented slice: fixed-capacity List of Int on stack via `--bounded` C/driver LLVM backends, caller-region C prototype, malloc-free runtime archive, allocation probe, verifier provenance/escape + OOM hardening; Text/Map/Set/nested/global static slice deferred; legacy 84-symbol runtime remains default |

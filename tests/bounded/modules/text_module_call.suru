@@ -1,0 +1,6 @@
+use textmod
+weave drive
+    show invoke textmod.pick using text{module}
+    show invoke textmod.length_of using text{module}
+finish weave
+invoke drive

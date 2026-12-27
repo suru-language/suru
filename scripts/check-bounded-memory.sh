@@ -277,6 +277,25 @@ text_want() {
         text_rebind) printf 'one\ntwo\nprefix\n6\n' ;;
         text_global) printf 'global-lit\n10\ng\n' ;;
         text_join_chain) printf 'aabbcc\n6\n' ;;
+        text_param) printf '3\n' ;;
+        text_call_param_order) printf '3\n' ;;
+        text_call_ret_order) printf 'lit\n' ;;
+        text_return) printf 'lit\n' ;;
+        text_view_escape) printf 'a\n' ;;
+        text_param_multi) printf 'ab\ncafé\n6\n' ;;
+        text_param_iterate) printf '4\n' ;;
+        text_param_view_arg) printf 'e\n' ;;
+        text_return_view_of_param) printf 'b\n' ;;
+        text_return_view_nested) printf 'b\n' ;;
+        text_return_branch) printf 'one\ntwo\n' ;;
+        text_return_global_lit) printf 'global\n' ;;
+        text_param_rebind) printf 'a\n' ;;
+        text_cfg_branch_slot) printf '5\n' ;;
+        text_loop_reassign) printf 'ab\n' ;;
+        text_loop_view) printf 'w\n' ;;
+        text_early_return) printf 'empty\nhi\n' ;;
+        text_recursive_param) printf 'a\n' ;;
+        text_branch_scope) printf 'a\n1\n7\nb\n2\n7\n' ;;
     esac
 }
 text_ok() {
@@ -320,7 +339,9 @@ text_ok() {
     cmp "$TMP/$n.o1.so" "$TMP/$n.want"
 }
 for n in text_literal text_length text_index text_iterate text_iterate_control \
-         text_join text_of text_equal text_rebind text_global text_join_chain; do
+         text_join text_of text_equal text_rebind text_global text_join_chain \
+         text_param text_call_param_order text_call_ret_order text_return \
+         text_view_escape; do
     text_ok "$n"
 done
 # Static literal dedup: repeated text{a} shares one string constant/descriptor.
@@ -352,17 +373,12 @@ grep -q "text index out of range" "$TMP/tib_s.err"
 
 # Compile-time Text rejection parity (C detailed class vs SURU structured).
 check_reject_parity "$PROGS/unsupported_text.suru" "bounded-unsupported"
-check_reject_parity "$PROGS/text_param.suru" "bounded-unsupported"
-check_reject_parity "$PROGS/text_call_param_order.suru" "bounded-unsupported"
-check_reject_parity "$PROGS/text_call_ret_order.suru" "bounded-unsupported"
-check_reject_parity "$PROGS/text_return.suru" "storage-escape"
-check_reject_parity "$PROGS/text_view_escape.suru" "storage-escape"
 check_reject_parity "$PROGS/text_iter_escape.suru" "storage-escape"
 check_reject_parity "$PROGS/text_join_growth.suru" "text-capacity-unknown"
 
 # Bounded Text stack-limit boundaries agree C/SURU (exact limit accepted,
 # limit-1 rejected with stack-limit-exceeded).
-for spec in "text_join_chain 90 89" "text_join 234 233"; do
+for spec in "text_join_chain 90 89" "text_join 234 233" "text_return 40 39"; do
     set -- $spec
     tn="$1"; ok="$2"; bad="$3"
     "$SURU_BIN" build "$PROGS/$tn.suru" --bounded --bounded-stack-limit=$ok \
@@ -389,5 +405,70 @@ set +e
 bu_rc=$?
 set -e
 [ "$bu_rc" -ne 0 ] && grep -q "invalid-utf8-literal" "$TMP/bu.out"
+
+# 15. 0.18 interprocedural bounded Text: borrowed params, verified returns,
+# CFG provenance, summaries/recursion, module-qualified calls, invalid local
+# returns and recursive-unknown rejection; C/SURU parity at -O0/-O1, legacy
+# differential for valid cases, allocation wrappers and nm audits.
+for n in text_param_multi text_param_iterate text_param_view_arg \
+         text_return_view_of_param text_return_view_nested text_return_branch \
+         text_return_global_lit text_param_rebind text_cfg_branch_slot \
+         text_loop_reassign text_loop_view text_early_return text_recursive_param \
+         text_branch_scope; do
+    text_ok "$n"
+done
+check_reject_parity "$PROGS/text_return_local_join.suru" "text-return-local"
+check_reject_parity "$PROGS/text_return_local_of.suru" "text-return-local"
+check_reject_parity "$PROGS/text_return_view_of_local.suru" "text-return-local"
+check_reject_parity "$PROGS/text_call_local_escape.suru" "text-return-local"
+check_reject_parity "$PROGS/text_join_param.suru" "text-capacity-unknown"
+check_reject_parity "$PROGS/text_recursive_unbounded.suru" "text-recursive-summary-unknown"
+check_reject_parity "$PROGS/text_borrow_list.suru" "text-borrow-escape"
+check_reject_parity "$PROGS/text_param_charcode.suru" "text-borrow-invalid"
+
+# Cross-module bounded Text call (directory-relative real module loader).
+MODS="$ROOT/tests/bounded/modules"
+printf 'm\n6\n' > "$TMP/text_module_call.want"
+SURU_BOUNDED_WRAP_ALLOC=1 "$SURU_BIN" build "$MODS/text_module_call.suru" --bounded \
+    -o "$TMP/text_module_call.c" > "$TMP/tmc.cbuild" 2>&1 || {
+    echo "FAIL: C build text_module_call"; cat "$TMP/tmc.cbuild"; exit 1; }
+"$TMP/text_module_call.c" > "$TMP/tmc.co" 2> "$TMP/tmc.ce" || {
+    echo "FAIL: C run text_module_call"; cat "$TMP/tmc.ce"; exit 1; }
+cmp "$TMP/tmc.co" "$TMP/text_module_call.want"
+if nm "$TMP/text_module_call.c" 2>/dev/null | grep -qE 'suru_runtime_|suru_text_|suru_list_|suru_retain$|suru_release$'; then
+    echo "FAIL: legacy symbol in C text_module_call"; exit 1
+fi
+"$SURU_BIN" build "$MODS/text_module_call.suru" -o "$TMP/tmc.l" > "$TMP/tmc.lbuild" 2>&1 || {
+    echo "FAIL: legacy build text_module_call"; cat "$TMP/tmc.lbuild"; exit 1; }
+"$TMP/tmc.l" > "$TMP/tmc.lo" 2> /dev/null
+cmp "$TMP/tmc.lo" "$TMP/text_module_call.want"
+"$DRIVER" "$MODS/text_module_call.suru" --emit=llvm --bounded > "$TMP/tmc.ll" 2> "$TMP/tmc.se"
+/usr/lib/llvm-21/bin/opt -passes=verify -disable-output "$TMP/tmc.ll"
+/usr/lib/llvm-21/bin/llc -relocation-model=pic -filetype=obj "$TMP/tmc.ll" -o "$TMP/tmc.o"
+cc "$TMP/tmc.o" "$ROOT/build/runtime/libsuru-bounded-runtime.a" -o "$TMP/tmc.s" \
+    -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free \
+    -Wl,-u,__wrap_malloc -Wl,-u,__wrap_calloc -Wl,-u,__wrap_realloc -Wl,-u,__wrap_free
+"$TMP/tmc.s" > "$TMP/tmc.so" 2> "$TMP/tmc.serr" || {
+    echo "FAIL: SURU run text_module_call"; cat "$TMP/tmc.serr"; exit 1; }
+cmp "$TMP/tmc.so" "$TMP/text_module_call.want"
+if nm "$TMP/tmc.s" 2>/dev/null | grep -qE 'suru_runtime_|suru_text_|suru_list_|suru_retain$|suru_release$'; then
+    echo "FAIL: legacy symbol in SURU text_module_call"; exit 1
+fi
+
+# Verifier OOM fail-closed on the interprocedural Text path (CFG/summaries).
+set +e
+SURU_VERIFY_FAIL_ALLOC_AFTER=0 "$SURU_BIN" build "$PROGS/text_param_multi.suru" \
+    --bounded -o "$TMP/tpm_oom" > "$TMP/tpm_oom.out" 2>&1
+tpm_oom_rc=$?
+set -e
+[ "$tpm_oom_rc" -ne 0 ] && [ "$tpm_oom_rc" -lt 128 ]
+grep -q "verification-oom" "$TMP/tpm_oom.out"
+set +e
+SURU_VERIFIER_MODE=1 SURU_TEST_ALLOC_FAIL_AFTER=0 "$DRIVER" "$PROGS/text_param_multi.suru" \
+    --emit=llvm --bounded > "$TMP/tpm_soom.ll" 2> "$TMP/tpm_soom.err"
+tpm_soom_rc=$?
+set -e
+[ "$tpm_soom_rc" -ne 0 ] && [ "$tpm_soom_rc" -lt 128 ] && [ ! -s "$TMP/tpm_soom.ll" ]
+grep -q "verification-oom" "$TMP/tpm_soom.err"
 
 echo "bounded_programs: Int/Bool lists, globals, Text, capacity, bounds, rejection parity, allocation audit, stack limits, verifier OOM OK"

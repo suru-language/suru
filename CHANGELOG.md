@@ -2,6 +2,74 @@
 
 All notable changes to SURU will be documented in this file.
 
+## [0.18.0] - 2026-12-27
+
+### Added
+
+- Interprocedural bounded `Text` borrowing in strict `--bounded` mode with no
+  source syntax change:
+  - Text function parameters are borrowed read-only descriptor pointers; the
+    caller owns backing storage; callees may `length`, `at` views, `repeat
+    each`, `show`, equality, pass values to verified Text functions, copy
+    descriptors locally and derive views; non-Text reference signatures remain
+    rejected;
+  - conservative borrowed Text returns: static literal storage, parameters,
+    parameter-derived views and nested verified call results are accepted;
+    callee-local `join`/`text_of` backing, iteration-scoped views and unknown
+    origins reject `text-return-local`;
+  - CFG-based provenance/lifetime dataflow replacing the ordered single-pass
+    Text kind analysis: reachable CFG only, finite backing origins
+    (`static`/`parameter(i)`/local), iteration scope tag, descriptor-location
+    tracking, origin-union joins, maybe-uninitialized join tracking with
+    load rejection (`text-lifetime-conflict`), loop regions, early exits and
+    reachable-predecessor rules;
+  - compiler-internal per-module function summaries over return origins with
+    deterministic monotone iteration and finite recursive fixed point;
+    non-convergence or empty Text-return origins reject
+    `text-recursive-summary-unknown`; missing/unverified Text callee summaries
+    reject `text-summary-unknown`;
+  - cross-module qualified Text function calls via the existing module loader;
+  - internal caller-owned Text return ABI: hidden trailing descriptor pointer
+    plus `void` LLVM return; callee copies descriptor via the new
+    allocation-free `suru_bounded_text_try_copy`/`suru_bounded_text_copy`
+    runtime helper; both C and SURU LLVM backends implement the convention;
+  - new diagnostics `text-borrow-invalid`, `text-return-local`,
+    `text-borrow-escape`, `text-lifetime-conflict`, `text-summary-unknown`,
+    `text-recursive-summary-unknown` alongside preserved classes.
+
+### Preserved / compatibility
+
+- SIR 1 unchanged (bounded SIR input still rejected); public runtime ABI 0.5
+  (84 symbols) unchanged; default legacy RC/COW execution and legacy LLVM
+  output unchanged; 0.17 bounded Text/Int/Bool/global behavior and history
+  preserved; `join` with an unknown-bound borrowed operand remains rejected
+  `text-capacity-unknown` (documented fixed-capacity limitation);
+  `fail_with` remains rejected in bounded mode.
+
+### Tests
+
+- `bounded_runtime` extended to 129 checks (descriptor copy helper including
+  invalid/null/self cases).
+- New valid fixtures: `text_param_multi`, `text_param_iterate`,
+  `text_param_view_arg`, `text_return_view_of_param`, `text_return_view_nested`,
+  `text_return_branch`, `text_return_global_lit`, `text_param_rebind`,
+  `text_cfg_branch_slot`, `text_loop_reassign`, `text_loop_view`,
+  `text_early_return`, `text_recursive_param`, `text_branch_scope`, and
+  `tests/bounded/modules/{textmod,text_module_call}.suru`.
+- New invalid fixtures: `text_return_local_join`, `text_return_local_of`,
+  `text_return_view_of_local`, `text_call_local_escape` (`text-return-local`),
+  `text_join_param` (`text-capacity-unknown`), `text_recursive_unbounded`
+  (`text-recursive-summary-unknown`), `text_borrow_list`
+  (`text-borrow-escape`), `text_param_charcode` (`text-borrow-invalid`);
+  0.17 fixtures that became valid (`text_param`, `text_call_param_order`,
+  `text_call_ret_order`, `text_return`, `text_view_escape`) are now valid
+  parity fixtures.
+- `scripts/check-bounded-memory.sh` section 15 covers C/SURU output parity and
+  rejection-class parity at `-O0`/`-O1`, legacy differential, wrappers and
+  `nm` audits, module-qualified calls, stack-limit boundary `text_return`
+  (40 accepted / 39 rejected) and Text verifier OOM fail-closed
+  (`text_param_multi`); `bounded_programs` timeout raised to 600 s.
+
 ## [0.17.0] - 2026-12-26
 
 ### Added

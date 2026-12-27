@@ -1,0 +1,13 @@
+weave f taking t as Text gives Text
+    vary x as text{a}
+    vary n as 0
+    repeat while n below 2
+        set x to invoke at using t, 0
+        set n to n plus 1
+    finish repeat
+    give x
+finish weave
+weave drive
+    show invoke f using text{word}
+finish weave
+invoke drive

@@ -418,6 +418,33 @@ Extra harnesses (also run by CTest):
   `bootstrap_0_10` re-run separately, 798.98 s); version `0.17.0`;
   `scripts/test-v0170-baseline.sh`. Annotated `v0.17.0` tag created only after
   explicit approval (baseline result recorded in the final report).
+- v0.18.0 bounded Text borrowing: done. Borrowed read-only Text parameters
+  (descriptor `ptr`), conservative borrowed returns (static literal,
+  parameter, parameter-derived view, nested verified call; local
+  `join`/`text_of` and iteration views rejected `text-return-local`), CFG
+  provenance/lifetime dataflow (origins `static`/`parameter(i)`/local,
+  iteration scope tag, descriptor location, maybe-uninitialized joins with
+  load rejection `text-lifetime-conflict`, reachable-only joins, loop regions
+  and unreachable predecessors) replacing ordered Text kind tracking in
+  `compiler/src/ir/bounded.c` and new
+  `compiler/selfhost/ownership/borrowing.suru` (all five manifests before
+  `escapes.suru`); module-level Text return-origin summaries with monotone
+  fixed point (`text-summary-unknown`, `text-recursive-summary-unknown`),
+  module-qualified Text calls; diagnostics `text-borrow-invalid`,
+  `text-borrow-escape`; internal ABI: borrowed descriptor params, hidden
+  trailing caller out-descriptor + `void` return, allocation-free
+  `suru_bounded_text_copy` (`bounded_runtime` 129 checks), C and SURU LLVM
+  backends patched; fixtures for params/returns/CFG/recursion/module and
+  invalid local-return/borrow/recursion cases; `check-bounded-memory.sh`
+  section 15 (C/SURU parity at `-O0`/`-O1`, legacy differential, wrappers/nm
+  audits, module calls, stack-limit boundary `text_return` 40/39, verifier
+  OOM); 0.18 docs/safety/compiler/runtime/ADR/inventory/benchmark
+  (`scripts/bench-bounded-text-0.18.sh`) and roadmap; clean build 0 warnings,
+  full CTest 49/49 (1598.40 s); version `0.18.0`;
+  `scripts/test-v0180-baseline.sh`. Join with unknown-bound borrowed operand
+  rejected `text-capacity-unknown` (documented limitation). Annotated
+  `v0.18.0` tag only after explicit approval (baseline result recorded in the
+  final report).
 
 ## Conventions
 
@@ -435,4 +462,5 @@ Extra harnesses (also run by CTest):
   `docs/language/features-0.14.md`; for 0.15.0, use
   `docs/language/features-0.15.md`; for 0.16.0, use
   `docs/language/features-0.16.md`; for 0.17.0, use
-  `docs/language/features-0.17.md`.
+  `docs/language/features-0.17.md`; for 0.18.0, use
+  `docs/language/features-0.18.md`.

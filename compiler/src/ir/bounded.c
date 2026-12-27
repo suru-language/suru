@@ -11,6 +11,47 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Fail-closed verifier allocation wrappers with deterministic failure
+ * injection for tests (SURU_VERIFY_FAIL_ALLOC_AFTER=N). Any allocation
+ * failure is treated as verification-oom (never accepted code). */
+static int bnd_oom = 0;
+static long long bnd_alloc_limit = -2;
+static long long bnd_alloc_count = 0;
+
+static void *bnd_sys_malloc(size_t n) { return malloc(n); }
+static void *bnd_sys_calloc(size_t n, size_t s) { return calloc(n, s); }
+static void *bnd_sys_realloc(void *p, size_t n) { return realloc(p, n); }
+
+static int bnd_should_fail_alloc(void) {
+    if (bnd_alloc_limit == -2) {
+        const char *e = getenv("SURU_VERIFY_FAIL_ALLOC_AFTER");
+        bnd_alloc_limit = (e && e[0]) ? atoll(e) : -1;
+    }
+    long long cur = bnd_alloc_count++;
+    if (bnd_alloc_limit >= 0 && cur >= bnd_alloc_limit) {
+        bnd_oom = 1;
+        return 1;
+    }
+    return 0;
+}
+
+static void *bnd_xmalloc(size_t n) {
+    if (bnd_should_fail_alloc()) return NULL;
+    return bnd_sys_malloc(n);
+}
+static void *bnd_xcalloc(size_t n, size_t s) {
+    if (bnd_should_fail_alloc()) return NULL;
+    return bnd_sys_calloc(n, s);
+}
+static void *bnd_xrealloc(void *p, size_t n) {
+    if (bnd_should_fail_alloc()) return NULL;
+    return bnd_sys_realloc(p, n);
+}
+
+#define malloc bnd_xmalloc
+#define calloc bnd_xcalloc
+#define realloc bnd_xrealloc
+
 typedef struct {
     const char *cls;
     char *msg;
@@ -55,6 +96,16 @@ static int bnd_is_scalar_list(SuruType ty) {
     return elem == TYPE_INT || elem == TYPE_BOOL;
 }
 
+static int bnd_is_text_elem(SuruType t) {
+    return t == TYPE_TEXT || suru_type_kind(t) == SURU_TYPE_TEXT;
+}
+
+static int bnd_is_text_list(SuruType ty) {
+    if (!suru_type_is_list(ty)) return 0;
+    return bnd_is_text_elem(suru_type_element(ty));
+}
+
+
 static int bnd_is_bounded_slot_name(const IrFunction *fn, const char *name,
                                     int has_globals) {
     (void)fn;
@@ -97,14 +148,46 @@ static int bnd_utf8_count(const unsigned char *s, size_t len,
     return 1;
 }
 
-typedef struct { const char *name; unsigned char kind; } BndTextSlot;
+/* ---- 0.18 bounded Text provenance/lifetime model --------------------- */
+/* Origins of the backing bytes (what the descriptor points at). */
+/* Origins bit layout: bit0 static literal, bit1 callee-local stack,
+ * bit(2+i) backing bytes of Text parameter i. */
+#define BND_O_STATIC 0
+#define BND_O_LOCAL 1
+#define BND_O_PARAM_BASE 2
+#define BND_ORIG_MAX_PARAMS 60
+#define BND_ORIG_UNKNOWN (1ULL << 63)
+
+static int bnd_has_param_origin(unsigned long long o) {
+    unsigned long long mask = ~((1ULL << BND_O_STATIC) |
+                                (1ULL << BND_O_LOCAL) |
+                                BND_ORIG_UNKNOWN);
+    return (o & mask) != 0;
+}
+/* Scope tag: iteration views may not escape their loop scope. */
+enum { BND_SCOPE_ORD = 0, BND_SCOPE_ITER = 1 };
+/* Descriptor storage location (documentation; all known are readable). */
 enum {
-    BND_TX_NONE = 0,
-    BND_TX_STATIC = 1,
-    BND_TX_STACK = 2,
-    BND_TX_VIEW = 3,
-    BND_TX_ITER = 4
+    BND_DESC_NONE = 0,
+    BND_DESC_STATIC = 1,
+    BND_DESC_FRAME = 2,
+    BND_DESC_CALLER = 3
 };
+
+typedef struct {
+    unsigned long long origins; /* bit0 static, bit1 local, bit(2+i) param i */
+    unsigned char desc;
+    unsigned char scope;
+} BndTState;
+
+typedef struct { const char *name; } BndSlotEnt;
+
+/* Per-function summary of a Text return (symbolic origins only). */
+enum { BND_SUM_UNKNOWN = 0, BND_SUM_VERIFIED = 1, BND_SUM_FAILED = 2 };
+typedef struct {
+    unsigned long long origins; /* symbolic: bit0 static, bit(2+i) param i */
+    unsigned char state;
+} BndSummary;
 
 static int bnd_name_in(const char **names, int n, const char *name) {
     for (int i = 0; i < n; i++)
@@ -130,45 +213,9 @@ typedef struct {
     unsigned char *btemp;
     const char **bslots;
     int n_bslots;
-    unsigned char *tkind;
-    BndTextSlot *tslots;
-    int n_tslots;
-    int tslots_cap;
     long long frame_bytes;
     long long stack_limit;
 } BndFn;
-
-static unsigned char bnd_text_temp_kind(const BndFn *b, int t) {
-    return (t >= 0 && t <= b->max_temp && b->tkind) ? b->tkind[t] : 0;
-}
-static void bnd_text_temp_set(BndFn *b, int t, unsigned char k) {
-    if (t >= 0 && t <= b->max_temp && b->tkind) b->tkind[t] = k;
-}
-static int bnd_text_slot_find(const BndFn *b, const char *slot) {
-    for (int i = 0; i < b->n_tslots; i++)
-        if (strcmp(b->tslots[i].name, slot) == 0) return i;
-    return -1;
-}
-static unsigned char bnd_text_slot_kind(const BndFn *b, const char *slot) {
-    int i = bnd_text_slot_find(b, slot);
-    return i >= 0 ? b->tslots[i].kind : 0;
-}
-static int bnd_text_slot_set(BndFn *b, const char *slot, unsigned char kind) {
-    int i = bnd_text_slot_find(b, slot);
-    if (i >= 0) { b->tslots[i].kind = kind; return 1; }
-    if (b->n_tslots == b->tslots_cap) {
-        int nc = b->tslots_cap ? b->tslots_cap * 2 : 8;
-        BndTextSlot *ni = (BndTextSlot *)realloc(b->tslots,
-            (size_t)nc * sizeof(BndTextSlot));
-        if (!ni) return 0;
-        b->tslots = ni;
-        b->tslots_cap = nc;
-    }
-    b->tslots[b->n_tslots].name = slot;
-    b->tslots[b->n_tslots].kind = kind;
-    b->n_tslots++;
-    return 1;
-}
 
 static const IrInstr *bnd_find_temp_def(const IrFunction *fn, int temp) {
     if (temp < 0) return NULL;
@@ -309,6 +356,858 @@ static int bnd_check_no_bounded_operands(BndFn *b, const IrInstr *in,
     return 1;
 }
 
+
+/* ---- 0.18 CFG provenance/lifetime pass ----------------------------- */
+
+static int bnd_is_text_type(SuruType t) {
+    return t == TYPE_TEXT || suru_type_kind(t) == SURU_TYPE_TEXT;
+}
+
+static int bnd_fn_index(const IrModule *m, const char *name) {
+    if (!m || !name) return -1;
+    for (int i = 0; i < m->n_functions; i++)
+        if (strcmp(m->functions[i].name, name) == 0) return i;
+    return -1;
+}
+
+static int bnd_block_index(const IrFunction *fn, const char *label) {
+    if (!fn || !label) return -1;
+    for (int i = 0; i < fn->n_blocks; i++)
+        if (fn->blocks[i].label && strcmp(fn->blocks[i].label, label) == 0)
+            return i;
+    return -1;
+}
+
+typedef struct { const char **names; int n; int cap; } BndSlotNames;
+
+static int bnd_slot_names_add(BndSlotNames *sn, const char *name) {
+    if (!sn || !name || !name[0]) return 1;
+    for (int i = 0; i < sn->n; i++)
+        if (strcmp(sn->names[i], name) == 0) return 1;
+    if (sn->n == sn->cap) {
+        int nc = sn->cap ? sn->cap * 2 : 8;
+        const char **nn = (const char **)realloc((void *)sn->names,
+            (size_t)nc * sizeof(const char *));
+        if (!nn) return 0;
+        sn->names = nn;
+        sn->cap = nc;
+    }
+    sn->names[sn->n++] = name;
+    return 1;
+}
+
+static int bnd_slot_names_index(const BndSlotNames *sn, const char *name) {
+    if (!sn || !name) return -1;
+    for (int i = 0; i < sn->n; i++)
+        if (strcmp(sn->names[i], name) == 0) return i;
+    return -1;
+}
+
+typedef struct {
+    BndTState *ts;
+    unsigned char *tv;
+    BndTState *ss;
+    unsigned char *sa; /* 0 absent, 1 present */
+    unsigned char *sm; /* maybe uninitialized */
+    int max_temp;
+    int n_slots;
+} BndState;
+
+static int bnd_state_alloc(BndState *st, int max_temp, int n_slots) {
+    memset(st, 0, sizeof(*st));
+    st->max_temp = max_temp;
+    st->n_slots = n_slots;
+    size_t nt = max_temp >= 0 ? (size_t)max_temp + 1 : 0;
+    size_t ns = n_slots > 0 ? (size_t)n_slots : 0;
+    if (nt) {
+        st->ts = (BndTState *)calloc(nt, sizeof(BndTState));
+        st->tv = (unsigned char *)calloc(nt, 1);
+    }
+    if (ns) {
+        st->ss = (BndTState *)calloc(ns, sizeof(BndTState));
+        st->sa = (unsigned char *)calloc(ns, 1);
+        st->sm = (unsigned char *)calloc(ns, 1);
+    }
+    if ((nt && (!st->ts || !st->tv)) ||
+        (ns && (!st->ss || !st->sa || !st->sm))) {
+        free(st->ts); free(st->tv);
+        free(st->ss); free(st->sa); free(st->sm);
+        memset(st, 0, sizeof(*st));
+        return 0;
+    }
+    return 1;
+}
+
+static void bnd_state_free(BndState *st) {
+    if (!st) return;
+    free(st->ts); free(st->tv);
+    free(st->ss); free(st->sa); free(st->sm);
+    memset(st, 0, sizeof(*st));
+}
+
+static int bnd_state_copy(BndState *dst, const BndState *src) {
+    free(dst->ts); free(dst->tv);
+    free(dst->ss); free(dst->sa); free(dst->sm);
+    memset(dst, 0, sizeof(*dst));
+    if (!bnd_state_alloc(dst, src->max_temp, src->n_slots)) return 0;
+    size_t nt = src->max_temp >= 0 ? (size_t)src->max_temp + 1 : 0;
+    size_t ns = (size_t)src->n_slots;
+    if (nt) {
+        memcpy(dst->ts, src->ts, nt * sizeof(BndTState));
+        memcpy(dst->tv, src->tv, nt);
+    }
+    if (ns) {
+        memcpy(dst->ss, src->ss, ns * sizeof(BndTState));
+        memcpy(dst->sa, src->sa, ns);
+        memcpy(dst->sm, src->sm, ns);
+    }
+    return 1;
+}
+
+static int bnd_tstate_merge(BndTState *d, const BndTState *s) {
+    int changed = 0;
+    unsigned long long no = d->origins | s->origins;
+    if (no != d->origins) { d->origins = no; changed = 1; }
+    unsigned char nd;
+    if (d->desc == 0) nd = s->desc;
+    else if (s->desc == 0 || s->desc == d->desc) nd = d->desc;
+    else nd = BND_DESC_FRAME;
+    if (nd != d->desc) { d->desc = nd; changed = 1; }
+    if (s->scope > d->scope) { d->scope = s->scope; changed = 1; }
+    return changed;
+}
+
+static int bnd_tstate_known(const BndTState *s) {
+    return s && s->origins != 0 && (s->origins & BND_ORIG_UNKNOWN) == 0;
+}
+
+static void bnd_state_temp_set(BndState *st, int t,
+                               unsigned long long origins,
+                               unsigned char desc, unsigned char scope) {
+    if (!st || t < 0 || t > st->max_temp || !st->ts) return;
+    st->tv[t] = 1;
+    st->ts[t].origins = origins;
+    st->ts[t].desc = desc;
+    st->ts[t].scope = scope;
+}
+
+static void bnd_state_temp_unknown(BndState *st, int t) {
+    bnd_state_temp_set(st, t, BND_ORIG_UNKNOWN, BND_DESC_NONE, BND_SCOPE_ORD);
+}
+
+static BndTState *bnd_state_temp(BndState *st, int t) {
+    if (!st || t < 0 || t > st->max_temp || !st->tv || !st->tv[t])
+        return NULL;
+    return &st->ts[t];
+}
+
+static int bnd_join_state(const IrFunction *fn, const BndSlotNames *sn,
+                          BndState *dst, const BndState *src,
+                          const BndState *initial, int loop_region,
+                          const char *target_label, BndCtx *ctx,
+                          int *changed) {
+    (void)fn; (void)sn; (void)initial; (void)loop_region;
+    (void)target_label; (void)ctx;
+    if (!dst || !src) return 1;
+    if (dst->n_slots != src->n_slots || dst->max_temp != src->max_temp)
+        return 1;
+    for (int i = 0; i < dst->n_slots; i++) {
+        int da = dst->sa[i], sa = src->sa[i];
+        if (!da && !sa) continue;
+        if (da && sa) {
+            if (bnd_tstate_merge(&dst->ss[i], &src->ss[i])) *changed = 1;
+            if (!dst->sm[i] && src->sm[i]) { dst->sm[i] = 1; *changed = 1; }
+            continue;
+        }
+        /* One path has the Text slot and the other does not. Track the merged
+         * value as possibly uninitialized; a later load rejects with
+         * text-lifetime-conflict unless a store overwrites the slot first. */
+        if (!da && sa) {
+            dst->sa[i] = 1;
+            dst->sm[i] = 1;
+            dst->ss[i] = src->ss[i];
+            *changed = 1;
+        } else {
+            if (!dst->sm[i]) { dst->sm[i] = 1; *changed = 1; }
+        }
+    }
+    for (int t = 0; t <= dst->max_temp; t++) {
+        int dt = dst->tv[t], stv = src->tv[t];
+        if (!dt && stv) {
+            dst->tv[t] = 1;
+            dst->ts[t] = src->ts[t];
+            *changed = 1;
+            continue;
+        }
+        if (dt && stv) {
+            if (bnd_tstate_merge(&dst->ts[t], &src->ts[t])) *changed = 1;
+        }
+    }
+    return 1;
+}
+
+typedef struct {
+    const IrModule *m;
+    const IrFunction *fn;
+    SuruType *ttypes;
+    int max_temp;
+    BndSlotNames slots;
+    int entry_bi;
+    int *loop_header;
+    int *loop_related;
+} BndCfg;
+
+static void bnd_cfg_free(BndCfg *c) {
+    free(c->ttypes);
+    free((void *)c->slots.names);
+    free(c->loop_header);
+    free(c->loop_related);
+    memset(c, 0, sizeof(*c));
+}
+
+static SuruType bnd_cfg_temp_type(const BndCfg *c, int t) {
+    if (!c || t < 0 || t > c->max_temp || !c->ttypes) return TYPE_NONE;
+    return c->ttypes[t];
+}
+
+static int bnd_cfg_build(const IrModule *m, const IrFunction *fn, BndCfg *c) {
+    memset(c, 0, sizeof(*c));
+    c->m = m;
+    c->fn = fn;
+    c->max_temp = -1;
+    for (int bi = 0; bi < fn->n_blocks; bi++) {
+        const IrBlock *blk = &fn->blocks[bi];
+        for (int k = 0; k < blk->n_instrs; k++) {
+            const IrInstr *in = &blk->instrs[k];
+            if (in->dest > c->max_temp) c->max_temp = in->dest;
+            if (in->a_temp > c->max_temp) c->max_temp = in->a_temp;
+            if (in->b_temp > c->max_temp) c->max_temp = in->b_temp;
+            for (int a = 0; a < in->n_args; a++)
+                if (in->arg_temps[a] > c->max_temp)
+                    c->max_temp = in->arg_temps[a];
+        }
+    }
+    if (c->max_temp >= 0) {
+        c->ttypes = (SuruType *)calloc((size_t)c->max_temp + 1,
+                                       sizeof(SuruType));
+        if (!c->ttypes) return 0;
+        for (int bi = 0; bi < fn->n_blocks; bi++) {
+            const IrBlock *blk = &fn->blocks[bi];
+            for (int k = 0; k < blk->n_instrs; k++) {
+                const IrInstr *in = &blk->instrs[k];
+                if (in->dest >= 0 && in->dest <= c->max_temp)
+                    c->ttypes[in->dest] = in->dest_type;
+            }
+        }
+    }
+    for (int p = 0; p < fn->n_params; p++) {
+        if (!bnd_slot_names_add(&c->slots, fn->params[p].name)) return 0;
+    }
+    for (int bi = 0; bi < fn->n_blocks; bi++) {
+        const IrBlock *blk = &fn->blocks[bi];
+        for (int k = 0; k < blk->n_instrs; k++) {
+            const IrInstr *in = &blk->instrs[k];
+            switch (in->op) {
+                case IR_LOAD:
+                case IR_STORE:
+                case IR_COLLECTION_RELEASE:
+                case IR_COLLECTION_DETACH:
+                case IR_LIST_APPEND:
+                case IR_LIST_REPLACE:
+                case IR_LIST_REMOVE:
+                    if (in->target &&
+                        !bnd_slot_names_add(&c->slots, in->target))
+                        return 0;
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
+    c->entry_bi = bnd_block_index(fn, "entry");
+    if (c->entry_bi < 0) c->entry_bi = 0;
+    int nb = fn->n_blocks > 0 ? fn->n_blocks : 1;
+    c->loop_header = (int *)calloc((size_t)nb, sizeof(int));
+    c->loop_related = (int *)calloc((size_t)nb, sizeof(int));
+    if (!c->loop_header || !c->loop_related) return 0;
+    for (int bi = 0; bi < fn->n_blocks; bi++) {
+        const IrBlock *blk = &fn->blocks[bi];
+        if (blk->n_instrs <= 0) continue;
+        const IrInstr *last = &blk->instrs[blk->n_instrs - 1];
+        if (last->op == IR_BR) {
+            int t = bnd_block_index(fn, last->target);
+            if (t >= 0 && t <= bi) c->loop_header[t] = 1;
+        } else if (last->op == IR_BR_COND) {
+            int t = bnd_block_index(fn, last->target);
+            int t2 = bnd_block_index(fn, last->target2);
+            if (t >= 0 && t <= bi) c->loop_header[t] = 1;
+            if (t2 >= 0 && t2 <= bi) c->loop_header[t2] = 1;
+        }
+    }
+    for (int bi = 0; bi < fn->n_blocks; bi++)
+        c->loop_related[bi] = c->loop_header[bi];
+    int rel_changed = 1;
+    while (rel_changed) {
+        rel_changed = 0;
+        for (int bi = 0; bi < fn->n_blocks; bi++) {
+            if (!c->loop_related[bi]) continue;
+            const IrBlock *blk = &fn->blocks[bi];
+            if (blk->n_instrs <= 0) continue;
+            const IrInstr *last = &blk->instrs[blk->n_instrs - 1];
+            int t = -1, t2 = -1;
+            if (last->op == IR_BR) t = bnd_block_index(fn, last->target);
+            else if (last->op == IR_BR_COND) {
+                t = bnd_block_index(fn, last->target);
+                t2 = bnd_block_index(fn, last->target2);
+            }
+            if (t >= 0 && t < fn->n_blocks && !c->loop_related[t]) {
+                c->loop_related[t] = 1; rel_changed = 1;
+            }
+            if (t2 >= 0 && t2 < fn->n_blocks && !c->loop_related[t2]) {
+                c->loop_related[t2] = 1; rel_changed = 1;
+            }
+        }
+    }
+    return 1;
+}
+
+static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
+                            const IrBlock *blk, BndState *st,
+                            unsigned long long *ret_accum, int collect,
+                            BndCtx *ctx) {
+    const IrModule *m = c->m;
+    const IrFunction *fn = c->fn;
+    int ok = 1;
+    for (int k = 0; k < blk->n_instrs && ok; k++) {
+        const IrInstr *in = &blk->instrs[k];
+        if (in->op == IR_CONST_TEXT) {
+            bnd_state_temp_set(st, in->dest, 1ULL << BND_O_STATIC,
+                               BND_DESC_STATIC, BND_SCOPE_ORD);
+            continue;
+        }
+        if (in->op == IR_GLOBAL_LOAD &&
+            bnd_is_text_type(in->dest_type)) {
+            bnd_state_temp_set(st, in->dest, 1ULL << BND_O_STATIC,
+                               BND_DESC_STATIC, BND_SCOPE_ORD);
+            continue;
+        }
+        if (in->op == IR_LOAD &&
+            (bnd_is_text_type(in->a_type) ||
+             bnd_is_text_type(in->dest_type))) {
+            int si = bnd_slot_names_index(&c->slots, in->target);
+            if (si < 0 || !st->sa[si]) {
+                if (collect) { bnd_state_temp_unknown(st, in->dest); continue; }
+                ok = bnd_fail(ctx, "unknown-storage",
+                    "function '%s' line %d: load of Text with unknown bounded storage '%s'",
+                    fn->name, in->line, in->target ? in->target : "?");
+                break;
+            }
+            if (st->sm[si]) {
+                if (collect) { bnd_state_temp_unknown(st, in->dest); continue; }
+                ok = bnd_fail(ctx, "text-lifetime-conflict",
+                    "function '%s' line %d: load of possibly uninitialized Text binding '%s'",
+                    fn->name, in->line, in->target ? in->target : "?");
+                break;
+            }
+            bnd_state_temp_set(st, in->dest, st->ss[si].origins,
+                               st->ss[si].desc, st->ss[si].scope);
+            continue;
+        }
+        if (in->op == IR_STORE && bnd_is_text_type(in->a_type)) {
+            BndTState *tv = bnd_state_temp(st, in->a_temp);
+            int si = bnd_slot_names_index(&c->slots, in->target);
+            if (!tv || (tv->origins & BND_ORIG_UNKNOWN) || tv->origins == 0) {
+                if (collect) {
+                    if (si >= 0) {
+                        st->sa[si] = 1;
+                        st->sm[si] = 0;
+                        st->ss[si].origins = BND_ORIG_UNKNOWN;
+                        st->ss[si].desc = BND_DESC_NONE;
+                        st->ss[si].scope = BND_SCOPE_ORD;
+                    }
+                    continue;
+                }
+                ok = bnd_fail(ctx, "unknown-storage",
+                    "function '%s' line %d: storing Text with unknown provenance",
+                    fn->name, in->line);
+                break;
+            }
+            if (!in->target ||
+                !bnd_is_bounded_slot_name(fn, in->target, 1)) {
+                ok = bnd_fail(ctx, "storage-escape",
+                    "function '%s' line %d: Text storage escape on store",
+                    fn->name, in->line);
+                break;
+            }
+            if (si < 0) {
+                ok = bnd_fail(ctx, "verification-oom",
+                    "function '%s': missing Text slot state", fn->name);
+                break;
+            }
+            if (tv->scope == BND_SCOPE_ITER && st->sa[si] &&
+                st->ss[si].scope != BND_SCOPE_ITER) {
+                ok = bnd_fail(ctx, "storage-escape",
+                    "function '%s' line %d: iteration Text view escapes its temporary scope",
+                    fn->name, in->line);
+                break;
+            }
+            st->sa[si] = 1;
+            st->sm[si] = 0;
+            st->ss[si] = *tv;
+            continue;
+        }
+        if (in->op == IR_TEXT_AT) {
+            BndTState *src = bnd_state_temp(st, in->a_temp);
+            if (!bnd_tstate_known(src)) {
+                if (collect) { bnd_state_temp_unknown(st, in->dest); continue; }
+                ok = bnd_fail(ctx, "unknown-storage",
+                    "function '%s' line %d: bounded Text at requires Text source",
+                    fn->name, in->line);
+                break;
+            }
+            bnd_state_temp_set(st, in->dest, src->origins, BND_DESC_FRAME,
+                               src->scope);
+            continue;
+        }
+        if (in->op == IR_TEXT_CHAR_AT_BYTE) {
+            BndTState *src = bnd_state_temp(st, in->a_temp);
+            if (!bnd_tstate_known(src)) {
+                if (collect) { bnd_state_temp_unknown(st, in->dest); continue; }
+                ok = bnd_fail(ctx, "unknown-storage",
+                    "function '%s' line %d: Text iteration requires Text source",
+                    fn->name, in->line);
+                break;
+            }
+            bnd_state_temp_set(st, in->dest, src->origins, BND_DESC_FRAME,
+                               BND_SCOPE_ITER);
+            continue;
+        }
+        if (in->op == IR_TEXT_BYTE_LEN || in->op == IR_TEXT_ADVANCE) {
+            BndTState *src = bnd_state_temp(st, in->a_temp);
+            if (!bnd_tstate_known(src) && !collect) {
+                ok = bnd_fail(ctx, "unknown-storage",
+                    "function '%s' line %d: Text operation requires known Text source",
+                    fn->name, in->line);
+                break;
+            }
+            continue;
+        }
+        if (in->op == IR_TEXT_JOIN) {
+            BndTState *a = bnd_state_temp(st, in->a_temp);
+            BndTState *b = bnd_state_temp(st, in->b_temp);
+            if (!bnd_tstate_known(a) || !bnd_tstate_known(b)) {
+                if (collect) { bnd_state_temp_unknown(st, in->dest); continue; }
+                ok = bnd_fail(ctx, "unknown-storage",
+                    "function '%s' line %d: bounded Text join requires known Text sources",
+                    fn->name, in->line);
+                break;
+            }
+            bnd_state_temp_set(st, in->dest, 1ULL << BND_O_LOCAL,
+                               BND_DESC_FRAME, BND_SCOPE_ORD);
+            continue;
+        }
+        if (in->op == IR_TEXT_OF) {
+            if (bnd_is_text_type(in->a_type)) {
+                BndTState *src = bnd_state_temp(st, in->a_temp);
+                if (!bnd_tstate_known(src)) {
+                    if (collect) { bnd_state_temp_unknown(st, in->dest); continue; }
+                    ok = bnd_fail(ctx, "unknown-storage",
+                        "function '%s' line %d: Text conversion requires bounded Text source",
+                        fn->name, in->line);
+                    break;
+                }
+                bnd_state_temp_set(st, in->dest, src->origins, BND_DESC_FRAME,
+                                   src->scope);
+            } else {
+                bnd_state_temp_set(st, in->dest, 1ULL << BND_O_LOCAL,
+                                   BND_DESC_FRAME, BND_SCOPE_ORD);
+            }
+            continue;
+        }
+        if (in->op == IR_SHOW && bnd_is_text_type(in->a_type)) {
+            BndTState *src = bnd_state_temp(st, in->a_temp);
+            if (!bnd_tstate_known(src) && !collect) {
+                ok = bnd_fail(ctx, "unknown-storage",
+                    "function '%s' line %d: show Text with unknown provenance",
+                    fn->name, in->line);
+                break;
+            }
+            continue;
+        }
+        if (in->op == IR_LIST_LEN && bnd_is_text_type(in->a_type)) {
+            BndTState *src = bnd_state_temp(st, in->a_temp);
+            if (!bnd_tstate_known(src) && !collect) {
+                ok = bnd_fail(ctx, "unknown-storage",
+                    "function '%s' line %d: Text length with unknown provenance",
+                    fn->name, in->line);
+                break;
+            }
+            continue;
+        }
+        if (in->op == IR_BINOP && bnd_is_text_type(in->a_type)) {
+            int bok = 1;
+            if (in->a_temp >= 0) {
+                BndTState *a = bnd_state_temp(st, in->a_temp);
+                if (!bnd_tstate_known(a)) bok = 0;
+            }
+            BndTState *b = bnd_state_temp(st, in->b_temp);
+            if (!bnd_tstate_known(b)) bok = 0;
+            if (!bok && !collect) {
+                ok = bnd_fail(ctx, "unknown-storage",
+                    "function '%s' line %d: Text equality with unknown provenance",
+                    fn->name, in->line);
+                break;
+            }
+            continue;
+        }
+        if (in->op == IR_LIST_MAKE && bnd_is_text_list(in->dest_type)) {
+            int borrow = 0;
+            for (int a = 0; a < in->n_args; a++) {
+                BndTState *as = bnd_state_temp(st, in->arg_temps[a]);
+                if (bnd_tstate_known(as) &&
+                    bnd_has_param_origin(as->origins))
+                    borrow = 1;
+            }
+            if (borrow)
+                ok = bnd_fail(ctx, "text-borrow-escape",
+                    "function '%s' line %d: borrowed Text cannot be stored in a collection",
+                    fn->name, in->line);
+            else
+                ok = bnd_fail(ctx, "bounded-unsupported",
+                    "function '%s' line %d: bounded Text collections are not supported",
+                    fn->name, in->line);
+            break;
+        }
+        if ((in->op == IR_LIST_APPEND || in->op == IR_LIST_REPLACE) &&
+            bnd_is_text_list(in->a_type)) {
+            int vt = (in->op == IR_LIST_REPLACE) ? in->b_temp : in->a_temp;
+            BndTState *vs = bnd_state_temp(st, vt);
+            if (bnd_tstate_known(vs) && bnd_has_param_origin(vs->origins))
+                ok = bnd_fail(ctx, "text-borrow-escape",
+                    "function '%s' line %d: borrowed Text cannot be stored in a collection",
+                    fn->name, in->line);
+            else
+                ok = bnd_fail(ctx, "bounded-unsupported",
+                    "function '%s' line %d: bounded Text collections are not supported",
+                    fn->name, in->line);
+            break;
+        }
+        if (in->op == IR_TEXT_CHAR_CODE || in->op == IR_TEXT_READ) {
+            BndTState *src = bnd_state_temp(st, in->a_temp);
+            if (bnd_tstate_known(src) &&
+                bnd_has_param_origin(src->origins))
+                ok = bnd_fail(ctx, "text-borrow-invalid",
+                    "function '%s' line %d: operation is not allowed on a borrowed Text parameter",
+                    fn->name, in->line);
+            else
+                ok = bnd_fail(ctx, "bounded-unsupported",
+                    "function '%s' line %d: operation is not supported in the bounded slice",
+                    fn->name, in->line);
+            break;
+        }
+        if (in->op == IR_TEXT_GATHER) {
+            int borrow = 0;
+            for (int a = 0; a < in->n_args; a++) {
+                BndTState *as = bnd_state_temp(st, in->arg_temps[a]);
+                if (bnd_tstate_known(as) &&
+                    bnd_has_param_origin(as->origins))
+                    borrow = 1;
+            }
+            if (borrow)
+                ok = bnd_fail(ctx, "text-borrow-invalid",
+                    "function '%s' line %d: operation is not allowed on a borrowed Text parameter",
+                    fn->name, in->line);
+            else
+                ok = bnd_fail(ctx, "bounded-unsupported",
+                    "function '%s' line %d: operation is not supported in the bounded slice",
+                    fn->name, in->line);
+            break;
+        }
+        if (in->op == IR_CALL) {
+            int ci = bnd_fn_index(m, in->target);
+            if (ci < 0) {
+                int has_text = bnd_is_text_type(in->dest_type);
+                for (int a = 0; a < in->n_args && !has_text; a++) {
+                    if (bnd_is_text_type(
+                            bnd_cfg_temp_type(c, in->arg_temps[a])))
+                        has_text = 1;
+                }
+                if (has_text) {
+                    ok = bnd_fail(ctx, "text-summary-unknown",
+                        "function '%s' line %d: bounded Text call to unknown function '%s'",
+                        fn->name, in->line,
+                        in->target ? in->target : "?");
+                    break;
+                }
+                continue;
+            }
+            const IrFunction *cal = &m->functions[ci];
+            for (int p = 0; p < cal->n_params; p++) {
+                if (!bnd_is_text_type(cal->params[p].type)) continue;
+                int at = p < in->n_args ? in->arg_temps[p] : -1;
+                BndTState *ast = bnd_state_temp(st, at);
+                if (!bnd_tstate_known(ast)) {
+                    if (collect) continue;
+                    ok = bnd_fail(ctx, "unknown-storage",
+                        "function '%s' line %d: passing Text with unknown provenance to '%s'",
+                        fn->name, in->line,
+                        in->target ? in->target : "?");
+                    break;
+                }
+            }
+            if (!ok) break;
+            if (bnd_is_text_type(cal->ret_type)) {
+                BndSummary sm = sums[ci];
+                unsigned long long res = 0;
+                int prov_unknown = 0;
+                if (sm.state != BND_SUM_VERIFIED || sm.origins == 0) {
+                    if (collect) {
+                        prov_unknown = 1;
+                    } else {
+                        ok = bnd_fail(ctx, "text-summary-unknown",
+                            "function '%s' line %d: call to '%s' has no verified Text return summary",
+                            fn->name, in->line,
+                            in->target ? in->target : "?");
+                        break;
+                    }
+                } else {
+                    if (sm.origins & (1ULL << BND_O_STATIC))
+                        res |= 1ULL << BND_O_STATIC;
+                    for (int p = 0; p < cal->n_params &&
+                                    p < BND_ORIG_MAX_PARAMS; p++) {
+                        unsigned long long bit =
+                            1ULL << (BND_O_PARAM_BASE + p);
+                        if (!(sm.origins & bit)) continue;
+                        int at = p < in->n_args ? in->arg_temps[p] : -1;
+                        BndTState *ast = bnd_state_temp(st, at);
+                        if (!bnd_tstate_known(ast)) {
+                            prov_unknown = 1;
+                            if (collect) break;
+                            ok = bnd_fail(ctx, "unknown-storage",
+                                "function '%s' line %d: Text return origin of '%s' has unknown argument provenance",
+                                fn->name, in->line,
+                                in->target ? in->target : "?");
+                            break;
+                        }
+                        res |= ast->origins;
+                    }
+                }
+                if (!ok) break;
+                if (prov_unknown || res == 0 ||
+                    (res & BND_ORIG_UNKNOWN)) {
+                    if (in->dest >= 0)
+                        bnd_state_temp_unknown(st, in->dest);
+                } else if (in->dest >= 0) {
+                    bnd_state_temp_set(st, in->dest, res,
+                                       BND_DESC_FRAME, BND_SCOPE_ORD);
+                }
+            }
+            continue;
+        }
+        if (in->op == IR_RET && bnd_is_text_type(fn->ret_type)) {
+            if (in->a_temp < 0) {
+                if (!collect) {
+                    ok = bnd_fail(ctx, "text-return-local",
+                        "function '%s' line %d: Text-returning function has no return value",
+                        fn->name, in->line);
+                    break;
+                }
+                continue;
+            }
+            BndTState *rs = bnd_state_temp(st, in->a_temp);
+            if (!bnd_tstate_known(rs)) {
+                if (collect) continue;
+                ok = bnd_fail(ctx, "unknown-storage",
+                    "function '%s' line %d: returning Text with unknown provenance",
+                    fn->name, in->line);
+                break;
+            }
+            if ((rs->origins & (1ULL << BND_O_LOCAL)) ||
+                rs->scope == BND_SCOPE_ITER) {
+                ok = bnd_fail(ctx, "text-return-local",
+                    "function '%s' line %d: returning callee-local or iteration Text storage is forbidden",
+                    fn->name, in->line);
+                break;
+            }
+            if (collect && ret_accum) {
+                *ret_accum |= rs->origins &
+                    ~((1ULL << BND_O_LOCAL) | BND_ORIG_UNKNOWN);
+            }
+            continue;
+        }
+    }
+    return ok;
+}
+
+static int bnd_cfg_run(const IrModule *m, const IrFunction *fn, BndCfg *c,
+                       const BndSummary *sums, int collect,
+                       unsigned long long *ret_out, BndCtx *ctx) {
+    (void)m;
+    int nb = fn->n_blocks;
+    if (nb <= 0) return 1;
+    BndState *in = (BndState *)calloc((size_t)nb, sizeof(BndState));
+    BndState *initial = (BndState *)calloc((size_t)nb, sizeof(BndState));
+    unsigned char *reach = (unsigned char *)calloc((size_t)nb, 1);
+    if (!in || !initial || !reach) {
+        free(in); free(initial); free(reach);
+        return bnd_fail(ctx, "verification-oom",
+            "function '%s': out of memory during Text lifetime analysis",
+            fn->name);
+    }
+    int oom = 0;
+    for (int bi = 0; bi < nb && !oom; bi++) {
+        if (!bnd_state_alloc(&in[bi], c->max_temp, c->slots.n)) oom = 1;
+        if (!oom &&
+            !bnd_state_alloc(&initial[bi], c->max_temp, c->slots.n)) oom = 1;
+    }
+    if (oom) {
+        for (int bi = 0; bi < nb; bi++) {
+            bnd_state_free(&in[bi]);
+            bnd_state_free(&initial[bi]);
+        }
+        free(in); free(initial); free(reach);
+        return bnd_fail(ctx, "verification-oom",
+            "function '%s': out of memory during Text lifetime analysis",
+            fn->name);
+    }
+    int entry = c->entry_bi;
+    if (entry < 0 || entry >= nb) entry = 0;
+    for (int p = 0; p < fn->n_params; p++) {
+        if (!bnd_is_text_type(fn->params[p].type)) continue;
+        if (p >= BND_ORIG_MAX_PARAMS) continue;
+        int si = bnd_slot_names_index(&c->slots, fn->params[p].name);
+        if (si < 0) continue;
+        in[entry].sa[si] = 1;
+        in[entry].sm[si] = 0;
+        in[entry].ss[si].origins = 1ULL << (BND_O_PARAM_BASE + p);
+        in[entry].ss[si].desc = BND_DESC_CALLER;
+        in[entry].ss[si].scope = BND_SCOPE_ORD;
+    }
+    reach[entry] = 1;
+    if (!bnd_state_copy(&initial[entry], &in[entry])) {
+        for (int bi = 0; bi < nb; bi++) {
+            bnd_state_free(&in[bi]);
+            bnd_state_free(&initial[bi]);
+        }
+        free(in); free(initial); free(reach);
+        return bnd_fail(ctx, "verification-oom",
+            "function '%s': out of memory during Text lifetime analysis",
+            fn->name);
+    }
+    int changed = 1;
+    int iters = 0;
+    int maxit = nb * 8 + 32;
+    int ok = 1;
+    while (changed && iters < maxit && ok) {
+        changed = 0;
+        iters++;
+        for (int bi = 0; bi < nb && ok; bi++) {
+            if (!reach[bi]) continue;
+            BndState cur;
+            memset(&cur, 0, sizeof(cur));
+            if (!bnd_state_copy(&cur, &in[bi])) {
+                bnd_state_free(&cur);
+                ok = bnd_fail(ctx, "verification-oom",
+                    "function '%s': out of memory during Text lifetime analysis",
+                    fn->name);
+                break;
+            }
+            ok = bnd_cfg_transfer(c, sums, &fn->blocks[bi], &cur,
+                                  ret_out, collect, ctx);
+            if (!ok) {
+                bnd_state_free(&cur);
+                break;
+            }
+            int succ[2];
+            int nsucc = 0;
+            const IrBlock *blk = &fn->blocks[bi];
+            if (blk->n_instrs > 0) {
+                const IrInstr *last = &blk->instrs[blk->n_instrs - 1];
+                if (last->op == IR_BR) {
+                    int t = bnd_block_index(fn, last->target);
+                    if (t >= 0) succ[nsucc++] = t;
+                } else if (last->op == IR_BR_COND) {
+                    int t = bnd_block_index(fn, last->target);
+                    int t2 = bnd_block_index(fn, last->target2);
+                    if (t >= 0) succ[nsucc++] = t;
+                    if (t2 >= 0 && nsucc < 2) succ[nsucc++] = t2;
+                }
+            }
+            for (int s2 = 0; s2 < nsucc && ok; s2++) {
+                int t = succ[s2];
+                if (!reach[t]) {
+                    if (!bnd_state_copy(&in[t], &cur) ||
+                        !bnd_state_copy(&initial[t], &cur)) {
+                        ok = bnd_fail(ctx, "verification-oom",
+                            "function '%s': out of memory during Text lifetime analysis",
+                            fn->name);
+                        break;
+                    }
+                    reach[t] = 1;
+                    changed = 1;
+                } else {
+                    int is_loop =
+                        c->loop_header[t] || c->loop_related[t];
+                    int jch = 0;
+                    if (!bnd_join_state(fn, &c->slots, &in[t], &cur,
+                                        &initial[t], is_loop,
+                                        fn->blocks[t].label, ctx, &jch)) {
+                        ok = 0;
+                        break;
+                    }
+                    if (jch) changed = 1;
+                }
+            }
+            bnd_state_free(&cur);
+        }
+    }
+    if (ok && changed && iters >= maxit) {
+        ok = bnd_fail(ctx, "text-lifetime-conflict",
+            "function '%s': Text lifetime analysis did not converge after %d iterations",
+            fn->name, maxit);
+    }
+    for (int bi = 0; bi < nb; bi++) {
+        bnd_state_free(&in[bi]);
+        bnd_state_free(&initial[bi]);
+    }
+    free(in);
+    free(initial);
+    free(reach);
+    return ok;
+}
+
+static int bnd_fn_uses_text(const IrFunction *fn) {
+    if (bnd_is_text_type(fn->ret_type)) return 1;
+    for (int p = 0; p < fn->n_params; p++)
+        if (bnd_is_text_type(fn->params[p].type)) return 1;
+    for (int bi = 0; bi < fn->n_blocks; bi++) {
+        const IrBlock *blk = &fn->blocks[bi];
+        for (int k = 0; k < blk->n_instrs; k++) {
+            const IrInstr *in = &blk->instrs[k];
+            switch (in->op) {
+                case IR_CONST_TEXT:
+                case IR_TEXT_AT:
+                case IR_TEXT_GATHER:
+                case IR_TEXT_READ:
+                case IR_TEXT_JOIN:
+                case IR_TEXT_OF:
+                case IR_TEXT_BYTE_LEN:
+                case IR_TEXT_CHAR_AT_BYTE:
+                case IR_TEXT_ADVANCE:
+                case IR_TEXT_CHAR_CODE:
+                    return 1;
+                default:
+                    break;
+            }
+            if (bnd_is_text_type(in->a_type) ||
+                bnd_is_text_type(in->b_type) ||
+                bnd_is_text_type(in->dest_type))
+                return 1;
+        }
+    }
+    return 0;
+}
+
 static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
     BndFn b;
     memset(&b, 0, sizeof(b));
@@ -317,14 +1216,21 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
     b.stack_limit = m->bounded_stack_limit > 0 ? m->bounded_stack_limit
                                               : 1048576LL;
     for (int p = 0; p < fn->n_params; p++) {
-        if (suru_type_is_reference(fn->params[p].type))
+        if (suru_type_is_reference(fn->params[p].type) &&
+            !bnd_is_text_type(fn->params[p].type))
             return bnd_fail(ctx, "bounded-unsupported",
                 "function '%s': reference parameter '%s' is not supported in the bounded slice",
                 fn->name, fn->params[p].name);
+        if (bnd_is_text_type(fn->params[p].type) &&
+            p >= (int)BND_ORIG_MAX_PARAMS)
+            return bnd_fail(ctx, "bounded-unsupported",
+                "function '%s': too many Text parameters for bounded analysis",
+                fn->name);
     }
-    if (suru_type_is_reference(fn->ret_type))
+    if (suru_type_is_reference(fn->ret_type) &&
+        !bnd_is_text_type(fn->ret_type))
         return bnd_fail(ctx, "storage-escape",
-            "function '%s': returning reference/stack storage is forbidden in the bounded slice",
+            "function '%s': returning non-Text reference/stack storage is forbidden in the bounded slice",
             fn->name);
 
     int max_temp = -1;
@@ -343,11 +1249,9 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
     if (max_temp >= 0) {
         b.ttypes = (SuruType *)calloc((size_t)max_temp + 1, sizeof(SuruType));
         b.btemp = (unsigned char *)calloc((size_t)max_temp + 1, 1);
-        b.tkind = (unsigned char *)calloc((size_t)max_temp + 1, 1);
-        if (!b.ttypes || !b.btemp || !b.tkind) {
+        if (!b.ttypes || !b.btemp) {
             free(b.ttypes);
             free(b.btemp);
-            free(b.tkind);
             return bnd_fail(ctx, "verification-oom",
                 "function '%s': allocation failed in bounded verifier", fn->name);
         }
@@ -369,6 +1273,7 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
         for (int k = 0; k < blk->n_instrs && ok; k++) {
             const IrInstr *in = &blk->instrs[k];
             if (in->op == IR_LIST_MAKE) {
+                if (bnd_is_text_list(in->dest_type)) continue;
                 if (!bnd_is_scalar_list(in->dest_type)) {
                     ok = bnd_fail(ctx, "bounded-unsupported",
                         "function '%s' line %d: only fixed-capacity List of Int/Bool is supported",
@@ -456,14 +1361,9 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 continue;
             }
             if (in->op == IR_LIST_LEN) {
-                if (in->a_type == TYPE_TEXT ||
-                    suru_type_kind(in->a_type) == SURU_TYPE_TEXT) {
-                    if (bnd_text_temp_kind(&b, in->a_temp) == BND_TX_NONE) {
-                        ok = bnd_fail(ctx, "unknown-storage",
-                            "function '%s' line %d: Text length with unknown provenance",
-                            fn->name, in->line);
-                        break;
-                    }
+                if (bnd_is_text_elem(in->a_type) ||
+                    bnd_is_text_list(in->a_type)) {
+                    /* Text provenance/lifetime is checked by the CFG pass. */
                     continue;
                 }
                 if (!bnd_is_scalar_list(in->a_type) ||
@@ -492,6 +1392,7 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
             }
             if (in->op == IR_LIST_APPEND || in->op == IR_LIST_REPLACE ||
                 in->op == IR_LIST_REMOVE) {
+                if (bnd_is_text_list(in->a_type)) continue;
                 if (!bnd_is_scalar_list(in->a_type) ||
                     !bnd_name_in(b.bslots, b.n_bslots, in->target)) {
                     ok = bnd_fail(ctx, "bounded-unsupported",
@@ -533,7 +1434,15 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 if (in->a_type == TYPE_TEXT ||
                     suru_type_kind(in->a_type) == SURU_TYPE_TEXT) {
                     int is_entry_fn = strcmp(fn->name, "_suru_entry") == 0;
-                    if (bnd_is_bounded_slot_name(fn, in->target, 1) ||
+                    int is_text_param = 0;
+                    for (int p = 0; p < fn->n_params; p++) {
+                        if (fn->params[p].name && in->target &&
+                            strcmp(fn->params[p].name, in->target) == 0 &&
+                            bnd_is_text_type(fn->params[p].type))
+                            is_text_param = 1;
+                    }
+                    if (is_text_param ||
+                        bnd_is_bounded_slot_name(fn, in->target, 1) ||
                         (is_entry_fn && bnd_global_index(m, in->target) >= 0))
                         continue;
                 }
@@ -549,14 +1458,7 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
             if (in->op == IR_LOAD) {
                 if (in->a_type == TYPE_TEXT ||
                     suru_type_kind(in->a_type) == SURU_TYPE_TEXT) {
-                    unsigned char k = bnd_text_slot_kind(&b, in->target);
-                    if (k == BND_TX_NONE) {
-                        ok = bnd_fail(ctx, "unknown-storage",
-                            "function '%s' line %d: load of Text with unknown bounded storage '%s'",
-                            fn->name, in->line, in->target ? in->target : "?");
-                        break;
-                    }
-                    bnd_text_temp_set(&b, in->dest, k);
+                    /* Text provenance/lifetime is checked by the CFG pass. */
                     continue;
                 }
                 if (bnd_is_scalar_list(in->a_type)) {
@@ -574,32 +1476,7 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
             if (in->op == IR_STORE) {
                 if (in->a_type == TYPE_TEXT ||
                     suru_type_kind(in->a_type) == SURU_TYPE_TEXT) {
-                    unsigned char k = bnd_text_temp_kind(&b, in->a_temp);
-                    if (k == BND_TX_NONE) {
-                        ok = bnd_fail(ctx, "unknown-storage",
-                            "function '%s' line %d: storing Text with unknown provenance",
-                            fn->name, in->line);
-                        break;
-                    }
-                    if (!bnd_is_bounded_slot_name(fn, in->target, 1)) {
-                        ok = bnd_fail(ctx, "storage-escape",
-                            "function '%s' line %d: Text storage escape on store",
-                            fn->name, in->line);
-                        break;
-                    }
-                    unsigned char oldk = bnd_text_slot_kind(&b, in->target);
-                    if (k == BND_TX_ITER && oldk != BND_TX_NONE &&
-                        oldk != BND_TX_ITER) {
-                        ok = bnd_fail(ctx, "storage-escape",
-                            "function '%s' line %d: iteration Text view escapes its temporary scope",
-                            fn->name, in->line);
-                        break;
-                    }
-                    if (!bnd_text_slot_set(&b, in->target, k)) {
-                        ok = bnd_fail(ctx, "verification-oom",
-                            "function '%s': allocation failed in bounded verifier", fn->name);
-                        break;
-                    }
+                    /* Text provenance/lifetime is checked by the CFG pass. */
                     continue;
                 }
                 if (bnd_temp_bounded(&b, in->a_temp)) {
@@ -666,8 +1543,6 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                             fn->name, in->line);
                         break;
                     }
-                    if (gty == TYPE_TEXT)
-                        bnd_text_temp_set(&b, in->dest, BND_TX_STATIC);
                 } else {
                     if (!m->globals[gi].mutable_) {
                         ok = bnd_fail(ctx, "invalid-global-store",
@@ -694,48 +1569,26 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                         fn->name, in->line);
                     break;
                 }
-                bnd_text_temp_set(&b, in->dest, BND_TX_STATIC);
                 continue;
             }
             if (in->op == IR_TEXT_AT) {
-                unsigned char k = bnd_text_temp_kind(&b, in->a_temp);
-                if (k == BND_TX_NONE || in->dest_type != TYPE_TEXT) {
+                if (in->dest_type != TYPE_TEXT) {
                     ok = bnd_fail(ctx, "unknown-storage",
-                        "function '%s' line %d: bounded Text at requires Text source",
+                        "function '%s' line %d: bounded Text at requires Text result",
                         fn->name, in->line);
                     break;
                 }
                 if (!bnd_frame_add(&b, ctx, fn, 40, in->line)) { ok = 0; break; }
-                bnd_text_temp_set(&b, in->dest, BND_TX_VIEW);
                 continue;
             }
             if (in->op == IR_TEXT_BYTE_LEN) {
-                if (bnd_text_temp_kind(&b, in->a_temp) == BND_TX_NONE) {
-                    ok = bnd_fail(ctx, "unknown-storage",
-                        "function '%s' line %d: Text byte length requires Text source",
-                        fn->name, in->line);
-                    break;
-                }
                 continue;
             }
             if (in->op == IR_TEXT_CHAR_AT_BYTE) {
-                if (bnd_text_temp_kind(&b, in->a_temp) == BND_TX_NONE) {
-                    ok = bnd_fail(ctx, "unknown-storage",
-                        "function '%s' line %d: Text iteration requires Text source",
-                        fn->name, in->line);
-                    break;
-                }
                 if (!bnd_frame_add(&b, ctx, fn, 40, in->line)) { ok = 0; break; }
-                bnd_text_temp_set(&b, in->dest, BND_TX_ITER);
                 continue;
             }
             if (in->op == IR_TEXT_ADVANCE) {
-                if (bnd_text_temp_kind(&b, in->a_temp) == BND_TX_NONE) {
-                    ok = bnd_fail(ctx, "unknown-storage",
-                        "function '%s' line %d: Text advance requires Text source",
-                        fn->name, in->line);
-                    break;
-                }
                 continue;
             }
             if (in->op == IR_TEXT_JOIN) {
@@ -750,19 +1603,10 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 }
                 long long cap = ba + bb;
                 if (!bnd_frame_add(&b, ctx, fn, cap + 40, in->line)) { ok = 0; break; }
-                bnd_text_temp_set(&b, in->dest, BND_TX_STACK);
                 continue;
             }
             if (in->op == IR_TEXT_OF) {
                 if (suru_type_kind(in->a_type) == SURU_TYPE_TEXT) {
-                    unsigned char k = bnd_text_temp_kind(&b, in->a_temp);
-                    if (k == BND_TX_NONE) {
-                        ok = bnd_fail(ctx, "unknown-storage",
-                            "function '%s' line %d: Text conversion requires bounded Text source",
-                            fn->name, in->line);
-                        break;
-                    }
-                    bnd_text_temp_set(&b, in->dest, k);
                     continue;
                 }
                 if (in->a_type != TYPE_INT && in->a_type != TYPE_BOOL) {
@@ -773,18 +1617,11 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 }
                 long long cap = (in->a_type == TYPE_BOOL) ? 5 : 20;
                 if (!bnd_frame_add(&b, ctx, fn, cap + 40, in->line)) { ok = 0; break; }
-                bnd_text_temp_set(&b, in->dest, BND_TX_STACK);
                 continue;
             }
             if (in->op == IR_SHOW) {
                 if (in->a_type == TYPE_TEXT ||
                     suru_type_kind(in->a_type) == SURU_TYPE_TEXT) {
-                    if (bnd_text_temp_kind(&b, in->a_temp) == BND_TX_NONE) {
-                        ok = bnd_fail(ctx, "unknown-storage",
-                            "function '%s' line %d: show Text with unknown provenance",
-                            fn->name, in->line);
-                        break;
-                    }
                     continue;
                 }
                 if (in->a_type != TYPE_INT && in->a_type != TYPE_BOOL) {
@@ -797,39 +1634,55 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 continue;
             }
             if (in->op == IR_CALL) {
-                SuruType rt = TYPE_NONE;
-                int found = 0;
-                for (int fi = 0; fi < m->n_functions; fi++) {
-                    if (strcmp(m->functions[fi].name, in->target) == 0) {
-                        rt = m->functions[fi].ret_type;
-                        for (int p = 0; p < m->functions[fi].n_params; p++)
-                            if (suru_type_is_reference(m->functions[fi].params[p].type)) {
-                                ok = bnd_fail(ctx, "bounded-unsupported",
-                                    "function '%s' line %d: bounded calls require scalar signatures",
-                                    fn->name, in->line);
-                            }
-                        if (!ok) break;
-                        found = 1;
-                        break;
+                int cal_i = bnd_fn_index(m, in->target);
+                if (cal_i < 0) {
+                    int has_text = bnd_is_text_type(in->dest_type);
+                    for (int a = 0; a < in->n_args && !has_text; a++) {
+                        int at = in->arg_temps[a];
+                        if (at >= 0 && at <= max_temp &&
+                            bnd_is_text_type(b.ttypes[at]))
+                            has_text = 1;
                     }
-                }
-                if (!ok) break;
-                if (!found || suru_type_is_reference(rt)) {
-                    ok = bnd_fail(ctx, "bounded-unsupported",
-                        "function '%s' line %d: bounded call requires existing scalar function",
-                        fn->name, in->line);
+                    ok = bnd_fail(ctx, has_text ? "text-summary-unknown"
+                                                : "bounded-unsupported",
+                        "function '%s' line %d: bounded call to unknown function '%s'",
+                        fn->name, in->line, in->target ? in->target : "?");
                     break;
                 }
-                ok = bnd_check_no_bounded_operands(&b, in, ctx, 0);
-                if (!ok) break;
-                for (int a = 0; a < in->n_args; a++) {
-                    if (in->arg_temps[a] >= 0 && in->arg_temps[a] <= max_temp &&
-                        suru_type_is_reference(b.ttypes[in->arg_temps[a]])) {
+                const IrFunction *cal = &m->functions[cal_i];
+                for (int p = 0; p < cal->n_params; p++) {
+                    if (suru_type_is_reference(cal->params[p].type) &&
+                        !bnd_is_text_type(cal->params[p].type)) {
                         ok = bnd_fail(ctx, "bounded-unsupported",
-                            "function '%s' line %d: bounded call arguments must be scalar",
+                            "function '%s' line %d: bounded calls require scalar or Text signatures",
                             fn->name, in->line);
                         break;
                     }
+                }
+                if (!ok) break;
+                if (suru_type_is_reference(cal->ret_type) &&
+                    !bnd_is_text_type(cal->ret_type)) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: bounded calls require scalar or Text returns",
+                        fn->name, in->line);
+                    break;
+                }
+                for (int a = 0; a < in->n_args; a++) {
+                    int at = in->arg_temps[a];
+                    if (at >= 0 && at <= max_temp &&
+                        suru_type_is_reference(b.ttypes[at]) &&
+                        !bnd_is_text_type(b.ttypes[at])) {
+                        ok = bnd_fail(ctx, "bounded-unsupported",
+                            "function '%s' line %d: bounded call arguments must be scalar or Text",
+                            fn->name, in->line);
+                        break;
+                    }
+                }
+                if (!ok) break;
+                ok = bnd_check_no_bounded_operands(&b, in, ctx, 0);
+                if (!ok) break;
+                if (bnd_is_text_type(cal->ret_type)) {
+                    if (!bnd_frame_add(&b, ctx, fn, 40, in->line)) { ok = 0; break; }
                 }
                 continue;
             }
@@ -842,30 +1695,26 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                             fn->name, in->line);
                         break;
                     }
-                    if ((in->a_temp >= 0 &&
-                         bnd_text_temp_kind(&b, in->a_temp) == BND_TX_NONE) ||
-                        bnd_text_temp_kind(&b, in->b_temp) == BND_TX_NONE) {
-                        ok = bnd_fail(ctx, "unknown-storage",
-                            "function '%s' line %d: Text equality with unknown provenance",
-                            fn->name, in->line);
-                        break;
-                    }
                     continue;
                 }
                 ok = bnd_check_no_bounded_operands(&b, in, ctx, 0);
                 continue;
             }
             if (in->op == IR_RET) {
-                if (suru_type_is_reference(fn->ret_type) ||
-                    (in->a_temp >= 0 &&
-                     bnd_text_temp_kind(&b, in->a_temp) != BND_TX_NONE) ||
-                    in->a_type == TYPE_TEXT ||
-                    suru_type_kind(in->a_type) == SURU_TYPE_TEXT) {
+                if (!bnd_is_text_type(fn->ret_type) &&
+                    (bnd_is_text_type(in->a_type) ||
+                     (suru_type_is_reference(fn->ret_type) &&
+                      !bnd_is_text_type(fn->ret_type)))) {
                     ok = bnd_fail(ctx, "storage-escape",
                         "function '%s' line %d: returning Text/reference storage is forbidden",
                         fn->name, in->line);
                     break;
                 }
+                ok = bnd_check_no_bounded_operands(&b, in, ctx, 0);
+                continue;
+            }
+            if (in->op == IR_TEXT_CHAR_CODE || in->op == IR_TEXT_GATHER ||
+                in->op == IR_TEXT_READ) {
                 ok = bnd_check_no_bounded_operands(&b, in, ctx, 0);
                 continue;
             }
@@ -890,8 +1739,6 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
 
     free(b.ttypes);
     free(b.btemp);
-    free(b.tkind);
-    free(b.tslots);
     free((void *)b.bslots);
     return ok;
 }
@@ -995,9 +1842,95 @@ int ir_bounded_verify(const IrModule *m, char **class_out, char **err_out) {
         free(inited);
         (void)saw_entry;
     }
-    for (int fi = 0; fi < m->n_functions; fi++) {
-        if (!bnd_verify_fn(m, &m->functions[fi], &ctx)) goto failed;
+    int nfun = m->n_functions;
+    unsigned char *uses_text = nfun > 0 ? (unsigned char *)calloc((size_t)nfun, 1) : NULL;
+    BndSummary *sums = nfun > 0 ? (BndSummary *)calloc((size_t)nfun, sizeof(BndSummary)) : NULL;
+    if (nfun > 0 && (!uses_text || !sums)) {
+        free(uses_text); free(sums);
+        bnd_fail(&ctx, "verification-oom",
+            "bounded verifier allocation failed for Text summaries");
+        goto failed;
     }
+    for (int fi = 0; fi < nfun; fi++) {
+        if (!bnd_verify_fn(m, &m->functions[fi], &ctx)) {
+            free(uses_text); free(sums); goto failed;
+        }
+        uses_text[fi] = (unsigned char)bnd_fn_uses_text(&m->functions[fi]);
+    }
+    /* Summary fixpoint for Text-returning functions. */
+    long long cap = 8;
+    for (int fi = 0; fi < nfun; fi++) {
+        const IrFunction *fn = &m->functions[fi];
+        if (!bnd_is_text_type(fn->ret_type)) continue;
+        cap += 1;
+        for (int p = 0; p < fn->n_params; p++)
+            if (bnd_is_text_type(fn->params[p].type)) cap += 1;
+    }
+    cap += nfun;
+    int converged = 0;
+    for (int iter = 0; iter < cap; iter++) {
+        int sm_changed = 0;
+        for (int fi = 0; fi < nfun; fi++) {
+            const IrFunction *fn = &m->functions[fi];
+            if (!bnd_is_text_type(fn->ret_type)) continue;
+            BndCfg c;
+            if (!bnd_cfg_build(m, fn, &c)) {
+                bnd_cfg_free(&c);
+                free(uses_text); free(sums);
+                bnd_fail(&ctx, "verification-oom",
+                    "function '%s': out of memory during Text summary analysis",
+                    fn->name);
+                goto failed;
+            }
+            unsigned long long bits = 0;
+            int okc = bnd_cfg_run(m, fn, &c, sums, 1, &bits, &ctx);
+            bnd_cfg_free(&c);
+            if (!okc) { free(uses_text); free(sums); goto failed; }
+            unsigned long long sym = bits &
+                ~((1ULL << BND_O_LOCAL) | BND_ORIG_UNKNOWN);
+            if (sym & ~sums[fi].origins) {
+                sums[fi].origins |= sym;
+                sm_changed = 1;
+            }
+            sums[fi].state = BND_SUM_VERIFIED;
+        }
+        if (!sm_changed) { converged = 1; break; }
+    }
+    if (!converged) {
+        free(uses_text); free(sums);
+        bnd_fail(&ctx, "text-recursive-summary-unknown",
+            "bounded Text function summaries did not converge");
+        goto failed;
+    }
+    for (int fi = 0; fi < nfun; fi++) {
+        if (!bnd_is_text_type(m->functions[fi].ret_type)) continue;
+        if (sums[fi].origins == 0) {
+            free(uses_text); free(sums);
+            bnd_fail(&ctx, "text-recursive-summary-unknown",
+                "function '%s': Text return origins could not be established",
+                m->functions[fi].name);
+            goto failed;
+        }
+    }
+    /* Final Text provenance/lifetime validation in module order. */
+    for (int fi = 0; fi < nfun; fi++) {
+        if (!uses_text[fi]) continue;
+        const IrFunction *fn = &m->functions[fi];
+        BndCfg c;
+        if (!bnd_cfg_build(m, fn, &c)) {
+            bnd_cfg_free(&c);
+            free(uses_text); free(sums);
+            bnd_fail(&ctx, "verification-oom",
+                "function '%s': out of memory during Text lifetime analysis",
+                fn->name);
+            goto failed;
+        }
+        int okc = bnd_cfg_run(m, fn, &c, sums, 0, NULL, &ctx);
+        bnd_cfg_free(&c);
+        if (!okc) { free(uses_text); free(sums); goto failed; }
+    }
+    free(uses_text);
+    free(sums);
     return 1;
 failed:
     if (class_out) *class_out = ctx.cls ? bnd_strdup(ctx.cls) : NULL;

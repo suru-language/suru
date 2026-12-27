@@ -1,0 +1,8 @@
+weave f gives Text
+    hold j as invoke join using text{ab}, text{cd}
+    give invoke at using j, 0
+finish weave
+weave drive
+    show invoke f using
+finish weave
+invoke drive

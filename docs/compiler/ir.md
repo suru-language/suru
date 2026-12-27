@@ -122,3 +122,15 @@ entry:
 ## Optimizer
 
 See `docs/compiler/optimizer.md`.
+
+
+## 0.18 bounded Text verification and ABI notes
+
+Bounded (`--bounded`) mode now accepts Text function parameters and Text
+returns. The bounded verifier runs a module-level summary fixpoint followed by
+per-function CFG provenance/lifetime validation in `compiler/src/ir/bounded.c`
+(SURU mirror `compiler/selfhost/ownership/borrowing.suru`). IR ops and SIR 1
+are unchanged; bounded Text params are `ptr` descriptors passed by value and
+Text-returning bounded functions use a hidden trailing caller descriptor
+pointer with `void` LLVM return (`suru_bounded_text_copy`). See
+`docs/compiler/*-0.18.md` and `docs/safety/*-0.18.md`.

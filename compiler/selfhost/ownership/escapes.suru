@@ -36,6 +36,18 @@ weave bnd_type_is_scalar_list taking ty as Text gives Bool
     give false
 finish weave
 
+weave bnd_type_is_text_list taking ty as Text gives Bool
+    choose
+        when (invoke length using ty) is 0
+            give false
+    finish choose
+    choose
+        when invoke type_is_list using ty
+            give (invoke type_element using ty) is text{Text}
+    finish choose
+    give false
+finish weave
+
 weave bnd_global_index_of taking name as Text gives Int
     vary i as 0
     repeat each g in ir_mod_globals
@@ -206,7 +218,7 @@ weave bnd_verify_function taking fname as Text, order as List of Text
         when invoke contains using ir_mod_ret, fname
             hold rty as invoke get using ir_mod_ret, fname
             choose
-                when (invoke length using rty) above 0 and (invoke type_is_reference using rty)
+                when (invoke length using rty) above 0 and (invoke type_is_reference using rty) and rty differs from text{Text}
                     invoke bnd_fail using text{storage-escape}
             finish choose
     finish choose
@@ -217,7 +229,7 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                 hold pkey as invoke join using fname, text{|}, pn
                 hold pty as invoke get using ir_mod_param_types, pkey
                 choose
-                    when (invoke length using pty) above 0 and (invoke type_is_reference using pty)
+                    when (invoke length using pty) above 0 and (invoke type_is_reference using pty) and pty differs from text{Text}
                         invoke bnd_fail using text{bounded-unsupported}
                 finish choose
             finish repeat
@@ -259,6 +271,8 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                                     invoke bnd_account_make using (invoke length using parts)
                                                     invoke bnd_mark_temp using (invoke vfy_field using rec, text{dest})
                                             finish choose
+                                        when invoke bnd_type_is_text_list using dty
+                                            invoke own_noop_action
                                         otherwise
                                             invoke bnd_fail using text{bounded-unsupported}
                                     finish choose
@@ -314,10 +328,8 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                     hold ltmp as invoke vfy_field using rec, text{a}
                                     choose
                                         when lty is text{Text}
-                                            choose
-                                                when (invoke length using (invoke bnd_text_temp_kind using ltmp)) is 0
-                                                    invoke bnd_fail using text{unknown-storage}
-                                            finish choose
+                                            invoke bnd_check_no_bounded using rec, false
+                                        when invoke bnd_type_is_text_list using lty
                                             invoke bnd_check_no_bounded using rec, false
                                         when (invoke bnd_type_is_scalar_list using lty) and (invoke bnd_is_bounded_temp using ltmp)
                                             invoke bnd_check_no_bounded using rec, true
@@ -339,6 +351,8 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                     choose
                                         when (invoke bnd_type_is_scalar_list using mty) and (invoke bnd_is_bounded_slot using mslot)
                                             invoke bnd_check_no_bounded using rec, false
+                                        when invoke bnd_type_is_text_list using mty
+                                            invoke bnd_check_no_bounded using rec, false
                                         otherwise
                                             invoke bnd_fail using text{bounded-unsupported}
                                     finish choose
@@ -349,6 +363,8 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                         when cty is text{Text}
                                             choose
                                                 when invoke bnd_local_slot using cslot
+                                                    invoke own_noop_action
+                                                when (invoke bnd_b_param_type using fname, cslot) is text{Text}
                                                     invoke own_noop_action
                                                 when (fname is text{_suru_entry}) and (invoke own_slot_is_global using cslot)
                                                     invoke own_noop_action
@@ -365,14 +381,7 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                     hold dty2 as invoke vfy_field using rec, text{dest_type}
                                     choose
                                         when aty2 is text{Text} or dty2 is text{Text}
-                                            hold ld_slot as invoke vfy_field using rec, text{slot}
-                                            hold ld_k as invoke bnd_text_slot_kind using ld_slot
-                                            choose
-                                                when (invoke length using ld_k) is 0
-                                                    invoke bnd_fail using text{unknown-storage}
-                                                otherwise
-                                                    invoke bnd_text_temp_set using (invoke vfy_field using rec, text{dest}), ld_k
-                                            finish choose
+                                            invoke own_noop_action
                                         when invoke bnd_type_is_scalar_list using aty2
                                             invoke own_noop_action
                                         otherwise
@@ -397,22 +406,7 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                             hold saty as invoke vfy_field using rec, text{a_type}
                                             choose
                                                 when saty is text{Text}
-                                                    hold stslot as invoke vfy_field using rec, text{slot}
-                                                    hold stkind as invoke bnd_text_temp_kind using sa
-                                                    choose
-                                                        when (invoke length using stkind) is 0
-                                                            invoke bnd_fail using text{unknown-storage}
-                                                    finish choose
-                                                    choose
-                                                        when not (invoke bnd_local_slot using stslot)
-                                                            invoke bnd_fail using text{storage-escape}
-                                                    finish choose
-                                                    hold oldkind as invoke bnd_text_slot_kind using stslot
-                                                    choose
-                                                        when stkind is text{iter} and (invoke length using oldkind) above 0 and oldkind differs from text{iter}
-                                                            invoke bnd_fail using text{storage-escape}
-                                                    finish choose
-                                                    invoke bnd_text_slot_set using stslot, stkind
+                                                    invoke own_noop_action
                                                 when saty is text{Int} or saty is text{Bool}
                                                     invoke own_noop_action
                                                 otherwise
@@ -421,23 +415,10 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                     finish choose
                                 when op is text{global.init} or op is text{global.load} or op is text{global.store}
                                     invoke bnd_check_global_op using rec, op, fname, label
-                                    choose
-                                        when op is text{global.load}
-                                            hold gdty as invoke vfy_field using rec, text{dest_type}
-                                            choose
-                                                when gdty is text{Text}
-                                                    invoke bnd_text_temp_set using (invoke vfy_field using rec, text{dest}), text{static}
-                                            finish choose
-                                    finish choose
                                 when op is text{show}
                                     hold sty as invoke vfy_field using rec, text{a_type}
                                     choose
                                         when sty is text{Text}
-                                            hold shw as invoke vfy_field using rec, text{a}
-                                            choose
-                                                when (invoke length using (invoke bnd_text_temp_kind using shw)) is 0
-                                                    invoke bnd_fail using text{unknown-storage}
-                                            finish choose
                                             invoke bnd_check_no_bounded using rec, false
                                         when sty is text{Int} or sty is text{Bool}
                                             invoke bnd_check_no_bounded using rec, false
@@ -449,72 +430,94 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                     hold callee as invoke vfy_field using rec, text{name}
                                     choose
                                         when (invoke length using callee) is 0 or not (invoke contains using ir_mod_ret, callee)
-                                            invoke bnd_fail using text{bounded-unsupported}
-                                    finish choose
-                                    hold crust as invoke get using ir_mod_ret, callee
-                                    choose
-                                        when (invoke length using crust) above 0 and (invoke type_is_reference using crust)
-                                            invoke bnd_fail using text{bounded-unsupported}
-                                    finish choose
-                                    vary cporder as empty List of Text
-                                    choose
-                                        when invoke contains using ir_mod_param_order, callee
-                                            set cporder to invoke get using ir_mod_param_order, callee
-                                    finish choose
-                                    repeat each cpn in cporder
-                                        hold cpkey as invoke join using callee, text{|}, cpn
-                                        vary cpty as text{}
-                                        choose
-                                            when invoke contains using ir_mod_param_types, cpkey
-                                                set cpty to invoke get using ir_mod_param_types, cpkey
-                                        finish choose
-                                        choose
-                                            when (invoke length using cpty) above 0 and (invoke type_is_reference using cpty)
-                                                invoke bnd_fail using text{bounded-unsupported}
-                                        finish choose
-                                    finish repeat
-                                    hold cargs as invoke vfy_split_args using (invoke vfy_field using rec, text{args})
-                                    repeat each ca in cargs
-                                        choose
-                                            when (invoke length using ca) above 0
+                                            vary call_text as (invoke vfy_field using rec, text{dest_type}) is text{Text}
+                                            hold cparts0 as invoke vfy_split_args using (invoke vfy_field using rec, text{args})
+                                            repeat each cp0 in cparts0
                                                 choose
-                                                    when invoke contains using vfy_def_type, ca
+                                                    when invoke contains using vfy_def_type, cp0
                                                         choose
-                                                            when invoke type_is_reference using (invoke get using vfy_def_type, ca)
+                                                            when (invoke get using vfy_def_type, cp0) is text{Text}
+                                                                set call_text to true
+                                                        finish choose
+                                                finish choose
+                                            finish repeat
+                                            choose
+                                                when call_text
+                                                    invoke bnd_fail using text{text-summary-unknown}
+                                                otherwise
+                                                    invoke bnd_fail using text{bounded-unsupported}
+                                            finish choose
+                                    finish choose
+                                    choose
+                                        when not (invoke vfy_failed)
+                                            hold crust as invoke get using ir_mod_ret, callee
+                                            choose
+                                                when crust is text{Text}
+                                                    invoke bnd_account_text using 0
+                                                otherwise
+                                                    choose
+                                                        when (invoke length using crust) above 0 and (invoke type_is_reference using crust)
+                                                            invoke bnd_fail using text{bounded-unsupported}
+                                                    finish choose
+                                            finish choose
+                                    finish choose
+                                    choose
+                                        when not (invoke vfy_failed)
+                                            hold cporder as invoke bnd_b_param_order using callee
+                                            repeat each cpn in cporder
+                                                choose
+                                                    when not (invoke vfy_failed)
+                                                        hold cpty as invoke bnd_b_param_type using callee, cpn
+                                                        choose
+                                                            when (invoke length using cpty) above 0 and (invoke type_is_reference using cpty) and cpty differs from text{Text}
                                                                 invoke bnd_fail using text{bounded-unsupported}
                                                         finish choose
                                                 finish choose
-                                        finish choose
-                                    finish repeat
+                                            finish repeat
+                                    finish choose
+                                    choose
+                                        when not (invoke vfy_failed)
+                                            hold cargs as invoke vfy_split_args using (invoke vfy_field using rec, text{args})
+                                            repeat each ca in cargs
+                                                choose
+                                                    when not (invoke vfy_failed) and (invoke length using ca) above 0
+                                                        choose
+                                                            when invoke contains using vfy_def_type, ca
+                                                                hold cat as invoke get using vfy_def_type, ca
+                                                                choose
+                                                                    when (invoke type_is_reference using cat) and cat differs from text{Text}
+                                                                        invoke bnd_fail using text{bounded-unsupported}
+                                                                finish choose
+                                                        finish choose
+                                                finish choose
+                                            finish repeat
+                                    finish choose
                                 when op is text{ret}
                                     hold raty as invoke vfy_field using rec, text{a_type}
                                     choose
                                         when raty is text{Text}
-                                            invoke bnd_fail using text{storage-escape}
+                                            choose
+                                                when (invoke bnd_b_fn_ret using fname) differs from text{Text}
+                                                    invoke bnd_fail using text{storage-escape}
+                                                otherwise
+                                                    invoke bnd_check_no_bounded using rec, false
+                                            finish choose
                                         otherwise
                                             invoke bnd_check_no_bounded using rec, false
                                     finish choose
                                 when op is text{const.text}
-                                    invoke bnd_text_temp_set using (invoke vfy_field using rec, text{dest}), text{static}
+                                    invoke own_noop_action
                                 when op is text{text.at}
                                     invoke bnd_check_no_bounded using rec, false
-                                    hold ata as invoke vfy_field using rec, text{a}
                                     hold atdt as invoke vfy_field using rec, text{dest_type}
                                     choose
-                                        when (invoke length using (invoke bnd_text_temp_kind using ata)) is 0 or atdt differs from text{Text}
+                                        when atdt differs from text{Text}
                                             invoke bnd_fail using text{unknown-storage}
                                     finish choose
                                     invoke bnd_account_text using 0
-                                    invoke bnd_text_temp_set using (invoke vfy_field using rec, text{dest}), text{view}
                                 when op is text{text.char_at_byte}
                                     invoke bnd_check_no_bounded using rec, false
-                                    hold cba as invoke vfy_field using rec, text{a}
-                                    choose
-                                        when (invoke length using (invoke bnd_text_temp_kind using cba)) is 0
-                                            invoke bnd_fail using text{unknown-storage}
-                                    finish choose
                                     invoke bnd_account_text using 0
-                                    invoke bnd_text_temp_set using (invoke vfy_field using rec, text{dest}), text{iter}
                                 when op is text{text.join}
                                     invoke bnd_check_no_bounded using rec, false
                                     hold ja as invoke vfy_field using rec, text{a}
@@ -530,30 +533,16 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                             invoke bnd_fail using text{text-capacity-overflow}
                                     finish choose
                                     invoke bnd_account_text using (ba plus bb)
-                                    invoke bnd_text_temp_set using (invoke vfy_field using rec, text{dest}), text{stack}
                                 when op is text{text.of}
                                     invoke bnd_check_no_bounded using rec, false
                                     hold oty as invoke vfy_field using rec, text{a_type}
                                     choose
-                                        when oty is text{Text}
-                                            hold ofa as invoke vfy_field using rec, text{a}
-                                            hold ofk as invoke bnd_text_temp_kind using ofa
-                                            choose
-                                                when (invoke length using ofk) is 0
-                                                    invoke bnd_fail using text{unknown-storage}
-                                                otherwise
-                                                    invoke bnd_text_temp_set using (invoke vfy_field using rec, text{dest}), ofk
-                                            finish choose
-                                    finish choose
-                                    choose
                                         when oty is text{Bool}
                                             invoke bnd_account_text using 5
-                                            invoke bnd_text_temp_set using (invoke vfy_field using rec, text{dest}), text{stack}
                                     finish choose
                                     choose
                                         when oty is text{Int}
                                             invoke bnd_account_text using 20
-                                            invoke bnd_text_temp_set using (invoke vfy_field using rec, text{dest}), text{stack}
                                     finish choose
                                     choose
                                         when oty differs from text{Bool} and oty differs from text{Int} and oty differs from text{Text}
@@ -561,11 +550,6 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                     finish choose
                                 when op is text{text.byte_len} or op is text{text.advance}
                                     invoke bnd_check_no_bounded using rec, false
-                                    hold bva as invoke vfy_field using rec, text{a}
-                                    choose
-                                        when (invoke length using (invoke bnd_text_temp_kind using bva)) is 0
-                                            invoke bnd_fail using text{unknown-storage}
-                                    finish choose
                                 when op is text{binop}
                                     hold bnty as invoke vfy_field using rec, text{a_type}
                                     choose
@@ -575,21 +559,12 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                                 when bnm differs from text{eq} and bnm differs from text{ne}
                                                     invoke bnd_fail using text{bounded-unsupported}
                                             finish choose
-                                            hold bin_a as invoke vfy_field using rec, text{a}
-                                            hold bin_b as invoke vfy_field using rec, text{b}
-                                            vary bkind_a as invoke bnd_text_temp_kind using bin_a
-                                            choose
-                                                when bin_a is text{%t-1}
-                                                    set bkind_a to text{static}
-                                            finish choose
-                                            choose
-                                                when (invoke length using bkind_a) is 0 or (invoke length using (invoke bnd_text_temp_kind using bin_b)) is 0
-                                                    invoke bnd_fail using text{unknown-storage}
-                                            finish choose
                                             invoke bnd_check_no_bounded using rec, false
                                         otherwise
                                             invoke bnd_check_no_bounded using rec, false
                                     finish choose
+                                when op is text{text.char_code} or op is text{text.gather} or op is text{text.read}
+                                    invoke bnd_check_no_bounded using rec, false
                                 when op is text{const.i64} or op is text{const.bool} or op is text{unop} or op is text{br} or op is text{br_cond} or op is text{unreachable}
                                     invoke bnd_check_no_bounded using rec, false
                                 otherwise

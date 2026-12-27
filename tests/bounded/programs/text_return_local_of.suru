@@ -1,0 +1,8 @@
+weave f gives Text
+    hold n as invoke text_of using 7
+    give n
+finish weave
+weave drive
+    show invoke f using
+finish weave
+invoke drive

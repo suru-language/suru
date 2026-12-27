@@ -1,0 +1,13 @@
+weave maybe taking t as Text gives Text
+    choose
+        when ((invoke length using t) is 1)
+            give text{one}
+        otherwise
+            give t
+    finish choose
+finish weave
+weave drive
+    show invoke maybe using text{one}
+    show invoke maybe using text{two}
+finish weave
+invoke drive

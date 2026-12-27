@@ -1,0 +1,14 @@
+weave f taking t as Text gives Int
+    vary x as text{init}
+    choose
+        when ((invoke length using t) is 0)
+            set x to t
+        otherwise
+            set x to text{other}
+    finish choose
+    give invoke length using x
+finish weave
+weave drive
+    show invoke f using text{hi}
+finish weave
+invoke drive

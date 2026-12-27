@@ -33,6 +33,7 @@ int suru_bounded_text_try_of_int(long long value, unsigned char *buf,
                                  long long cap, SuruBoundedText *out);
 int suru_bounded_text_try_of_bool(long long value, unsigned char *buf,
                                   long long cap, SuruBoundedText *out);
+int suru_bounded_text_try_copy(SuruBoundedText *dst, const SuruBoundedText *src);
 
 void suru_bounded_text_validate(const SuruBoundedText *t);
 long long suru_bounded_text_len(const SuruBoundedText *t);
@@ -51,6 +52,7 @@ void suru_bounded_text_of_int(long long value, unsigned char *buf,
                               long long cap, SuruBoundedText *out);
 void suru_bounded_text_of_bool(long long value, unsigned char *buf,
                                long long cap, SuruBoundedText *out);
+void suru_bounded_text_copy(SuruBoundedText *dst, const SuruBoundedText *src);
 void suru_bounded_show_text(const SuruBoundedText *t);
 
 #endif /* SURU_BOUNDED_TEXT_H */

@@ -192,6 +192,24 @@ component on shared fixtures.
   dynamic capacity growth, source regions, `char_code` on bounded Text and
   SIR 2 remain rejected/deferred; legacy 84-symbol runtime remains default.
 
+## 0.18 bounded Text borrowing and CFG lifetimes
+
+- Borrowed Text parameters (read-only descriptors) and conservative borrowed
+  returns (static, parameter, parameter-derived view, nested verified call);
+  callee-local stack returns/iteration views rejected `text-return-local`.
+- CFG provenance/lifetime dataflow (reachable blocks, origin sets, iteration
+  scope, maybe-uninitialized joins, loop regions) replacing the ordered
+  single-pass analysis; module-level Text return-origin summaries with
+  recursive fixed point (`text-recursive-summary-unknown`), module-qualified
+  calls; internal caller-owned out-descriptor ABI in both backends plus
+  allocation-free `suru_bounded_text_copy`.
+- Diagnostics `text-borrow-invalid`, `text-borrow-escape`,
+  `text-lifetime-conflict`, `text-summary-unknown`; C/SURU parity for
+  verifiers and backends; fixtures/harness section 15.
+- Deferred: Text collections, borrowed Text into collections/globals, `join`
+  with unknown-bound borrowed operands, `char_code`/`gather`/`read` on
+  borrowed Text, source regions/borrow syntax, owned stack returns, SIR 2.
+
 ## Next step
 
 Stages 1-10 are complete at prototype/implementation level: the compiler source

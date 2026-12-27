@@ -1,0 +1,7 @@
+weave f taking t as Text gives Int
+    give invoke char_code using t
+finish weave
+weave drive
+    show invoke f using text{a}
+finish weave
+invoke drive

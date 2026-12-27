@@ -1,0 +1,12 @@
+weave f taking t as Text gives Text
+    choose
+        when ((invoke length using t) is 1)
+            give t
+        otherwise
+            give invoke f using (invoke at using t, 0)
+    finish choose
+finish weave
+weave drive
+    show invoke f using text{abc}
+finish weave
+invoke drive

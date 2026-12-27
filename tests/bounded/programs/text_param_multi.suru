@@ -1,0 +1,9 @@
+weave combine taking a as Text, b as Text gives Int
+    show a
+    show b
+    give (invoke length using a) plus (invoke length using b)
+finish weave
+weave drive
+    show invoke combine using text{ab}, text{café}
+finish weave
+invoke drive

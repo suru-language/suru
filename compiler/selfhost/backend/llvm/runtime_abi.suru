@@ -119,6 +119,7 @@ weave llvm_rt_decls gives List of Text
             invoke append using d, text{declare void @suru_bounded_text_join(ptr, ptr, ptr, i64, ptr)}
             invoke append using d, text{declare void @suru_bounded_text_of_int(i64, ptr, i64, ptr)}
             invoke append using d, text{declare void @suru_bounded_text_of_bool(i64, ptr, i64, ptr)}
+            invoke append using d, text{declare void @suru_bounded_text_copy(ptr, ptr)}
     finish choose
     give d
 finish weave
@@ -236,6 +237,8 @@ weave llvm_rt_arg_types taking fname as Text gives List of Text
             set spec to text{ptr, ptr, ptr, i64, ptr}
         when fname is text{suru_bounded_text_of_int} or fname is text{suru_bounded_text_of_bool}
             set spec to text{i64, ptr, i64, ptr}
+        when fname is text{suru_bounded_text_copy}
+            set spec to text{ptr, ptr}
         when fname is text{suru_runtime_set_args}
             set spec to text{i32, ptr}
         when fname is text{suru_arg_text}

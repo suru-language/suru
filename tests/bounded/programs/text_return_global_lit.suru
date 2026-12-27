@@ -1,0 +1,8 @@
+hold g as text{global}
+weave f gives Text
+    give g
+finish weave
+weave drive
+    show invoke f using
+finish weave
+invoke drive
