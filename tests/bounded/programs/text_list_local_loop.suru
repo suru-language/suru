@@ -1,0 +1,11 @@
+weave drive
+    vary xs as empty List of Text
+    vary i as 0
+    repeat while i below 2
+        hold j as invoke join using text{a}, text{b}
+        invoke append using xs, j
+        set i to i plus 1
+    finish repeat
+    show (xs at 0)
+finish weave
+invoke drive

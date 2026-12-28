@@ -29,6 +29,26 @@ finish weave
 note{ 0.17 bounded Text capacity/frame inference. Mirrors compiler/src/ir/ }
 note{ bounded.c bnd_text_temp_bound/slot_bound and bnd_frame_add. }
 
+weave bnd_account_text_list taking count as Int
+    hold cap as invoke bnd_capacity_for using count
+    choose
+        when cap above 1048576
+            invoke bnd_fail using text{invalid-capacity}
+        otherwise
+            hold bytes as 16 plus (cap times 40)
+            choose
+                when bnd_frame above (1073741824 minus bytes)
+                    invoke bnd_fail using text{stack-limit-exceeded}
+                otherwise
+                    set bnd_frame to bnd_frame plus bytes
+                    choose
+                        when bnd_frame above bounded_stack_limit
+                            invoke bnd_fail using text{stack-limit-exceeded}
+                    finish choose
+            finish choose
+    finish choose
+finish weave
+
 weave bnd_utf8_bytes taking s as Text gives Int
     vary n as 0
     repeat each c in s

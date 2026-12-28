@@ -1,0 +1,5 @@
+weave drive
+    hold xs as list{list{text{a}}}
+    show invoke length using xs
+finish weave
+invoke drive

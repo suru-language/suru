@@ -1,0 +1,17 @@
+weave drive
+    hold a as list{text{x}, text{café}}
+    hold b as list{text{x}, text{café}}
+    hold c as list{text{x}, text{y}}
+    hold e as empty List of Text
+    hold f as empty List of Text
+    show (a is b)
+    show (a is c)
+    show (a differs from c)
+    show (e is f)
+    show (a is e)
+    show (e is a)
+    hold p as list{text{c}}
+    hold q as list{(invoke at using text{café}, 0)}
+    show (p is q)
+finish weave
+invoke drive

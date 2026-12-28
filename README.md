@@ -87,8 +87,19 @@ out-descriptor function ABI, new diagnostics (`text-borrow-invalid`,
 `text-borrow-escape`, `text-lifetime-conflict`, `text-summary-unknown`), and
 C/SURU verifier + backend parity (`spec-0.18.md`, `docs/safety/*-0.18.md`,
 `docs/compiler/*-0.18.md`, `docs/runtime/borrowed-text-boundaries-0.18.md`).
+**SURU 0.19.0** adds fixed-capacity local `List of Text` to the strict slice:
+inline 40-byte bounded Text descriptors after a 16-byte header (`16 + cap*40`
+bytes), `list{...}`/`empty List of Text`, `length`, checked `at` (descriptor
+copy), `append`, `replace`, `remove`, `repeat each` and structural equality;
+per-list conservative element-origin CFG tracking allowing static/global,
+borrowed-parameter/parameter-derived and straight-line local stack Text
+elements while rejecting unknown origins, iteration-view insertion,
+loop-reused local Text, list escapes and user copy/alias; C reference and
+SURU-written runtime/verifier/backend parity with allocation-free audits
+(`spec-0.19.md`, `docs/safety/*-0.19.md`, `docs/compiler/*-0.19.md`,
+`docs/runtime/bounded-list-text-0.19.md`).
 
-## Status (0.18.0; last release 0.18.0)
+## Status (0.19.0; last release 0.19.0)
 
 | Area | Status |
 |------|--------|
@@ -159,6 +170,8 @@ C/SURU verifier + backend parity (`spec-0.18.md`, `docs/safety/*-0.18.md`,
 | 0.16.0 release | Released (`v0.16.0`; baseline script 49/49 green) |
 | 0.17.0 release | Released (`v0.17.0`; baseline script 49/49 green) |
 | 0.18.0 release | Released (`v0.18.0`; baseline script 49/49 green, 1646.79 s) |
+| 0.19.0 release | Released (`v0.19.0`; baseline script result recorded in the final report) |
+| Bounded List of Text slice (0.19) | Prototype/implemented slice: fixed-capacity local `List of Text` (inline 40-byte descriptors, 16+cap*40 bytes), construction/empty list/length/checked at/append/replace/remove/iteration/equality, per-list element-origin CFG tracking (static/global/borrowed-parameter/parameter-derived/straight-line local stack), C/SURU verifier+runtime+backend parity, allocation-free audits; List of Text params/returns/globals/nesting/Map/Set, user list copy/alias, iteration-view insertion, loop-reused local insertion, Text collections/Map/Set/nested, `read_text`, dynamic growth, SIR 2 rejected/deferred; legacy 84-symbol runtime remains default |
 | Bounded Text borrowing slice (0.18) | Prototype/implemented slice: borrowed Text parameters, static/parameter-derived borrowed returns, CFG provenance/lifetime dataflow, function summaries with recursive fixed point, module-qualified calls, caller-owned out-descriptor ABI, C/SURU parity; `join` with unknown-bound borrowed operand, Text collections/globals of borrowed Text, `char_code`/`gather`/`read` on borrowed Text, `fail_with`, dynamic growth, regions, SIR 2 still rejected/deferred; legacy 84-symbol runtime remains default |
 | Bounded Text slice (0.17, extended in 0.18) | Prototype/implemented slice: static literal descriptors, local bindings/rebinding, immutable literal globals, scalar `length`/`at`, `repeat each`, `show`, equality, capacity-inferred stack `join`/`text_of`, Text provenance/lifetime/escape verification C/SURU parity, allocation-free runtime/audits; Text params/returns and interprocedural CFG lifetimes implemented in 0.18; Text collections, `read_text`, dynamic growth, SIR 2 still rejected/deferred; legacy 84-symbol runtime remains default |
 | Expanded bounded slice (0.16) | Prototype/implemented slice: bounded List of Bool, bounded Int/Bool static globals, unified stack-limit flag, C/SURU parity classes/OOM diagnostics, allocation audits; Text/Map/Set/nested/regions source still deferred; legacy 84-symbol runtime remains default |

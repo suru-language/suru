@@ -24,6 +24,14 @@ weave llvm_is_list taking t as Text gives Bool
     give invoke type_is_list using t
 finish weave
 
+weave llvm_is_text_list taking t as Text gives Bool
+    choose
+        when invoke llvm_is_list using t
+            give (invoke type_element using t) is text{Text}
+    finish choose
+    give false
+finish weave
+
 weave llvm_is_map taking t as Text gives Bool
     give invoke type_is_map using t
 finish weave

@@ -210,6 +210,20 @@ component on shared fixtures.
   with unknown-bound borrowed operands, `char_code`/`gather`/`read` on
   borrowed Text, source regions/borrow syntax, owned stack returns, SIR 2.
 
+## 0.19 bounded List of Text
+
+- Fixed-capacity local `List of Text`: 16-byte header + inline 40-byte
+  descriptors (`16 + cap*40`), construction/empty list/length/at (descriptor
+  copy)/append/replace/remove/iteration/equality; allocation-free
+  `bounded_list_text` runtime and strict full descriptor validation.
+- Per-list conservative element-origin CFG tracking (list identity =
+  `list.make` dest temp) with list value states, snapshot iteration scope,
+  loop-reused local Text rejection and strict/fixpoint split in C and SURU
+  verifiers; C/SURU LLVM backend parity.
+- Rejected/deferred: List of Text params/returns/globals/nesting/Map/Set,
+  user list copy/alias, iteration-view insertion, loop-reused local insertion,
+  Text collections, source regions, dynamic growth, SIR 2.
+
 ## Next step
 
 Stages 1-10 are complete at prototype/implementation level: the compiler source

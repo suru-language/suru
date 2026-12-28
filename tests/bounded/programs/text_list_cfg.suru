@@ -1,0 +1,27 @@
+weave f taking n as Int gives Int
+    vary xs as empty List of Text
+    choose
+        when n is 1
+            invoke append using xs, text{one}
+        otherwise
+            invoke append using xs, text{other}
+    finish choose
+    vary i as 0
+    repeat while i below 2
+        invoke append using xs, text{k}
+        set i to i plus 1
+    finish repeat
+    vary acc as 0
+    vary j as 0
+    repeat while j below (invoke length using xs)
+        hold v as xs at j
+        set acc to acc plus (invoke length using v)
+        set j to j plus 1
+    finish repeat
+    give acc
+finish weave
+weave drive
+    show invoke f using 1
+    show invoke f using 2
+finish weave
+invoke drive

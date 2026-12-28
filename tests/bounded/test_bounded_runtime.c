@@ -2,6 +2,7 @@
  * regions, fixed List of Int, allowed failure preservation/recovery. */
 #include "bounded_runtime.h"
 #include "bounded_text.h"
+#include "bounded_list_text.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -312,12 +313,210 @@ static int test_bounded_text(void) {
     return failures;
 }
 
+static SuruBoundedText lt_static(const char *s, long long blen, long long slen) {
+    SuruBoundedText t;
+    t.bytes = (const unsigned char *)s;
+    t.byte_len = blen;
+    t.scalar_len = slen;
+    t.capacity = 0;
+    t.kind = 1;
+    return t;
+}
+
+static int test_bounded_list_text(void) {
+    _Alignas(8) unsigned char storage[16 + 40 * 10];
+    SuruBoundedText a = lt_static("a", 1, 1);
+    SuruBoundedText cafe = lt_static("caf\xc3\xa9", 5, 4);
+    SuruBoundedText empty = lt_static("", 0, 0);
+    SuruBoundedText emoji = lt_static("\xf0\x9f\x98\x80", 4, 1);
+    SuruBoundedText vals[4] = { a, cafe, empty, emoji };
+    SuruBoundedText out;
+    long long len = -1;
+
+    /* Full validation helper. */
+    CHECK(suru_bounded_text_try_validate_full(&a) == SURU_BND_OK,
+          "full validate ascii");
+    CHECK(suru_bounded_text_try_validate_full(&cafe) == SURU_BND_OK,
+          "full validate multibyte");
+    SuruBoundedText bad_utf8 = lt_static("\xff", 1, 1);
+    CHECK(suru_bounded_text_try_validate_full(&bad_utf8) ==
+          SURU_BND_ERR_INVALID_UTF8, "full validate invalid utf8");
+    SuruBoundedText bad_scalar = lt_static("a", 1, 2);
+    CHECK(suru_bounded_text_try_validate_full(&bad_scalar) ==
+          SURU_BND_ERR_INVALID_TEXT, "full validate scalar mismatch");
+
+    /* Init empty then fill, and bounds failures on an empty list. */
+    CHECK(suru_bounded_list_text_try_init(storage, 8, NULL, 0) ==
+          SURU_BND_OK, "list text init empty");
+    CHECK(suru_bounded_list_text_try_len(storage, &len) == SURU_BND_OK &&
+          len == 0, "list text empty len");
+    CHECK(suru_bounded_list_text_try_at(storage, 0, &out) ==
+          SURU_BND_ERR_BOUNDS, "list text at empty bounds");
+    CHECK(suru_bounded_list_text_try_remove(storage, 0) ==
+          SURU_BND_ERR_BOUNDS, "list text remove empty bounds");
+    CHECK(suru_bounded_list_text_try_replace(storage, 0, &a) ==
+          SURU_BND_ERR_BOUNDS, "list text replace empty bounds");
+
+    /* Init with mixed Unicode descriptors. */
+    CHECK(suru_bounded_list_text_try_init(storage, 8, vals, 4) ==
+          SURU_BND_OK, "list text init values");
+    CHECK(suru_bounded_list_text_try_len(storage, &len) == SURU_BND_OK &&
+          len == 4, "list text init len");
+    CHECK(suru_bounded_list_text_try_at(storage, 0, &out) == SURU_BND_OK &&
+          out.byte_len == 1 && out.bytes[0] == 'a', "list text at 0");
+    CHECK(suru_bounded_list_text_try_at(storage, 1, &out) == SURU_BND_OK &&
+          out.byte_len == 5 && out.scalar_len == 4 &&
+          memcmp(out.bytes, "caf\xc3\xa9", 5) == 0, "list text at cafe");
+    CHECK(suru_bounded_list_text_try_at(storage, 2, &out) == SURU_BND_OK &&
+          out.byte_len == 0 && out.scalar_len == 0, "list text at empty");
+    CHECK(suru_bounded_list_text_try_at(storage, 3, &out) == SURU_BND_OK &&
+          out.byte_len == 4 && out.scalar_len == 1, "list text at emoji");
+    CHECK(suru_bounded_list_text_try_at(storage, 4, &out) ==
+          SURU_BND_ERR_BOUNDS, "list text at bounds");
+
+    /* Append to exact capacity then exhaustion preserves contents. */
+    SuruBoundedText x1 = lt_static("x1", 2, 2);
+    SuruBoundedText x2 = lt_static("x2", 2, 2);
+    SuruBoundedText x3 = lt_static("x3", 2, 2);
+    SuruBoundedText x4 = lt_static("x4", 2, 2);
+    CHECK(suru_bounded_list_text_try_append(storage, &x1) == SURU_BND_OK &&
+          suru_bounded_list_text_try_append(storage, &x2) == SURU_BND_OK &&
+          suru_bounded_list_text_try_append(storage, &x3) == SURU_BND_OK &&
+          suru_bounded_list_text_try_append(storage, &x4) == SURU_BND_OK,
+          "list text append to capacity");
+    CHECK(suru_bounded_list_text_try_len(storage, &len) == SURU_BND_OK &&
+          len == 8, "list text len 8");
+    CHECK(suru_bounded_list_text_try_append(storage, &x1) ==
+          SURU_BND_ERR_CAPACITY_EXHAUSTED, "list text append exhausted");
+    CHECK(suru_bounded_list_text_try_len(storage, &len) == SURU_BND_OK &&
+          len == 8, "list text exhausted preserves len");
+    CHECK(suru_bounded_list_text_try_at(storage, 7, &out) == SURU_BND_OK &&
+          out.byte_len == 2 && out.bytes[0] == 'x' && out.bytes[1] == '4',
+          "list text exhausted preserves last");
+
+    /* Replace valid + invalid preservation. */
+    SuruBoundedText rep = lt_static("repl", 4, 4);
+    CHECK(suru_bounded_list_text_try_replace(storage, 1, &rep) == SURU_BND_OK,
+          "list text replace");
+    CHECK(suru_bounded_list_text_try_at(storage, 1, &out) == SURU_BND_OK &&
+          out.byte_len == 4 && memcmp(out.bytes, "repl", 4) == 0,
+          "list text replace visible");
+    SuruBoundedText bad_utf8_2 = lt_static("\xff", 1, 1);
+    CHECK(suru_bounded_list_text_try_replace(storage, 1, &bad_utf8_2) ==
+          SURU_BND_ERR_INVALID_UTF8, "list text invalid replace rejected");
+    CHECK(suru_bounded_list_text_try_at(storage, 1, &out) == SURU_BND_OK &&
+          out.byte_len == 4 && memcmp(out.bytes, "repl", 4) == 0,
+          "list text invalid replace preserves");
+    CHECK(suru_bounded_list_text_try_append(storage, &bad_scalar) ==
+          SURU_BND_ERR_INVALID_TEXT, "list text invalid append rejected");
+    CHECK(suru_bounded_list_text_try_len(storage, &len) == SURU_BND_OK &&
+          len == 8, "list text invalid append preserves len");
+
+    /* Remove first/middle/last, vacated slot clearing, append after remove. */
+    SuruBoundedText keep[8];
+    CHECK(suru_bounded_list_text_try_at(storage, 0, &keep[0]) == SURU_BND_OK &&
+          suru_bounded_list_text_try_at(storage, 1, &keep[1]) == SURU_BND_OK &&
+          suru_bounded_list_text_try_at(storage, 2, &keep[2]) == SURU_BND_OK &&
+          suru_bounded_list_text_try_at(storage, 4, &keep[4]) == SURU_BND_OK &&
+          suru_bounded_list_text_try_at(storage, 5, &keep[5]) == SURU_BND_OK &&
+          suru_bounded_list_text_try_at(storage, 6, &keep[6]) == SURU_BND_OK &&
+          suru_bounded_list_text_try_at(storage, 7, &keep[7]) == SURU_BND_OK,
+          "list text snapshot before removes");
+    CHECK(suru_bounded_list_text_try_remove(storage, 2) == SURU_BND_OK,
+          "list text remove middle");
+    CHECK(suru_bounded_list_text_try_remove(storage, 0) == SURU_BND_OK,
+          "list text remove first");
+    CHECK(suru_bounded_list_text_try_remove(storage, 5) == SURU_BND_OK,
+          "list text remove last");
+    CHECK(suru_bounded_list_text_try_len(storage, &len) == SURU_BND_OK &&
+          len == 5, "list text len after removes");
+    CHECK(suru_bounded_list_text_try_at(storage, 0, &out) == SURU_BND_OK &&
+          out.byte_len == 4 && memcmp(out.bytes, "repl", 4) == 0,
+          "list text element 0 after removes");
+    CHECK(suru_bounded_list_text_try_at(storage, 1, &out) == SURU_BND_OK &&
+          out.byte_len == 4 && out.scalar_len == 1 &&
+          out.bytes[0] == 0xf0, "list text element 1 after removes");
+    CHECK(suru_bounded_list_text_try_at(storage, 4, &out) == SURU_BND_OK &&
+          out.byte_len == 2 && out.bytes[0] == 'x' && out.bytes[1] == '3',
+          "list text last after removes");
+    {
+        int cleared = 1;
+        for (int i = 0; i < 40; i++)
+            if (storage[16 + 40 * 5 + i] != 0) cleared = 0;
+        CHECK(cleared, "list text remove clears vacated slot");
+    }
+    CHECK(suru_bounded_list_text_try_append(storage, &x4) == SURU_BND_OK,
+          "list text append after remove");
+    CHECK(suru_bounded_list_text_try_len(storage, &len) == SURU_BND_OK &&
+          len == 6, "list text len after append");
+
+    /* Equality: equal/different/empty/different origins. */
+    _Alignas(8) unsigned char s2[16 + 40 * 2];
+    _Alignas(8) unsigned char s3[16 + 40 * 2];
+    long long eq = -1;
+    SuruBoundedText two[2] = { a, cafe };
+    SuruBoundedText two_copy[2] = { a, cafe };
+    SuruBoundedText two_diff[2] = { a, emoji };
+    SuruBoundedText one[1] = { a };
+    CHECK(suru_bounded_list_text_try_init(s2, 8, two, 2) == SURU_BND_OK &&
+          suru_bounded_list_text_try_init(s3, 8, two_copy, 2) == SURU_BND_OK,
+          "list text eq init");
+    CHECK(suru_bounded_list_text_try_equal(s2, s3, &eq) == SURU_BND_OK &&
+          eq == 1, "list text equal");
+    CHECK(suru_bounded_list_text_try_equal(s2, s2, &eq) == SURU_BND_OK &&
+          eq == 1, "list text self equal");
+    CHECK(suru_bounded_list_text_try_init(s3, 8, two_diff, 2) == SURU_BND_OK &&
+          suru_bounded_list_text_try_equal(s2, s3, &eq) == SURU_BND_OK &&
+          eq == 0, "list text different last equal false");
+    CHECK(suru_bounded_list_text_try_init(s3, 8, one, 1) == SURU_BND_OK &&
+          suru_bounded_list_text_try_equal(s2, s3, &eq) == SURU_BND_OK &&
+          eq == 0, "list text different lengths");
+    CHECK(suru_bounded_list_text_try_init(s3, 8, NULL, 0) == SURU_BND_OK &&
+          suru_bounded_list_text_try_equal(s3, s3, &eq) == SURU_BND_OK &&
+          eq == 1, "list text empty equal");
+    /* same bytes different descriptor origins: "café" as a static literal
+       and as a view-like slice copy of the same bytes. */
+    SuruBoundedText cafe_view = cafe;
+    cafe_view.kind = 3;
+    cafe_view.capacity = 0;
+    SuruBoundedText two2[2] = { a, cafe_view };
+    CHECK(suru_bounded_list_text_try_init(s3, 8, two2, 2) == SURU_BND_OK &&
+          suru_bounded_list_text_try_equal(s2, s3, &eq) == SURU_BND_OK &&
+          eq == 1, "list text equal different origins");
+
+    /* Invalid headers and failed init/append preservation. */
+    CHECK(suru_bounded_list_text_try_len(NULL, &len) ==
+          SURU_BND_ERR_INVALID_ACCESS, "list text null storage");
+    SuruBoundedText bad_vals[2] = { a, bad_utf8 };
+    CHECK(suru_bounded_list_text_try_init(storage, 8, bad_vals, 2) ==
+          SURU_BND_ERR_INVALID_UTF8, "list text init invalid element rejected");
+    CHECK(suru_bounded_list_text_try_len(storage, &len) == SURU_BND_OK &&
+          len == 6, "list text failed init preserves header");
+    CHECK(suru_bounded_list_text_try_init(storage, 8, vals, 9) ==
+          SURU_BND_ERR_INVALID_CAPACITY, "list text init count above cap");
+    {
+        unsigned char capped[16 + 40 * 2];
+        long long bad_cap = 1048577;
+        memcpy(capped, &len, 8);
+        memcpy(capped + 8, &bad_cap, 8);
+        CHECK(suru_bounded_list_text_try_len(capped, &len) ==
+              SURU_BND_ERR_INVALID_CAPACITY, "list text invalid cap");
+        long long bad_len = 2, cap8 = 8;
+        memcpy(capped, &bad_len, 8);
+        memcpy(capped + 8, &cap8, 8);
+        CHECK(suru_bounded_list_text_try_remove(capped, 1) ==
+              SURU_BND_OK, "list text remove on synthesized storage");
+    }
+    return failures;
+}
+
 int main(void) {
     test_capacity_arithmetic();
     test_regions();
     test_list_fixed();
     test_list_bool();
     test_bounded_text();
+    test_bounded_list_text();
     printf("bounded runtime: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

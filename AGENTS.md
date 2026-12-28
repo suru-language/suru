@@ -445,6 +445,27 @@ Extra harnesses (also run by CTest):
   rejected `text-capacity-unknown` (documented limitation). Annotated
   `v0.18.0` tag only after explicit approval (baseline result recorded in the
   final report).
+- v0.19.0 bounded List of Text: done. Fixed-capacity local List of Text
+  (16-byte header + inline 40-byte descriptors, `16+cap*40` bytes, cap
+  `max(8,count)`/8), list{...}/empty List of Text/length/checked at
+  (descriptor copy, +40 frame)/append/replace/remove/iteration/equality;
+  allocation-free `runtime/bounded/bounded_list_text.{c,h}` try/strict APIs
+  and `suru_bounded_text_try_validate_full` strict UTF-8/scalar validation;
+  per-list conservative element-origin CFG tracking (list identity =
+  list.make dest temp, `@<id>` states, joins, snapshot iteration scope,
+  loop-reused local rejection, strict fixpoint split) in C `bounded.c` and
+  SURU `borrowing.suru` + `escapes.suru`/`lifetimes.suru`; List of Text is
+  local-only (no params/returns/globals/nesting/Map/Set/user copy-alias);
+  iteration-view insertion and loop-reused local elements rejected
+  `storage-escape`; extracted returns governed by 0.18 origin rules; C/SURU
+  LLVM backend lowering incl. list equality; `bounded_runtime` 180 checks; 11
+  new valid + 9 rejection + 2 runtime-failure fixtures plus converted
+  `unsupported_text`/`text_borrow_list`; `check-bounded-memory.sh` section 16
+  (C/SURU parity at `-O0`/`-O1`, legacy differential, wrappers/nm audits,
+  stack boundaries 336/335 and 496/495, Text-list verifier OOM);
+  0.19 docs/safety/compiler/runtime/ADR/inventory (`runtime-inventory-0.19.md`)
+  /benchmark (`scripts/bench-bounded-text-0.19.sh`) and roadmap; version
+  `0.19.0`; `scripts/test-v0190-baseline.sh`. Results in the final report.
 
 ## Conventions
 
@@ -463,4 +484,5 @@ Extra harnesses (also run by CTest):
   `docs/language/features-0.15.md`; for 0.16.0, use
   `docs/language/features-0.16.md`; for 0.17.0, use
   `docs/language/features-0.17.md`; for 0.18.0, use
-  `docs/language/features-0.18.md`.
+  `docs/language/features-0.18.md`; for 0.19.0, use
+  `docs/language/features-0.19.md`.

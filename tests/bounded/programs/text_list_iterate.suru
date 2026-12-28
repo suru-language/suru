@@ -1,0 +1,18 @@
+weave drive
+    hold xs as list{text{a}, text{café}, text{😀}}
+    repeat each x in xs
+        show x
+    finish repeat
+    repeat each x in xs
+        choose
+            when x is text{café}
+                skip repeat
+        finish choose
+        show x
+    finish repeat
+    repeat each x in xs
+        show x
+        leave repeat
+    finish repeat
+finish weave
+invoke drive

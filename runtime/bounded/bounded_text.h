@@ -14,6 +14,7 @@ typedef struct SuruBoundedText {
 } SuruBoundedText;
 
 int suru_bounded_text_try_validate(const SuruBoundedText *t);
+int suru_bounded_text_try_validate_full(const SuruBoundedText *t);
 int suru_bounded_text_try_len(const SuruBoundedText *t, long long *out);
 int suru_bounded_text_try_byte_len(const SuruBoundedText *t, long long *out);
 int suru_bounded_text_try_at(const SuruBoundedText *t, long long index,
@@ -36,6 +37,7 @@ int suru_bounded_text_try_of_bool(long long value, unsigned char *buf,
 int suru_bounded_text_try_copy(SuruBoundedText *dst, const SuruBoundedText *src);
 
 void suru_bounded_text_validate(const SuruBoundedText *t);
+void suru_bounded_text_validate_full(const SuruBoundedText *t);
 long long suru_bounded_text_len(const SuruBoundedText *t);
 long long suru_bounded_text_byte_len(const SuruBoundedText *t);
 void suru_bounded_text_at(const SuruBoundedText *t, long long index,

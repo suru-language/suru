@@ -52,6 +52,24 @@ int suru_bounded_text_try_validate(const SuruBoundedText *t) {
     return SURU_BND_OK;
 }
 
+/* Full validation used by bounded collection element insertion: field
+ * invariants plus strict UTF-8 scanning and scalar/byte length agreement. */
+int suru_bounded_text_try_validate_full(const SuruBoundedText *t) {
+    int st = suru_bounded_text_try_validate(t);
+    if (st != SURU_BND_OK) return st;
+    size_t off = 0;
+    long long scalars = 0;
+    while (off < (size_t)t->byte_len) {
+        size_t seq = 0;
+        if (!bnd_utf8_seq(t->bytes + off, (size_t)t->byte_len - off, &seq))
+            return SURU_BND_ERR_INVALID_UTF8;
+        off += seq;
+        scalars++;
+    }
+    if (scalars != t->scalar_len) return SURU_BND_ERR_INVALID_TEXT;
+    return SURU_BND_OK;
+}
+
 int suru_bounded_text_try_len(const SuruBoundedText *t, long long *out) {
     int st = suru_bounded_text_try_validate(t);
     if (st != SURU_BND_OK) return st;
@@ -232,6 +250,11 @@ int suru_bounded_text_try_copy(SuruBoundedText *dst, const SuruBoundedText *src)
 /* Strict wrappers for generated bounded code. */
 void suru_bounded_text_validate(const SuruBoundedText *t) {
     int st = suru_bounded_text_try_validate(t);
+    if (st != SURU_BND_OK) suru_bounded_fail(st);
+}
+
+void suru_bounded_text_validate_full(const SuruBoundedText *t) {
+    int st = suru_bounded_text_try_validate_full(t);
     if (st != SURU_BND_OK) suru_bounded_fail(st);
 }
 

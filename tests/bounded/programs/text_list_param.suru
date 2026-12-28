@@ -1,0 +1,7 @@
+weave f taking xs as List of Text gives Int
+    give invoke length using xs
+finish weave
+weave drive
+    show invoke f using list{text{a}}
+finish weave
+invoke drive

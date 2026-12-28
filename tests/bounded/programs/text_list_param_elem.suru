@@ -1,0 +1,10 @@
+weave pick taking t as Text gives Text
+    hold xs as list{t, (invoke at using t, 0)}
+    show invoke length using xs
+    show (xs at 1)
+    give xs at 0
+finish weave
+weave drive
+    show invoke pick using text{abc}
+finish weave
+invoke drive

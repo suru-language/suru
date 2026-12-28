@@ -1,0 +1,10 @@
+weave measure taking t as Text gives Int
+    give invoke length using t
+finish weave
+weave drive
+    hold xs as list{text{a}, text{café}, text{😀}}
+    repeat each x in xs
+        show invoke measure using x
+    finish repeat
+finish weave
+invoke drive

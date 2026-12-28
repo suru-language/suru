@@ -59,6 +59,19 @@ weave llvm_emit_eq taking rec as Map of Text to Text, lhs as Text, rhs as Text, 
                     invoke llvm_emit using (invoke join using text{  }, rt, text{ = icmp ne i64 }, eqv, text{, 0})
             finish choose
             give rt
+        when bounded_mode and (invoke llvm_is_text_list using aty)
+            vary qargs as empty List of Text
+            invoke append using qargs, lhs
+            invoke append using qargs, rhs
+            hold eqlt as invoke llvm_rt_call using text{i64}, text{suru_bounded_list_text_equal}, qargs
+            hold rtlt as invoke llvm_new_reg
+            choose
+                when negate
+                    invoke llvm_emit using (invoke join using text{  }, rtlt, text{ = icmp eq i64 }, eqlt, text{, 0})
+                otherwise
+                    invoke llvm_emit using (invoke join using text{  }, rtlt, text{ = icmp ne i64 }, eqlt, text{, 0})
+            finish choose
+            give rtlt
         when (invoke llvm_is_ref using aty)
             vary a3 as empty List of Text
             invoke append using a3, (invoke llvm_rt_kind_const using aty)

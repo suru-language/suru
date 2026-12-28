@@ -1,0 +1,10 @@
+weave drive
+    vary xs as empty List of Text
+    vary i as 0
+    repeat while i below 9
+        invoke append using xs, text{k}
+        set i to i plus 1
+    finish repeat
+    show invoke length using xs
+finish weave
+invoke drive

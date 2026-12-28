@@ -237,6 +237,7 @@ weave bnd_verify_function taking fname as Text, order as List of Text
     choose
         when not (invoke vfy_failed)
             note{ First pass: discover bounded list temps/slots and account frame. }
+            vary newlists as empty Map of Text to Bool
             repeat each label in order
                 choose
                     when not (invoke vfy_failed)
@@ -272,12 +273,34 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                                     invoke bnd_mark_temp using (invoke vfy_field using rec, text{dest})
                                             finish choose
                                         when invoke bnd_type_is_text_list using dty
-                                            invoke own_noop_action
+                                            hold tparts as invoke vfy_split_args using (invoke vfy_field using rec, text{args})
+                                            vary tallok as true
+                                            repeat each tp in tparts
+                                                choose
+                                                    when invoke contains using vfy_def_type, tp
+                                                        choose
+                                                            when (invoke get using vfy_def_type, tp) differs from text{Text}
+                                                                set tallok to false
+                                                        finish choose
+                                                    otherwise
+                                                        set tallok to false
+                                                finish choose
+                                            finish repeat
+                                            choose
+                                                when not tallok
+                                                    invoke bnd_fail using text{bounded-unsupported}
+                                                otherwise
+                                                    invoke bnd_account_text_list using (invoke length using tparts)
+                                                    hold tdest as invoke vfy_field using rec, text{dest}
+                                                    invoke bnd_mark_temp using tdest
+                                                    invoke insert using newlists, tdest, true
+                                            finish choose
                                         otherwise
                                             invoke bnd_fail using text{bounded-unsupported}
                                     finish choose
                                 when op is text{store}
                                     hold atv as invoke vfy_field using rec, text{a}
+                                    hold saty0 as invoke vfy_field using rec, text{a_type}
                                     choose
                                         when invoke bnd_is_bounded_temp using atv
                                             hold slot as invoke vfy_field using rec, text{slot}
@@ -287,13 +310,53 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                                 when invoke bnd_is_bounded_slot using slot
                                                     invoke bnd_fail using text{storage-escape}
                                                 otherwise
-                                                    invoke bnd_mark_slot using slot
+                                                    vary badge as true
+                                                    choose
+                                                        when invoke bnd_type_is_text_list using saty0
+                                                            vary isnew as false
+                                                            choose
+                                                                when invoke contains using newlists, atv
+                                                                    set isnew to true
+                                                            finish choose
+                                                            vary issnap as false
+                                                            choose
+                                                                when (invoke length using slot) at least 14
+                                                                    choose
+                                                                        when (invoke type_substring using slot, 0, 14) is text{$each_snapshot}
+                                                                            set issnap to true
+                                                                    finish choose
+                                                            finish choose
+                                                            choose
+                                                                when not isnew and not issnap
+                                                                    set badge to false
+                                                            finish choose
+                                                    finish choose
+                                                    choose
+                                                        when not badge
+                                                            invoke bnd_fail using text{storage-escape}
+                                                        otherwise
+                                                            invoke bnd_mark_slot using slot
+                                                    finish choose
                                             finish choose
                                     finish choose
                                 when op is text{load}
                                     hold aty as invoke vfy_field using rec, text{a_type}
+                                    hold dtyl as invoke vfy_field using rec, text{dest_type}
+                                    vary lload as false
                                     choose
                                         when invoke bnd_type_is_scalar_list using aty
+                                            set lload to true
+                                    finish choose
+                                    choose
+                                        when invoke bnd_type_is_text_list using aty
+                                            set lload to true
+                                    finish choose
+                                    choose
+                                        when invoke bnd_type_is_text_list using dtyl
+                                            set lload to true
+                                    finish choose
+                                    choose
+                                        when lload
                                             hold slot2 as invoke vfy_field using rec, text{slot}
                                             choose
                                                 when invoke bnd_is_bounded_slot using slot2
@@ -330,7 +393,12 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                         when lty is text{Text}
                                             invoke bnd_check_no_bounded using rec, false
                                         when invoke bnd_type_is_text_list using lty
-                                            invoke bnd_check_no_bounded using rec, false
+                                            choose
+                                                when (invoke bnd_is_bounded_temp using ltmp) and ((invoke vfy_field using rec, text{dest_type}) is text{Int})
+                                                    invoke bnd_check_no_bounded using rec, true
+                                                otherwise
+                                                    invoke bnd_fail using text{bounded-unsupported}
+                                            finish choose
                                         when (invoke bnd_type_is_scalar_list using lty) and (invoke bnd_is_bounded_temp using ltmp)
                                             invoke bnd_check_no_bounded using rec, true
                                         otherwise
@@ -339,9 +407,20 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                 when op is text{list.at}
                                     hold lty2 as invoke vfy_field using rec, text{a_type}
                                     hold ltmp2 as invoke vfy_field using rec, text{a}
+                                    hold lidx2 as invoke vfy_field using rec, text{b}
+                                    hold ldty2 as invoke vfy_field using rec, text{dest_type}
+                                    hold lbty2 as invoke vfy_field using rec, text{b_type}
                                     choose
                                         when (invoke bnd_type_is_scalar_list using lty2) and (invoke bnd_is_bounded_temp using ltmp2)
                                             invoke bnd_check_no_bounded using rec, true
+                                        when invoke bnd_type_is_text_list using lty2
+                                            choose
+                                                when (invoke bnd_is_bounded_temp using ltmp2) and not (invoke bnd_is_bounded_temp using lidx2) and ldty2 is text{Text} and lbty2 is text{Int}
+                                                    invoke bnd_account_text using 0
+                                                    invoke bnd_check_no_bounded using rec, true
+                                                otherwise
+                                                    invoke bnd_fail using text{bounded-unsupported}
+                                            finish choose
                                         otherwise
                                             invoke bnd_fail using text{bounded-unsupported}
                                     finish choose
@@ -352,7 +431,83 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                         when (invoke bnd_type_is_scalar_list using mty) and (invoke bnd_is_bounded_slot using mslot)
                                             invoke bnd_check_no_bounded using rec, false
                                         when invoke bnd_type_is_text_list using mty
-                                            invoke bnd_check_no_bounded using rec, false
+                                            choose
+                                                when invoke bnd_is_bounded_slot using mslot
+                                                    vary mok as true
+                                                    hold margs0 as invoke vfy_split_args using (invoke vfy_field using rec, text{args})
+                                                    choose
+                                                        when op is text{list.append}
+                                                            choose
+                                                                when (invoke length using margs0) above 0
+                                                                    hold mav as margs0 at 0
+                                                                    choose
+                                                                        when invoke contains using vfy_def_type, mav
+                                                                            choose
+                                                                                when (invoke get using vfy_def_type, mav) differs from text{Text}
+                                                                                    set mok to false
+                                                                            finish choose
+                                                                        otherwise
+                                                                            set mok to false
+                                                                    finish choose
+                                                                otherwise
+                                                                    set mok to false
+                                                            finish choose
+                                                    finish choose
+                                                    choose
+                                                        when op is text{list.replace}
+                                                            choose
+                                                                when (invoke length using margs0) above 1
+                                                                    hold mav2 as margs0 at 0
+                                                                    hold mbv2 as margs0 at 1
+                                                                    choose
+                                                                        when invoke contains using vfy_def_type, mav2
+                                                                            choose
+                                                                                when (invoke get using vfy_def_type, mav2) differs from text{Int}
+                                                                                    set mok to false
+                                                                            finish choose
+                                                                        otherwise
+                                                                            set mok to false
+                                                                    finish choose
+                                                                    choose
+                                                                        when invoke contains using vfy_def_type, mbv2
+                                                                            choose
+                                                                                when (invoke get using vfy_def_type, mbv2) differs from text{Text}
+                                                                                    set mok to false
+                                                                            finish choose
+                                                                        otherwise
+                                                                            set mok to false
+                                                                    finish choose
+                                                                otherwise
+                                                                    set mok to false
+                                                            finish choose
+                                                    finish choose
+                                                    choose
+                                                        when op is text{list.remove}
+                                                            choose
+                                                                when (invoke length using margs0) above 0
+                                                                    hold mav3 as margs0 at 0
+                                                                    choose
+                                                                        when invoke contains using vfy_def_type, mav3
+                                                                            choose
+                                                                                when (invoke get using vfy_def_type, mav3) differs from text{Int}
+                                                                                    set mok to false
+                                                                            finish choose
+                                                                        otherwise
+                                                                            set mok to false
+                                                                    finish choose
+                                                                otherwise
+                                                                    set mok to false
+                                                            finish choose
+                                                    finish choose
+                                                    choose
+                                                        when mok
+                                                            invoke bnd_check_no_bounded using rec, false
+                                                        otherwise
+                                                            invoke bnd_fail using text{bounded-unsupported}
+                                                    finish choose
+                                                otherwise
+                                                    invoke bnd_fail using text{bounded-unsupported}
+                                            finish choose
                                         otherwise
                                             invoke bnd_fail using text{bounded-unsupported}
                                     finish choose
@@ -373,6 +528,8 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                             finish choose
                                         when (invoke bnd_type_is_scalar_list using cty) and (invoke bnd_is_bounded_slot using cslot)
                                             invoke own_noop_action
+                                        when (invoke bnd_type_is_text_list using cty) and (invoke bnd_is_bounded_slot using cslot)
+                                            invoke own_noop_action
                                         otherwise
                                             invoke bnd_fail using text{bounded-unsupported}
                                     finish choose
@@ -383,6 +540,8 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                         when aty2 is text{Text} or dty2 is text{Text}
                                             invoke own_noop_action
                                         when invoke bnd_type_is_scalar_list using aty2
+                                            invoke own_noop_action
+                                        when (invoke bnd_type_is_text_list using aty2) or (invoke bnd_type_is_text_list using dty2)
                                             invoke own_noop_action
                                         otherwise
                                             choose
@@ -553,6 +712,33 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                 when op is text{binop}
                                     hold bnty as invoke vfy_field using rec, text{a_type}
                                     choose
+                                        when invoke bnd_type_is_text_list using bnty
+                                            hold btname as invoke vfy_field using rec, text{name}
+                                            hold bav as invoke vfy_field using rec, text{a}
+                                            hold bbv as invoke vfy_field using rec, text{b}
+                                            vary bokk as true
+                                            choose
+                                                when btname differs from text{eq} and btname differs from text{ne}
+                                                    set bokk to false
+                                            finish choose
+                                            choose
+                                                when (invoke vfy_field using rec, text{dest_type}) differs from text{Bool}
+                                                    set bokk to false
+                                            finish choose
+                                            choose
+                                                when not (invoke bnd_is_bounded_temp using bav)
+                                                    set bokk to false
+                                            finish choose
+                                            choose
+                                                when not (invoke bnd_is_bounded_temp using bbv)
+                                                    set bokk to false
+                                            finish choose
+                                            choose
+                                                when bokk
+                                                    invoke own_noop_action
+                                                otherwise
+                                                    invoke bnd_fail using text{bounded-unsupported}
+                                            finish choose
                                         when bnty is text{Text}
                                             hold bnm as invoke vfy_field using rec, text{name}
                                             choose

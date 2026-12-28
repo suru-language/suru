@@ -2,6 +2,72 @@
 
 All notable changes to SURU will be documented in this file.
 
+## [0.19.0] - 2026-12-28
+
+### Added
+
+- Fixed-capacity local `List of Text` in strict `--bounded` mode with existing
+  source syntax and no IR/SIR 1 change:
+  - inline storage layout: 16-byte `{length, capacity}` header followed by
+    40-byte `SuruBoundedText` descriptors (align 8), total `16 + cap*40`
+    bytes; capacity `max(8, element_count)` for literals / 8 for typed empty
+    lists, limit 1,048,576;
+  - operations: `list{...}`, `empty List of Text`, `length`, checked `at`
+    (copies selected descriptor into a caller-owned slot, +40 frame bytes),
+    `append`, `replace`, `remove` (shift + clear vacated slot + length
+    update), `repeat each` (including skip/leave), and structural equality
+    (`is`/`differs from`) for bounded List of Text;
+  - new allocation-free internal runtime `runtime/bounded/bounded_list_text.{c,h}`
+    (try/strict init/len/at/append/replace/remove/equal; failure preserves
+    prior contents/length; no malloc/calloc/realloc/free or legacy calls) and
+    `suru_bounded_text_try_validate_full`/strict wrapper (strict UTF-8 scan +
+    scalar-length agreement) in `bounded_text.{c,h}`; existing bounded error
+    codes reused;
+  - CFG element-origin tracking in C (`compiler/src/ir/bounded.c`) and SURU
+    (`compiler/selfhost/ownership/borrowing.suru`): list identity = `list.make`
+    dest temp; conservative per-list origin union updated by construction/
+    append/replace, preserved by remove, unioned at joins; list value states
+    (`@<id>`) with absent/present/maybe/unknown; `at` inherits the union and
+    is iteration-scoped when its operand is a compiler snapshot load; a
+    forgiving compute-only fixpoint followed by a strict validation pass
+    avoids provisional loop-state false failures;
+  - lifetime/escape rules: List of Text is local to one function; parameters/
+    returns/globals/nesting/Map/Set/user copy-alias rejected; borrowed
+    parameters, parameter-derived views and straight-line local stack
+    `join`/`text_of` elements allowed; iteration-scoped views and loop-reused
+    local Text constructions rejected `storage-escape`; extracted-element
+    returns governed by 0.18 borrowed-return origin rules (`text-return-local`
+    when local/iteration origins possible, `unknown-storage` when unknown);
+  - C reference and SURU-written LLVM backends implement the full subset
+    including List of Text equality via `suru_bounded_list_text_equal` (no
+    `suru_equal_ref`/legacy release), descriptor-slot allocation for `at`,
+    and exact frame accounting; legacy LLVM output unchanged.
+- Converted 0.18 fixtures: `unsupported_text.suru` and
+  `text_borrow_list.suru` now valid (`1`).
+
+### Tests
+
+- `bounded_runtime` expanded to 180 checks (layout static asserts, full
+  descriptor validation, init/at/append/append-exhaustion/replace/remove
+  including vacated-slot clearing and failure preservation, equality across
+  lengths/contents/UTF-8/different backing origins, invalid headers/descriptors).
+- New valid fixtures `text_list_empty`, `text_list_literal`,
+  `text_list_global_elem`, `text_list_mutate`, `text_list_iterate`,
+  `text_list_eq`, `text_list_local_elem`, `text_list_param_elem`,
+  `text_list_cfg`, `text_list_iter_call`, `text_list_capacity_exact`.
+- New invalid fixtures `text_list_iter_escape` (`storage-escape`),
+  `text_list_return_local`/`text_list_return_mix` (`text-return-local`),
+  `text_list_return_type` (`storage-escape`), `text_list_param`/
+  `text_list_global`/`text_list_nested` (`bounded-unsupported`),
+  `text_list_alias`/`text_list_local_loop` (`storage-escape`), plus runtime
+  failures `text_list_index_bad` and `text_list_capacity_bad`.
+- `scripts/check-bounded-memory.sh` section 16 covers C/SURU output and
+  rejection-class parity at `-O0`/`-O1`, legacy differential, wrappers/`nm`
+  audits, runtime failure message parity, exact stack-limit boundaries
+  (`text_list_empty` 336/335, `text_list_literal`/`text_list_mutate`
+  496/495) and verifier OOM fail-closed; `bounded_programs` timeout raised to
+  1200 s.
+
 ## [0.18.0] - 2026-12-27
 
 ### Added

@@ -1,0 +1,15 @@
+weave drive
+    vary xs as list{text{a}, text{b}, text{c}}
+    invoke append using xs, text{d}
+    show invoke length using xs
+    invoke replace using xs, 1, text{z}
+    show (xs at 1)
+    invoke remove using xs, 0
+    show invoke length using xs
+    show (xs at 0)
+    invoke remove using xs, 2
+    show (xs at 1)
+    invoke append using xs, text{e}
+    show (xs at 2)
+finish weave
+invoke drive

@@ -37,24 +37,50 @@ weave llvm_emit_list_make_bounded taking rec as Map of Text to Text
         when n above 8
             set cap to n
     finish choose
-    hold storage as invoke llvm_entry_arr using text{i64}, (cap plus 2)
-    hold lenr as invoke llvm_emit_const using text{i64}, (invoke text_of using n)
-    hold capr as invoke llvm_emit_const using text{i64}, (invoke text_of using cap)
-    invoke llvm_store_elem using text{i64}, storage, 0, lenr
-    invoke llvm_store_elem using text{i64}, storage, 1, capr
-    vary i as 0
-    repeat while i below n
-        vary v as args at i
-        choose
-            when elem is text{Bool}
-                hold z as invoke llvm_new_reg
-                invoke llvm_emit using (invoke join using text{  }, z, text{ = zext i1 }, v, text{ to i64})
-                set v to z
-        finish choose
-        invoke llvm_store_elem using text{i64}, storage, (i plus 2), v
-        set i to i plus 1
-    finish repeat
-    invoke llvm_bind_temp using dest, storage
+    choose
+        when elem is text{Text}
+            hold tunits as (cap times 5) plus 2
+            hold tstorage as invoke llvm_entry_arr using text{i64}, tunits
+            hold tlenr as invoke llvm_emit_const using text{i64}, (invoke text_of using n)
+            hold tcapr as invoke llvm_emit_const using text{i64}, (invoke text_of using cap)
+            invoke llvm_store_elem using text{i64}, tstorage, 0, tlenr
+            invoke llvm_store_elem using text{i64}, tstorage, 1, tcapr
+            vary ti as 0
+            repeat while ti below n
+                hold tv as args at ti
+                hold tidx as (ti times 5) plus 2
+                hold tp as invoke llvm_new_reg
+                invoke llvm_emit using (invoke join using text{  }, tp, text{ = getelementptr i64, ptr }, tstorage, text{, i64 }, (invoke text_of using tidx))
+                vary va1 as empty List of Text
+                invoke append using va1, tv
+                invoke llvm_rt_call_void using text{suru_bounded_text_validate_full}, va1
+                vary va2 as empty List of Text
+                invoke append using va2, tp
+                invoke append using va2, tv
+                invoke llvm_rt_call_void using text{suru_bounded_text_copy}, va2
+                set ti to ti plus 1
+            finish repeat
+            invoke llvm_bind_temp using dest, tstorage
+        otherwise
+            hold storage as invoke llvm_entry_arr using text{i64}, (cap plus 2)
+            hold lenr as invoke llvm_emit_const using text{i64}, (invoke text_of using n)
+            hold capr as invoke llvm_emit_const using text{i64}, (invoke text_of using cap)
+            invoke llvm_store_elem using text{i64}, storage, 0, lenr
+            invoke llvm_store_elem using text{i64}, storage, 1, capr
+            vary i as 0
+            repeat while i below n
+                vary v as args at i
+                choose
+                    when elem is text{Bool}
+                        hold z as invoke llvm_new_reg
+                        invoke llvm_emit using (invoke join using text{  }, z, text{ = zext i1 }, v, text{ to i64})
+                        set v to z
+                finish choose
+                invoke llvm_store_elem using text{i64}, storage, (i plus 2), v
+                set i to i plus 1
+            finish repeat
+            invoke llvm_bind_temp using dest, storage
+    finish choose
 finish weave
 
 weave llvm_emit_list_make_legacy taking rec as Map of Text to Text
@@ -234,23 +260,34 @@ weave llvm_emit_list_at taking rec as Map of Text to Text
             hold elem as invoke type_element using aty
             hold a as invoke llvm_temp_reg using (invoke instr_field using rec, text{a})
             hold b as invoke llvm_temp_reg using (invoke instr_field using rec, text{b})
-            vary fn as text{suru_bounded_list_int_at}
             choose
-                when elem is text{Bool}
-                    set fn to text{suru_bounded_list_bool_at}
+                when elem is text{Text}
+                    hold out as invoke llvm_entry_arr using text{{ ptr, i64, i64, i64, i64 }}, 1
+                    vary a3 as empty List of Text
+                    invoke append using a3, a
+                    invoke append using a3, b
+                    invoke append using a3, out
+                    invoke llvm_rt_call_void using text{suru_bounded_list_text_at}, a3
+                    invoke llvm_bind_temp using dest, out
+                otherwise
+                    vary fn as text{suru_bounded_list_int_at}
+                    choose
+                        when elem is text{Bool}
+                            set fn to text{suru_bounded_list_bool_at}
+                    finish choose
+                    vary a2 as empty List of Text
+                    invoke append using a2, a
+                    invoke append using a2, b
+                    hold r0 as invoke llvm_rt_call using text{i64}, fn, a2
+                    vary r as r0
+                    choose
+                        when elem is text{Bool}
+                            hold t as invoke llvm_new_reg
+                            invoke llvm_emit using (invoke join using text{  }, t, text{ = trunc i64 }, r, text{ to i1})
+                            set r to t
+                    finish choose
+                    invoke llvm_bind_temp using dest, r
             finish choose
-            vary a2 as empty List of Text
-            invoke append using a2, a
-            invoke append using a2, b
-            hold r0 as invoke llvm_rt_call using text{i64}, fn, a2
-            vary r as r0
-            choose
-                when elem is text{Bool}
-                    hold t as invoke llvm_new_reg
-                    invoke llvm_emit using (invoke join using text{  }, t, text{ = trunc i64 }, r, text{ to i1})
-                    set r to t
-            finish choose
-            invoke llvm_bind_temp using dest, r
         otherwise
             invoke llvm_emit_list_at_legacy using rec
     finish choose
@@ -308,6 +345,8 @@ weave llvm_emit_len taking rec as Map of Text to Text
                     choose
                         when elem is text{Bool}
                             set fn to text{suru_bounded_list_bool_len}
+                        when elem is text{Text}
+                            set fn to text{suru_bounded_list_text_len}
                     finish choose
                     vary a1 as empty List of Text
                     invoke append using a1, a
@@ -570,6 +609,8 @@ weave llvm_emit_list_append taking rec as Map of Text to Text
             choose
                 when elem is text{Bool}
                     set fn to text{suru_bounded_list_bool_append}
+                when elem is text{Text}
+                    set fn to text{suru_bounded_list_text_append}
             finish choose
             vary a2 as empty List of Text
             invoke append using a2, listv
@@ -626,6 +667,8 @@ weave llvm_emit_list_replace taking rec as Map of Text to Text
             choose
                 when elem is text{Bool}
                     set fn to text{suru_bounded_list_bool_replace}
+                when elem is text{Text}
+                    set fn to text{suru_bounded_list_text_replace}
             finish choose
             vary a3 as empty List of Text
             invoke append using a3, listv
@@ -680,6 +723,8 @@ weave llvm_emit_list_remove taking rec as Map of Text to Text
             choose
                 when elem is text{Bool}
                     set fn to text{suru_bounded_list_bool_remove}
+                when elem is text{Text}
+                    set fn to text{suru_bounded_list_text_remove}
             finish choose
             vary a2 as empty List of Text
             invoke append using a2, listv

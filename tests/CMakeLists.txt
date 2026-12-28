@@ -363,6 +363,7 @@ add_executable(test_bounded_runtime
     bounded/test_bounded_runtime.c
     ${PROJECT_SOURCE_DIR}/runtime/bounded/bounded_runtime.c
     ${PROJECT_SOURCE_DIR}/runtime/bounded/bounded_text.c
+    ${PROJECT_SOURCE_DIR}/runtime/bounded/bounded_list_text.c
     ${PROJECT_SOURCE_DIR}/runtime/platform/process_boundary.c
     ${PROJECT_SOURCE_DIR}/runtime/platform/allocation_boundary.c
 )
@@ -384,7 +385,7 @@ add_test(NAME bounded_programs
          COMMAND ${PROJECT_SOURCE_DIR}/scripts/check-bounded-memory.sh)
 set_tests_properties(bounded_programs PROPERTIES
     ENVIRONMENT "SURU_BIN=${CMAKE_BINARY_DIR}/compiler/suru"
-    TIMEOUT 600)
+    TIMEOUT 1200)
 
 # ---- 0.12 runtime values (migrated bridge/SURU semantics, sanitized) --
 add_executable(test_runtime_values

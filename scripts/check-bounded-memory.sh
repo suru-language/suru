@@ -46,7 +46,7 @@ set +e
 esc_rc=$?
 "$SURU_BIN" build "$PROGS/list_slice.suru" --bounded --bounded-stack-limit=16 -o "$TMP/stack" > "$TMP/stack.out" 2>&1
 stack_rc=$?
-"$SURU_BIN" build "$PROGS/unsupported_text.suru" --bounded -o "$TMP/text" > "$TMP/text.out" 2>&1
+"$SURU_BIN" build "$PROGS/text_list_global.suru" --bounded -o "$TMP/text" > "$TMP/text.out" 2>&1
 text_rc=$?
 set -e
 [ "$esc_rc" -ne 0 ] && grep -q "storage-escape" "$TMP/esc.out"
@@ -101,7 +101,7 @@ grep -q "fixed-capacity collection exhausted" "$TMP/suru_cap.err"
 set +e
 "$DRIVER" "$PROGS/escape_return.suru" --emit=llvm --bounded > "$TMP/se.out" 2> "$TMP/se.err"
 se_rc=$?
-"$DRIVER" "$PROGS/unsupported_text.suru" --emit=llvm --bounded > "$TMP/st.out" 2> "$TMP/st.err"
+"$DRIVER" "$PROGS/text_list_global.suru" --emit=llvm --bounded > "$TMP/st.out" 2> "$TMP/st.err"
 st_rc=$?
 "$DRIVER" tests/selfhost/sir_valid/hello.sir --emit=llvm --bounded > "$TMP/ss.out" 2> "$TMP/ss.err"
 ss_rc=$?
@@ -229,7 +229,6 @@ check_reject_parity() {
     [ "$rc_s" -eq 3 ] && grep -q "verify_failure class=$cls" "$TMP/rej_s.err"
 }
 check_reject_parity "$PROGS/escape_return.suru" "storage-escape"
-check_reject_parity "$PROGS/unsupported_text.suru" "bounded-unsupported"
 check_reject_parity "$PROGS/global_order_bad.suru" "storage-order-violation"
 check_reject_parity "$PROGS/global_ref_unsupported.suru" "bounded-unsupported"
 
@@ -296,6 +295,19 @@ text_want() {
         text_early_return) printf 'empty\nhi\n' ;;
         text_recursive_param) printf 'a\n' ;;
         text_branch_scope) printf 'a\n1\n7\nb\n2\n7\n' ;;
+        unsupported_text) printf '1\n' ;;
+        text_borrow_list) printf '1\n' ;;
+        text_list_empty) printf '0\n' ;;
+        text_list_literal) printf '4\na\ncafé\n\n😀\n' ;;
+        text_list_global_elem) printf '2\nglob\nlit\n' ;;
+        text_list_mutate) printf '4\nz\n3\nz\nc\ne\n' ;;
+        text_list_iterate) printf 'a\ncafé\n😀\na\n😀\na\n' ;;
+        text_list_eq) printf 'true\nfalse\ntrue\ntrue\nfalse\nfalse\ntrue\n' ;;
+        text_list_local_elem) printf '3\nabcd\n42\n' ;;
+        text_list_param_elem) printf '2\na\nabc\n' ;;
+        text_list_cfg) printf '5\n7\n' ;;
+        text_list_iter_call) printf '1\n4\n1\n' ;;
+        text_list_capacity_exact) printf '8\nk\n' ;;
     esac
 }
 text_ok() {
@@ -372,13 +384,12 @@ set -e
 grep -q "text index out of range" "$TMP/tib_s.err"
 
 # Compile-time Text rejection parity (C detailed class vs SURU structured).
-check_reject_parity "$PROGS/unsupported_text.suru" "bounded-unsupported"
 check_reject_parity "$PROGS/text_iter_escape.suru" "storage-escape"
 check_reject_parity "$PROGS/text_join_growth.suru" "text-capacity-unknown"
 
 # Bounded Text stack-limit boundaries agree C/SURU (exact limit accepted,
 # limit-1 rejected with stack-limit-exceeded).
-for spec in "text_join_chain 90 89" "text_join 234 233" "text_return 40 39"; do
+for spec in "text_join_chain 90 89" "text_join 234 233" "text_return 40 39" "text_list_empty 336 335" "text_list_literal 496 495" "text_list_mutate 496 495"; do
     set -- $spec
     tn="$1"; ok="$2"; bad="$3"
     "$SURU_BIN" build "$PROGS/$tn.suru" --bounded --bounded-stack-limit=$ok \
@@ -423,7 +434,6 @@ check_reject_parity "$PROGS/text_return_view_of_local.suru" "text-return-local"
 check_reject_parity "$PROGS/text_call_local_escape.suru" "text-return-local"
 check_reject_parity "$PROGS/text_join_param.suru" "text-capacity-unknown"
 check_reject_parity "$PROGS/text_recursive_unbounded.suru" "text-recursive-summary-unknown"
-check_reject_parity "$PROGS/text_borrow_list.suru" "text-borrow-escape"
 check_reject_parity "$PROGS/text_param_charcode.suru" "text-borrow-invalid"
 
 # Cross-module bounded Text call (directory-relative real module loader).
@@ -471,4 +481,68 @@ set -e
 [ "$tpm_soom_rc" -ne 0 ] && [ "$tpm_soom_rc" -lt 128 ] && [ ! -s "$TMP/tpm_soom.ll" ]
 grep -q "verification-oom" "$TMP/tpm_soom.err"
 
-echo "bounded_programs: Int/Bool lists, globals, Text, capacity, bounds, rejection parity, allocation audit, stack limits, verifier OOM OK"
+# 16. 0.19 bounded List of Text: inline descriptor storage, typed empty list,
+# length/index/append/replace/remove/iteration/equality, static/global/param/
+# local-stack elements, CFG element-origin unions, legacy differential,
+# invalid element lifetime/escape/copy/signature/collection rejections,
+# runtime index/capacity failures, exact frame boundaries and verifier OOM.
+for n in text_list_empty text_list_literal text_list_global_elem \
+         text_list_mutate text_list_iterate text_list_eq \
+         text_list_local_elem text_list_param_elem text_list_cfg \
+         text_list_iter_call text_list_capacity_exact \
+         unsupported_text text_borrow_list; do
+    text_ok "$n"
+done
+check_reject_parity "$PROGS/text_list_iter_escape.suru" "storage-escape"
+check_reject_parity "$PROGS/text_list_return_local.suru" "text-return-local"
+check_reject_parity "$PROGS/text_list_return_mix.suru" "text-return-local"
+check_reject_parity "$PROGS/text_list_return_type.suru" "storage-escape"
+check_reject_parity "$PROGS/text_list_param.suru" "bounded-unsupported"
+check_reject_parity "$PROGS/text_list_global.suru" "bounded-unsupported"
+check_reject_parity "$PROGS/text_list_nested.suru" "bounded-unsupported"
+check_reject_parity "$PROGS/text_list_alias.suru" "storage-escape"
+check_reject_parity "$PROGS/text_list_local_loop.suru" "storage-escape"
+
+# Runtime failures: bounds and capacity exhaustion preserve empty stdout and
+# report identical deterministic messages on both pipelines.
+for spec in "text_list_index_bad|collection index out of range" "text_list_capacity_bad|fixed-capacity collection exhausted"; do
+    tn="${spec%%|*}"
+    msg="${spec#*|}"
+    SURU_BOUNDED_WRAP_ALLOC=1 "$SURU_BIN" build "$PROGS/$tn.suru" --bounded -o "$TMP/$tn.c" > "$TMP/$tn.cbuild" 2>&1
+    set +e
+    "$TMP/$tn.c" > "$TMP/$tn.co" 2> "$TMP/$tn.ce"
+    rc_c=$?
+    set -e
+    [ "$rc_c" -eq 1 ] && [ ! -s "$TMP/$tn.co" ]
+    grep -q "$msg" "$TMP/$tn.ce"
+    "$DRIVER" "$PROGS/$tn.suru" --emit=llvm --bounded > "$TMP/$tn.ll" 2> "$TMP/$tn.se"
+    /usr/lib/llvm-21/bin/opt -passes=verify -disable-output "$TMP/$tn.ll"
+    /usr/lib/llvm-21/bin/llc -relocation-model=pic -filetype=obj "$TMP/$tn.ll" -o "$TMP/$tn.o"
+    cc "$TMP/$tn.o" "$ROOT/build/runtime/libsuru-bounded-runtime.a" -o "$TMP/$tn.s" \
+        -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free \
+        -Wl,-u,__wrap_malloc -Wl,-u,__wrap_calloc -Wl,-u,__wrap_realloc -Wl,-u,__wrap_free
+    set +e
+    "$TMP/$tn.s" > "$TMP/$tn.so" 2> "$TMP/$tn.serr"
+    rc_s=$?
+    set -e
+    [ "$rc_s" -eq 1 ] && [ ! -s "$TMP/$tn.so" ]
+    grep -q "$msg" "$TMP/$tn.serr"
+done
+
+# Verifier OOM fail-closed on the bounded List of Text path.
+set +e
+SURU_VERIFY_FAIL_ALLOC_AFTER=0 "$SURU_BIN" build "$PROGS/text_list_literal.suru" \
+    --bounded -o "$TMP/tll_oom" > "$TMP/tll_oom.out" 2>&1
+tll_oom_rc=$?
+set -e
+[ "$tll_oom_rc" -ne 0 ] && [ "$tll_oom_rc" -lt 128 ]
+grep -q "verification-oom" "$TMP/tll_oom.out"
+set +e
+SURU_VERIFIER_MODE=1 SURU_TEST_ALLOC_FAIL_AFTER=0 "$DRIVER" "$PROGS/text_list_literal.suru" \
+    --emit=llvm --bounded > "$TMP/tll_soom.ll" 2> "$TMP/tll_soom.err"
+tll_soom_rc=$?
+set -e
+[ "$tll_soom_rc" -ne 0 ] && [ "$tll_soom_rc" -lt 128 ] && [ ! -s "$TMP/tll_soom.ll" ]
+grep -q "verification-oom" "$TMP/tll_soom.err"
+
+echo "bounded_programs: Int/Bool lists, globals, Text, List of Text, capacity, bounds, rejection parity, allocation audit, stack limits, verifier OOM OK"

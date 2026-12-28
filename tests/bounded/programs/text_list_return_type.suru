@@ -1,0 +1,9 @@
+weave f gives List of Text
+    hold xs as list{text{a}}
+    give xs
+finish weave
+weave drive
+    hold ys as invoke f using
+    show invoke length using ys
+finish weave
+invoke drive

@@ -1,0 +1,5 @@
+weave drive
+    hold xs as empty List of Text
+    show invoke length using xs
+finish weave
+invoke drive

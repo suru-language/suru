@@ -1,0 +1,9 @@
+weave drive
+    hold xs as list{text{a}, text{b}}
+    vary out as text{init}
+    repeat each x in xs
+        set out to x
+    finish repeat
+    show out
+finish weave
+invoke drive
