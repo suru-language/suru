@@ -1,0 +1,243 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "SURU",
+  "scopeName": "source.suru",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#text-literals"
+    },
+    {
+      "include": "#function-declarations"
+    },
+    {
+      "include": "#types"
+    },
+    {
+      "include": "#constants"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#builtins"
+    },
+    {
+      "include": "#word-operators"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#punctuation"
+    },
+    {
+      "include": "#identifiers"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.suru",
+          "begin": "\\bnote\\{",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.comment.begin.suru"
+            }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.comment.end.suru"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "include": "#comment-nested-brace"
+            }
+          ]
+        }
+      ]
+    },
+    "comment-nested-brace": {
+      "name": "comment.block.suru",
+      "begin": "\\{",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.block.begin.suru"
+        }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.block.end.suru"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment-nested-brace"
+        }
+      ]
+    },
+    "text-literals": {
+      "patterns": [
+        {
+          "name": "string.quoted.other.suru",
+          "begin": "\\btext\\{",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.suru"
+            }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.suru"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#text-escapes"
+            },
+            {
+              "include": "#text-nested-brace"
+            }
+          ]
+        }
+      ]
+    },
+    "text-nested-brace": {
+      "name": "string.quoted.other.suru",
+      "begin": "\\{",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.embedded.begin.suru"
+        }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.embedded.end.suru"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#text-escapes"
+        },
+        {
+          "include": "#text-nested-brace"
+        }
+      ]
+    },
+    "text-escapes": {
+      "patterns": [
+        {
+          "name": "constant.character.escape.suru",
+          "match": "\\\\[{}\\\\]"
+        }
+      ]
+    },
+    "function-declarations": {
+      "patterns": [
+        {
+          "name": "meta.function.suru",
+          "match": "\\b(weave)(\\s+)([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.function.suru"
+            },
+            "3": {
+              "name": "entity.name.function.suru"
+            }
+          }
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "storage.type.suru",
+          "match": "\\b(?:Int|Text|Bool|Nothing|List|Map|Set)\\b"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.boolean.suru",
+          "match": "\\b(?:true|false)\\b"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.suru",
+          "match": "\\b(?:hold|vary|set|weave|taking|gives|give|choose|when|otherwise|finish|repeat|each|while|leave|skip|use|share)\\b"
+        },
+        {
+          "name": "keyword.other.suru",
+          "match": "\\b(?:show|invoke|using|as|to|in|of|empty)\\b"
+        }
+      ]
+    },
+    "builtins": {
+      "patterns": [
+        {
+          "name": "support.function.builtin.suru",
+          "match": "\\b(?:length|list|map|join|text_of|add|discard|union|intersection|difference|gather|read_text|sorted|sorted_keys|argument_count|argument|fail_with|file_exists|char_code|append|insert|remove|replace|contains|get)\\b"
+        }
+      ]
+    },
+    "word-operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.word.suru",
+          "match": "\\b(?:plus|minus|times|divided|by|remainder|above|below|at|least|most|is|differs|from|and|or|not)\\b"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.integer.suru",
+          "match": "\\b[0-9]+\\b"
+        }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "name": "punctuation.separator.comma.suru",
+          "match": ","
+        },
+        {
+          "name": "punctuation.accessor.dot.suru",
+          "match": "\\."
+        },
+        {
+          "name": "punctuation.section.braces.suru",
+          "match": "[{}]"
+        },
+        {
+          "name": "punctuation.section.parens.suru",
+          "match": "[()]"
+        }
+      ]
+    },
+    "identifiers": {
+      "patterns": [
+        {
+          "name": "variable.other.suru",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b"
+        }
+      ]
+    }
+  }
+}
