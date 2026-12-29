@@ -180,6 +180,19 @@ static Token make_str(TokenType type, char *s, int line, int col) {
     return t;
 }
 
+
+/* Attach a trustworthy end-exclusive range after the token has been read.
+ * The lexer consumes input byte-by-byte, so columns are UTF-8 byte columns. */
+static Token with_span(Lexer *l, Token t, int start_line, int start_col) {
+    t.span.source_id = 0; /* Assigned by the parser/source registry in a later phase. */
+    t.span.start.line = (uint32_t)start_line;
+    t.span.start.column = (uint32_t)start_col;
+    t.span.end.line = (uint32_t)l->line;
+    t.span.end.column = (uint32_t)l->column;
+    t.span.known = 1;
+    return t;
+}
+
 /* ------------------------------------------------------------------ */
 /*  Low-level helpers                                                  */
 /* ------------------------------------------------------------------ */
