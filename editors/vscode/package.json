@@ -149,6 +149,7 @@
     }
   },
   "scripts": {
-    "check:json": "node -e \"JSON.parse(require('fs').readFileSync('package.json','utf8')); JSON.parse(require('fs').readFileSync('syntaxes/suru.tmLanguage.json','utf8')); JSON.parse(require('fs').readFileSync('snippets/suru.json','utf8')); console.log('SURU extension JSON files are valid')\""
+    "check:json": "node -e \"JSON.parse(require('fs').readFileSync('package.json','utf8')); JSON.parse(require('fs').readFileSync('syntaxes/suru.tmLanguage.json','utf8')); JSON.parse(require('fs').readFileSync('snippets/suru.json','utf8')); console.log('SURU extension JSON files are valid')\"",
+    "test": "node scripts/check-extension.js"
   }
 }
