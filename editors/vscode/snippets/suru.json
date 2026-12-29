@@ -1,0 +1,76 @@
+{
+  "Hello, SURU": {
+    "prefix": "hello",
+    "body": [
+      "show text{Hello, SURU!}"
+    ],
+    "description": "Print a text value."
+  },
+  "Immutable binding": {
+    "prefix": "hold",
+    "body": [
+      "hold ${1:name} as ${2:value}"
+    ],
+    "description": "Declare an immutable binding."
+  },
+  "Mutable binding": {
+    "prefix": "vary",
+    "body": [
+      "vary ${1:name} as ${2:initialValue}"
+    ],
+    "description": "Declare a mutable binding."
+  },
+  "Function": {
+    "prefix": "weave",
+    "body": [
+      "weave ${1:add} taking ${2:left} as Int, ${3:right} as Int gives Int",
+      "    give ${2:left} plus ${3:right}",
+      "finish weave"
+    ],
+    "description": "Declare a typed SURU function."
+  },
+  "Choose block": {
+    "prefix": "choose",
+    "body": [
+      "choose",
+      "    when (${1:condition})",
+      "        ${2}",
+      "    otherwise",
+      "        ${3}",
+      "finish choose"
+    ],
+    "description": "Create a choose/when/otherwise block."
+  },
+  "Repeat while": {
+    "prefix": "repeatwhile",
+    "body": [
+      "repeat while ${1:condition}",
+      "    ${2}",
+      "finish repeat"
+    ],
+    "description": "Create a repeat-while loop."
+  },
+  "Repeat each": {
+    "prefix": "repe each",
+    "body": [
+      "repeat each ${1:item} in ${2:items}",
+      "    ${3}",
+      "finish repeat"
+    ],
+    "description": "Iterate over a collection."
+  },
+  "Import module": {
+    "prefix": "use",
+    "body": [
+      "use ${1:module}"
+    ],
+    "description": "Import a SURU module."
+  },
+  "Shared declaration": {
+    "prefix": "share",
+    "body": [
+      "share ${1:hold} ${2:name} as ${3:value}"
+    ],
+    "description": "Expose a top-level declaration from a module."
+  }
+}
