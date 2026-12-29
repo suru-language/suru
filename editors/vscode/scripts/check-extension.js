@@ -40,7 +40,7 @@ for (const resource of [
 assert.ok(languageConfiguration.brackets.some(pair => pair[0] === "{" && pair[1] === "}"));
 assert.ok(snippets["Hello, SURU"], "The hello snippet must be present");
 assert.ok(snippets["Repeat each"], "The repeat-each snippet must be present");
-assert.ok(snippets["Repeat each"].body.join("\\n").includes("repeat each"));
+assert.ok(snippets["Repeat each"].body.join("\n").includes("repeat each"));
 
 const extensionSourcePath = path.join(extensionRoot, "src", "extension.js");
 assert.ok(fs.existsSync(extensionSourcePath), "The extension entry point must exist");
@@ -58,7 +58,7 @@ assert.ok(extensionSource.includes('shell: false'), "Compiler processes must not
 const lexerPath = path.join(repositoryRoot, "compiler", "src", "lexer", "lexer.c");
 assert.ok(fs.existsSync(lexerPath), "Cannot find the compiler lexer keyword table");
 const lexerSource = fs.readFileSync(lexerPath, "utf8");
-const keywordNames = [...lexerSource.matchAll(/^\\s*\\{"([^"]+)",\\s*TOK_/gm)].map(match => match[1]);
+const keywordNames = [...lexerSource.matchAll(/^\s*\{"([^"]+)",\s*TOK_/gm)].map(match => match[1]);
 const grammarSource = fs.readFileSync(path.join(extensionRoot, "syntaxes", "suru.tmLanguage.json"), "utf8");
 const missingKeywords = keywordNames.filter(keyword => !grammarSource.includes(keyword));
 assert.deepEqual(missingKeywords, [], `Syntax grammar is missing compiler keywords: ${missingKeywords.join(", ")}`);
@@ -69,7 +69,7 @@ const syntaxCheck = spawnSync(process.execPath, ["--check", extensionSourcePath]
 assert.equal(
     syntaxCheck.status,
     0,
-    `extension.js syntax check failed:\\n${syntaxCheck.stdout || ""}${syntaxCheck.stderr || ""}`
+    \`extension.js syntax check failed:\n\${syntaxCheck.stdout || ""}\${syntaxCheck.stderr || ""}\`
 );
 
 console.log("SURU VS Code extension checks passed.");
