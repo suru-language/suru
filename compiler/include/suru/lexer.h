@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <stdio.h>
 
+#include "suru/source.h"
+
 typedef struct Lexer Lexer;
 
 typedef enum {
@@ -122,7 +124,8 @@ typedef enum {
 typedef struct {
     TokenType type;
     int line;      /* 1-based */
-    int column;    /* 1-based */
+    int column;    /* 1-based; retained for API compatibility */
+    SourceSpan span; /* end-exclusive UTF-8 byte range */
     union {
         long int_val;
         char *str_val; /* heap-allocated; caller frees via token_free */
