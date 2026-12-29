@@ -69,7 +69,7 @@ const syntaxCheck = spawnSync(process.execPath, ["--check", extensionSourcePath]
 assert.equal(
     syntaxCheck.status,
     0,
-    \`extension.js syntax check failed:\n\${syntaxCheck.stdout || ""}\${syntaxCheck.stderr || ""}\`
+    "extension.js syntax check failed:\n" + (syntaxCheck.stdout || "") + (syntaxCheck.stderr || "")
 );
 
 console.log("SURU VS Code extension checks passed.");
