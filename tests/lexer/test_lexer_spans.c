@@ -4,14 +4,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define CHECK(c, m) do { if (!(c)) { fprintf(stderr, "FAIL: %s\\n", (m)); return 1; } } while (0)
+#define CHECK(c, m) do { if (!(c)) { fprintf(stderr, "FAIL: %s\n", (m)); return 1; } } while (0)
 #define EQ(a, b, m) CHECK((a) == (b), (m))
 
 int main(void) {
     const char *path = "/tmp/suru_lexer_spans.suru";
     FILE *f = fopen(path, "wb");
     CHECK(f != NULL, "create fixture");
-    fputs("show 42\\n", f);
+    fputs("show 42\n", f);
     fclose(f);
 
     Lexer *l = lexer_open(path);
