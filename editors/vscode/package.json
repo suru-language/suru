@@ -1,0 +1,154 @@
+{
+  "name": "suru-vscode",
+  "displayName": "SURU Language Support",
+  "description": "Syntax highlighting and compiler commands for the SURU programming language.",
+  "version": "0.1.0",
+  "publisher": "suru-language",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/suru-language/suru.git",
+    "directory": "editors/vscode"
+  },
+  "bugs": {
+    "url": "https://github.com/suru-language/suru/issues"
+  },
+  "homepage": "https://github.com/suru-language/suru",
+  "categories": [
+    "Programming Languages",
+    "Other"
+  ],
+  "keywords": [
+    "suru",
+    "programming language",
+    "language support",
+    "compiler"
+  ],
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "main": "./src/extension.js",
+  "activationEvents": [
+    "onLanguage:suru"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "suru",
+        "aliases": [
+          "SURU",
+          "suru"
+        ],
+        "extensions": [
+          ".suru"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "suru",
+        "scopeName": "source.suru",
+        "path": "./syntaxes/suru.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "suru",
+        "path": "./snippets/suru.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "suru.runFile",
+        "title": "SURU: Run File",
+        "category": "SURU"
+      },
+      {
+        "command": "suru.checkFile",
+        "title": "SURU: Check File",
+        "category": "SURU"
+      },
+      {
+        "command": "suru.buildFile",
+        "title": "SURU: Build File",
+        "category": "SURU"
+      },
+      {
+        "command": "suru.showOutput",
+        "title": "SURU: Show Output",
+        "category": "SURU"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "suru.runFile",
+          "when": "resourceLangId == suru",
+          "group": "navigation@1"
+        },
+        {
+          "command": "suru.checkFile",
+          "when": "resourceLangId == suru",
+          "group": "navigation@2"
+        },
+        {
+          "command": "suru.buildFile",
+          "when": "resourceLangId == suru",
+          "group": "navigation@3"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "suru.runFile",
+          "when": "resourceLangId == suru",
+          "group": "suru@1"
+        },
+        {
+          "command": "suru.checkFile",
+          "when": "resourceLangId == suru",
+          "group": "suru@2"
+        },
+        {
+          "command": "suru.buildFile",
+          "when": "resourceLangId == suru",
+          "group": "suru@3"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "SURU",
+      "properties": {
+        "suru.compilerPath": {
+          "type": "string",
+          "default": "suru",
+          "description": "Path to the SURU compiler executable. Supports ${workspaceFolder}."
+        },
+        "suru.optimization": {
+          "type": "integer",
+          "enum": [
+            0,
+            1
+          ],
+          "default": 0,
+          "description": "Optimization level passed to SURU run/build commands."
+        },
+        "suru.boundedMode": {
+          "type": "boolean",
+          "default": false,
+          "description": "Pass --bounded to SURU run/build commands. Only supported by compiler versions that provide this option."
+        },
+        "suru.boundedStackLimit": {
+          "type": "integer",
+          "default": 1048576,
+          "minimum": 1,
+          "maximum": 1073741824,
+          "description": "Stack limit passed with --bounded (bytes)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "check:json": "node -e \"JSON.parse(require('fs').readFileSync('package.json','utf8')); JSON.parse(require('fs').readFileSync('syntaxes/suru.tmLanguage.json','utf8')); JSON.parse(require('fs').readFileSync('snippets/suru.json','utf8')); console.log('SURU extension JSON files are valid')\""
+  }
+}
