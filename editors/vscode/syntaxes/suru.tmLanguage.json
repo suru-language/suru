@@ -163,7 +163,7 @@
       "patterns": [
         {
           "name": "storage.type.suru",
-          "match": "\\b(?:Int|Text|Bool|Nothing|List|Map|Set)\\b"
+          "match": "\\\\b(?:Int|Text|Bool|Nothing|nothing|List|Map|Set)\\\\b"
         }
       ]
     },
