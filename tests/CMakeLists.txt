@@ -10,6 +10,11 @@ add_executable(test_lexer_cases lexer/test_lexer_cases.c ${LEXER_SRC})
 target_compile_options(test_lexer_cases PRIVATE -Wall -Wextra)
 add_test(NAME lexer_cases COMMAND test_lexer_cases)
 
+# ---- Source-span lexer regression tests ------------------------------
+add_executable(test_lexer_spans lexer/test_lexer_spans.c ${LEXER_SRC})
+target_compile_options(test_lexer_spans PRIVATE -Wall -Wextra)
+add_test(NAME lexer_spans COMMAND test_lexer_spans)
+
 # ---- Parser / AST test suite ----------------------------------------
 add_executable(test_parser
     parser/test_parser.c

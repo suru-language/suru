@@ -180,6 +180,19 @@ static Token make_str(TokenType type, char *s, int line, int col) {
     return t;
 }
 
+
+/* Attach a trustworthy end-exclusive range after the token has been read.
+ * The lexer consumes input byte-by-byte, so columns are UTF-8 byte columns. */
+static Token with_span(Lexer *l, Token t, int start_line, int start_col) {
+    t.span.source_id = 0; /* Assigned by the parser/source registry in a later phase. */
+    t.span.start.line = (uint32_t)start_line;
+    t.span.start.column = (uint32_t)start_col;
+    t.span.end.line = (uint32_t)l->line;
+    t.span.end.column = (uint32_t)l->column;
+    t.span.known = 1;
+    return t;
+}
+
 /* ------------------------------------------------------------------ */
 /*  Low-level helpers                                                  */
 /* ------------------------------------------------------------------ */
@@ -291,13 +304,13 @@ Token lexer_next(Lexer *l) {
 
         /* EOF */
         if (c == EOF) {
-            return make(TOK_EOF, line, col);
+            return with_span(l, make(TOK_EOF, line, col), line, col);
         }
 
         /* Newline */
         if (c == '\n') {
             advance(l);
-            return make(TOK_NEWLINE, line, col);
+            return with_span(l, make(TOK_NEWLINE, line, col), line, col);
         }
 
         /* Identifier or keyword */
@@ -309,7 +322,7 @@ Token lexer_next(Lexer *l) {
                 free(word);
                 set_error(l,
                     "unknown word 'craft' (functions are declared with 'weave' in SURU 0.2)");
-                return make(TOK_ERROR, line, col);
+                return with_span(l, make(TOK_ERROR, line, col), line, col);
             }
 
             /* Check for 'note{' comment start */
@@ -318,7 +331,7 @@ Token lexer_next(Lexer *l) {
                 advance(l); /* consume '{' */
                 int err;
                 read_brace_content(l, 0, &err);
-                if (err) return make(TOK_ERROR, line, col);
+                if (err) return with_span(l, make(TOK_ERROR, line, col), line, col);
                 continue; /* skip comment, get next token */
             }
 
@@ -328,36 +341,36 @@ Token lexer_next(Lexer *l) {
                 advance(l); /* consume '{' */
                 int err;
                 char *content = read_brace_content(l, 1, &err);
-                if (err) return make(TOK_ERROR, line, col);
-                return make_str(TOK_TEXT, content, line, col);
+                if (err) return with_span(l, make(TOK_ERROR, line, col), line, col);
+                return with_span(l, make_str(TOK_TEXT, content, line, col), line, col);
             }
 
             TokenType kt = keyword_type(word);
             if (kt != TOK_IDENT) {
                 free(word);
-                return make(kt, line, col);
+                return with_span(l, make(kt, line, col), line, col);
             }
-            return make_str(TOK_IDENT, word, line, col);
+            return with_span(l, make_str(TOK_IDENT, word, line, col), line, col);
         }
 
         /* Integer literal */
         if (isdigit(c)) {
             long v = read_int(l);
-            return make_int(v, line, col);
+            return with_span(l, make_int(v, line, col), line, col);
         }
 
         /* Punctuation (0.2/0.3) */
-        if (c == '(') { advance(l); return make(TOK_LPAREN, line, col); }
-        if (c == ')') { advance(l); return make(TOK_RPAREN, line, col); }
-        if (c == ',') { advance(l); return make(TOK_COMMA, line, col); }
-        if (c == '{') { advance(l); return make(TOK_LBRACE, line, col); }
-        if (c == '}') { advance(l); return make(TOK_RBRACE, line, col); }
-        if (c == '.') { advance(l); return make(TOK_DOT, line, col); }
+        if (c == '(') { advance(l); return with_span(l, make(TOK_LPAREN, line, col), line, col); }
+        if (c == ')') { advance(l); return with_span(l, make(TOK_RPAREN, line, col), line, col); }
+        if (c == ',') { advance(l); return with_span(l, make(TOK_COMMA, line, col), line, col); }
+        if (c == '{') { advance(l); return with_span(l, make(TOK_LBRACE, line, col), line, col); }
+        if (c == '}') { advance(l); return with_span(l, make(TOK_RBRACE, line, col), line, col); }
+        if (c == '.') { advance(l); return with_span(l, make(TOK_DOT, line, col), line, col); }
 
         /* Unknown character */
         advance(l);
         set_error(l, "unexpected character '%c' (ASCII %d)", c, c);
-        return make(TOK_ERROR, line, col);
+        return with_span(l, make(TOK_ERROR, line, col), line, col);
     }
 }
 
