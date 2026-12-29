@@ -51,7 +51,10 @@
     "description": "Create a repeat-while loop."
   },
   "Repeat each": {
-    "prefix": "repe each",
+    "prefix": [
+      "repeateach",
+      "repeat each"
+    ],
     "body": [
       "repeat each ${1:item} in ${2:items}",
       "    ${3}",
