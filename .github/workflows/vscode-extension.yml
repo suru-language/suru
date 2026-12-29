@@ -1,0 +1,33 @@
+name: SURU VS Code Extension
+
+on:
+  pull_request:
+    paths:
+      - "editors/vscode/**"
+      - "compiler/src/lexer/lexer.c"
+      - ".github/workflows/vscode-extension.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "editors/vscode/**"
+      - "compiler/src/lexer/lexer.c"
+      - ".github/workflows/vscode-extension.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate extension package and language grammar
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate extension
+        working-directory: editors/vscode
+        run: npm test
