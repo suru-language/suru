@@ -1,0 +1,10 @@
+weave drive
+    hold s as set{true, false}
+    show invoke length using s
+    show invoke contains using s, true
+    show invoke contains using s, false
+    repeat each x in s
+        show x
+    finish repeat
+finish weave
+invoke drive

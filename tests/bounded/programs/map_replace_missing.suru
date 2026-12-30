@@ -1,0 +1,5 @@
+weave drive
+    vary m as empty Map of Int to Int
+    show (invoke get using m, 1)
+finish weave
+invoke drive

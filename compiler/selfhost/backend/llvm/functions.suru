@@ -111,6 +111,7 @@ weave llvm_emit_function taking fname as Text
     choose
         when bounded_mode
             invoke llvm_btext_prepare using fname
+            invoke llvm_bcoll_prepare using fname
     finish choose
     choose
         when llvm_cur_main

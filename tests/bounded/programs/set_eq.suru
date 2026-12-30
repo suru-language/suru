@@ -1,0 +1,13 @@
+weave drive
+    hold a as set{1, 2, 3}
+    hold b as set{3, 2, 1}
+    hold c as set{1, 2}
+    hold e as empty Set of Int
+    hold f as empty Set of Int
+    show (a is b)
+    show (a is c)
+    show (a differs from c)
+    show (e is f)
+    show (a is e)
+finish weave
+invoke drive

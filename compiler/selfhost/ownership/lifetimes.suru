@@ -239,3 +239,228 @@ weave bnd_account_text taking cap as Int
             finish choose
     finish choose
 finish weave
+
+note{ 0.20 bounded primitive Map/Set helpers. Mirror bounded.c. }
+weave bnd_type_is_scalar_map taking ty as Text gives Bool
+    choose
+        when (invoke length using ty) is 0
+            give false
+    finish choose
+    choose
+        when invoke type_is_map using ty
+            hold kt as invoke type_key using ty
+            hold vt as invoke type_value using ty
+            choose
+                when kt is text{Int} and (vt is text{Int} or vt is text{Bool})
+                    give true
+            finish choose
+    finish choose
+    give false
+finish weave
+
+weave bnd_type_is_scalar_set taking ty as Text gives Bool
+    choose
+        when (invoke length using ty) is 0
+            give false
+    finish choose
+    choose
+        when invoke type_is_set using ty
+            hold et as invoke type_element using ty
+            give et is text{Int} or et is text{Bool}
+    finish choose
+    give false
+finish weave
+
+weave bnd_account_map_make taking count as Int
+    hold cap as invoke bnd_capacity_for using count
+    choose
+        when cap above 1048576
+            invoke bnd_fail using text{invalid-capacity}
+        otherwise
+            hold bytes as 16 plus (cap times 16)
+            choose
+                when bnd_frame above (1073741824 minus bytes)
+                    invoke bnd_fail using text{stack-limit-exceeded}
+                otherwise
+                    set bnd_frame to bnd_frame plus bytes
+                    choose
+                        when bnd_frame above bounded_stack_limit
+                            invoke bnd_fail using text{stack-limit-exceeded}
+                    finish choose
+            finish choose
+    finish choose
+finish weave
+
+weave bnd_account_set_make taking count as Int
+    hold cap as invoke bnd_capacity_for using count
+    choose
+        when cap above 1048576
+            invoke bnd_fail using text{invalid-capacity}
+        otherwise
+            hold bytes as 16 plus (cap times 8)
+            choose
+                when bnd_frame above (1073741824 minus bytes)
+                    invoke bnd_fail using text{stack-limit-exceeded}
+                otherwise
+                    set bnd_frame to bnd_frame plus bytes
+                    choose
+                        when bnd_frame above bounded_stack_limit
+                            invoke bnd_fail using text{stack-limit-exceeded}
+                    finish choose
+            finish choose
+    finish choose
+finish weave
+
+weave bnd_account_coll_bytes taking bytes as Int
+    choose
+        when bytes below 0 or bnd_frame above (1073741824 minus bytes)
+            invoke bnd_fail using text{stack-limit-exceeded}
+        otherwise
+            set bnd_frame to bnd_frame plus bytes
+            choose
+                when bnd_frame above bounded_stack_limit
+                    invoke bnd_fail using text{stack-limit-exceeded}
+            finish choose
+    finish choose
+finish weave
+
+weave bnd_coll_slot_cap taking fname as Text, order as List of Text, slot as Text, depth as Int, guard as Text gives Int
+    choose
+        when depth above 32
+            give 0 minus 1
+    finish choose
+    choose
+        when (invoke length using guard) above 0 and guard is slot
+            give 0 minus 1
+    finish choose
+    vary g as slot
+    choose
+        when (invoke length using guard) above 0
+            set g to guard
+    finish choose
+    vary best as 0 minus 1
+    repeat each label in order
+        hold instrs as invoke blocks_of using fname, label
+        repeat each rec in instrs
+            hold op as invoke vfy_op using rec
+            hold rslot as invoke vfy_field using rec, text{slot}
+            choose
+                when op is text{store} and rslot is slot
+                    hold aty as invoke vfy_field using rec, text{a_type}
+                    vary isms as false
+                    choose
+                        when invoke bnd_type_is_scalar_map using aty
+                            set isms to true
+                    finish choose
+                    choose
+                        when invoke bnd_type_is_scalar_set using aty
+                            set isms to true
+                    finish choose
+                    choose
+                        when isms
+                            hold ta as invoke vfy_field using rec, text{a}
+                            hold c as invoke bnd_coll_temp_cap using fname, order, ta, depth plus 1, g
+                            choose
+                                when c below 0
+                                    give c
+                            finish choose
+                            choose
+                                when best below 0
+                                    set best to c
+                            finish choose
+                            choose
+                                when best differs from c
+                                    give 0 minus 1
+                            finish choose
+                    finish choose
+            finish choose
+        finish repeat
+    finish repeat
+    give best
+finish weave
+
+weave bnd_coll_temp_cap taking fname as Text, order as List of Text, temp as Text, depth as Int, guard as Text gives Int
+    choose
+        when depth above 32
+            give 0 minus 1
+    finish choose
+    hold def as invoke bnd_find_temp_def using fname, order, temp
+    choose
+        when (invoke length using def) is 0
+            give 0 minus 1
+    finish choose
+    hold op as invoke vfy_op using def
+    choose
+        when op is text{map.make}
+            hold parts as invoke vfy_split_args using (invoke vfy_field using def, text{args})
+            give invoke bnd_capacity_for using (invoke length using parts)
+    finish choose
+    choose
+        when op is text{set.make}
+            hold parts2 as invoke vfy_split_args using (invoke vfy_field using def, text{args})
+            give invoke bnd_capacity_for using (invoke length using parts2)
+    finish choose
+    choose
+        when op is text{set.union}
+            hold ca as invoke bnd_coll_temp_cap using fname, order, (invoke vfy_field using def, text{a}), depth plus 1, guard
+            hold cb as invoke bnd_coll_temp_cap using fname, order, (invoke vfy_field using def, text{b}), depth plus 1, guard
+            choose
+                when ca below 0 or cb below 0
+                    give 0 minus 1
+            finish choose
+            choose
+                when ca above (1048576 minus cb)
+                    give 0 minus 2
+            finish choose
+            give ca plus cb
+    finish choose
+    choose
+        when op is text{set.intersection}
+            hold ca2 as invoke bnd_coll_temp_cap using fname, order, (invoke vfy_field using def, text{a}), depth plus 1, guard
+            hold cb2 as invoke bnd_coll_temp_cap using fname, order, (invoke vfy_field using def, text{b}), depth plus 1, guard
+            choose
+                when ca2 below 0 or cb2 below 0
+                    give 0 minus 1
+            finish choose
+            choose
+                when ca2 below cb2
+                    give ca2
+            finish choose
+            give cb2
+    finish choose
+    choose
+        when op is text{set.difference} or op is text{set.sorted}
+            give invoke bnd_coll_temp_cap using fname, order, (invoke vfy_field using def, text{a}), depth plus 1, guard
+    finish choose
+    choose
+        when op is text{load}
+            give invoke bnd_coll_slot_cap using fname, order, (invoke vfy_field using def, text{slot}), depth plus 1, guard
+    finish choose
+    give 0 minus 1
+finish weave
+
+weave bnd_split_pair taking part as Text gives List of Text
+    vary out as empty List of Text
+    hold n as invoke length using part
+    vary i as 0
+    vary atd as 0 minus 1
+    repeat while i below n
+        choose
+            when (invoke at using part, i) is text{ }
+                choose
+                    when (invoke length using part) above (i plus 3) and (invoke type_substring using part, i, 4) is text{ to }
+                        set atd to i
+                        leave repeat
+                finish choose
+        finish choose
+        set i to i plus 1
+    finish repeat
+    choose
+        when atd at least 0
+            invoke append using out, (invoke type_substring using part, 0, atd)
+            invoke append using out, (invoke type_substring using part, atd plus 4, n minus (atd plus 4))
+        otherwise
+            invoke append using out, part
+    finish choose
+    give out
+finish weave

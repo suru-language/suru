@@ -2,6 +2,67 @@
 
 All notable changes to SURU will be documented in this file.
 
+## [0.20.0] - 2026-12-30
+
+### Added
+
+- Fixed-capacity local primitive `Map of Int to Int/Bool` and `Set of
+  Int/Bool` in strict `--bounded` mode with existing source syntax and no
+  IR/SIR 1 change:
+  - dense insertion-order storage: Map 16-byte `{length, capacity}` header +
+    `capacity` i64 key/value pairs (`16 + cap*16` bytes, backends
+    `i64[2 + cap*2]`); Set 16-byte header + `capacity` i64 elements
+    (`16 + cap*8` bytes, backends `i64[2 + cap]`); capacity
+    `max(8, literal count)` / 8 for typed empties, limit 1,048,576; linear
+    lookup and shift-left removal (no hashing, no heap);
+  - operations: `map{...}`, `set{...}`, `empty Map`/`empty Set`, `length`,
+    `contains`, `get`, `insert`, `replace`, `remove`, `add`, `discard`,
+    `key_at`, `at`, `repeat each` (Map keys/Set elements with skip/leave),
+    unordered `is`/`differs from` equality, Set `union`/`intersection`/
+    `difference` (result capacities `capA+capB`/`min`/`capA`) and Set
+    `sorted` (ascending Int/Bool list, capacity = source capacity);
+    `map.sorted_keys` deferred (`bounded-unsupported`);
+  - new allocation-free internal runtime `runtime/bounded/bounded_coll.{c,h}`
+    (try/strict APIs; validate-before-write failure preservation; count-checked
+    algebra/sorted; no malloc/calloc/realloc/free or legacy calls) and new
+    bounded error codes 19 (`SURU_BND_ERR_MAP_DUPLICATE_KEY`, `duplicate map
+    key`) / 20 (`SURU_BND_ERR_MAP_MISSING_KEY`, `map key missing`) in
+    `bounded_runtime.h` and `process_boundary.c`;
+  - verifier (C `compiler/src/ir/bounded.c`, SURU
+    `compiler/selfhost/ownership/{borrowing,escapes,lifetimes}.suru`):
+    single-identity state per temp/slot (`BndCVal` / `@<id>`) with
+    absent/present/maybe states, identity merges at joins (mismatched live
+    ids -> `unknown-storage`), static capacity inference for make/algebra/
+    sorted, dedicated frame charges, snapshot freeze during `repeat each`
+    (`mutation of a Map/Set during iteration is forbidden`,
+    `storage-escape`), read/equality provenance checks, and local-only escape
+    rules (params/globals/nesting/Text forms `bounded-unsupported`, returns
+    and copy/alias `storage-escape`);
+  - C reference and SURU-written LLVM backends implement the full subset with
+    entry-block i64 arrays, static result-capacity pre-scan, bounded runtime
+    calls, no legacy Map/Set/retain/release symbols, and deterministic LLVM at
+    `-O0`/`-O1`; legacy LLVM output unchanged.
+
+### Tests
+
+- `bounded_runtime` expanded from 180 to 255 checks (Map/Set init, len,
+  lookups, mutations, duplicate/missing-key errors, capacity exhaustion,
+  boolean canonicality, algebra/sorted output-capacity failures, unordered
+  equality, invalid headers, failure preservation).
+- New valid fixtures `map_literal`, `map_mutate`, `map_eq`, `map_bool`,
+  `set_literal`, `set_mutate`, `set_algebra`, `set_sorted`, `set_eq`,
+  `set_bool`, `set_iter_mutate_after`; rejection fixtures `map_param`,
+  `map_return`, `map_global`, `map_text_key`, `map_text_value`,
+  `map_bool_key`, `map_nested`, `map_alias`, `set_alias`, `set_nested_list`,
+  `map_sorted_keys`, `map_iter_mutate`, `set_iter_mutate`; runtime-failure
+  fixtures `map_dup_key`, `map_get_missing`, `map_replace_missing`.
+- `scripts/check-bounded-memory.sh` section 17 covers C/SURU output and
+  rejection-class parity at `-O0`/`-O1`, legacy differential, wrappers/`nm`
+  audits, runtime failure message parity, exact stack-limit boundaries
+  (`map_literal` 144/143, `set_literal` 80/79, `set_algebra` 464/463,
+  `set_sorted` 320/319, `set_eq` 400/399) and verifier OOM fail-closed on both
+  pipelines.
+
 ## [0.19.0] - 2026-12-28
 
 ### Added

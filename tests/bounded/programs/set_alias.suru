@@ -1,0 +1,6 @@
+weave drive
+    vary s as set{1}
+    vary t as s
+    show invoke length using t
+finish weave
+invoke drive

@@ -25,6 +25,7 @@ add_library(suru-bounded-runtime STATIC
     bounded/bounded_runtime.c
     bounded/bounded_text.c
     bounded/bounded_list_text.c
+    bounded/bounded_coll.c
     platform/process_boundary.c
     platform/allocation_boundary.c
     platform/alloc_wrap.c

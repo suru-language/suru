@@ -1,0 +1,13 @@
+weave drive
+    hold a as map{1 to 10, 2 to 20}
+    hold b as map{2 to 20, 1 to 10}
+    hold c as map{1 to 11, 2 to 20}
+    hold e as empty Map of Int to Int
+    hold f as empty Map of Int to Int
+    show (a is b)
+    show (a is c)
+    show (a differs from c)
+    show (e is f)
+    show (a is e)
+finish weave
+invoke drive

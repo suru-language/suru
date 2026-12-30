@@ -1,0 +1,17 @@
+weave drive
+    vary s as empty Set of Int
+    invoke add using s, 1
+    invoke add using s, 2
+    invoke add using s, 3
+    invoke add using s, 1
+    show invoke length using s
+    invoke discard using s, 3
+    invoke discard using s, 99
+    show invoke length using s
+    show invoke contains using s, 1
+    show invoke contains using s, 3
+    repeat each x in s
+        show x
+    finish repeat
+finish weave
+invoke drive

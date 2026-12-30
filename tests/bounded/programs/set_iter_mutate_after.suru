@@ -1,0 +1,9 @@
+weave drive
+    vary s as set{1}
+    repeat each x in s
+        show x
+    finish repeat
+    invoke add using s, 2
+    show invoke length using s
+finish weave
+invoke drive

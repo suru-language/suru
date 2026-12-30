@@ -1,0 +1,5 @@
+weave drive
+    vary l as list{map{1 to 2}}
+    show invoke length using l
+finish weave
+invoke drive

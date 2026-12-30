@@ -1,0 +1,22 @@
+weave drive
+    hold a as set{3, 1, 2}
+    hold b as set{2, 4}
+    hold u as invoke union using a, b
+    show invoke length using u
+    repeat each x in u
+        show x
+    finish repeat
+    hold i as invoke intersection using a, b
+    show invoke length using i
+    repeat each x in i
+        show x
+    finish repeat
+    hold d as invoke difference using a, b
+    show invoke length using d
+    repeat each x in d
+        show x
+    finish repeat
+    show (a is u)
+    show (a is i)
+finish weave
+invoke drive

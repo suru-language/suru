@@ -1,0 +1,5 @@
+weave drive
+    hold m as map{1 to 2}
+    show (invoke get using m, 9)
+finish weave
+invoke drive

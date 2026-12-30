@@ -39,6 +39,16 @@ vary bnd_b_strict as false
 vary bnd_b_cur_label as text{}
 vary bnd_b_tloadslot as empty Map of Text to Text
 vary bnd_b_in_cycle as empty Map of Text to Bool
+vary bnd_b_in_tslots as empty List of Map of Text to Text
+vary bnd_b_in_ttemps as empty List of Map of Text to Text
+vary bnd_b_in_frozen as empty List of Map of Text to Text
+vary bnd_b_in_fslot as empty List of Map of Text to Text
+vary bnd_b_cur_tslots as empty Map of Text to Text
+vary bnd_b_cur_ttemps as empty Map of Text to Text
+vary bnd_b_cur_frozen as empty Map of Text to Text
+vary bnd_b_out_tslots as empty Map of Text to Text
+vary bnd_b_out_ttemps as empty Map of Text to Text
+vary bnd_b_out_frozen as empty Map of Text to Text
 
 weave bnd_b_list_has taking items as List of Text, item as Text gives Bool
     vary found as false
@@ -261,6 +271,123 @@ weave bnd_b_origin_tokens taking state as Text gives Text
         finish choose
     finish repeat
     give invoke bnd_b_join_tokens using out
+finish weave
+
+weave bnd_b_ckey taking id as Text gives Text
+    give invoke join using text{#C}, id
+finish weave
+
+weave bnd_b_cget taking id as Text gives Text
+    choose
+        when invoke contains using bnd_b_cur_ttemps, (invoke bnd_b_ckey using id)
+            give invoke get using bnd_b_cur_ttemps, (invoke bnd_b_ckey using id)
+    finish choose
+    give text{}
+finish weave
+
+weave bnd_b_cset taking id as Text, st as Text
+    set bnd_b_cur_ttemps to invoke bnd_b_mset_text using bnd_b_cur_ttemps, (invoke bnd_b_ckey using id), st
+finish weave
+
+weave bnd_b_cclear taking id as Text
+    choose
+        when (invoke length using id) above 0
+            set bnd_b_cur_ttemps to invoke bnd_b_mset_text using bnd_b_cur_ttemps, (invoke bnd_b_ckey using id), text{}
+    finish choose
+finish weave
+
+weave bnd_b_cvalid taking st as Text gives Bool
+    choose
+        when (invoke length using st) is 0
+            give false
+    finish choose
+    choose
+        when (invoke length using (invoke bnd_b_lid_of using st)) above 0
+            give true
+    finish choose
+    give false
+finish weave
+
+weave bnd_b_cid taking st as Text gives Text
+    give invoke bnd_b_lid_of using st
+finish weave
+
+weave bnd_b_cmerge_map taking old as Map of Text to Text, src as Map of Text to Text gives Map of Text to Text
+    vary out as old
+    repeat each k in src
+        choose
+            when not (invoke vfy_failed)
+                hold ov as invoke bnd_b_mget using old, k
+                hold nv as invoke bnd_b_mget using src, k
+                vary merged as text{}
+                choose
+                    when (invoke length using ov) is 0 and (invoke length using nv) is 0
+                        set merged to text{}
+                    when (invoke length using ov) is 0
+                        set merged to text{@}
+                    when (invoke length using nv) is 0
+                        set merged to text{@}
+                    when (invoke length using (invoke bnd_b_lid_of using ov)) is 0 or (invoke length using (invoke bnd_b_lid_of using nv)) is 0
+                        set merged to text{@}
+                    when (invoke bnd_b_lid_of using ov) is (invoke bnd_b_lid_of using nv)
+                        set merged to ov
+                    otherwise
+                        invoke vfy_fail using text{unknown-storage}
+                        set merged to ov
+                finish choose
+                choose
+                    when not (invoke vfy_failed)
+                        set out to invoke bnd_b_mset_text using out, k, merged
+                finish choose
+        finish choose
+    finish repeat
+    repeat each k2 in old
+        choose
+            when not (invoke vfy_failed) and not (invoke contains using src, k2)
+                hold ov2 as invoke bnd_b_mget using old, k2
+                choose
+                    when (invoke length using ov2) above 0
+                        set out to invoke bnd_b_mset_text using out, k2, text{@}
+                finish choose
+        finish choose
+    finish repeat
+    give out
+finish weave
+
+weave bnd_b_fmerge taking old as Map of Text to Text, src as Map of Text to Text gives Map of Text to Text
+    vary out as old
+    repeat each k in src
+        hold nv as invoke bnd_b_mget using src, k
+        choose
+            when nv is text{1}
+                set out to invoke bnd_b_mset_text using out, k, text{1}
+        finish choose
+    finish repeat
+    give out
+finish weave
+
+weave bnd_b_sget taking s as Text gives Text
+    choose
+        when invoke contains using bnd_b_cur_tslots, s
+            give invoke get using bnd_b_cur_tslots, s
+    finish choose
+    give text{}
+finish weave
+
+weave bnd_b_ssset taking s as Text, st as Text
+    set bnd_b_cur_tslots to invoke bnd_b_mset_text using bnd_b_cur_tslots, s, st
+finish weave
+
+weave bnd_b_fget taking id as Text gives Text
+    choose
+        when invoke contains using bnd_b_cur_frozen, id
+            give invoke get using bnd_b_cur_frozen, id
+    finish choose
+    give text{}
+finish weave
+
+weave bnd_b_fset taking id as Text, v as Text
+    set bnd_b_cur_frozen to invoke bnd_b_mset_text using bnd_b_cur_frozen, id, v
 finish weave
 
 weave bnd_b_is_snapshot_temp taking temp as Text gives Bool
@@ -591,6 +718,16 @@ weave bnd_b_treset
     set bnd_b_cur_label to text{}
     set bnd_b_tloadslot to empty Map of Text to Text
     set bnd_b_in_cycle to empty Map of Text to Bool
+    set bnd_b_in_tslots to empty List of Map of Text to Text
+    set bnd_b_in_ttemps to empty List of Map of Text to Text
+    set bnd_b_in_frozen to empty List of Map of Text to Text
+    set bnd_b_in_fslot to empty List of Map of Text to Text
+    set bnd_b_cur_tslots to empty Map of Text to Text
+    set bnd_b_cur_ttemps to empty Map of Text to Text
+    set bnd_b_cur_frozen to empty Map of Text to Text
+    set bnd_b_out_tslots to empty Map of Text to Text
+    set bnd_b_out_ttemps to empty Map of Text to Text
+    set bnd_b_out_frozen to empty Map of Text to Text
 finish weave
 
 weave bnd_b_reset taking fname as Text, order as List of Text, collect as Bool
@@ -608,6 +745,11 @@ weave bnd_b_reset taking fname as Text, order as List of Text, collect as Bool
         invoke append using bnd_b_in_maybe, emb
         invoke append using bnd_b_init_slots, ems
         invoke append using bnd_b_init_maybe, emb
+        hold emc as empty Map of Text to Text
+        invoke append using bnd_b_in_tslots, emc
+        invoke append using bnd_b_in_ttemps, emc
+        invoke append using bnd_b_in_frozen, emc
+        invoke append using bnd_b_in_fslot, emc
     finish repeat
     hold pnames as invoke bnd_b_param_order using fname
     repeat each pn in pnames
@@ -704,6 +846,125 @@ weave bnd_b_arg_type taking t as Text gives Text
     give text{}
 finish weave
 
+weave bnd_b_exec_coll taking rec as Map of Text to Text, op as Text, aty as Text, dty as Text, dest as Text
+    choose
+        when not (invoke vfy_failed) and (op is text{map.make} or op is text{set.make} or op is text{set.union} or op is text{set.intersection} or op is text{set.difference})
+            invoke bnd_b_cset using dest, (invoke join using text{@}, dest)
+    finish choose
+    choose
+        when not (invoke vfy_failed) and op is text{load} and ((invoke bnd_type_is_scalar_map using aty) or (invoke bnd_type_is_scalar_set using aty) or (invoke bnd_type_is_scalar_map using dty) or (invoke bnd_type_is_scalar_set using dty))
+            hold lslot as invoke vfy_field using rec, text{slot}
+            hold ls as invoke bnd_b_sget using lslot
+            choose
+                when invoke bnd_b_cvalid using ls
+                    invoke bnd_b_cset using dest, ls
+                otherwise
+                    choose
+                        when bnd_b_strict
+                            invoke vfy_fail using text{unknown-storage}
+                        otherwise
+                            invoke bnd_b_cclear using dest
+                    finish choose
+            finish choose
+    finish choose
+    choose
+        when not (invoke vfy_failed) and op is text{store} and ((invoke bnd_type_is_scalar_map using aty) or (invoke bnd_type_is_scalar_set using aty))
+            hold sslot as invoke vfy_field using rec, text{slot}
+            hold ssrc as invoke vfy_field using rec, text{a}
+            hold sv as invoke bnd_b_cget using (invoke vfy_field using rec, text{a})
+            choose
+                when invoke bnd_b_cvalid using sv
+                    hold sid as invoke bnd_b_cid using sv
+                    vary bufsnap as false
+                    choose
+                        when (invoke length using sslot) at least 14
+                            choose
+                                when (invoke type_substring using sslot, 0, 14) is text{$each_snapshot}
+                                    set bufsnap to true
+                            finish choose
+                    finish choose
+                    choose
+                        when bufsnap
+                            invoke bnd_b_ssset using sslot, sv
+                            invoke bnd_b_fset using sid, text{1}
+                        otherwise
+                            invoke bnd_b_ssset using sslot, sv
+                    finish choose
+                otherwise
+                    choose
+                        when bnd_b_strict
+                            invoke vfy_fail using text{unknown-storage}
+                        otherwise
+                            set bnd_b_cur_tslots to invoke bnd_b_mset_text using bnd_b_cur_tslots, sslot, text{}
+                    finish choose
+            finish choose
+    finish choose
+    choose
+        when not (invoke vfy_failed) and (op is text{collection.release} or op is text{collection.detach}) and ((invoke bnd_type_is_scalar_map using (invoke vfy_field using rec, text{ty})) or (invoke bnd_type_is_scalar_set using (invoke vfy_field using rec, text{ty})))
+            hold rslot as invoke vfy_field using rec, text{slot}
+            hold rsv as invoke bnd_b_sget using rslot
+            vary rsnap as false
+            choose
+                when (invoke length using rslot) at least 14
+                    choose
+                        when (invoke type_substring using rslot, 0, 14) is text{$each_snapshot}
+                            set rsnap to true
+                    finish choose
+            finish choose
+            choose
+                when op is text{collection.release}
+                    choose
+                        when rsnap and (invoke bnd_b_cvalid using rsv)
+                            invoke bnd_b_fset using (invoke bnd_b_cid using rsv), text{0}
+                    finish choose
+                    invoke bnd_b_ssset using rslot, text{}
+            finish choose
+    finish choose
+    choose
+        when not (invoke vfy_failed) and (op is text{map.insert} or op is text{map.replace} or op is text{map.remove} or op is text{set.add} or op is text{set.discard}) and ((invoke bnd_type_is_scalar_map using aty) or (invoke bnd_type_is_scalar_set using aty))
+            hold mslot as invoke vfy_field using rec, text{slot}
+            hold msv as invoke bnd_b_sget using mslot
+            choose
+                when not (invoke bnd_b_cvalid using msv)
+                    choose
+                        when bnd_b_strict
+                            invoke vfy_fail using text{unknown-storage}
+                    finish choose
+                otherwise
+                    hold mid as invoke bnd_b_cid using msv
+                    hold frz as invoke bnd_b_fget using mid
+                    choose
+                        when frz is text{1}
+                            choose
+                                when bnd_b_strict
+                                    invoke vfy_fail using text{storage-escape}
+                            finish choose
+                    finish choose
+            finish choose
+    finish choose
+    choose
+        when not (invoke vfy_failed) and (op is text{map.get} or op is text{map.contains} or op is text{map.key_at} or op is text{set.contains} or op is text{set.at} or op is text{collection.len}) and ((invoke bnd_type_is_scalar_map using aty) or (invoke bnd_type_is_scalar_set using aty))
+            hold rsrc as invoke vfy_field using rec, text{a}
+            hold rsv as invoke bnd_b_cget using rsrc
+            choose
+                when not (invoke bnd_b_cvalid using rsv)
+                    choose
+                        when bnd_b_strict
+                            invoke vfy_fail using text{unknown-storage}
+                    finish choose
+            finish choose
+    finish choose
+    choose
+        when not (invoke vfy_failed) and op is text{binop} and ((invoke bnd_type_is_scalar_map using aty) or (invoke bnd_type_is_scalar_set using aty))
+            hold eav as invoke bnd_b_cget using (invoke vfy_field using rec, text{a})
+            hold ebv as invoke bnd_b_cget using (invoke vfy_field using rec, text{b})
+            choose
+                when (not (invoke bnd_b_cvalid using eav) or not (invoke bnd_b_cvalid using ebv)) and bnd_b_strict
+                    invoke vfy_fail using text{unknown-storage}
+            finish choose
+    finish choose
+finish weave
+
 weave bnd_b_exec taking rec as Map of Text to Text
     choose
         when invoke vfy_failed
@@ -713,6 +974,7 @@ weave bnd_b_exec taking rec as Map of Text to Text
     hold aty as invoke vfy_field using rec, text{a_type}
     hold dty as invoke vfy_field using rec, text{dest_type}
     hold dest as invoke vfy_field using rec, text{dest}
+    invoke bnd_b_exec_coll using rec, op, aty, dty, dest
     choose
         when op is text{const.text}
             invoke bnd_b_tset using dest, bnd_tok_static
@@ -1445,6 +1707,10 @@ weave bnd_b_propagate taking target as Text gives Bool
             invoke replace using bnd_b_in_maybe, tidx, bnd_b_out_maybe
             invoke replace using bnd_b_init_slots, tidx, bnd_b_out_slots
             invoke replace using bnd_b_init_maybe, tidx, bnd_b_out_maybe
+            invoke replace using bnd_b_in_tslots, tidx, bnd_b_out_tslots
+            invoke replace using bnd_b_in_ttemps, tidx, bnd_b_out_ttemps
+            invoke replace using bnd_b_in_frozen, tidx, bnd_b_out_frozen
+            invoke replace using bnd_b_in_fslot, tidx, bnd_b_out_frozen
             invoke insert using bnd_b_reach, target, true
             give true
     finish choose
@@ -1455,6 +1721,12 @@ weave bnd_b_propagate taking target as Text gives Bool
     vary merged_slots as old_slots
     vary merged_temps as old_temps
     vary merged_maybe as old_maybe
+    hold old_tslots as bnd_b_in_tslots at tidx
+    hold old_ttemps as bnd_b_in_ttemps at tidx
+    hold old_frozen as bnd_b_in_frozen at tidx
+    vary merged_tslots as old_tslots
+    vary merged_ttemps as old_ttemps
+    vary merged_frozen as old_frozen
     vary lreg as false
     choose
         when invoke contains using bnd_b_loop_region, target
@@ -1502,6 +1774,18 @@ weave bnd_b_propagate taking target as Text gives Bool
     finish choose
     choose
         when not (invoke vfy_failed)
+            set merged_tslots to invoke bnd_b_cmerge_map using old_tslots, bnd_b_out_tslots
+    finish choose
+    choose
+        when not (invoke vfy_failed)
+            set merged_ttemps to invoke bnd_b_cmerge_map using old_ttemps, bnd_b_out_ttemps
+    finish choose
+    choose
+        when not (invoke vfy_failed)
+            set merged_frozen to invoke bnd_b_fmerge using old_frozen, bnd_b_out_frozen
+    finish choose
+    choose
+        when not (invoke vfy_failed)
             vary ch2 as false
             choose
                 when not (invoke bnd_b_maps_same using old_slots, merged_slots)
@@ -1514,6 +1798,21 @@ weave bnd_b_propagate taking target as Text gives Bool
                             choose
                                 when not (invoke bnd_b_bmaps_same using old_maybe, merged_maybe)
                                     set ch2 to true
+                                otherwise
+                                    choose
+                                        when not (invoke bnd_b_maps_same using old_tslots, merged_tslots)
+                                            set ch2 to true
+                                        otherwise
+                                            choose
+                                                when not (invoke bnd_b_maps_same using old_ttemps, merged_ttemps)
+                                                    set ch2 to true
+                                                otherwise
+                                                    choose
+                                                        when not (invoke bnd_b_maps_same using old_frozen, merged_frozen)
+                                                            set ch2 to true
+                                                    finish choose
+                                            finish choose
+                                    finish choose
                             finish choose
                     finish choose
             finish choose
@@ -1522,6 +1821,9 @@ weave bnd_b_propagate taking target as Text gives Bool
                     invoke replace using bnd_b_in_slots, tidx, merged_slots
                     invoke replace using bnd_b_in_temps, tidx, merged_temps
                     invoke replace using bnd_b_in_maybe, tidx, merged_maybe
+                    invoke replace using bnd_b_in_tslots, tidx, merged_tslots
+                    invoke replace using bnd_b_in_ttemps, tidx, merged_ttemps
+                    invoke replace using bnd_b_in_frozen, tidx, merged_frozen
                     give true
             finish choose
             give false
@@ -1552,6 +1854,9 @@ weave bnd_b_cfg_run taking fname as Text, order as List of Text, collect as Bool
                             set bnd_b_cur_slots to bnd_b_in_slots at bi
                             set bnd_b_cur_temps to bnd_b_in_temps at bi
                             set bnd_b_cur_maybe to bnd_b_in_maybe at bi
+                            set bnd_b_cur_tslots to bnd_b_in_tslots at bi
+                            set bnd_b_cur_ttemps to bnd_b_in_ttemps at bi
+                            set bnd_b_cur_frozen to bnd_b_in_frozen at bi
                             set bnd_b_cur_label to label
                             hold instrs as invoke blocks_of using fname, label
                             repeat each rec in instrs
@@ -1566,6 +1871,9 @@ weave bnd_b_cfg_run taking fname as Text, order as List of Text, collect as Bool
                                     set bnd_b_out_slots to bnd_b_cur_slots
                                     set bnd_b_out_temps to bnd_b_cur_temps
                                     set bnd_b_out_maybe to bnd_b_cur_maybe
+                                    set bnd_b_out_tslots to bnd_b_cur_tslots
+                                    set bnd_b_out_ttemps to bnd_b_cur_ttemps
+                                    set bnd_b_out_frozen to bnd_b_cur_frozen
                                     hold succs as invoke bnd_b_succ using label
                                     repeat each s in succs
                                         choose
@@ -1605,6 +1913,9 @@ weave bnd_b_cfg_run taking fname as Text, order as List of Text, collect as Bool
                                 set bnd_b_cur_slots to bnd_b_in_slots at bi2
                                 set bnd_b_cur_temps to bnd_b_in_temps at bi2
                                 set bnd_b_cur_maybe to bnd_b_in_maybe at bi2
+                                set bnd_b_cur_tslots to bnd_b_in_tslots at bi2
+                                set bnd_b_cur_ttemps to bnd_b_in_ttemps at bi2
+                                set bnd_b_cur_frozen to bnd_b_in_frozen at bi2
                                 set bnd_b_cur_label to lab2
                                 hold instrs2 as invoke blocks_of using fname, lab2
                                 repeat each rec2 in instrs2
@@ -1652,6 +1963,10 @@ weave bnd_fn_uses_text taking fname as Text gives Bool
                                 when op is text{const.text} or op is text{text.at} or op is text{text.gather} or op is text{text.read} or op is text{text.join} or op is text{text.of} or op is text{text.byte_len} or op is text{text.char_at_byte} or op is text{text.advance} or op is text{text.char_code}
                                     set found to true
                             finish choose
+                            choose
+                                when op is text{map.make} or op is text{set.make} or op is text{map.get} or op is text{map.contains} or op is text{map.insert} or op is text{map.replace} or op is text{map.remove} or op is text{map.key_at} or op is text{set.contains} or op is text{set.at} or op is text{set.add} or op is text{set.discard} or op is text{set.union} or op is text{set.intersection} or op is text{set.difference} or op is text{set.sorted}
+                                    set found to true
+                            finish choose
                             hold aty as invoke vfy_field using rec, text{a_type}
                             hold bty as invoke vfy_field using rec, text{b_type}
                             hold dty as invoke vfy_field using rec, text{dest_type}
@@ -1661,6 +1976,10 @@ weave bnd_fn_uses_text taking fname as Text gives Bool
                             finish choose
                             choose
                                 when (invoke bnd_b_is_text_list using aty) or (invoke bnd_b_is_text_list using bty) or (invoke bnd_b_is_text_list using dty)
+                                    set found to true
+                            finish choose
+                            choose
+                                when (invoke bnd_type_is_scalar_map using aty) or (invoke bnd_type_is_scalar_map using bty) or (invoke bnd_type_is_scalar_map using dty) or (invoke bnd_type_is_scalar_set using aty) or (invoke bnd_type_is_scalar_set using bty) or (invoke bnd_type_is_scalar_set using dty)
                                     set found to true
                             finish choose
                     finish choose

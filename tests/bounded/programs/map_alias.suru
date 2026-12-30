@@ -1,0 +1,6 @@
+weave drive
+    vary m as map{1 to 10}
+    vary n as m
+    show invoke length using n
+finish weave
+invoke drive

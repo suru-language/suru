@@ -127,6 +127,26 @@ weave llvm_rt_decls gives List of Text
             invoke append using d, text{declare void @suru_bounded_list_text_replace(ptr, i64, ptr)}
             invoke append using d, text{declare void @suru_bounded_list_text_remove(ptr, i64)}
             invoke append using d, text{declare i64 @suru_bounded_list_text_equal(ptr, ptr)}
+            invoke append using d, text{declare void @suru_bounded_map_init(ptr, i64, i32, i32)}
+            invoke append using d, text{declare i64 @suru_bounded_map_len(ptr)}
+            invoke append using d, text{declare i64 @suru_bounded_map_contains(ptr, i64, i32)}
+            invoke append using d, text{declare i64 @suru_bounded_map_get(ptr, i64, i32)}
+            invoke append using d, text{declare void @suru_bounded_map_insert(ptr, i64, i32, i64, i32)}
+            invoke append using d, text{declare void @suru_bounded_map_replace(ptr, i64, i32, i64, i32)}
+            invoke append using d, text{declare void @suru_bounded_map_remove(ptr, i64, i32)}
+            invoke append using d, text{declare i64 @suru_bounded_map_key_at(ptr, i64)}
+            invoke append using d, text{declare i64 @suru_bounded_map_equal(ptr, ptr, i32, i32)}
+            invoke append using d, text{declare void @suru_bounded_set_init(ptr, i64, i32)}
+            invoke append using d, text{declare i64 @suru_bounded_set_len(ptr)}
+            invoke append using d, text{declare i64 @suru_bounded_set_contains(ptr, i64, i32)}
+            invoke append using d, text{declare void @suru_bounded_set_add(ptr, i64, i32)}
+            invoke append using d, text{declare void @suru_bounded_set_discard(ptr, i64, i32)}
+            invoke append using d, text{declare i64 @suru_bounded_set_at(ptr, i64)}
+            invoke append using d, text{declare i64 @suru_bounded_set_equal(ptr, ptr, i32)}
+            invoke append using d, text{declare void @suru_bounded_set_union(ptr, i64, i32, ptr, ptr)}
+            invoke append using d, text{declare void @suru_bounded_set_intersection(ptr, i64, i32, ptr, ptr)}
+            invoke append using d, text{declare void @suru_bounded_set_difference(ptr, i64, i32, ptr, ptr)}
+            invoke append using d, text{declare void @suru_bounded_set_sorted(ptr, i32, ptr, i64)}
     finish choose
     give d
 finish weave
@@ -252,6 +272,28 @@ weave llvm_rt_arg_types taking fname as Text gives List of Text
             set spec to text{ptr, i64, ptr}
         when fname is text{suru_bounded_list_text_remove}
             set spec to text{ptr, i64}
+        when fname is text{suru_bounded_map_init}
+            set spec to text{ptr, i64, i32, i32}
+        when fname is text{suru_bounded_map_len} or fname is text{suru_bounded_set_len}
+            set spec to text{ptr}
+        when fname is text{suru_bounded_map_contains} or fname is text{suru_bounded_map_get} or fname is text{suru_bounded_set_contains}
+            set spec to text{ptr, i64, i32}
+        when fname is text{suru_bounded_map_insert} or fname is text{suru_bounded_map_replace}
+            set spec to text{ptr, i64, i32, i64, i32}
+        when fname is text{suru_bounded_map_remove} or fname is text{suru_bounded_set_add} or fname is text{suru_bounded_set_discard}
+            set spec to text{ptr, i64, i32}
+        when fname is text{suru_bounded_map_key_at} or fname is text{suru_bounded_set_at}
+            set spec to text{ptr, i64}
+        when fname is text{suru_bounded_map_equal}
+            set spec to text{ptr, ptr, i32, i32}
+        when fname is text{suru_bounded_set_equal}
+            set spec to text{ptr, ptr, i32}
+        when fname is text{suru_bounded_set_init}
+            set spec to text{ptr, i64, i32}
+        when fname is text{suru_bounded_set_union} or fname is text{suru_bounded_set_intersection} or fname is text{suru_bounded_set_difference}
+            set spec to text{ptr, i64, i32, ptr, ptr}
+        when fname is text{suru_bounded_set_sorted}
+            set spec to text{ptr, i32, ptr, i64}
         when fname is text{suru_runtime_set_args}
             set spec to text{i32, ptr}
         when fname is text{suru_arg_text}

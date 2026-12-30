@@ -1,0 +1,5 @@
+weave drive
+    hold v as empty Map of Bool to Int
+    show invoke length using v
+finish weave
+invoke drive

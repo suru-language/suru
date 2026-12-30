@@ -1,0 +1,5 @@
+weave drive
+    hold m as empty Map of Int to Text
+    show invoke length using m
+finish weave
+invoke drive

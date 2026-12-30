@@ -1,0 +1,14 @@
+weave drive
+    vary m as empty Map of Int to Bool
+    invoke insert using m, 5, true
+    invoke insert using m, 7, false
+    show invoke length using m
+    show (invoke get using m, 5)
+    show (invoke get using m, 7)
+    show invoke contains using m, 5
+    invoke replace using m, 7, true
+    show (invoke get using m, 7)
+    invoke remove using m, 5
+    show invoke length using m
+finish weave
+invoke drive

@@ -1,0 +1,15 @@
+weave drive
+    hold s as set{5, 1, 4, 2, 3}
+    hold l as invoke sorted using s
+    show invoke length using l
+    show (l at 0)
+    show (l at 1)
+    show (l at 2)
+    show (l at 3)
+    show (l at 4)
+    hold b as set{true, false}
+    hold bl as invoke sorted using b
+    show (bl at 0)
+    show (bl at 1)
+finish weave
+invoke drive

@@ -210,6 +210,20 @@ component on shared fixtures.
   with unknown-bound borrowed operands, `char_code`/`gather`/`read` on
   borrowed Text, source regions/borrow syntax, owned stack returns, SIR 2.
 
+## 0.20 bounded Maps and Sets of primitives
+
+- Fixed-capacity local `Map of Int to Int/Bool` and `Set of Int/Bool`: dense
+  insertion-order storage (`16+cap*16` / `16+cap*8`), literals/empties,
+  length/contains/get/insert/replace/remove/add/discard/key_at/at, iteration,
+  unordered equality, Set union/intersection/difference and sorted.
+- Single-identity CFG ownership/provenance with snapshot freeze during
+  iteration (mutation rejected `storage-escape`), local-only escape rules,
+  static capacity inference, allocation-free `bounded_coll` runtime with
+  duplicate/missing map key error codes (19/20); C and SURU verifier/runtime/
+  backend parity.
+- Rejected/deferred: Map/Set params/returns/globals/nesting/Text forms,
+  `map.sorted_keys`, user copy/alias, source regions, dynamic growth, SIR 2.
+
 ## 0.19 bounded List of Text
 
 - Fixed-capacity local `List of Text`: 16-byte header + inline 40-byte

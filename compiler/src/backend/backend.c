@@ -341,6 +341,77 @@ static long long text_slot_bound(FnGen *g, const char *slot, int depth) {
     return best;
 }
 
+static long long coll_slot_cap(FnGen *g, const char *slot, int depth);
+static long long coll_temp_cap(FnGen *g, int temp, int depth) {
+    if (temp < 0 || depth > 32) return -1;
+    const IrInstr *def = NULL;
+    for (int bi = 0; bi < g->fn->n_blocks && !def; bi++) {
+        const IrBlock *blk = &g->fn->blocks[bi];
+        for (int k = 0; k < blk->n_instrs; k++) {
+            if (blk->instrs[k].dest == temp && blk->instrs[k].dest >= 0) {
+                def = &blk->instrs[k];
+                break;
+            }
+        }
+    }
+    if (!def) return -1;
+    switch (def->op) {
+        case IR_MAP_MAKE: {
+            int entries = def->n_args / 2;
+            return entries > 8 ? entries : 8;
+        }
+        case IR_SET_MAKE:
+            return def->n_args > 8 ? def->n_args : 8;
+        case IR_SET_UNION: {
+            long long a = coll_temp_cap(g, def->a_temp, depth + 1);
+            long long b = coll_temp_cap(g, def->b_temp, depth + 1);
+            if (a < 0 || b < 0 || a > 1048576 - b) return -1;
+            return a + b;
+        }
+        case IR_SET_INTERSECTION: {
+            long long a = coll_temp_cap(g, def->a_temp, depth + 1);
+            long long b = coll_temp_cap(g, def->b_temp, depth + 1);
+            if (a < 0 || b < 0) return -1;
+            return a < b ? a : b;
+        }
+        case IR_SET_DIFFERENCE:
+        case IR_SET_SORTED:
+            return coll_temp_cap(g, def->a_temp, depth + 1);
+        case IR_LOAD:
+            return coll_slot_cap(g, def->target, depth + 1);
+        default:
+            return -1;
+    }
+}
+
+static long long coll_slot_cap(FnGen *g, const char *slot, int depth) {
+    if (!slot || depth > 32) return -1;
+    long long best = -1;
+    const IrFunction *fn = g->fn;
+    for (int bi = 0; bi < fn->n_blocks; bi++) {
+        const IrBlock *blk = &fn->blocks[bi];
+        for (int k = 0; k < blk->n_instrs; k++) {
+            const IrInstr *in = &blk->instrs[k];
+            if (in->op != IR_STORE || !in->target ||
+                strcmp(in->target, slot) != 0)
+                continue;
+            int is_ms = (suru_type_is_map(in->a_type) &&
+                         suru_type_key(in->a_type) == TYPE_INT &&
+                         (suru_type_value(in->a_type) == TYPE_INT ||
+                          suru_type_value(in->a_type) == TYPE_BOOL)) ||
+                        (suru_type_is_set(in->a_type) &&
+                         (suru_type_element(in->a_type) == TYPE_INT ||
+                          suru_type_element(in->a_type) == TYPE_BOOL));
+            if (!is_ms) continue;
+            long long c = coll_temp_cap(g, in->a_temp, depth + 1);
+            if (c < 0) return -1;
+            if (best < 0) best = c;
+            else if (best != c) return -1;
+        }
+    }
+    return best;
+}
+
 static LLVMValueRef entry_array_alloca(FnGen *g, LLVMTypeRef elem,
                                        unsigned count, const char *name);
 static LLVMValueRef text_desc_alloca(FnGen *g, const char *name) {
@@ -646,6 +717,33 @@ static int gen_binop(FnGen *g, const IrInstr *in) {
                 LLVMValueRef eqargs[2] = { lhs, rhs };
                 LLVMValueRef eq = rt_call(be, "suru_bounded_list_text_equal",
                                           eqargs, 2, "eqtl");
+                if (!eq) return 1;
+                LLVMValueRef zero = LLVMConstInt(be->ty_i64, 0, 0);
+                LLVMIntPredicate rp = (in->binop == OP_IS) ? LLVMIntNE : LLVMIntEQ;
+                result = LLVMBuildICmp(be->builder, rp, eq, zero, "refeq");
+                break;
+            }
+            if (be->bounded &&
+                (suru_type_is_map(in->a_type) ||
+                 suru_type_is_set(in->a_type))) {
+                LLVMValueRef eq;
+                if (suru_type_is_map(in->a_type)) {
+                    int kb = suru_type_key(in->a_type) == TYPE_BOOL ? 1 : 0;
+                    int vb = suru_type_value(in->a_type) == TYPE_BOOL ? 1 : 0;
+                    LLVMValueRef eqargs[4] = {
+                        lhs, rhs,
+                        LLVMConstInt(be->ty_i32, (unsigned long long)kb, 0),
+                        LLVMConstInt(be->ty_i32, (unsigned long long)vb, 0)
+                    };
+                    eq = rt_call(be, "suru_bounded_map_equal", eqargs, 4, "eqm");
+                } else {
+                    int eb = suru_type_element(in->a_type) == TYPE_BOOL ? 1 : 0;
+                    LLVMValueRef eqargs[3] = {
+                        lhs, rhs,
+                        LLVMConstInt(be->ty_i32, (unsigned long long)eb, 0)
+                    };
+                    eq = rt_call(be, "suru_bounded_set_equal", eqargs, 3, "eqs");
+                }
                 if (!eq) return 1;
                 LLVMValueRef zero = LLVMConstInt(be->ty_i64, 0, 0);
                 LLVMIntPredicate rp = (in->binop == OP_IS) ? LLVMIntNE : LLVMIntEQ;
@@ -1067,6 +1165,17 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
                     temp_set(g, in->dest, r);
                     return 0;
                 }
+                if (suru_type_is_map(in->a_type) ||
+                    suru_type_is_set(in->a_type)) {
+                    const char *bfn = suru_type_is_map(in->a_type)
+                        ? "suru_bounded_map_len"
+                        : "suru_bounded_set_len";
+                    LLVMValueRef barg[1] = { listv };
+                    LLVMValueRef r = rt_call(be, bfn, barg, 1, "bcollen");
+                    if (!r) return 1;
+                    temp_set(g, in->dest, r);
+                    return 0;
+                }
                 SuruType elem = suru_type_element(in->a_type);
                 if (!suru_type_is_list(in->a_type)) return 1;
                 const char *bfn;
@@ -1103,6 +1212,45 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
         case IR_MAP_MAKE: {
             SuruType kt = suru_type_key(in->dest_type);
             SuruType vt = suru_type_value(in->dest_type);
+            if (be->bounded) {
+                if (suru_type_key(in->dest_type) != TYPE_INT ||
+                    (vt != TYPE_INT && vt != TYPE_BOOL)) return 1;
+                int entries = in->n_args / 2;
+                int cap = entries > 8 ? entries : 8;
+                if (cap > 1048576 || entries < 0) return 1;
+                char nm[64];
+                snprintf(nm, sizeof(nm), "bmap.%d", g->list_counter++);
+                LLVMValueRef storage = entry_array_alloca(
+                    g, be->ty_i64, (unsigned)(2u + (unsigned)cap * 2u), nm);
+                LLVMValueRef zero = LLVMConstInt(be->ty_i64, 0, 0);
+                LLVMValueRef p0 = LLVMBuildGEP2(be->builder, be->ty_i64,
+                                                storage, &zero, 1, "bh");
+                LLVMBuildStore(be->builder, LLVMConstInt(be->ty_i64, 0, 0), p0);
+                LLVMValueRef one = LLVMConstInt(be->ty_i64, 1, 0);
+                LLVMValueRef p1 = LLVMBuildGEP2(be->builder, be->ty_i64,
+                                                storage, &one, 1, "bc");
+                LLVMBuildStore(be->builder, LLVMConstInt(
+                                                  be->ty_i64,
+                                                  (unsigned long long)cap, 0),
+                               p1);
+                int kb = 0, vb = (vt == TYPE_BOOL) ? 1 : 0;
+                LLVMValueRef kbc = LLVMConstInt(be->ty_i32,
+                                                (unsigned long long)kb, 0);
+                LLVMValueRef vbc = LLVMConstInt(be->ty_i32,
+                                                (unsigned long long)vb, 0);
+                for (int i = 0; i + 1 < in->n_args; i += 2) {
+                    LLVMValueRef key = temp_get(g, in->arg_temps[i]);
+                    LLVMValueRef val = temp_get(g, in->arg_temps[i + 1]);
+                    if (!key || !val) return 1;
+                    if (vt == TYPE_BOOL)
+                        val = LLVMBuildZExt(be->builder, val, be->ty_i64, "bv");
+                    LLVMValueRef kargs[5] = { storage, key, kbc, val, vbc };
+                    if (!rt_call(be, "suru_bounded_map_insert", kargs, 5, ""))
+                        return 1;
+                }
+                temp_set(g, in->dest, storage);
+                return 0;
+            }
             LLVMValueRef empty_args[2] = { rt_kind_const(be, kt), rt_kind_const(be, vt) };
             LLVMValueRef map = rt_call(be, "suru_map_empty", empty_args, 2, "map");
             if (!map) return 1;
@@ -1127,6 +1275,22 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef mapv = temp_get(g, in->a_temp);
             LLVMValueRef key = temp_get(g, in->b_temp);
             if (!mapv || !key) return 1;
+            if (be->bounded) {
+                SuruType kt = suru_type_key(in->a_type);
+                LLVMValueRef kv = key;
+                if (kt == TYPE_BOOL)
+                    kv = LLVMBuildZExt(be->builder, key, be->ty_i64, "kb");
+                LLVMValueRef kbc = LLVMConstInt(
+                    be->ty_i32,
+                    (unsigned long long)(kt == TYPE_BOOL ? 1 : 0), 0);
+                LLVMValueRef bargs[3] = { mapv, kv, kbc };
+                LLVMValueRef r = rt_call(be, "suru_bounded_map_contains",
+                                         bargs, 3, "bhas");
+                if (!r) return 1;
+                temp_set(g, in->dest,
+                         LLVMBuildTrunc(be->builder, r, be->ty_i1, "hasb"));
+                return 0;
+            }
             SuruType kt = suru_type_key(in->a_type);
             LLVMValueRef ki, ks;
             key_pair(be, key, kt, &ki, &ks);
@@ -1142,6 +1306,24 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef mapv = temp_get(g, in->a_temp);
             LLVMValueRef key = temp_get(g, in->b_temp);
             if (!mapv || !key) return 1;
+            if (be->bounded) {
+                SuruType kt = suru_type_key(in->a_type);
+                SuruType vt = in->dest_type;
+                LLVMValueRef kv = key;
+                if (kt == TYPE_BOOL)
+                    kv = LLVMBuildZExt(be->builder, key, be->ty_i64, "kb");
+                LLVMValueRef kbc = LLVMConstInt(
+                    be->ty_i32,
+                    (unsigned long long)(kt == TYPE_BOOL ? 1 : 0), 0);
+                LLVMValueRef bargs[3] = { mapv, kv, kbc };
+                LLVMValueRef r = rt_call(be, "suru_bounded_map_get",
+                                         bargs, 3, "bget");
+                if (!r) return 1;
+                if (vt == TYPE_BOOL)
+                    r = LLVMBuildTrunc(be->builder, r, be->ty_i1, "mb");
+                temp_set(g, in->dest, r);
+                return 0;
+            }
             SuruType kt = suru_type_key(in->a_type);
             SuruType vt = in->dest_type;
             LLVMValueRef ki, ks;
@@ -1169,6 +1351,40 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
         }
         case IR_SET_MAKE: {
             SuruType elem = suru_type_element(in->dest_type);
+            if (be->bounded) {
+                if (elem != TYPE_INT && elem != TYPE_BOOL) return 1;
+                int cap = in->n_args > 8 ? in->n_args : 8;
+                if (cap > 1048576 || in->n_args < 0) return 1;
+                char nm[64];
+                snprintf(nm, sizeof(nm), "bset.%d", g->list_counter++);
+                LLVMValueRef storage = entry_array_alloca(
+                    g, be->ty_i64, (unsigned)(cap + 2), nm);
+                LLVMValueRef zero = LLVMConstInt(be->ty_i64, 0, 0);
+                LLVMValueRef p0 = LLVMBuildGEP2(be->builder, be->ty_i64,
+                                                storage, &zero, 1, "bh");
+                LLVMBuildStore(be->builder, LLVMConstInt(be->ty_i64, 0, 0), p0);
+                LLVMValueRef one = LLVMConstInt(be->ty_i64, 1, 0);
+                LLVMValueRef p1 = LLVMBuildGEP2(be->builder, be->ty_i64,
+                                                storage, &one, 1, "bc");
+                LLVMBuildStore(be->builder, LLVMConstInt(
+                                                  be->ty_i64,
+                                                  (unsigned long long)cap, 0),
+                               p1);
+                int eb = (elem == TYPE_BOOL) ? 1 : 0;
+                LLVMValueRef ebc = LLVMConstInt(be->ty_i32,
+                                                (unsigned long long)eb, 0);
+                for (int a = 0; a < in->n_args; a++) {
+                    LLVMValueRef v = temp_get(g, in->arg_temps[a]);
+                    if (!v) return 1;
+                    if (elem == TYPE_BOOL)
+                        v = LLVMBuildZExt(be->builder, v, be->ty_i64, "bv");
+                    LLVMValueRef sargs[3] = { storage, v, ebc };
+                    if (!rt_call(be, "suru_bounded_set_add", sargs, 3, ""))
+                        return 1;
+                }
+                temp_set(g, in->dest, storage);
+                return 0;
+            }
             LLVMValueRef eargs[1] = { rt_kind_const(be, elem) };
             LLVMValueRef setv = rt_call(be, "suru_set_empty", eargs, 1, "set");
             if (!setv) return 1;
@@ -1194,6 +1410,19 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef v = temp_get(g, in->a_temp);
             if (!v) return 1;
             SuruType elem = suru_type_element(in->a_type);
+            if (be->bounded) {
+                if (elem != TYPE_INT && elem != TYPE_BOOL) return 1;
+                if (elem == TYPE_BOOL)
+                    v = LLVMBuildZExt(be->builder, v, be->ty_i64, "bv");
+                LLVMValueRef ebc = LLVMConstInt(
+                    be->ty_i32,
+                    (unsigned long long)(elem == TYPE_BOOL ? 1 : 0), 0);
+                const char *bfn = in->op == IR_SET_ADD
+                    ? "suru_bounded_set_add" : "suru_bounded_set_discard";
+                LLVMValueRef bargs[3] = { setv, v, ebc };
+                if (!rt_call(be, bfn, bargs, 3, "")) return 1;
+                return 0;
+            }
             LLVMValueRef args[2] = { setv, as_rt_scalar(be, v, elem) };
             const char *fn;
             if (elem == TYPE_TEXT)
@@ -1213,6 +1442,21 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef v = temp_get(g, in->b_temp);
             if (!setv || !v) return 1;
             SuruType elem = suru_type_element(in->a_type);
+            if (be->bounded) {
+                if (elem != TYPE_INT && elem != TYPE_BOOL) return 1;
+                if (elem == TYPE_BOOL)
+                    v = LLVMBuildZExt(be->builder, v, be->ty_i64, "bv");
+                LLVMValueRef ebc = LLVMConstInt(
+                    be->ty_i32,
+                    (unsigned long long)(elem == TYPE_BOOL ? 1 : 0), 0);
+                LLVMValueRef bargs[3] = { setv, v, ebc };
+                LLVMValueRef r = rt_call(be, "suru_bounded_set_contains",
+                                         bargs, 3, "bhas");
+                if (!r) return 1;
+                temp_set(g, in->dest,
+                         LLVMBuildTrunc(be->builder, r, be->ty_i1, "hasb"));
+                return 0;
+            }
             LLVMValueRef args[2] = { setv, as_rt_scalar(be, v, elem) };
             const char *fn = (elem == TYPE_TEXT) ? "suru_set_contains_text"
                            : (suru_type_is_collection(elem) ? "suru_set_contains_ref"
@@ -1231,6 +1475,34 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef a = temp_get(g, in->a_temp);
             LLVMValueRef b = temp_get(g, in->b_temp);
             if (!a || !b) return 1;
+            if (be->bounded) {
+                long long ca = coll_temp_cap(g, in->a_temp, 0);
+                long long cb = coll_temp_cap(g, in->b_temp, 0);
+                long long out_cap = -1;
+                if (in->op == IR_SET_UNION) out_cap = ca + cb;
+                else if (in->op == IR_SET_INTERSECTION)
+                    out_cap = ca < cb ? ca : cb;
+                else out_cap = ca;
+                if (ca < 0 || cb < 0 || out_cap < 0 || out_cap > 1048576)
+                    return 1;
+                int eb = suru_type_element(in->dest_type) == TYPE_BOOL ? 1 : 0;
+                char nm[64];
+                snprintf(nm, sizeof(nm), "bsalg.%d", g->list_counter++);
+                LLVMValueRef storage = entry_array_alloca(
+                    g, be->ty_i64, (unsigned)(out_cap + 2), nm);
+                const char *bfn = in->op == IR_SET_UNION ? "suru_bounded_set_union"
+                               : in->op == IR_SET_INTERSECTION
+                                   ? "suru_bounded_set_intersection"
+                                   : "suru_bounded_set_difference";
+                LLVMValueRef ebc = LLVMConstInt(be->ty_i32,
+                                                (unsigned long long)eb, 0);
+                LLVMValueRef capv = LLVMConstInt(
+                    be->ty_i64, (unsigned long long)out_cap, 0);
+                LLVMValueRef bargs[5] = { storage, capv, ebc, a, b };
+                if (!rt_call(be, bfn, bargs, 5, "")) return 1;
+                temp_set(g, in->dest, storage);
+                return 0;
+            }
             const char *fn = in->op == IR_SET_UNION ? "suru_set_union"
                            : in->op == IR_SET_INTERSECTION ? "suru_set_intersection"
                                                            : "suru_set_difference";
@@ -1442,6 +1714,28 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
         case IR_MAP_SORTED_KEYS: {
             LLVMValueRef a = temp_get(g, in->a_temp);
             if (!a) return 1;
+            if (be->bounded) {
+                if (in->op != IR_SET_SORTED) return 1;
+                if (!suru_type_is_set(in->a_type)) return 1;
+                SuruType elem = suru_type_element(in->a_type);
+                if (elem != TYPE_INT && elem != TYPE_BOOL) return 1;
+                long long cap = coll_temp_cap(g, in->a_temp, 0);
+                if (cap < 0 || cap > 1048576) return 1;
+                char nm[64];
+                snprintf(nm, sizeof(nm), "bsort.%d", g->list_counter++);
+                LLVMValueRef storage = entry_array_alloca(
+                    g, be->ty_i64, (unsigned)(cap + 2), nm);
+                LLVMValueRef ebc = LLVMConstInt(
+                    be->ty_i32,
+                    (unsigned long long)(elem == TYPE_BOOL ? 1 : 0), 0);
+                LLVMValueRef capv = LLVMConstInt(
+                    be->ty_i64, (unsigned long long)cap, 0);
+                LLVMValueRef bargs[4] = { a, ebc, storage, capv };
+                if (!rt_call(be, "suru_bounded_set_sorted", bargs, 4, ""))
+                    return 1;
+                temp_set(g, in->dest, storage);
+                return 0;
+            }
             LLVMValueRef args[1] = { a };
             const char *fn = in->op == IR_SET_SORTED ? "suru_set_sorted"
                                                      : "suru_map_sorted_keys";
@@ -1533,6 +1827,16 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef mapv = temp_get(g, in->a_temp);
             LLVMValueRef idx = temp_get(g, in->b_temp);
             if (!mapv || !idx) return 1;
+            if (be->bounded) {
+                LLVMValueRef bargs[2] = { mapv, idx };
+                LLVMValueRef r = rt_call(be, "suru_bounded_map_key_at",
+                                         bargs, 2, "bkey");
+                if (!r) return 1;
+                if (in->dest_type == TYPE_BOOL)
+                    r = LLVMBuildTrunc(be->builder, r, be->ty_i1, "mkb");
+                temp_set(g, in->dest, r);
+                return 0;
+            }
             LLVMValueRef out_i = scratch_alloca(g, be->ty_i64, "mkgi");
             LLVMValueRef out_s = scratch_alloca(g, be->ty_ptr, "mkgs");
             LLVMValueRef args[6] = { mapv, idx, out_i, out_s,
@@ -1555,6 +1859,17 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef idx = temp_get(g, in->b_temp);
             if (!setv || !idx) return 1;
             SuruType elem = suru_type_element(in->a_type);
+            if (be->bounded) {
+                if (elem != TYPE_INT && elem != TYPE_BOOL) return 1;
+                LLVMValueRef bargs[2] = { setv, idx };
+                LLVMValueRef r = rt_call(be, "suru_bounded_set_at",
+                                         bargs, 2, "bsat");
+                if (!r) return 1;
+                if (elem == TYPE_BOOL)
+                    r = LLVMBuildTrunc(be->builder, r, be->ty_i1, "sb");
+                temp_set(g, in->dest, r);
+                return 0;
+            }
             LLVMValueRef args[4] = { setv, idx, src_file_ptr(g), line_const(g, in->line) };
             LLVMValueRef r;
             if (elem == TYPE_TEXT) {
@@ -1705,6 +2020,23 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             if (!key || !val) return 1;
             SuruType kt = suru_type_key(in->a_type);
             SuruType vt = suru_type_value(in->a_type);
+            if (be->bounded) {
+                if (kt != TYPE_INT ||
+                    (vt != TYPE_INT && vt != TYPE_BOOL)) return 1;
+                LLVMValueRef vv = val;
+                if (vt == TYPE_BOOL)
+                    vv = LLVMBuildZExt(be->builder, val, be->ty_i64, "vv");
+                LLVMValueRef kbc = LLVMConstInt(be->ty_i32, 0, 0);
+                LLVMValueRef vbc = LLVMConstInt(
+                    be->ty_i32,
+                    (unsigned long long)(vt == TYPE_BOOL ? 1 : 0), 0);
+                LLVMValueRef bargs[5] = { mapv, key, kbc, vv, vbc };
+                const char *bfn = in->op == IR_MAP_INSERT
+                    ? "suru_bounded_map_insert"
+                    : "suru_bounded_map_replace";
+                if (!rt_call(be, bfn, bargs, 5, "")) return 1;
+                return 0;
+            }
             LLVMValueRef ki, ks, vi, vs;
             key_pair(be, key, kt, &ki, &ks);
             value_pair(be, val, vt, &vi, &vs);
@@ -1725,6 +2057,14 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef key = temp_get(g, in->a_temp);
             if (!key) return 1;
             SuruType kt = suru_type_key(in->a_type);
+            if (be->bounded) {
+                if (kt != TYPE_INT) return 1;
+                LLVMValueRef kbc = LLVMConstInt(be->ty_i32, 0, 0);
+                LLVMValueRef bargs[3] = { mapv, key, kbc };
+                if (!rt_call(be, "suru_bounded_map_remove", bargs, 3, ""))
+                    return 1;
+                return 0;
+            }
             LLVMValueRef ki, ks;
             key_pair(be, key, kt, &ki, &ks);
             LLVMValueRef args[5] = {
@@ -2034,6 +2374,81 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         LLVMAddFunction(be.module, "suru_bounded_list_text_remove", ty_trem);
         fn_type_put(&be, "suru_bounded_list_text_equal", ty_teq);
         LLVMAddFunction(be.module, "suru_bounded_list_text_equal", ty_teq);
+
+        /* Bounded Map/Set runtime declarations. */
+        LLVMTypeRef p_map_init[4] = { be.ty_ptr, be.ty_i64, be.ty_i32, be.ty_i32 };
+        LLVMTypeRef ty_map_init = LLVMFunctionType(be.ty_void, p_map_init, 4, 0);
+        fn_type_put(&be, "suru_bounded_map_init", ty_map_init);
+        LLVMAddFunction(be.module, "suru_bounded_map_init", ty_map_init);
+        LLVMTypeRef p_map_len[1] = { be.ty_ptr };
+        LLVMTypeRef ty_map_len = LLVMFunctionType(be.ty_i64, p_map_len, 1, 0);
+        fn_type_put(&be, "suru_bounded_map_len", ty_map_len);
+        LLVMAddFunction(be.module, "suru_bounded_map_len", ty_map_len);
+        LLVMTypeRef p_map_lookup[3] = { be.ty_ptr, be.ty_i64, be.ty_i32 };
+        LLVMTypeRef ty_map_lookup = LLVMFunctionType(be.ty_i64, p_map_lookup, 3, 0);
+        fn_type_put(&be, "suru_bounded_map_contains", ty_map_lookup);
+        LLVMAddFunction(be.module, "suru_bounded_map_contains", ty_map_lookup);
+        fn_type_put(&be, "suru_bounded_map_get", ty_map_lookup);
+        LLVMAddFunction(be.module, "suru_bounded_map_get", ty_map_lookup);
+        LLVMTypeRef p_map_mut[5] = { be.ty_ptr, be.ty_i64, be.ty_i32,
+                                     be.ty_i64, be.ty_i32 };
+        LLVMTypeRef ty_map_mut = LLVMFunctionType(be.ty_void, p_map_mut, 5, 0);
+        fn_type_put(&be, "suru_bounded_map_insert", ty_map_mut);
+        LLVMAddFunction(be.module, "suru_bounded_map_insert", ty_map_mut);
+        fn_type_put(&be, "suru_bounded_map_replace", ty_map_mut);
+        LLVMAddFunction(be.module, "suru_bounded_map_replace", ty_map_mut);
+        LLVMTypeRef p_map_remove[3] = { be.ty_ptr, be.ty_i64, be.ty_i32 };
+        LLVMTypeRef ty_map_remove = LLVMFunctionType(be.ty_void, p_map_remove, 3, 0);
+        fn_type_put(&be, "suru_bounded_map_remove", ty_map_remove);
+        LLVMAddFunction(be.module, "suru_bounded_map_remove", ty_map_remove);
+        LLVMTypeRef p_map_keyat[2] = { be.ty_ptr, be.ty_i64 };
+        LLVMTypeRef ty_map_keyat = LLVMFunctionType(be.ty_i64, p_map_keyat, 2, 0);
+        fn_type_put(&be, "suru_bounded_map_key_at", ty_map_keyat);
+        LLVMAddFunction(be.module, "suru_bounded_map_key_at", ty_map_keyat);
+        LLVMTypeRef p_map_eq[4] = { be.ty_ptr, be.ty_ptr, be.ty_i32, be.ty_i32 };
+        LLVMTypeRef ty_map_eq = LLVMFunctionType(be.ty_i64, p_map_eq, 4, 0);
+        fn_type_put(&be, "suru_bounded_map_equal", ty_map_eq);
+        LLVMAddFunction(be.module, "suru_bounded_map_equal", ty_map_eq);
+        LLVMTypeRef p_set_init[3] = { be.ty_ptr, be.ty_i64, be.ty_i32 };
+        LLVMTypeRef ty_set_init = LLVMFunctionType(be.ty_void, p_set_init, 3, 0);
+        fn_type_put(&be, "suru_bounded_set_init", ty_set_init);
+        LLVMAddFunction(be.module, "suru_bounded_set_init", ty_set_init);
+        LLVMTypeRef p_set_len[1] = { be.ty_ptr };
+        LLVMTypeRef ty_set_len = LLVMFunctionType(be.ty_i64, p_set_len, 1, 0);
+        fn_type_put(&be, "suru_bounded_set_len", ty_set_len);
+        LLVMAddFunction(be.module, "suru_bounded_set_len", ty_set_len);
+        LLVMTypeRef p_set_lookup[3] = { be.ty_ptr, be.ty_i64, be.ty_i32 };
+        LLVMTypeRef ty_set_lookup = LLVMFunctionType(be.ty_i64, p_set_lookup, 3, 0);
+        fn_type_put(&be, "suru_bounded_set_contains", ty_set_lookup);
+        LLVMAddFunction(be.module, "suru_bounded_set_contains", ty_set_lookup);
+        LLVMTypeRef p_set_mut[3] = { be.ty_ptr, be.ty_i64, be.ty_i32 };
+        LLVMTypeRef ty_set_mut = LLVMFunctionType(be.ty_void, p_set_mut, 3, 0);
+        fn_type_put(&be, "suru_bounded_set_add", ty_set_mut);
+        LLVMAddFunction(be.module, "suru_bounded_set_add", ty_set_mut);
+        fn_type_put(&be, "suru_bounded_set_discard", ty_set_mut);
+        LLVMAddFunction(be.module, "suru_bounded_set_discard", ty_set_mut);
+        LLVMTypeRef p_set_at[2] = { be.ty_ptr, be.ty_i64 };
+        LLVMTypeRef ty_set_at = LLVMFunctionType(be.ty_i64, p_set_at, 2, 0);
+        fn_type_put(&be, "suru_bounded_set_at", ty_set_at);
+        LLVMAddFunction(be.module, "suru_bounded_set_at", ty_set_at);
+        LLVMTypeRef p_set_eq[3] = { be.ty_ptr, be.ty_ptr, be.ty_i32 };
+        LLVMTypeRef ty_set_eq = LLVMFunctionType(be.ty_i64, p_set_eq, 3, 0);
+        fn_type_put(&be, "suru_bounded_set_equal", ty_set_eq);
+        LLVMAddFunction(be.module, "suru_bounded_set_equal", ty_set_eq);
+        LLVMTypeRef p_set_alg[5] = { be.ty_ptr, be.ty_i64, be.ty_i32,
+                                     be.ty_ptr, be.ty_ptr };
+        LLVMTypeRef ty_set_alg = LLVMFunctionType(be.ty_void, p_set_alg, 5, 0);
+        fn_type_put(&be, "suru_bounded_set_union", ty_set_alg);
+        LLVMAddFunction(be.module, "suru_bounded_set_union", ty_set_alg);
+        fn_type_put(&be, "suru_bounded_set_intersection", ty_set_alg);
+        LLVMAddFunction(be.module, "suru_bounded_set_intersection", ty_set_alg);
+        fn_type_put(&be, "suru_bounded_set_difference", ty_set_alg);
+        LLVMAddFunction(be.module, "suru_bounded_set_difference", ty_set_alg);
+        LLVMTypeRef p_set_sorted[4] = { be.ty_ptr, be.ty_i32, be.ty_ptr, be.ty_i64 };
+        LLVMTypeRef ty_set_sorted = LLVMFunctionType(be.ty_void, p_set_sorted, 4, 0);
+        fn_type_put(&be, "suru_bounded_set_sorted", ty_set_sorted);
+        LLVMAddFunction(be.module, "suru_bounded_set_sorted", ty_set_sorted);
+
         be.btext_lits = NULL;
         be.n_btext_lits = 0;
     }

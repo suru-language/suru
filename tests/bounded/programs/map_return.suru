@@ -1,0 +1,9 @@
+weave f gives Map of Int to Int
+    hold m as map{1 to 2}
+    give m
+finish weave
+weave drive
+    hold m as invoke f using
+    show invoke length using m
+finish weave
+invoke drive

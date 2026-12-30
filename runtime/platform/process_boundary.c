@@ -47,6 +47,10 @@ static const char *bnd_err_text(int code) {
             return "bounded runtime: invalid text value\n";
         case SURU_BND_ERR_TEXT_CAPACITY_OVERFLOW:
             return "bounded runtime: text capacity calculation overflow\n";
+        case SURU_BND_ERR_MAP_DUPLICATE_KEY:
+            return "bounded runtime: duplicate map key\n";
+        case SURU_BND_ERR_MAP_MISSING_KEY:
+            return "bounded runtime: map key missing\n";
         default:
             return "bounded runtime: error\n";
     }

@@ -1,0 +1,9 @@
+weave drive
+    hold m as map{1 to 10, 2 to 20, 3 to 30}
+    show invoke length using m
+    show (invoke get using m, 1)
+    show (invoke get using m, 3)
+    show invoke contains using m, 2
+    show invoke contains using m, 9
+finish weave
+invoke drive

@@ -1,0 +1,9 @@
+weave drive
+    hold s as set{3, 1, 2}
+    show invoke length using s
+    show invoke contains using s, 1
+    show invoke contains using s, 2
+    show invoke contains using s, 3
+    show invoke contains using s, 4
+finish weave
+invoke drive

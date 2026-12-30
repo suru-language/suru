@@ -1,0 +1,6 @@
+weave drive
+    hold m as map{2 to 20, 1 to 10}
+    hold l as invoke sorted_keys using m
+    show invoke length using l
+finish weave
+invoke drive

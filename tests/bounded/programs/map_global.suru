@@ -1,0 +1,5 @@
+hold g as map{1 to 2}
+weave drive
+    show invoke length using g
+finish weave
+invoke drive

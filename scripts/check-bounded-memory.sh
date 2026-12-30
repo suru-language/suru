@@ -545,4 +545,142 @@ set -e
 [ "$tll_soom_rc" -ne 0 ] && [ "$tll_soom_rc" -lt 128 ] && [ ! -s "$TMP/tll_soom.ll" ]
 grep -q "verification-oom" "$TMP/tll_soom.err"
 
-echo "bounded_programs: Int/Bool lists, globals, Text, List of Text, capacity, bounds, rejection parity, allocation audit, stack limits, verifier OOM OK"
+# 17. 0.20 bounded Maps and Sets of primitives: dense insertion-order storage,
+# C and SURU backend parity, algebra/sorted, runtime failures (duplicate/missing
+# map key), static/capacity/alias/iteration rejections, allocation audits.
+ms_want() {
+    case "$1" in
+        map_literal) printf '3\n10\n30\ntrue\nfalse\n' ;;
+        map_mutate) printf '0\n2\n21\n30\nfalse\n2\n3\n' ;;
+        map_eq) printf 'true\nfalse\ntrue\ntrue\nfalse\n' ;;
+        map_bool) printf '2\ntrue\nfalse\ntrue\ntrue\n1\n' ;;
+        set_literal) printf '3\ntrue\ntrue\ntrue\nfalse\n' ;;
+        set_mutate) printf '3\n2\ntrue\nfalse\n1\n2\n' ;;
+        set_algebra) printf '4\n3\n1\n2\n4\n1\n2\n2\n3\n1\nfalse\nfalse\n' ;;
+        set_sorted) printf '5\n1\n2\n3\n4\n5\nfalse\ntrue\n' ;;
+        set_eq) printf 'true\nfalse\ntrue\ntrue\nfalse\n' ;;
+        set_bool) printf '2\ntrue\ntrue\ntrue\nfalse\n' ;;
+        set_iter_mutate_after) printf '1\n2\n' ;;
+    esac
+}
+ms_ok() {
+    n="$1"
+    f="$PROGS/$n.suru"
+    ms_want "$n" > "$TMP/ms_$n.want"
+    SURU_BOUNDED_WRAP_ALLOC=1 "$SURU_BIN" build "$f" --bounded -o "$TMP/ms_$n.c" \
+        > "$TMP/ms_$n.cbuild" 2>&1 || { echo "FAIL: C build $n"; cat "$TMP/ms_$n.cbuild"; exit 1; }
+    "$TMP/ms_$n.c" > "$TMP/ms_$n.co" 2> "$TMP/ms_$n.ce" || { echo "FAIL: C run $n"; cat "$TMP/ms_$n.ce"; exit 1; }
+    cmp "$TMP/ms_$n.co" "$TMP/ms_$n.want"
+    if nm "$TMP/ms_$n.c" 2>/dev/null | grep -qE 'suru_runtime_|suru_text_|suru_list_|suru_map_|suru_set_|suru_retain$|suru_release$'; then
+        echo "FAIL: legacy runtime/collection symbol in C bounded Map/Set $n"; exit 1
+    fi
+    "$DRIVER" "$f" --emit=llvm --bounded > "$TMP/ms_$n.ll" 2> "$TMP/ms_$n.se"
+    /usr/lib/llvm-21/bin/opt -passes=verify -disable-output "$TMP/ms_$n.ll"
+    /usr/lib/llvm-21/bin/llc -relocation-model=pic -filetype=obj "$TMP/ms_$n.ll" -o "$TMP/ms_$n.o"
+    cc "$TMP/ms_$n.o" "$ROOT/build/runtime/libsuru-bounded-runtime.a" -o "$TMP/ms_$n.s" \
+        -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free \
+        -Wl,-u,__wrap_malloc -Wl,-u,__wrap_calloc -Wl,-u,__wrap_realloc -Wl,-u,__wrap_free
+    "$TMP/ms_$n.s" > "$TMP/ms_$n.so" 2> "$TMP/ms_$n.serr" || { echo "FAIL: SURU run $n"; cat "$TMP/ms_$n.serr"; exit 1; }
+    cmp "$TMP/ms_$n.so" "$TMP/ms_$n.want"
+    if nm "$TMP/ms_$n.s" 2>/dev/null | grep -qE 'suru_runtime_|suru_text_|suru_list_|suru_map_|suru_set_|suru_retain$|suru_release$'; then
+        echo "FAIL: legacy runtime/collection symbol in SURU bounded Map/Set $n"; exit 1
+    fi
+    "$SURU_BIN" build "$f" -o "$TMP/ms_$n.l" > "$TMP/ms_$n.lbuild" 2>&1 || {
+        echo "FAIL: legacy build $n"; cat "$TMP/ms_$n.lbuild"; exit 1; }
+    "$TMP/ms_$n.l" > "$TMP/ms_$n.lo" 2> "$TMP/ms_$n.le" || { echo "FAIL: legacy run $n"; cat "$TMP/ms_$n.le"; exit 1; }
+    cmp "$TMP/ms_$n.lo" "$TMP/ms_$n.want"
+    SURU_BOUNDED_WRAP_ALLOC=1 "$SURU_BIN" build "$f" --bounded -O1 -o "$TMP/ms_$n.c1" \
+        > "$TMP/ms_$n.c1build" 2>&1 || { echo "FAIL: C -O1 build $n"; cat "$TMP/ms_$n.c1build"; exit 1; }
+    "$TMP/ms_$n.c1" > "$TMP/ms_$n.c1o" 2> "$TMP/ms_$n.c1e" || { echo "FAIL: C -O1 run $n"; cat "$TMP/ms_$n.c1e"; exit 1; }
+    cmp "$TMP/ms_$n.c1o" "$TMP/ms_$n.want"
+    "$DRIVER" "$f" --emit=llvm --bounded -O1 > "$TMP/ms_$n.o1.ll" 2> "$TMP/ms_$n.o1.se"
+    /usr/lib/llvm-21/bin/opt -passes=verify -disable-output "$TMP/ms_$n.o1.ll"
+    /usr/lib/llvm-21/bin/llc -relocation-model=pic -filetype=obj "$TMP/ms_$n.o1.ll" -o "$TMP/ms_$n.o1.o"
+    cc "$TMP/ms_$n.o1.o" "$ROOT/build/runtime/libsuru-bounded-runtime.a" -o "$TMP/ms_$n.o1.s" \
+        -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free \
+        -Wl,-u,__wrap_malloc -Wl,-u,__wrap_calloc -Wl,-u,__wrap_realloc -Wl,-u,__wrap_free
+    "$TMP/ms_$n.o1.s" > "$TMP/ms_$n.o1.so" 2> "$TMP/ms_$n.o1.serr" || { echo "FAIL: SURU -O1 run $n"; cat "$TMP/ms_$n.o1.serr"; exit 1; }
+    cmp "$TMP/ms_$n.o1.so" "$TMP/ms_$n.want"
+}
+for n in map_literal map_mutate map_eq map_bool set_literal set_mutate \
+         set_algebra set_sorted set_eq set_bool set_iter_mutate_after; do
+    ms_ok "$n"
+done
+check_reject_parity "$PROGS/map_param.suru" "bounded-unsupported"
+check_reject_parity "$PROGS/map_return.suru" "storage-escape"
+check_reject_parity "$PROGS/map_global.suru" "bounded-unsupported"
+check_reject_parity "$PROGS/map_text_key.suru" "bounded-unsupported"
+check_reject_parity "$PROGS/map_text_value.suru" "bounded-unsupported"
+check_reject_parity "$PROGS/map_bool_key.suru" "bounded-unsupported"
+check_reject_parity "$PROGS/map_nested.suru" "bounded-unsupported"
+check_reject_parity "$PROGS/map_alias.suru" "storage-escape"
+check_reject_parity "$PROGS/set_alias.suru" "storage-escape"
+check_reject_parity "$PROGS/set_nested_list.suru" "bounded-unsupported"
+check_reject_parity "$PROGS/map_sorted_keys.suru" "bounded-unsupported"
+check_reject_parity "$PROGS/set_iter_mutate.suru" "storage-escape"
+check_reject_parity "$PROGS/map_iter_mutate.suru" "storage-escape"
+
+# Runtime failures: duplicate/missing map keys preserve empty stdout and
+# report identical deterministic messages on both pipelines.
+for spec in "map_dup_key|duplicate map key" "map_get_missing|map key missing" "map_replace_missing|map key missing"; do
+    tn="${spec%%|*}"
+    msg="${spec#*|}"
+    SURU_BOUNDED_WRAP_ALLOC=1 "$SURU_BIN" build "$PROGS/$tn.suru" --bounded -o "$TMP/$tn.c" > "$TMP/$tn.cbuild" 2>&1
+    set +e
+    "$TMP/$tn.c" > "$TMP/$tn.co" 2> "$TMP/$tn.ce"
+    rc_c=$?
+    set -e
+    [ "$rc_c" -eq 1 ] && [ ! -s "$TMP/$tn.co" ]
+    grep -q "$msg" "$TMP/$tn.ce"
+    "$DRIVER" "$PROGS/$tn.suru" --emit=llvm --bounded > "$TMP/$tn.ll" 2> "$TMP/$tn.se"
+    /usr/lib/llvm-21/bin/opt -passes=verify -disable-output "$TMP/$tn.ll"
+    /usr/lib/llvm-21/bin/llc -relocation-model=pic -filetype=obj "$TMP/$tn.ll" -o "$TMP/$tn.o"
+    cc "$TMP/$tn.o" "$ROOT/build/runtime/libsuru-bounded-runtime.a" -o "$TMP/$tn.s" \
+        -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free \
+        -Wl,-u,__wrap_malloc -Wl,-u,__wrap_calloc -Wl,-u,__wrap_realloc -Wl,-u,__wrap_free
+    set +e
+    "$TMP/$tn.s" > "$TMP/$tn.so" 2> "$TMP/$tn.serr"
+    rc_s=$?
+    set -e
+    [ "$rc_s" -eq 1 ] && [ ! -s "$TMP/$tn.so" ]
+    grep -q "$msg" "$TMP/$tn.serr"
+done
+
+# Exact stack-limit boundaries agree C/SURU (dense Map 16+cap*16, Set
+# 16+cap*8, union capA+capB, sorted result cap = source capacity).
+for spec in "map_literal 144 143" "set_literal 80 79" "set_algebra 464 463" "set_sorted 320 319" "set_eq 400 399"; do
+    set -- $spec
+    tn="$1"; ok="$2"; bad="$3"
+    "$SURU_BIN" build "$PROGS/$tn.suru" --bounded --bounded-stack-limit=$ok \
+        -o "$TMP/$tn.ok" > "$TMP/$tn.okc" 2>&1 || { echo "FAIL: $tn limit $ok C"; cat "$TMP/$tn.okc"; exit 1; }
+    "$DRIVER" "$PROGS/$tn.suru" --emit=llvm --bounded --bounded-stack-limit=$ok \
+        > "$TMP/$tn.ok.ll" 2> "$TMP/$tn.ok.se"
+    set +e
+    "$SURU_BIN" build "$PROGS/$tn.suru" --bounded --bounded-stack-limit=$bad \
+        -o "$TMP/$tn.bad" > "$TMP/$tn.badc" 2>&1
+    rc_bad_c=$?
+    "$DRIVER" "$PROGS/$tn.suru" --emit=llvm --bounded --bounded-stack-limit=$bad \
+        --diagnostics=structured > /dev/null 2> "$TMP/$tn.bad.se"
+    rc_bad_s=$?
+    set -e
+    [ "$rc_bad_c" -ne 0 ] && grep -q "stack-limit-exceeded" "$TMP/$tn.badc"
+    [ "$rc_bad_s" -eq 3 ] && grep -q "verify_failure class=stack-limit-exceeded" "$TMP/$tn.bad.se"
+done
+
+# Verifier OOM fail-closed on the bounded Map/Set path (C and SURU).
+set +e
+SURU_VERIFY_FAIL_ALLOC_AFTER=0 "$SURU_BIN" build "$PROGS/map_literal.suru" \
+    --bounded -o "$TMP/ml_oom" > "$TMP/ml_oom.out" 2>&1
+ml_oom_rc=$?
+set -e
+[ "$ml_oom_rc" -ne 0 ] && [ "$ml_oom_rc" -lt 128 ]
+grep -q "verification-oom" "$TMP/ml_oom.out"
+set +e
+SURU_VERIFIER_MODE=1 SURU_TEST_ALLOC_FAIL_AFTER=0 "$DRIVER" "$PROGS/map_literal.suru" \
+    --emit=llvm --bounded > "$TMP/ml_soom.ll" 2> "$TMP/ml_soom.err"
+ml_soom_rc=$?
+set -e
+[ "$ml_soom_rc" -ne 0 ] && [ "$ml_soom_rc" -lt 128 ] && [ ! -s "$TMP/ml_soom.ll" ]
+grep -q "verification-oom" "$TMP/ml_soom.err"
+
+echo "bounded_programs: Int/Bool lists, globals, Text, List of Text, Map/Set capacity, bounds, rejection parity, allocation audit, stack limits, verifier OOM OK"

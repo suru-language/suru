@@ -25,7 +25,9 @@ enum SuruBoundedError {
     SURU_BND_ERR_TEXT_BUFFER_EXHAUSTED = 15,
     SURU_BND_ERR_INVALID_UTF8 = 16,
     SURU_BND_ERR_INVALID_TEXT = 17,
-    SURU_BND_ERR_TEXT_CAPACITY_OVERFLOW = 18
+    SURU_BND_ERR_TEXT_CAPACITY_OVERFLOW = 18,
+    SURU_BND_ERR_MAP_DUPLICATE_KEY = 19,
+    SURU_BND_ERR_MAP_MISSING_KEY = 20
 };
 
 /* Process/platform boundary: allocation-free diagnostics and output. */

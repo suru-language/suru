@@ -3,6 +3,7 @@
 #include "bounded_runtime.h"
 #include "bounded_text.h"
 #include "bounded_list_text.h"
+#include "bounded_coll.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -510,6 +511,246 @@ static int test_bounded_list_text(void) {
     return failures;
 }
 
+static int test_bounded_map_set(void) {
+    long long len = -1;
+    long long out = -1;
+
+    /* Map of Int to Int: cap 8 -> 16 + 8*16 = 144 bytes. */
+    _Alignas(8) unsigned char m[16 + 8 * 16];
+    _Alignas(8) unsigned char m2[16 + 8 * 16];
+    CHECK(suru_bounded_map_try_init(m, 8, 0, 0) == SURU_BND_OK, "map init");
+    CHECK(suru_bounded_map_try_len(m, &len) == SURU_BND_OK && len == 0,
+          "map empty len");
+    CHECK(suru_bounded_map_try_insert(m, 1, 0, 10, 0) == SURU_BND_OK,
+          "map insert 1");
+    CHECK(suru_bounded_map_try_insert(m, 2, 0, 20, 0) == SURU_BND_OK,
+          "map insert 2");
+    CHECK(suru_bounded_map_try_insert(m, 1, 0, 99, 0) ==
+          SURU_BND_ERR_MAP_DUPLICATE_KEY, "map duplicate key rejected");
+    CHECK(suru_bounded_map_try_len(m, &len) == SURU_BND_OK && len == 2,
+          "map duplicate key preserves length");
+    CHECK(suru_bounded_map_try_contains(m, 2, 0, &out) == SURU_BND_OK &&
+          out == 1, "map contains 2");
+    CHECK(suru_bounded_map_try_contains(m, 3, 0, &out) == SURU_BND_OK &&
+          out == 0, "map contains missing");
+    CHECK(suru_bounded_map_try_get(m, 1, 0, &out) == SURU_BND_OK && out == 10,
+          "map get 1");
+    CHECK(suru_bounded_map_try_get(m, 3, 0, &out) ==
+          SURU_BND_ERR_MAP_MISSING_KEY, "map get missing");
+    CHECK(suru_bounded_map_try_replace(m, 2, 0, 21, 0) == SURU_BND_OK,
+          "map replace 2");
+    CHECK(suru_bounded_map_try_replace(m, 9, 0, 9, 0) ==
+          SURU_BND_ERR_MAP_MISSING_KEY, "map replace missing");
+    CHECK(suru_bounded_map_try_get(m, 2, 0, &out) == SURU_BND_OK && out == 21,
+          "map get replaced");
+    CHECK(suru_bounded_map_try_key_at(m, 0, &out) == SURU_BND_OK && out == 1,
+          "map key_at 0 insertion order");
+    CHECK(suru_bounded_map_try_key_at(m, 1, &out) == SURU_BND_OK && out == 2,
+          "map key_at 1 insertion order");
+    CHECK(suru_bounded_map_try_key_at(m, 2, &out) == SURU_BND_ERR_BOUNDS,
+          "map key_at out of bounds");
+    CHECK(suru_bounded_map_try_remove(m, 1, 0) == SURU_BND_OK,
+          "map remove 1");
+    CHECK(suru_bounded_map_try_remove(m, 1, 0) ==
+          SURU_BND_ERR_MAP_MISSING_KEY, "map remove missing");
+    CHECK(suru_bounded_map_try_len(m, &len) == SURU_BND_OK && len == 1,
+          "map len after remove");
+    CHECK(suru_bounded_map_try_key_at(m, 0, &out) == SURU_BND_OK && out == 2,
+          "map order after remove shift");
+    CHECK(suru_bounded_map_try_insert(m, 1, 0, 10, 0) == SURU_BND_OK,
+          "map reinsert removed key");
+    CHECK(suru_bounded_map_try_key_at(m, 1, &out) == SURU_BND_OK && out == 1,
+          "map reinsert order tail");
+
+    /* Map equality is unordered by key and compares values. */
+    CHECK(suru_bounded_map_try_init(m2, 8, 0, 0) == SURU_BND_OK &&
+          suru_bounded_map_try_insert(m2, 1, 0, 10, 0) == SURU_BND_OK &&
+          suru_bounded_map_try_insert(m2, 2, 0, 21, 0) == SURU_BND_OK,
+          "map2 init");
+    long long eq = -1;
+    CHECK(suru_bounded_map_try_equal(m, m2, 0, 0, &eq) == SURU_BND_OK &&
+          eq == 1, "map equal unordered");
+    CHECK(suru_bounded_map_try_replace(m2, 2, 0, 22, 0) == SURU_BND_OK &&
+          suru_bounded_map_try_equal(m, m2, 0, 0, &eq) == SURU_BND_OK &&
+          eq == 0, "map equal different value");
+    CHECK(suru_bounded_map_try_init(m2, 8, 0, 0) == SURU_BND_OK &&
+          suru_bounded_map_try_equal(m, m2, 0, 0, &eq) == SURU_BND_OK &&
+          eq == 0, "map equal different length");
+
+    /* Map capacity exhaustion and failure preservation. */
+    _Alignas(8) unsigned char smallm[16 + 2 * 16];
+    CHECK(suru_bounded_map_try_init(smallm, 2, 0, 0) == SURU_BND_OK &&
+          suru_bounded_map_try_insert(smallm, 1, 0, 1, 0) == SURU_BND_OK &&
+          suru_bounded_map_try_insert(smallm, 2, 0, 2, 0) == SURU_BND_OK,
+          "map fill cap 2");
+    CHECK(suru_bounded_map_try_insert(smallm, 3, 0, 3, 0) ==
+          SURU_BND_ERR_CAPACITY_EXHAUSTED, "map capacity exhausted");
+    CHECK(suru_bounded_map_try_len(smallm, &len) == SURU_BND_OK && len == 2,
+          "map capacity failure preserves length");
+    CHECK(suru_bounded_map_try_key_at(smallm, 0, &out) == SURU_BND_OK &&
+          out == 1, "map capacity failure preserves entries");
+
+    /* Map of Int to Bool validates canonical Bool values. */
+    _Alignas(8) unsigned char mb[16 + 8 * 16];
+    CHECK(suru_bounded_map_try_init(mb, 8, 0, 1) == SURU_BND_OK,
+          "map bool init");
+    CHECK(suru_bounded_map_try_insert(mb, 1, 0, 2, 1) ==
+          SURU_BND_ERR_INVALID_ELEMENT, "map bool rejects non-canonical");
+    CHECK(suru_bounded_map_try_insert(mb, 1, 0, 1, 1) == SURU_BND_OK,
+          "map bool insert true");
+    CHECK(suru_bounded_map_try_insert(mb, 2, 0, 0, 1) == SURU_BND_OK,
+          "map bool insert false");
+    CHECK(suru_bounded_map_try_get(mb, 1, 0, &out) == SURU_BND_OK && out == 1,
+          "map bool get true");
+    CHECK(suru_bounded_map_try_get(mb, 2, 0, &out) == SURU_BND_OK && out == 0,
+          "map bool get false");
+
+    /* Set of Int: cap 8 -> 16 + 8*8 = 80 bytes. */
+    _Alignas(8) unsigned char s[16 + 8 * 8];
+    _Alignas(8) unsigned char s2[16 + 8 * 8];
+    _Alignas(8) unsigned char s3[16 + 8 * 8];
+    CHECK(suru_bounded_set_try_init(s, 8, 0) == SURU_BND_OK, "set init");
+    CHECK(suru_bounded_set_try_add(s, 3, 0) == SURU_BND_OK &&
+          suru_bounded_set_try_add(s, 1, 0) == SURU_BND_OK &&
+          suru_bounded_set_try_add(s, 2, 0) == SURU_BND_OK,
+          "set add 3,1,2");
+    CHECK(suru_bounded_set_try_add(s, 1, 0) == SURU_BND_OK,
+          "set duplicate add no-op");
+    CHECK(suru_bounded_set_try_len(s, &len) == SURU_BND_OK && len == 3,
+          "set duplicate add preserves length");
+    CHECK(suru_bounded_set_try_contains(s, 2, 0, &out) == SURU_BND_OK &&
+          out == 1, "set contains 2");
+    CHECK(suru_bounded_set_try_contains(s, 4, 0, &out) == SURU_BND_OK &&
+          out == 0, "set contains missing");
+    CHECK(suru_bounded_set_try_at(s, 0, &out) == SURU_BND_OK && out == 3,
+          "set at 0 insertion order");
+    CHECK(suru_bounded_set_try_at(s, 1, &out) == SURU_BND_OK && out == 1,
+          "set at 1 insertion order");
+    CHECK(suru_bounded_set_try_at(s, 2, &out) == SURU_BND_OK && out == 2,
+          "set at 2 insertion order");
+    CHECK(suru_bounded_set_try_at(s, 3, &out) == SURU_BND_ERR_BOUNDS,
+          "set at out of bounds");
+    CHECK(suru_bounded_set_try_discard(s, 9, 0) == SURU_BND_OK,
+          "set discard absent no-op");
+    CHECK(suru_bounded_set_try_len(s, &len) == SURU_BND_OK && len == 3,
+          "set discard absent preserves length");
+    CHECK(suru_bounded_set_try_discard(s, 3, 0) == SURU_BND_OK,
+          "set discard present");
+    CHECK(suru_bounded_set_try_len(s, &len) == SURU_BND_OK && len == 2,
+          "set len after discard");
+    CHECK(suru_bounded_set_try_at(s, 0, &out) == SURU_BND_OK && out == 1,
+          "set order after discard shift");
+
+    /* Set equality: unordered, duplicates collapsed. */
+    CHECK(suru_bounded_set_try_init(s2, 8, 0) == SURU_BND_OK &&
+          suru_bounded_set_try_add(s2, 2, 0) == SURU_BND_OK &&
+          suru_bounded_set_try_add(s2, 1, 0) == SURU_BND_OK &&
+          suru_bounded_set_try_add(s2, 2, 0) == SURU_BND_OK,
+          "set2 init");
+    CHECK(suru_bounded_set_try_equal(s, s2, 0, &eq) == SURU_BND_OK && eq == 1,
+          "set equal unordered");
+    CHECK(suru_bounded_set_try_add(s2, 5, 0) == SURU_BND_OK &&
+          suru_bounded_set_try_equal(s, s2, 0, &eq) == SURU_BND_OK && eq == 0,
+          "set equal different length");
+
+    /* Set algebra union/intersection/difference preserve order and caps. */
+    _Alignas(8) unsigned char a[16 + 8 * 8];
+    _Alignas(8) unsigned char b[16 + 8 * 8];
+    _Alignas(8) unsigned char o[16 + 16 * 8];
+    CHECK(suru_bounded_set_try_init(a, 8, 0) == SURU_BND_OK &&
+          suru_bounded_set_try_add(a, 3, 0) == SURU_BND_OK &&
+          suru_bounded_set_try_add(a, 1, 0) == SURU_BND_OK &&
+          suru_bounded_set_try_add(a, 2, 0) == SURU_BND_OK,
+          "set a");
+    CHECK(suru_bounded_set_try_init(b, 8, 0) == SURU_BND_OK &&
+          suru_bounded_set_try_add(b, 2, 0) == SURU_BND_OK &&
+          suru_bounded_set_try_add(b, 4, 0) == SURU_BND_OK,
+          "set b");
+    CHECK(suru_bounded_set_try_union(a, b, 0, o, 8) == SURU_BND_OK &&
+          suru_bounded_set_try_len(o, &len) == SURU_BND_OK && len == 4,
+          "set union len");
+    CHECK(suru_bounded_set_try_at(o, 0, &out) == SURU_BND_OK && out == 3 &&
+          suru_bounded_set_try_at(o, 1, &out) == SURU_BND_OK && out == 1 &&
+          suru_bounded_set_try_at(o, 2, &out) == SURU_BND_OK && out == 2 &&
+          suru_bounded_set_try_at(o, 3, &out) == SURU_BND_OK && out == 4,
+          "set union order");
+    CHECK(suru_bounded_set_try_intersection(a, b, 0, o, 8) == SURU_BND_OK &&
+          suru_bounded_set_try_len(o, &len) == SURU_BND_OK && len == 1 &&
+          suru_bounded_set_try_at(o, 0, &out) == SURU_BND_OK && out == 2,
+          "set intersection order");
+    CHECK(suru_bounded_set_try_difference(a, b, 0, o, 8) == SURU_BND_OK &&
+          suru_bounded_set_try_len(o, &len) == SURU_BND_OK && len == 2 &&
+          suru_bounded_set_try_at(o, 0, &out) == SURU_BND_OK && out == 3 &&
+          suru_bounded_set_try_at(o, 1, &out) == SURU_BND_OK && out == 1,
+          "set difference order");
+    /* Result capacity too small: fail before overwriting header. */
+    _Alignas(8) unsigned char tiny[16 + 2 * 8];
+    CHECK(suru_bounded_set_try_init(tiny, 2, 0) == SURU_BND_OK &&
+          suru_bounded_set_try_union(a, b, 0, tiny, 2) ==
+              SURU_BND_ERR_CAPACITY_EXHAUSTED,
+          "set union out capacity exhausted");
+    CHECK(suru_bounded_set_try_len(tiny, &len) == SURU_BND_OK && len == 0,
+          "set union failed algebra preserves out header");
+
+    /* Sorted set views: ascending Int and Bool. */
+    _Alignas(8) unsigned char so[16 + 8 * 8];
+    CHECK(suru_bounded_set_try_sorted(a, 0, so, 8) == SURU_BND_OK &&
+          suru_bounded_set_try_len(so, &len) == SURU_BND_OK && len == 3,
+          "set sorted len");
+    CHECK(suru_bounded_set_try_at(so, 0, &out) == SURU_BND_OK && out == 1 &&
+          suru_bounded_set_try_at(so, 1, &out) == SURU_BND_OK && out == 2 &&
+          suru_bounded_set_try_at(so, 2, &out) == SURU_BND_OK && out == 3,
+          "set sorted ascending");
+    _Alignas(8) unsigned char sb[16 + 8 * 8];
+    _Alignas(8) unsigned char sbo[16 + 8 * 8];
+    CHECK(suru_bounded_set_try_init(sb, 8, 1) == SURU_BND_OK &&
+          suru_bounded_set_try_add(sb, 1, 1) == SURU_BND_OK &&
+          suru_bounded_set_try_add(sb, 0, 1) == SURU_BND_OK,
+          "set bool init");
+    CHECK(suru_bounded_set_try_add(sb, 2, 1) == SURU_BND_ERR_INVALID_ELEMENT,
+          "set bool rejects non-canonical");
+    CHECK(suru_bounded_set_try_sorted(sb, 1, sbo, 8) == SURU_BND_OK &&
+          suru_bounded_set_try_len(sbo, &len) == SURU_BND_OK && len == 2 &&
+          suru_bounded_set_try_at(sbo, 0, &out) == SURU_BND_OK && out == 0 &&
+          suru_bounded_set_try_at(sbo, 1, &out) == SURU_BND_OK && out == 1,
+          "set bool sorted false then true");
+
+    /* Set capacity exhaustion and validation failures preserve state. */
+    _Alignas(8) unsigned char smalls[16 + 2 * 8];
+    CHECK(suru_bounded_set_try_init(smalls, 2, 0) == SURU_BND_OK &&
+          suru_bounded_set_try_add(smalls, 1, 0) == SURU_BND_OK &&
+          suru_bounded_set_try_add(smalls, 2, 0) == SURU_BND_OK,
+          "set fill cap 2");
+    CHECK(suru_bounded_set_try_add(smalls, 3, 0) ==
+          SURU_BND_ERR_CAPACITY_EXHAUSTED, "set capacity exhausted");
+    CHECK(suru_bounded_set_try_len(smalls, &len) == SURU_BND_OK && len == 2 &&
+          suru_bounded_set_try_at(smalls, 0, &out) == SURU_BND_OK && out == 1,
+          "set capacity failure preserves state");
+
+    /* Invalid headers and null storage. */
+    CHECK(suru_bounded_map_try_len(NULL, &len) == SURU_BND_ERR_INVALID_ACCESS,
+          "map null storage");
+    CHECK(suru_bounded_set_try_len(NULL, &len) == SURU_BND_ERR_INVALID_ACCESS,
+          "set null storage");
+    {
+        _Alignas(8) unsigned char bad[16 + 8 * 8];
+        long long bad_cap = 1048577;
+        long long zero = 0;
+        memcpy(bad, &zero, 8);
+        memcpy(bad + 8, &bad_cap, 8);
+        CHECK(suru_bounded_map_try_len(bad, &len) ==
+              SURU_BND_ERR_INVALID_CAPACITY, "map invalid cap");
+        CHECK(suru_bounded_set_try_len(bad, &len) ==
+              SURU_BND_ERR_INVALID_CAPACITY, "set invalid cap");
+        long long bad_len = 2, cap8 = 8;
+        memcpy(bad, &bad_len, 8);
+        memcpy(bad + 8, &cap8, 8);
+        CHECK(suru_bounded_set_try_add(bad, 1, 0) == SURU_BND_OK,
+              "set add on synthesized header");
+    }
+    return failures;
+}
+
 int main(void) {
     test_capacity_arithmetic();
     test_regions();
@@ -517,6 +758,7 @@ int main(void) {
     test_list_bool();
     test_bounded_text();
     test_bounded_list_text();
+    test_bounded_map_set();
     printf("bounded runtime: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

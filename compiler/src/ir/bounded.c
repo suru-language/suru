@@ -105,6 +105,21 @@ static int bnd_is_text_list(SuruType ty) {
     return bnd_is_text_elem(suru_type_element(ty));
 }
 
+/* 0.20 bounded primitive Map/Set supported shapes. Maps always have Int keys
+ * and Int/Bool values; Sets have Int/Bool elements. */
+static int bnd_is_scalar_map(SuruType ty) {
+    if (!suru_type_is_map(ty)) return 0;
+    SuruType kt = suru_type_key(ty);
+    SuruType vt = suru_type_value(ty);
+    return kt == TYPE_INT && (vt == TYPE_INT || vt == TYPE_BOOL);
+}
+
+static int bnd_is_scalar_set(SuruType ty) {
+    if (!suru_type_is_set(ty)) return 0;
+    SuruType et = suru_type_element(ty);
+    return et == TYPE_INT || et == TYPE_BOOL;
+}
+
 
 static int bnd_is_bounded_slot_name(const IrFunction *fn, const char *name,
                                     int has_globals) {
@@ -186,6 +201,12 @@ typedef struct {
     int id;
     unsigned char state; /* 0 absent, 1 present, 2 maybe-uninitialized */
 } BndLVal;
+
+/* Bounded Map/Set value state: identity = make/algebra dest temp. */
+typedef struct {
+    int id;
+    unsigned char state; /* 0 absent, 1 present, 2 maybe-uninitialized */
+} BndCVal;
 
 typedef struct { const char *name; } BndSlotEnt;
 
@@ -327,6 +348,70 @@ static long long bnd_text_slot_bound(const IrModule *m, const IrFunction *fn,
     return best;
 }
 
+/* 0.20 static capacity inference for bounded Map/Set identities.
+ * Returns >=0 on success, -1 when unknown, -2 when overflow/invalid. */
+static long long bnd_coll_slot_cap(const IrFunction *fn, const char *slot,
+                                   int depth, const char *guard);
+static long long bnd_coll_temp_cap(const IrFunction *fn, int temp, int depth,
+                                   const char *guard) {
+    if (temp < 0 || depth > 32) return -1;
+    const IrInstr *def = bnd_find_temp_def(fn, temp);
+    if (!def) return -1;
+    switch (def->op) {
+        case IR_MAP_MAKE: {
+            int entries = def->n_args / 2;
+            return entries > 8 ? entries : 8;
+        }
+        case IR_SET_MAKE:
+            return def->n_args > 8 ? def->n_args : 8;
+        case IR_SET_UNION: {
+            long long a = bnd_coll_temp_cap(fn, def->a_temp, depth + 1, guard);
+            long long b = bnd_coll_temp_cap(fn, def->b_temp, depth + 1, guard);
+            if (a < 0 || b < 0) return -1;
+            if (a > 1048576 - b) return -2;
+            return a + b;
+        }
+        case IR_SET_INTERSECTION: {
+            long long a = bnd_coll_temp_cap(fn, def->a_temp, depth + 1, guard);
+            long long b = bnd_coll_temp_cap(fn, def->b_temp, depth + 1, guard);
+            if (a < 0 || b < 0) return -1;
+            return a < b ? a : b;
+        }
+        case IR_SET_DIFFERENCE:
+        case IR_SET_SORTED:
+            return bnd_coll_temp_cap(fn, def->a_temp, depth + 1, guard);
+        case IR_LOAD:
+            return bnd_coll_slot_cap(fn, def->target, depth + 1, guard);
+        default:
+            return -1;
+    }
+}
+
+static long long bnd_coll_slot_cap(const IrFunction *fn, const char *slot,
+                                   int depth, const char *guard) {
+    if (!slot || depth > 32) return -1;
+    if (guard && strcmp(slot, guard) == 0) return -1;
+    const char *g = guard ? guard : slot;
+    long long best = -1;
+    for (int bi = 0; bi < fn->n_blocks; bi++) {
+        const IrBlock *blk = &fn->blocks[bi];
+        for (int k = 0; k < blk->n_instrs; k++) {
+            const IrInstr *in = &blk->instrs[k];
+            if (in->op != IR_STORE || !in->target ||
+                strcmp(in->target, slot) != 0)
+                continue;
+            if (!bnd_is_scalar_map(in->a_type) &&
+                !bnd_is_scalar_set(in->a_type))
+                continue;
+            long long c = bnd_coll_temp_cap(fn, in->a_temp, depth + 1, g);
+            if (c < 0) return c;
+            if (best < 0) best = c;
+            else if (best != c) return -1;
+        }
+    }
+    return best;
+}
+
 static int bnd_frame_add(BndFn *b, BndCtx *ctx, const IrFunction *fn,
                          long long bytes, int line) {
     if (bytes < 0 || b->frame_bytes > 1048576LL * 1024LL - bytes)
@@ -421,6 +506,9 @@ typedef struct {
     BndLVal *slist; /* per-slot bounded List of Text state */
     unsigned long long *lorig; /* element origin union indexed by list id */
     unsigned char *lvalid;     /* list id has origin state */
+    BndCVal *tcoll; /* per-temp bounded Map/Set state */
+    BndCVal *scoll; /* per-slot bounded Map/Set state */
+    unsigned char *frozen; /* identity is active repeat-each snapshot */
     int max_temp;
     int n_slots;
 } BndState;
@@ -437,20 +525,25 @@ static int bnd_state_alloc(BndState *st, int max_temp, int n_slots) {
         st->tlist = (BndLVal *)calloc(nt, sizeof(BndLVal));
         st->lorig = (unsigned long long *)calloc(nt, sizeof(unsigned long long));
         st->lvalid = (unsigned char *)calloc(nt, 1);
+        st->tcoll = (BndCVal *)calloc(nt, sizeof(BndCVal));
+        st->frozen = (unsigned char *)calloc(nt, 1);
     }
     if (ns) {
         st->ss = (BndTState *)calloc(ns, sizeof(BndTState));
         st->sa = (unsigned char *)calloc(ns, 1);
         st->sm = (unsigned char *)calloc(ns, 1);
         st->slist = (BndLVal *)calloc(ns, sizeof(BndLVal));
+        st->scoll = (BndCVal *)calloc(ns, sizeof(BndCVal));
     }
     if ((nt && (!st->ts || !st->tv || !st->tlist || !st->lorig ||
-                !st->lvalid)) ||
-        (ns && (!st->ss || !st->sa || !st->sm || !st->slist))) {
+                !st->lvalid || !st->tcoll || !st->frozen)) ||
+        (ns && (!st->ss || !st->sa || !st->sm || !st->slist ||
+                !st->scoll))) {
         free(st->ts); free(st->tv);
         free(st->ss); free(st->sa); free(st->sm);
         free(st->tlist); free(st->slist);
         free(st->lorig); free(st->lvalid);
+        free(st->tcoll); free(st->scoll); free(st->frozen);
         memset(st, 0, sizeof(*st));
         return 0;
     }
@@ -463,6 +556,7 @@ static void bnd_state_free(BndState *st) {
     free(st->ss); free(st->sa); free(st->sm);
     free(st->tlist); free(st->slist);
     free(st->lorig); free(st->lvalid);
+    free(st->tcoll); free(st->scoll); free(st->frozen);
     memset(st, 0, sizeof(*st));
 }
 
@@ -471,6 +565,7 @@ static int bnd_state_copy(BndState *dst, const BndState *src) {
     free(dst->ss); free(dst->sa); free(dst->sm);
     free(dst->tlist); free(dst->slist);
     free(dst->lorig); free(dst->lvalid);
+    free(dst->tcoll); free(dst->scoll); free(dst->frozen);
     memset(dst, 0, sizeof(*dst));
     if (!bnd_state_alloc(dst, src->max_temp, src->n_slots)) return 0;
     size_t nt = src->max_temp >= 0 ? (size_t)src->max_temp + 1 : 0;
@@ -481,12 +576,15 @@ static int bnd_state_copy(BndState *dst, const BndState *src) {
         memcpy(dst->tlist, src->tlist, nt * sizeof(BndLVal));
         memcpy(dst->lorig, src->lorig, nt * sizeof(unsigned long long));
         memcpy(dst->lvalid, src->lvalid, nt);
+        memcpy(dst->tcoll, src->tcoll, nt * sizeof(BndCVal));
+        memcpy(dst->frozen, src->frozen, nt);
     }
     if (ns) {
         memcpy(dst->ss, src->ss, ns * sizeof(BndTState));
         memcpy(dst->sa, src->sa, ns);
         memcpy(dst->sm, src->sm, ns);
         memcpy(dst->slist, src->slist, ns * sizeof(BndLVal));
+        memcpy(dst->scoll, src->scoll, ns * sizeof(BndCVal));
     }
     return 1;
 }
@@ -542,6 +640,36 @@ static void bnd_state_tlist_clear(BndState *st, int t) {
         st->tlist[t].state = 0;
         st->tlist[t].id = 0;
     }
+}
+
+static int bnd_cval_merge(const IrFunction *fn, const char *what, int idx,
+                          BndCVal *d, const BndCVal *s,
+                          const char *target_label, BndCtx *ctx,
+                          int *changed) {
+    if (d->state == 0 && s->state == 0) return 1;
+    if (d->state == 0) {
+        *d = *s;
+        if (d->state == 1) {
+            d->state = 2;
+            d->id = 0;
+        }
+        *changed = 1;
+        return 1;
+    }
+    if (d->state == 1 && s->state == 1) {
+        if (d->id != s->id)
+            return bnd_fail(ctx, "unknown-storage",
+                "function '%s' join at '%s': incompatible bounded %s states",
+                fn->name, target_label ? target_label : "?", what);
+        return 1;
+    }
+    if (d->state != 2 || d->id != 0) {
+        d->state = 2;
+        d->id = 0;
+        *changed = 1;
+    }
+    (void)idx;
+    return 1;
 }
 
 static int bnd_join_state(const IrFunction *fn, const BndSlotNames *sn,
@@ -642,6 +770,23 @@ static int bnd_join_state(const IrFunction *fn, const BndSlotNames *sn,
                 *changed = 1;
             }
         }
+    }
+    /* Bounded Map/Set identity state and active snapshot set. */
+    for (int t = 0; t <= dst->max_temp; t++) {
+        if (src->frozen[t] && !dst->frozen[t]) {
+            dst->frozen[t] = 1;
+            *changed = 1;
+        }
+    }
+    for (int t = 0; t <= dst->max_temp; t++) {
+        if (!bnd_cval_merge(fn, "Map/Set temp", t, &dst->tcoll[t],
+                            &src->tcoll[t], target_label, ctx, changed))
+            return 0;
+    }
+    for (int i = 0; i < dst->n_slots; i++) {
+        if (!bnd_cval_merge(fn, "Map/Set slot", i, &dst->scoll[i],
+                            &src->scoll[i], target_label, ctx, changed))
+            return 0;
     }
     return 1;
 }
@@ -781,6 +926,11 @@ static int bnd_cfg_build(const IrModule *m, const IrFunction *fn, BndCfg *c) {
                 case IR_LIST_APPEND:
                 case IR_LIST_REPLACE:
                 case IR_LIST_REMOVE:
+                case IR_MAP_INSERT:
+                case IR_MAP_REPLACE:
+                case IR_MAP_REMOVE:
+                case IR_SET_ADD:
+                case IR_SET_DISCARD:
                     if (in->target &&
                         !bnd_slot_names_add(&c->slots, in->target))
                         return 0;
@@ -863,6 +1013,147 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
                                BND_DESC_STATIC, BND_SCOPE_ORD);
             continue;
         }
+        if (in->op == IR_MAP_MAKE || in->op == IR_SET_MAKE ||
+            in->op == IR_SET_UNION || in->op == IR_SET_INTERSECTION ||
+            in->op == IR_SET_DIFFERENCE) {
+            if (in->dest >= 0 && in->dest <= st->max_temp && st->tcoll) {
+                st->tcoll[in->dest].state = 1;
+                st->tcoll[in->dest].id = in->dest;
+            }
+            continue;
+        }
+        if (in->op == IR_LOAD &&
+            (bnd_is_scalar_map(in->a_type) ||
+             bnd_is_scalar_set(in->a_type) ||
+             bnd_is_scalar_map(in->dest_type) ||
+             bnd_is_scalar_set(in->dest_type))) {
+            int si = bnd_slot_names_index(&c->slots, in->target);
+            if (si < 0 || !st->scoll || st->scoll[si].state != 1) {
+                if (!strict) {
+                    if (st->tcoll && in->dest >= 0 &&
+                        in->dest <= st->max_temp) {
+                        st->tcoll[in->dest].state = 0;
+                        st->tcoll[in->dest].id = 0;
+                    }
+                    continue;
+                }
+                ok = bnd_fail(ctx, "unknown-storage",
+                    "function '%s' line %d: load of Map/Set with unknown bounded storage '%s'",
+                    fn->name, in->line, in->target ? in->target : "?");
+                break;
+            }
+            if (in->dest >= 0 && in->dest <= st->max_temp && st->tcoll)
+                st->tcoll[in->dest] = st->scoll[si];
+            continue;
+        }
+        if (in->op == IR_STORE &&
+            (bnd_is_scalar_map(in->a_type) ||
+             bnd_is_scalar_set(in->a_type))) {
+            int si = bnd_slot_names_index(&c->slots, in->target);
+            BndCVal *tv = (st->tcoll && in->a_temp >= 0 &&
+                           in->a_temp <= st->max_temp)
+                              ? &st->tcoll[in->a_temp] : NULL;
+            if (!tv || tv->state != 1) {
+                if (!strict) continue;
+                ok = bnd_fail(ctx, "unknown-storage",
+                    "function '%s' line %d: storing Map/Set with unknown bounded lifetime",
+                    fn->name, in->line);
+                break;
+            }
+            if (!in->target ||
+                !bnd_is_bounded_slot_name(fn, in->target, 1)) {
+                if (!strict) continue;
+                ok = bnd_fail(ctx, "storage-escape",
+                    "function '%s' line %d: Map/Set storage escape on store",
+                    fn->name, in->line);
+                break;
+            }
+            if (si < 0 || !st->scoll) {
+                ok = bnd_fail(ctx, "verification-oom",
+                    "function '%s': missing Map/Set slot state", fn->name);
+                break;
+            }
+            st->scoll[si] = *tv;
+            if (strncmp(in->target, "$each_snapshot", 14) == 0 &&
+                tv->id >= 0 && tv->id <= st->max_temp && st->frozen)
+                st->frozen[tv->id] = 1;
+            continue;
+        }
+        if (in->op == IR_COLLECTION_RELEASE &&
+            (bnd_is_scalar_map(in->a_type) ||
+             bnd_is_scalar_set(in->a_type))) {
+            int si = bnd_slot_names_index(&c->slots, in->target);
+            if (si >= 0 && st->scoll) {
+                if (st->scoll[si].state == 1 && st->frozen &&
+                    in->target &&
+                    strncmp(in->target, "$each_snapshot", 14) == 0 &&
+                    st->scoll[si].id >= 0 &&
+                    st->scoll[si].id <= st->max_temp)
+                    st->frozen[st->scoll[si].id] = 0;
+                st->scoll[si].state = 0;
+                st->scoll[si].id = 0;
+            }
+            continue;
+        }
+        if (in->op == IR_MAP_INSERT || in->op == IR_MAP_REPLACE ||
+            in->op == IR_MAP_REMOVE || in->op == IR_SET_ADD ||
+            in->op == IR_SET_DISCARD) {
+            int si = bnd_slot_names_index(&c->slots, in->target);
+            if (si < 0 || !st->scoll || st->scoll[si].state != 1) {
+                if (!strict) continue;
+                ok = bnd_fail(ctx, "unknown-storage",
+                    "function '%s' line %d: bounded Map/Set mutation requires known storage '%s'",
+                    fn->name, in->line, in->target ? in->target : "?");
+                break;
+            }
+            int id = st->scoll[si].id;
+            if (st->frozen && id >= 0 && id <= st->max_temp &&
+                st->frozen[id]) {
+                if (!strict) continue;
+                ok = bnd_fail(ctx, "storage-escape",
+                    "function '%s' line %d: mutation of a Map/Set during iteration is forbidden",
+                    fn->name, in->line);
+                break;
+            }
+            continue;
+        }
+        if (in->op == IR_MAP_GET || in->op == IR_MAP_CONTAINS ||
+            in->op == IR_MAP_KEY_AT || in->op == IR_SET_CONTAINS ||
+            in->op == IR_SET_AT || in->op == IR_LIST_LEN) {
+            if (!(bnd_is_scalar_map(in->a_type) ||
+                  bnd_is_scalar_set(in->a_type)))
+                goto bnd_cfg_not_mapset;
+            BndCVal *cv = (st->tcoll && in->a_temp >= 0 &&
+                           in->a_temp <= st->max_temp)
+                              ? &st->tcoll[in->a_temp] : NULL;
+            if (!cv || cv->state != 1) {
+                if (!strict) continue;
+                ok = bnd_fail(ctx, "unknown-storage",
+                    "function '%s' line %d: bounded Map/Set read requires known provenance",
+                    fn->name, in->line);
+                break;
+            }
+            continue;
+        }
+        if (in->op == IR_BINOP &&
+            (bnd_is_scalar_map(in->a_type) ||
+             bnd_is_scalar_set(in->a_type))) {
+            BndCVal *av = (st->tcoll && in->a_temp >= 0 &&
+                           in->a_temp <= st->max_temp)
+                              ? &st->tcoll[in->a_temp] : NULL;
+            BndCVal *bv = (st->tcoll && in->b_temp >= 0 &&
+                           in->b_temp <= st->max_temp)
+                              ? &st->tcoll[in->b_temp] : NULL;
+            if (!av || av->state != 1 || !bv || bv->state != 1) {
+                if (!strict) continue;
+                ok = bnd_fail(ctx, "unknown-storage",
+                    "function '%s' line %d: Map/Set equality with unknown provenance",
+                    fn->name, in->line);
+                break;
+            }
+            continue;
+        }
+    bnd_cfg_not_mapset:
         if (in->op == IR_LOAD &&
             (bnd_is_text_type(in->a_type) ||
              bnd_is_text_type(in->dest_type))) {
@@ -1629,7 +1920,13 @@ static int bnd_fn_uses_text(const IrFunction *fn) {
                 bnd_is_text_type(in->dest_type) ||
                 bnd_is_text_list(in->a_type) ||
                 bnd_is_text_list(in->b_type) ||
-                bnd_is_text_list(in->dest_type))
+                bnd_is_text_list(in->dest_type) ||
+                bnd_is_scalar_map(in->a_type) ||
+                bnd_is_scalar_map(in->b_type) ||
+                bnd_is_scalar_map(in->dest_type) ||
+                bnd_is_scalar_set(in->a_type) ||
+                bnd_is_scalar_set(in->b_type) ||
+                bnd_is_scalar_set(in->dest_type))
                 return 1;
         }
     }
@@ -1779,6 +2076,169 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                     break;
                 }
                 if (in->dest >= 0 && in->dest <= max_temp) b.btemp[in->dest] = 1;
+            } else if (in->op == IR_MAP_MAKE) {
+                if (!bnd_is_scalar_map(in->dest_type)) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: only bounded Map of Int to Int/Bool is supported",
+                        fn->name, in->line);
+                    break;
+                }
+                if (in->n_args % 2 != 0) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: bounded map literal requires key/value pairs",
+                        fn->name, in->line);
+                    break;
+                }
+                SuruType kt = suru_type_key(in->dest_type);
+                SuruType vt = suru_type_value(in->dest_type);
+                for (int a = 0; a < in->n_args && ok; a += 2) {
+                    int kt_t = in->arg_temps[a];
+                    int vt_t = in->arg_temps[a + 1];
+                    if (kt_t < 0 || kt_t > max_temp || b.ttypes[kt_t] != kt ||
+                        vt_t < 0 || vt_t > max_temp || b.ttypes[vt_t] != vt) {
+                        ok = bnd_fail(ctx, "bounded-unsupported",
+                            "function '%s' line %d: bounded map entries must match Int key and value type",
+                            fn->name, in->line);
+                        break;
+                    }
+                }
+                if (!ok) break;
+                int entries = in->n_args / 2;
+                int cap = entries > 8 ? entries : 8;
+                if (cap > 1048576) {
+                    ok = bnd_fail(ctx, "invalid-capacity",
+                        "function '%s' line %d: invalid bounded map capacity %d",
+                        fn->name, in->line, cap);
+                    break;
+                }
+                long long bytes = 16LL + (long long)cap * 16LL;
+                if (!bnd_frame_add(&b, ctx, fn, bytes, in->line)) {
+                    ok = 0;
+                    break;
+                }
+                if (in->dest >= 0 && in->dest <= max_temp) {
+                    b.btemp[in->dest] = 1;
+                    b.bnew[in->dest] = 1;
+                }
+            } else if (in->op == IR_SET_MAKE) {
+                if (!bnd_is_scalar_set(in->dest_type)) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: only bounded Set of Int/Bool is supported",
+                        fn->name, in->line);
+                    break;
+                }
+                SuruType et = suru_type_element(in->dest_type);
+                for (int a = 0; a < in->n_args && ok; a++) {
+                    int t = in->arg_temps[a];
+                    if (t < 0 || t > max_temp || b.ttypes[t] != et) {
+                        ok = bnd_fail(ctx, "bounded-unsupported",
+                            "function '%s' line %d: bounded set elements must match Int/Bool element type",
+                            fn->name, in->line);
+                        break;
+                    }
+                }
+                if (!ok) break;
+                int cap = in->n_args > 8 ? in->n_args : 8;
+                if (cap > 1048576) {
+                    ok = bnd_fail(ctx, "invalid-capacity",
+                        "function '%s' line %d: invalid bounded set capacity %d",
+                        fn->name, in->line, cap);
+                    break;
+                }
+                long long bytes = 16LL + (long long)cap * 8LL;
+                if (!bnd_frame_add(&b, ctx, fn, bytes, in->line)) {
+                    ok = 0;
+                    break;
+                }
+                if (in->dest >= 0 && in->dest <= max_temp) {
+                    b.btemp[in->dest] = 1;
+                    b.bnew[in->dest] = 1;
+                }
+            } else if (in->op == IR_SET_UNION ||
+                       in->op == IR_SET_INTERSECTION ||
+                       in->op == IR_SET_DIFFERENCE) {
+                if (!bnd_is_scalar_set(in->a_type) ||
+                    in->a_type != in->b_type ||
+                    in->a_type != in->dest_type) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: bounded Set algebra requires matching bounded Set operands",
+                        fn->name, in->line);
+                    break;
+                }
+                long long ca = bnd_coll_temp_cap(fn, in->a_temp, 0, NULL);
+                long long cb = bnd_coll_temp_cap(fn, in->b_temp, 0, NULL);
+                long long out_cap = -1;
+                if (ca < 0 || cb < 0) {
+                    ok = bnd_fail(ctx, "unknown-storage",
+                        "function '%s' line %d: bounded Set algebra capacity cannot be established",
+                        fn->name, in->line);
+                    break;
+                }
+                if (in->op == IR_SET_UNION) {
+                    if (ca > 1048576 - cb) {
+                        ok = bnd_fail(ctx, "invalid-capacity",
+                            "function '%s' line %d: bounded Set union capacity overflow",
+                            fn->name, in->line);
+                        break;
+                    }
+                    out_cap = ca + cb;
+                } else if (in->op == IR_SET_INTERSECTION) {
+                    out_cap = ca < cb ? ca : cb;
+                } else {
+                    out_cap = ca;
+                }
+                if (out_cap < 0 || out_cap > 1048576) {
+                    ok = bnd_fail(ctx, "invalid-capacity",
+                        "function '%s' line %d: invalid bounded Set algebra capacity",
+                        fn->name, in->line);
+                    break;
+                }
+                long long bytes = 16LL + out_cap * 8LL;
+                if (!bnd_frame_add(&b, ctx, fn, bytes, in->line)) {
+                    ok = 0;
+                    break;
+                }
+                if (in->dest >= 0 && in->dest <= max_temp) {
+                    b.btemp[in->dest] = 1;
+                    b.bnew[in->dest] = 1;
+                }
+            } else if (in->op == IR_SET_SORTED) {
+                if (!bnd_is_scalar_set(in->a_type) ||
+                    !suru_type_is_list(in->dest_type) ||
+                    suru_type_element(in->dest_type) !=
+                        suru_type_element(in->a_type)) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: bounded set sorted requires bounded Set of Int/Bool",
+                        fn->name, in->line);
+                    break;
+                }
+                long long cap = bnd_coll_temp_cap(fn, in->a_temp, 0, NULL);
+                if (cap < 0) {
+                    ok = bnd_fail(ctx, "unknown-storage",
+                        "function '%s' line %d: bounded set sorted capacity cannot be established",
+                        fn->name, in->line);
+                    break;
+                }
+                if (cap > 1048576) {
+                    ok = bnd_fail(ctx, "invalid-capacity",
+                        "function '%s' line %d: invalid bounded set sorted capacity",
+                        fn->name, in->line);
+                    break;
+                }
+                long long bytes = 16LL + cap * 8LL;
+                if (!bnd_frame_add(&b, ctx, fn, bytes, in->line)) {
+                    ok = 0;
+                    break;
+                }
+                if (in->dest >= 0 && in->dest <= max_temp) {
+                    b.btemp[in->dest] = 1;
+                    b.bnew[in->dest] = 1;
+                }
+            } else if (in->op == IR_MAP_SORTED_KEYS) {
+                ok = bnd_fail(ctx, "bounded-unsupported",
+                    "function '%s' line %d: bounded Map sorted_keys is not supported",
+                    fn->name, in->line);
+                break;
             } else if (in->op == IR_STORE && in->a_temp >= 0 &&
                        bnd_temp_bounded(&b, in->a_temp)) {
                 if (!bnd_is_bounded_slot_name(fn, in->target, m->n_globals > 0)) {
@@ -1803,6 +2263,17 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                         break;
                     }
                 }
+                if (bnd_is_scalar_map(in->a_type) ||
+                    bnd_is_scalar_set(in->a_type)) {
+                    int is_snap = in->target &&
+                        strncmp(in->target, "$each_snapshot", 14) == 0;
+                    if (!b.bnew[in->a_temp] && !is_snap) {
+                        ok = bnd_fail(ctx, "storage-escape",
+                            "function '%s' line %d: bounded Map/Set copy/alias is not supported",
+                            fn->name, in->line);
+                        break;
+                    }
+                }
                 if (!bnd_add_name(&b.bslots, &b.n_bslots, in->target)) {
                     ok = bnd_fail(ctx, "verification-oom",
                         "function '%s': allocation failed in bounded verifier", fn->name);
@@ -1810,7 +2281,11 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 }
             } else if (in->op == IR_LOAD &&
                        (bnd_is_scalar_list(in->a_type) ||
-                        bnd_is_text_list(in->a_type))) {
+                        bnd_is_text_list(in->a_type) ||
+                        bnd_is_scalar_map(in->a_type) ||
+                        bnd_is_scalar_map(in->dest_type) ||
+                        bnd_is_scalar_set(in->a_type) ||
+                        bnd_is_scalar_set(in->dest_type))) {
                 if (!bnd_name_in(b.bslots, b.n_bslots, in->target)) {
                     ok = bnd_fail(ctx, "unknown-storage",
                         "function '%s' line %d: load of bounded List with unknown storage '%s'",
@@ -1839,6 +2314,152 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 if (!ok) break;
                 continue;
             }
+            if (in->op == IR_MAP_MAKE || in->op == IR_SET_MAKE) {
+                ok = bnd_check_no_bounded_operands(&b, in, ctx, 0);
+                if (!ok) break;
+                continue;
+            }
+            if (in->op == IR_MAP_GET || in->op == IR_MAP_CONTAINS) {
+                SuruType vt_get = suru_type_is_map(in->a_type)
+                    ? suru_type_value(in->a_type) : TYPE_NONE;
+                int d_ok = (in->op == IR_MAP_GET)
+                    ? (in->dest_type == vt_get)
+                    : (in->dest_type == TYPE_BOOL);
+                if (!bnd_is_scalar_map(in->a_type) ||
+                    in->b_type != TYPE_INT ||
+                    !bnd_temp_bounded(&b, in->a_temp) ||
+                    bnd_temp_bounded(&b, in->b_temp) || !d_ok) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: bounded map lookup requires local bounded Map of Int to Int/Bool and matching key/result types",
+                        fn->name, in->line);
+                    break;
+                }
+                ok = bnd_check_no_bounded_operands(&b, in, ctx, 1);
+                if (!ok) break;
+                continue;
+            }
+            if (in->op == IR_MAP_KEY_AT) {
+                if (!bnd_is_scalar_map(in->a_type) ||
+                    in->b_type != TYPE_INT ||
+                    in->dest_type != suru_type_key(in->a_type) ||
+                    !bnd_temp_bounded(&b, in->a_temp) ||
+                    bnd_temp_bounded(&b, in->b_temp)) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: bounded map key_at requires local bounded Map and Int index/key result",
+                        fn->name, in->line);
+                    break;
+                }
+                ok = bnd_check_no_bounded_operands(&b, in, ctx, 1);
+                if (!ok) break;
+                continue;
+            }
+            if (in->op == IR_MAP_INSERT || in->op == IR_MAP_REPLACE ||
+                in->op == IR_MAP_REMOVE) {
+                SuruType vt_m = suru_type_is_map(in->a_type)
+                    ? suru_type_value(in->a_type) : TYPE_NONE;
+                int b_ok = (in->op == IR_MAP_REMOVE)
+                    ? 1
+                    : (in->b_temp >= 0 && in->b_temp <= max_temp &&
+                       b.ttypes[in->b_temp] == vt_m);
+                if (!bnd_is_scalar_map(in->a_type) ||
+                    !bnd_name_in(b.bslots, b.n_bslots, in->target) ||
+                    in->a_temp < 0 || in->a_temp > max_temp ||
+                    b.ttypes[in->a_temp] != TYPE_INT ||
+                    bnd_temp_bounded(&b, in->a_temp) || !b_ok ||
+                    (in->op != IR_MAP_REMOVE &&
+                     (in->b_temp < 0 || in->b_temp > max_temp ||
+                      bnd_temp_bounded(&b, in->b_temp)))) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: bounded map mutation requires local bounded Map and matching key/value types",
+                        fn->name, in->line);
+                    break;
+                }
+                ok = bnd_check_no_bounded_operands(&b, in, ctx, 0);
+                if (!ok) break;
+                continue;
+            }
+            if (in->op == IR_SET_CONTAINS) {
+                if (!bnd_is_scalar_set(in->a_type) ||
+                    in->b_type != suru_type_element(in->a_type) ||
+                    in->dest_type != TYPE_BOOL ||
+                    !bnd_temp_bounded(&b, in->a_temp) ||
+                    bnd_temp_bounded(&b, in->b_temp)) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: bounded set contains requires local bounded Set and matching element/result types",
+                        fn->name, in->line);
+                    break;
+                }
+                ok = bnd_check_no_bounded_operands(&b, in, ctx, 1);
+                if (!ok) break;
+                continue;
+            }
+            if (in->op == IR_SET_AT) {
+                if (!bnd_is_scalar_set(in->a_type) ||
+                    in->b_type != TYPE_INT ||
+                    in->dest_type != suru_type_element(in->a_type) ||
+                    !bnd_temp_bounded(&b, in->a_temp) ||
+                    bnd_temp_bounded(&b, in->b_temp)) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: bounded set at requires local bounded Set and matching index/element types",
+                        fn->name, in->line);
+                    break;
+                }
+                ok = bnd_check_no_bounded_operands(&b, in, ctx, 1);
+                if (!ok) break;
+                continue;
+            }
+            if (in->op == IR_SET_ADD || in->op == IR_SET_DISCARD) {
+                SuruType et_s = suru_type_is_set(in->a_type)
+                    ? suru_type_element(in->a_type) : TYPE_NONE;
+                if (!bnd_is_scalar_set(in->a_type) ||
+                    !bnd_name_in(b.bslots, b.n_bslots, in->target) ||
+                    in->a_temp < 0 || in->a_temp > max_temp ||
+                    b.ttypes[in->a_temp] != et_s ||
+                    bnd_temp_bounded(&b, in->a_temp)) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: bounded set mutation requires local bounded Set and matching element type",
+                        fn->name, in->line);
+                    break;
+                }
+                ok = bnd_check_no_bounded_operands(&b, in, ctx, 0);
+                if (!ok) break;
+                continue;
+            }
+            if (in->op == IR_SET_UNION || in->op == IR_SET_INTERSECTION ||
+                in->op == IR_SET_DIFFERENCE) {
+                if (!bnd_is_scalar_set(in->a_type) ||
+                    in->a_type != in->b_type ||
+                    in->a_type != in->dest_type ||
+                    !bnd_temp_bounded(&b, in->a_temp) ||
+                    !bnd_temp_bounded(&b, in->b_temp)) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: bounded Set algebra requires local bounded Set operands",
+                        fn->name, in->line);
+                    break;
+                }
+                continue;
+            }
+            if (in->op == IR_SET_SORTED) {
+                if (!bnd_is_scalar_set(in->a_type) ||
+                    !suru_type_is_list(in->dest_type) ||
+                    suru_type_element(in->dest_type) !=
+                        suru_type_element(in->a_type) ||
+                    !bnd_temp_bounded(&b, in->a_temp)) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: bounded sorted requires local bounded Set of Int/Bool",
+                        fn->name, in->line);
+                    break;
+                }
+                ok = bnd_check_no_bounded_operands(&b, in, ctx, 1);
+                if (!ok) break;
+                continue;
+            }
+            if (in->op == IR_MAP_SORTED_KEYS) {
+                ok = bnd_fail(ctx, "bounded-unsupported",
+                    "function '%s' line %d: bounded Map sorted_keys is not supported",
+                    fn->name, in->line);
+                break;
+            }
             if (in->op == IR_LIST_LEN) {
                 if (bnd_is_text_elem(in->a_type)) {
                     /* Text provenance/lifetime is checked by the CFG pass. */
@@ -1856,10 +2477,23 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                     if (!ok) break;
                     continue;
                 }
+                if (bnd_is_scalar_map(in->a_type) ||
+                    bnd_is_scalar_set(in->a_type)) {
+                    if (!bnd_temp_bounded(&b, in->a_temp) ||
+                        in->dest_type != TYPE_INT) {
+                        ok = bnd_fail(ctx, "bounded-unsupported",
+                            "function '%s' line %d: bounded collection length requires local bounded Map/Set",
+                            fn->name, in->line);
+                        break;
+                    }
+                    ok = bnd_check_no_bounded_operands(&b, in, ctx, 1);
+                    if (!ok) break;
+                    continue;
+                }
                 if (!bnd_is_scalar_list(in->a_type) ||
                     !bnd_temp_bounded(&b, in->a_temp)) {
                     ok = bnd_fail(ctx, "bounded-unsupported",
-                        "function '%s' line %d: bounded length requires local bounded List of Int/Bool",
+                        "function '%s' line %d: bounded length requires local bounded List/Map/Set of Int/Bool",
                         fn->name, in->line);
                     break;
                 }
@@ -1991,10 +2625,12 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                         continue;
                 }
                 if ((!bnd_is_scalar_list(in->a_type) &&
-                     !bnd_is_text_list(in->a_type)) ||
+                     !bnd_is_text_list(in->a_type) &&
+                     !bnd_is_scalar_map(in->a_type) &&
+                     !bnd_is_scalar_set(in->a_type)) ||
                     !bnd_name_in(b.bslots, b.n_bslots, in->target)) {
                     ok = bnd_fail(ctx, "bounded-unsupported",
-                        "function '%s' line %d: bounded cleanup requires local bounded List of Int/Bool/Text",
+                        "function '%s' line %d: bounded cleanup requires local bounded List/Map/Set/Text",
                         fn->name, in->line);
                     break;
                 }
@@ -2007,7 +2643,9 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                     continue;
                 }
                 if (bnd_is_scalar_list(in->a_type) ||
-                    bnd_is_text_list(in->a_type)) {
+                    bnd_is_text_list(in->a_type) ||
+                    bnd_is_scalar_map(in->a_type) ||
+                    bnd_is_scalar_set(in->a_type)) {
                     /* already validated in first pass; no bounded operand */
                     continue;
                 }
@@ -2233,6 +2871,25 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 continue;
             }
             if (in->op == IR_BINOP) {
+                if (bnd_is_scalar_map(in->a_type) ||
+                    bnd_is_scalar_set(in->a_type)) {
+                    int aok = in->a_temp >= 0 && in->a_temp <= max_temp &&
+                              bnd_temp_bounded(&b, in->a_temp) &&
+                              b.ttypes[in->a_temp] == in->a_type;
+                    int bok = in->b_temp >= 0 && in->b_temp <= max_temp &&
+                              bnd_temp_bounded(&b, in->b_temp) &&
+                              b.ttypes[in->b_temp] == in->b_type;
+                    if ((in->binop != OP_IS &&
+                         in->binop != OP_DIFFERS_FROM) ||
+                        in->b_type != in->a_type ||
+                        in->dest_type != TYPE_BOOL || !aok || !bok) {
+                        ok = bnd_fail(ctx, "bounded-unsupported",
+                            "function '%s' line %d: bounded Map/Set equality requires local bounded operands",
+                            fn->name, in->line);
+                        break;
+                    }
+                    continue;
+                }
                 if (bnd_is_text_list(in->a_type)) {
                     int aok = in->a_temp >= 0 && in->a_temp <= max_temp &&
                               bnd_temp_bounded(&b, in->a_temp) &&

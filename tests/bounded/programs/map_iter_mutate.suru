@@ -1,0 +1,7 @@
+weave drive
+    vary m as map{1 to 10}
+    repeat each k in m
+        invoke insert using m, 2, 20
+    finish repeat
+finish weave
+invoke drive

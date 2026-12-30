@@ -23,6 +23,38 @@ weave bnd_check_no_bounded taking rec as Map of Text to Text, allow_a as Bool
     finish repeat
 finish weave
 
+weave bnd_check_no_bounded2 taking rec as Map of Text to Text, allow_a as Bool, allow_b as Bool
+    hold av as invoke vfy_field using rec, text{a}
+    choose
+        when not allow_a and (invoke bnd_is_bounded_temp using av)
+            invoke bnd_fail using text{storage-escape}
+    finish choose
+    hold bv as invoke vfy_field using rec, text{b}
+    choose
+        when not allow_b and (invoke bnd_is_bounded_temp using bv)
+            invoke bnd_fail using text{storage-escape}
+    finish choose
+    hold argtext as invoke vfy_field using rec, text{args}
+    hold parts as invoke vfy_split_args using argtext
+    repeat each p in parts
+        choose
+            when invoke bnd_is_bounded_temp using p
+                invoke bnd_fail using text{storage-escape}
+        finish choose
+    finish repeat
+finish weave
+
+weave bnd_is_snapshot_slot taking slot as Text gives Bool
+    choose
+        when (invoke length using slot) at least 14
+            choose
+                when (invoke type_substring using slot, 0, 14) is text{$each_snapshot}
+                    give true
+            finish choose
+    finish choose
+    give false
+finish weave
+
 weave bnd_type_is_scalar_list taking ty as Text gives Bool
     choose
         when (invoke length using ty) is 0
@@ -298,6 +330,161 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                         otherwise
                                             invoke bnd_fail using text{bounded-unsupported}
                                     finish choose
+                                when op is text{map.make}
+                                    hold mdty as invoke vfy_field using rec, text{dest_type}
+                                    hold mparts as invoke vfy_split_args using (invoke vfy_field using rec, text{args})
+                                    choose
+                                        when invoke bnd_type_is_scalar_map using mdty
+                                            vary allokm as true
+                                            repeat each mp in mparts
+                                                hold kv as invoke bnd_split_pair using mp
+                                                vary kvt as text{}
+                                                vary vvt as text{}
+                                                choose
+                                                    when (invoke length using kv) is 2
+                                                        set kvt to kv at 0
+                                                        set vvt to kv at 1
+                                                    otherwise
+                                                        set allokm to false
+                                                finish choose
+                                                choose
+                                                    when not allokm
+                                                        set allokm to false
+                                                    when invoke contains using vfy_def_type, kvt
+                                                        choose
+                                                            when (invoke get using vfy_def_type, kvt) differs from (invoke type_key using mdty)
+                                                                set allokm to false
+                                                        finish choose
+                                                    otherwise
+                                                        set allokm to false
+                                                finish choose
+                                                choose
+                                                    when not allokm
+                                                        set allokm to false
+                                                    when invoke contains using vfy_def_type, vvt
+                                                        choose
+                                                            when (invoke get using vfy_def_type, vvt) differs from (invoke type_value using mdty)
+                                                                set allokm to false
+                                                        finish choose
+                                                    otherwise
+                                                        set allokm to false
+                                                finish choose
+                                            finish repeat
+                                            choose
+                                                when not allokm
+                                                    invoke bnd_fail using text{bounded-unsupported}
+                                                otherwise
+                                                    invoke bnd_account_map_make using (invoke length using mparts)
+                                                    invoke bnd_mark_temp using (invoke vfy_field using rec, text{dest})
+                                                    invoke insert using newlists, (invoke vfy_field using rec, text{dest}), true
+                                            finish choose
+                                        otherwise
+                                            invoke bnd_fail using text{bounded-unsupported}
+                                    finish choose
+                                when op is text{set.make}
+                                    hold sdty as invoke vfy_field using rec, text{dest_type}
+                                    hold sparts as invoke vfy_split_args using (invoke vfy_field using rec, text{args})
+                                    choose
+                                        when invoke bnd_type_is_scalar_set using sdty
+                                            vary alselem as true
+                                            repeat each sp in sparts
+                                                choose
+                                                    when invoke contains using vfy_def_type, sp
+                                                        choose
+                                                            when (invoke get using vfy_def_type, sp) differs from (invoke type_element using sdty)
+                                                                set alselem to false
+                                                        finish choose
+                                                    otherwise
+                                                        set alselem to false
+                                                finish choose
+                                            finish repeat
+                                            choose
+                                                when not alselem
+                                                    invoke bnd_fail using text{bounded-unsupported}
+                                                otherwise
+                                                    invoke bnd_account_set_make using (invoke length using sparts)
+                                                    invoke bnd_mark_temp using (invoke vfy_field using rec, text{dest})
+                                                    invoke insert using newlists, (invoke vfy_field using rec, text{dest}), true
+                                            finish choose
+                                        otherwise
+                                            invoke bnd_fail using text{bounded-unsupported}
+                                    finish choose
+                                when op is text{set.union} or op is text{set.intersection} or op is text{set.difference}
+                                    hold saty as invoke vfy_field using rec, text{a_type}
+                                    hold sbty as invoke vfy_field using rec, text{b_type}
+                                    hold scdty as invoke vfy_field using rec, text{dest_type}
+                                    hold sat as invoke vfy_field using rec, text{a}
+                                    hold sbt as invoke vfy_field using rec, text{b}
+                                    choose
+                                        when (invoke bnd_type_is_scalar_set using saty) and saty is sbty and saty is scdty
+                                            hold cca as invoke bnd_coll_temp_cap using fname, order, sat, 0, text{}
+                                            hold ccb as invoke bnd_coll_temp_cap using fname, order, sbt, 0, text{}
+                                            vary cout as 0
+                                            vary calg_ok as true
+                                            choose
+                                                when op is text{set.union}
+                                                    choose
+                                                        when cca below 0 or ccb below 0
+                                                            set calg_ok to false
+                                                        otherwise
+                                                            choose
+                                                                when cca above (1048576 minus ccb)
+                                                                    invoke bnd_fail using text{invalid-capacity}
+                                                                otherwise
+                                                                    set cout to cca plus ccb
+                                                            finish choose
+                                                    finish choose
+                                                when op is text{set.intersection}
+                                                    choose
+                                                        when cca below 0 or ccb below 0
+                                                            set calg_ok to false
+                                                        otherwise
+                                                            choose
+                                                                when cca below ccb
+                                                                    set cout to cca
+                                                                otherwise
+                                                                    set cout to ccb
+                                                            finish choose
+                                                    finish choose
+                                                when op is text{set.difference}
+                                                    choose
+                                                        when cca below 0
+                                                            set calg_ok to false
+                                                        otherwise
+                                                            set cout to cca
+                                                    finish choose
+                                            finish choose
+                                            choose
+                                                when not calg_ok
+                                                    invoke bnd_fail using text{unknown-storage}
+                                                otherwise
+                                                    invoke bnd_account_coll_bytes using (16 plus (cout times 8))
+                                                    invoke bnd_mark_temp using (invoke vfy_field using rec, text{dest})
+                                                    invoke insert using newlists, (invoke vfy_field using rec, text{dest}), true
+                                            finish choose
+                                        otherwise
+                                            invoke bnd_fail using text{bounded-unsupported}
+                                    finish choose
+                                when op is text{set.sorted}
+                                    hold seadty as invoke vfy_field using rec, text{a_type}
+                                    hold secdty as invoke vfy_field using rec, text{dest_type}
+                                    hold seat as invoke vfy_field using rec, text{a}
+                                    choose
+                                        when (invoke bnd_type_is_scalar_set using seadty) and (invoke type_is_list using secdty) and (invoke type_element using secdty) is (invoke type_element using seadty)
+                                            hold csc as invoke bnd_coll_temp_cap using fname, order, seat, 0, text{}
+                                            choose
+                                                when csc below 0
+                                                    invoke bnd_fail using text{unknown-storage}
+                                                otherwise
+                                                    invoke bnd_account_coll_bytes using (16 plus (csc times 8))
+                                                    invoke bnd_mark_temp using (invoke vfy_field using rec, text{dest})
+                                                    invoke insert using newlists, (invoke vfy_field using rec, text{dest}), true
+                                            finish choose
+                                        otherwise
+                                            invoke bnd_fail using text{bounded-unsupported}
+                                    finish choose
+                                when op is text{map.sorted_keys}
+                                    invoke bnd_fail using text{bounded-unsupported}
                                 when op is text{store}
                                     hold atv as invoke vfy_field using rec, text{a}
                                     hold saty0 as invoke vfy_field using rec, text{a_type}
@@ -332,6 +519,23 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                                             finish choose
                                                     finish choose
                                                     choose
+                                                        when (invoke bnd_type_is_scalar_map using saty0) or (invoke bnd_type_is_scalar_set using saty0)
+                                                            vary isnewm as false
+                                                            choose
+                                                                when invoke contains using newlists, atv
+                                                                    set isnewm to true
+                                                            finish choose
+                                                            vary issnapm as false
+                                                            choose
+                                                                when invoke bnd_is_snapshot_slot using slot
+                                                                    set issnapm to true
+                                                            finish choose
+                                                            choose
+                                                                when not isnewm and not issnapm
+                                                                    set badge to false
+                                                            finish choose
+                                                    finish choose
+                                                    choose
                                                         when not badge
                                                             invoke bnd_fail using text{storage-escape}
                                                         otherwise
@@ -353,6 +557,14 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                     finish choose
                                     choose
                                         when invoke bnd_type_is_text_list using dtyl
+                                            set lload to true
+                                    finish choose
+                                    choose
+                                        when (invoke bnd_type_is_scalar_map using aty) or (invoke bnd_type_is_scalar_set using aty)
+                                            set lload to true
+                                    finish choose
+                                    choose
+                                        when (invoke bnd_type_is_scalar_map using dtyl) or (invoke bnd_type_is_scalar_set using dtyl)
                                             set lload to true
                                     finish choose
                                     choose
@@ -386,6 +598,166 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                             choose
                                 when op is text{list.make}
                                     invoke bnd_check_no_bounded using rec, false
+                                when op is text{map.make} or op is text{set.make}
+                                    invoke bnd_check_no_bounded using rec, false
+                                when op is text{map.get} or op is text{map.contains}
+                                    hold mp_aty as invoke vfy_field using rec, text{a_type}
+                                    hold mp_av as invoke vfy_field using rec, text{a}
+                                    hold mp_bv as invoke vfy_field using rec, text{b}
+                                    hold mp_bt as invoke vfy_field using rec, text{b_type}
+                                    hold mp_dt as invoke vfy_field using rec, text{dest_type}
+                                    vary mp_ok as false
+                                    choose
+                                        when invoke bnd_type_is_scalar_map using mp_aty
+                                            choose
+                                                when invoke bnd_is_bounded_temp using mp_av
+                                                    choose
+                                                        when not (invoke bnd_is_bounded_temp using mp_bv) and mp_bt is text{Int}
+                                                            choose
+                                                                when op is text{map.get}
+                                                                    choose
+                                                                        when mp_dt is (invoke type_value using mp_aty)
+                                                                            set mp_ok to true
+                                                                    finish choose
+                                                                otherwise
+                                                                    choose
+                                                                        when mp_dt is text{Bool}
+                                                                            set mp_ok to true
+                                                                    finish choose
+                                                            finish choose
+                                                    finish choose
+                                            finish choose
+                                    finish choose
+                                    choose
+                                        when mp_ok
+                                            invoke bnd_check_no_bounded2 using rec, true, false
+                                        otherwise
+                                            invoke bnd_fail using text{bounded-unsupported}
+                                    finish choose
+                                when op is text{map.key_at}
+                                    hold kat_ty as invoke vfy_field using rec, text{a_type}
+                                    hold kat_a as invoke vfy_field using rec, text{a}
+                                    hold kat_b as invoke vfy_field using rec, text{b}
+                                    hold kat_bt as invoke vfy_field using rec, text{b_type}
+                                    hold kat_dt as invoke vfy_field using rec, text{dest_type}
+                                    choose
+                                        when (invoke bnd_type_is_scalar_map using kat_ty) and (invoke bnd_is_bounded_temp using kat_a) and not (invoke bnd_is_bounded_temp using kat_b) and (kat_bt is text{Int}) and (kat_dt is (invoke type_key using kat_ty))
+                                            invoke bnd_check_no_bounded2 using rec, true, false
+                                        otherwise
+                                            invoke bnd_fail using text{bounded-unsupported}
+                                    finish choose
+                                when op is text{map.insert} or op is text{map.replace} or op is text{map.remove}
+                                    hold mi_ty as invoke vfy_field using rec, text{a_type}
+                                    hold mi_slot as invoke vfy_field using rec, text{slot}
+                                    hold mi_args as invoke vfy_split_args using (invoke vfy_field using rec, text{args})
+                                    vary mi_ok as false
+                                    choose
+                                        when (invoke bnd_type_is_scalar_map using mi_ty) and (invoke bnd_is_bounded_slot using mi_slot)
+                                            choose
+                                                when op is text{map.remove}
+                                                    choose
+                                                        when (invoke length using mi_args) is 1
+                                                            set mi_ok to true
+                                                    finish choose
+                                                otherwise
+                                                    choose
+                                                        when (invoke length using mi_args) is 2
+                                                            hold mk as mi_args at 0
+                                                            hold mv as mi_args at 1
+                                                            choose
+                                                                when invoke contains using vfy_def_type, mk
+                                                                    choose
+                                                                        when (invoke get using vfy_def_type, mk) is text{Int}
+                                                                            choose
+                                                                                when invoke contains using vfy_def_type, mv
+                                                                                    choose
+                                                                                        when (invoke get using vfy_def_type, mv) is (invoke type_value using mi_ty)
+                                                                                            set mi_ok to true
+                                                                                    finish choose
+                                                                            finish choose
+                                                                    finish choose
+                                                            finish choose
+                                                    finish choose
+                                            finish choose
+                                    finish choose
+                                    choose
+                                        when mi_ok
+                                            invoke bnd_check_no_bounded using rec, false
+                                        otherwise
+                                            invoke bnd_fail using text{bounded-unsupported}
+                                    finish choose
+                                when op is text{set.contains}
+                                    hold sc_ty as invoke vfy_field using rec, text{a_type}
+                                    hold sc_a as invoke vfy_field using rec, text{a}
+                                    hold sc_b as invoke vfy_field using rec, text{b}
+                                    hold sc_bt as invoke vfy_field using rec, text{b_type}
+                                    hold sc_dt as invoke vfy_field using rec, text{dest_type}
+                                    choose
+                                        when (invoke bnd_type_is_scalar_set using sc_ty) and (invoke bnd_is_bounded_temp using sc_a) and not (invoke bnd_is_bounded_temp using sc_b) and (sc_bt is (invoke type_element using sc_ty)) and (sc_dt is text{Bool})
+                                            invoke bnd_check_no_bounded2 using rec, true, false
+                                        otherwise
+                                            invoke bnd_fail using text{bounded-unsupported}
+                                    finish choose
+                                when op is text{set.at}
+                                    hold s_at_ty as invoke vfy_field using rec, text{a_type}
+                                    hold s_at_a as invoke vfy_field using rec, text{a}
+                                    hold s_at_b as invoke vfy_field using rec, text{b}
+                                    hold s_at_bt as invoke vfy_field using rec, text{b_type}
+                                    hold s_at_dt as invoke vfy_field using rec, text{dest_type}
+                                    choose
+                                        when (invoke bnd_type_is_scalar_set using s_at_ty) and (invoke bnd_is_bounded_temp using s_at_a) and not (invoke bnd_is_bounded_temp using s_at_b) and (s_at_bt is text{Int}) and (s_at_dt is (invoke type_element using s_at_ty))
+                                            invoke bnd_check_no_bounded2 using rec, true, false
+                                        otherwise
+                                            invoke bnd_fail using text{bounded-unsupported}
+                                    finish choose
+                                when op is text{set.add} or op is text{set.discard}
+                                    hold s_m_ty as invoke vfy_field using rec, text{a_type}
+                                    hold s_m_slot as invoke vfy_field using rec, text{slot}
+                                    hold s_m_args as invoke vfy_split_args using (invoke vfy_field using rec, text{args})
+                                    vary s_m_ok as false
+                                    choose
+                                        when (invoke bnd_type_is_scalar_set using s_m_ty) and (invoke bnd_is_bounded_slot using s_m_slot)
+                                            choose
+                                                when (invoke length using s_m_args) is 1
+                                                    hold s_mv as s_m_args at 0
+                                                    choose
+                                                        when invoke contains using vfy_def_type, s_mv
+                                                            choose
+                                                                when (invoke get using vfy_def_type, s_mv) is (invoke type_element using s_m_ty)
+                                                                    set s_m_ok to true
+                                                            finish choose
+                                                    finish choose
+                                            finish choose
+                                    finish choose
+                                    choose
+                                        when s_m_ok
+                                            invoke bnd_check_no_bounded using rec, false
+                                        otherwise
+                                            invoke bnd_fail using text{bounded-unsupported}
+                                    finish choose
+                                when op is text{set.union} or op is text{set.intersection} or op is text{set.difference}
+                                    hold s_a_ty as invoke vfy_field using rec, text{a_type}
+                                    hold s_a_a as invoke vfy_field using rec, text{a}
+                                    hold s_a_b as invoke vfy_field using rec, text{b}
+                                    hold s_a_dt as invoke vfy_field using rec, text{dest_type}
+                                    choose
+                                        when (invoke bnd_type_is_scalar_set using s_a_ty) and (invoke bnd_is_bounded_temp using s_a_a) and (invoke bnd_is_bounded_temp using s_a_b) and ((invoke vfy_field using rec, text{b_type}) is s_a_ty) and (s_a_dt is s_a_ty)
+                                            invoke own_noop_action
+                                        otherwise
+                                            invoke bnd_fail using text{bounded-unsupported}
+                                    finish choose
+                                when op is text{set.sorted}
+                                    hold so_ty as invoke vfy_field using rec, text{a_type}
+                                    hold so_a as invoke vfy_field using rec, text{a}
+                                    hold so_dt as invoke vfy_field using rec, text{dest_type}
+                                    choose
+                                        when (invoke bnd_type_is_scalar_set using so_ty) and (invoke bnd_is_bounded_temp using so_a) and (invoke type_is_list using so_dt) and ((invoke type_element using so_dt) is (invoke type_element using so_ty))
+                                            invoke bnd_check_no_bounded2 using rec, true, false
+                                        otherwise
+                                            invoke bnd_fail using text{bounded-unsupported}
+                                    finish choose
+                                when op is text{map.sorted_keys}
+                                    invoke bnd_fail using text{bounded-unsupported}
                                 when op is text{collection.len}
                                     hold lty as invoke vfy_field using rec, text{a_type}
                                     hold ltmp as invoke vfy_field using rec, text{a}
@@ -393,6 +765,13 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                         when lty is text{Text}
                                             invoke bnd_check_no_bounded using rec, false
                                         when invoke bnd_type_is_text_list using lty
+                                            choose
+                                                when (invoke bnd_is_bounded_temp using ltmp) and ((invoke vfy_field using rec, text{dest_type}) is text{Int})
+                                                    invoke bnd_check_no_bounded using rec, true
+                                                otherwise
+                                                    invoke bnd_fail using text{bounded-unsupported}
+                                            finish choose
+                                        when (invoke bnd_type_is_scalar_map using lty) or (invoke bnd_type_is_scalar_set using lty)
                                             choose
                                                 when (invoke bnd_is_bounded_temp using ltmp) and ((invoke vfy_field using rec, text{dest_type}) is text{Int})
                                                     invoke bnd_check_no_bounded using rec, true
@@ -530,6 +909,10 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                             invoke own_noop_action
                                         when (invoke bnd_type_is_text_list using cty) and (invoke bnd_is_bounded_slot using cslot)
                                             invoke own_noop_action
+                                        when (invoke bnd_type_is_scalar_map using cty) and ((invoke bnd_is_bounded_slot using cslot) or (invoke bnd_is_snapshot_slot using cslot))
+                                            invoke own_noop_action
+                                        when (invoke bnd_type_is_scalar_set using cty) and ((invoke bnd_is_bounded_slot using cslot) or (invoke bnd_is_snapshot_slot using cslot))
+                                            invoke own_noop_action
                                         otherwise
                                             invoke bnd_fail using text{bounded-unsupported}
                                     finish choose
@@ -542,6 +925,10 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                         when invoke bnd_type_is_scalar_list using aty2
                                             invoke own_noop_action
                                         when (invoke bnd_type_is_text_list using aty2) or (invoke bnd_type_is_text_list using dty2)
+                                            invoke own_noop_action
+                                        when (invoke bnd_type_is_scalar_map using aty2) or (invoke bnd_type_is_scalar_map using dty2)
+                                            invoke own_noop_action
+                                        when (invoke bnd_type_is_scalar_set using aty2) or (invoke bnd_type_is_scalar_set using dty2)
                                             invoke own_noop_action
                                         otherwise
                                             choose
@@ -563,11 +950,30 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                             invoke own_noop_action
                                         otherwise
                                             hold saty as invoke vfy_field using rec, text{a_type}
+                                            hold starget as invoke vfy_field using rec, text{slot}
                                             choose
                                                 when saty is text{Text}
                                                     invoke own_noop_action
                                                 when saty is text{Int} or saty is text{Bool}
                                                     invoke own_noop_action
+                                                when invoke bnd_type_is_scalar_map using saty
+                                                    choose
+                                                        when invoke bnd_is_snapshot_slot using starget
+                                                            invoke own_noop_action
+                                                        when invoke bnd_is_bounded_slot using starget
+                                                            invoke own_noop_action
+                                                        otherwise
+                                                            invoke bnd_fail using text{storage-escape}
+                                                    finish choose
+                                                when invoke bnd_type_is_scalar_set using saty
+                                                    choose
+                                                        when invoke bnd_is_snapshot_slot using starget
+                                                            invoke own_noop_action
+                                                        when invoke bnd_is_bounded_slot using starget
+                                                            invoke own_noop_action
+                                                        otherwise
+                                                            invoke bnd_fail using text{storage-escape}
+                                                    finish choose
                                                 otherwise
                                                     invoke bnd_fail using text{bounded-unsupported}
                                             finish choose
@@ -712,6 +1118,37 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                 when op is text{binop}
                                     hold bnty as invoke vfy_field using rec, text{a_type}
                                     choose
+                                        when (invoke bnd_type_is_scalar_map using bnty) or (invoke bnd_type_is_scalar_set using bnty)
+                                            hold btname2 as invoke vfy_field using rec, text{name}
+                                            hold bav2 as invoke vfy_field using rec, text{a}
+                                            hold bbv2 as invoke vfy_field using rec, text{b}
+                                            vary bokk2 as true
+                                            choose
+                                                when btname2 differs from text{eq} and btname2 differs from text{ne}
+                                                    set bokk2 to false
+                                            finish choose
+                                            choose
+                                                when (invoke vfy_field using rec, text{dest_type}) differs from text{Bool}
+                                                    set bokk2 to false
+                                            finish choose
+                                            choose
+                                                when (invoke vfy_field using rec, text{b_type}) differs from bnty
+                                                    set bokk2 to false
+                                            finish choose
+                                            choose
+                                                when not (invoke bnd_is_bounded_temp using bav2)
+                                                    set bokk2 to false
+                                            finish choose
+                                            choose
+                                                when not (invoke bnd_is_bounded_temp using bbv2)
+                                                    set bokk2 to false
+                                            finish choose
+                                            choose
+                                                when bokk2
+                                                    invoke own_noop_action
+                                                otherwise
+                                                    invoke bnd_fail using text{bounded-unsupported}
+                                            finish choose
                                         when invoke bnd_type_is_text_list using bnty
                                             hold btname as invoke vfy_field using rec, text{name}
                                             hold bav as invoke vfy_field using rec, text{a}

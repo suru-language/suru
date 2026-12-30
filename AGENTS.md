@@ -466,6 +466,29 @@ Extra harnesses (also run by CTest):
   0.19 docs/safety/compiler/runtime/ADR/inventory (`runtime-inventory-0.19.md`)
   /benchmark (`scripts/bench-bounded-text-0.19.sh`) and roadmap; version
   `0.19.0`; `scripts/test-v0190-baseline.sh`. Results in the final report.
+- v0.20.0 bounded primitive Map/Set: done. Fixed-capacity local `Map of Int
+  to Int/Bool` and `Set of Int/Bool` with dense insertion-order storage
+  (Map `16+cap*16`, Set `16+cap*8`, backends `i64[2+cap*2]`/`i64[2+cap]`,
+  cap `max(8,count)`/8, limit 1,048,576), literals/empties/length/contains/
+  get/insert/replace/remove/add/discard/key_at/at/iteration/equality, Set
+  union/intersection/difference and sorted (map.sorted_keys deferred
+  `bounded-unsupported`); allocation-free `runtime/bounded/bounded_coll.{c,h}`
+  try/strict APIs and new error codes 19 `duplicate map key` / 20 `map key
+  missing`; single-identity CFG ownership/provenance in C `bounded.c` and
+  SURU `borrowing.suru` (`@<id>` temp/slot maps, `#C<id>` keys, frozen
+  snapshot map, OR-merged freeze, mismatched-id joins `unknown-storage`,
+  read/equality provenance checks, strict/fixpoint split), static capacity
+  inference and frame charges (`16+out_cap*8`/`16+out_cap*16`) with snapshot
+  mutation rejection `storage-escape`, local-only escape rules
+  (params/globals/nesting/Text `bounded-unsupported`, return/copy-alias
+  `storage-escape`); C and SURU LLVM backend parity; `bounded_runtime` 255
+  checks; 11 valid + 13 rejection + 3 runtime-failure fixtures;
+  `check-bounded-memory.sh` section 17 (C/SURU parity `-O0`/`-O1`, legacy
+  differential, wrappers/nm audits, runtime failure parity, stack boundaries
+  144/143, 80/79, 464/463, 320/319, 400/399, verifier OOM); 0.20 docs/safety/
+  compiler/runtime/ADR/inventory (`runtime-inventory-0.20.md`)/benchmark
+  (`scripts/bench-bounded-map-set-0.20.sh`) and roadmap; version `0.20.0`;
+  `scripts/test-v0200-baseline.sh`. Results in the final report.
 
 ## Conventions
 
@@ -485,4 +508,5 @@ Extra harnesses (also run by CTest):
   `docs/language/features-0.16.md`; for 0.17.0, use
   `docs/language/features-0.17.md`; for 0.18.0, use
   `docs/language/features-0.18.md`; for 0.19.0, use
-  `docs/language/features-0.19.md`.
+  `docs/language/features-0.19.md`; for 0.20.0, use
+  `docs/language/features-0.20.md`.

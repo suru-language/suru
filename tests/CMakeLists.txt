@@ -364,6 +364,7 @@ add_executable(test_bounded_runtime
     ${PROJECT_SOURCE_DIR}/runtime/bounded/bounded_runtime.c
     ${PROJECT_SOURCE_DIR}/runtime/bounded/bounded_text.c
     ${PROJECT_SOURCE_DIR}/runtime/bounded/bounded_list_text.c
+    ${PROJECT_SOURCE_DIR}/runtime/bounded/bounded_coll.c
     ${PROJECT_SOURCE_DIR}/runtime/platform/process_boundary.c
     ${PROJECT_SOURCE_DIR}/runtime/platform/allocation_boundary.c
 )

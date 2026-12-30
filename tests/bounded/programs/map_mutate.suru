@@ -1,0 +1,17 @@
+weave drive
+    vary m as empty Map of Int to Int
+    show invoke length using m
+    invoke insert using m, 1, 10
+    invoke insert using m, 2, 20
+    invoke insert using m, 3, 30
+    invoke replace using m, 2, 21
+    invoke remove using m, 1
+    show invoke length using m
+    show (invoke get using m, 2)
+    show (invoke get using m, 3)
+    show invoke contains using m, 1
+    repeat each k in m
+        show k
+    finish repeat
+finish weave
+invoke drive
