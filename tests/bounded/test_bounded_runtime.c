@@ -608,7 +608,6 @@ static int test_bounded_map_set(void) {
     /* Set of Int: cap 8 -> 16 + 8*8 = 80 bytes. */
     _Alignas(8) unsigned char s[16 + 8 * 8];
     _Alignas(8) unsigned char s2[16 + 8 * 8];
-    _Alignas(8) unsigned char s3[16 + 8 * 8];
     CHECK(suru_bounded_set_try_init(s, 8, 0) == SURU_BND_OK, "set init");
     CHECK(suru_bounded_set_try_add(s, 3, 0) == SURU_BND_OK &&
           suru_bounded_set_try_add(s, 1, 0) == SURU_BND_OK &&
