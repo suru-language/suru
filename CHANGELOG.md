@@ -62,6 +62,9 @@ All notable changes to SURU will be documented in this file.
   (`map_literal` 144/143, `set_literal` 80/79, `set_algebra` 464/463,
   `set_sorted` 320/319, `set_eq` 400/399) and verifier OOM fail-closed on both
   pipelines.
+- Release: annotated `v0.20.0` tag on `a9d4e6e` (warning-free build); tagged
+  baseline `scripts/test-v0200-baseline.sh` 49/49 green in 2949.73 s, v0.19.0
+  baseline re-run 49/49 green in 1241.64 s.
 
 ## [0.19.0] - 2026-12-28
 

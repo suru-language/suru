@@ -111,7 +111,7 @@ map key error codes (19/20); C reference and SURU-written LLVM backend
 parity (`spec-0.20.md`, `docs/safety/*-0.20.md`,
 `docs/compiler/*-0.20.md`, `docs/runtime/bounded-map-set-0.20.md`).
 
-## Status (0.20.0; last release 0.19.0)
+## Status (0.20.0; released)
 
 | Area | Status |
 |------|--------|
@@ -182,8 +182,8 @@ parity (`spec-0.20.md`, `docs/safety/*-0.20.md`,
 | 0.16.0 release | Released (`v0.16.0`; baseline script 49/49 green) |
 | 0.17.0 release | Released (`v0.17.0`; baseline script 49/49 green) |
 | 0.18.0 release | Released (`v0.18.0`; baseline script 49/49 green, 1646.79 s) |
-| 0.19.0 release | Released (`v0.19.0`; baseline script result recorded in the final report) |
-| 0.20.0 release | Pending release (`v0.20.0` tag after explicit approval; baseline result recorded in the final report) |
+| 0.19.0 release | Released (`v0.19.0`; baseline script 49/49 green, 1252.51 s) |
+| 0.20.0 release | Released (`v0.20.0`; baseline script 49/49 green, 2949.73 s, 0 warnings) |
 | Bounded Map/Set of primitives slice (0.20) | Prototype/implemented slice: fixed-capacity local `Map of Int to Int/Bool` and `Set of Int/Bool` (dense insertion-order `16+cap*16` / `16+cap*8` bytes), `map`/`set` literals, typed empties, length/contains/get/insert/replace/remove/add/discard/key_at/at, `repeat each`, unordered equality, Set union/intersection/difference and sorted; single-identity CFG ownership/provenance with snapshot freeze, mutation-during-iteration rejection, local-only escape rules and capacity inference; allocation-free `bounded_coll` runtime (error codes 19/20); C/SURU verifier+runtime+backend parity, allocation-free audits; Map/Set params/returns/globals/nesting/Text, `map.sorted_keys`, user copy/alias, dynamic growth, SIR 2 rejected/deferred; legacy 84-symbol runtime remains default |
 | Bounded List of Text slice (0.19) | Prototype/implemented slice: fixed-capacity local `List of Text` (inline 40-byte descriptors, 16+cap*40 bytes), construction/empty list/length/checked at/append/replace/remove/iteration/equality, per-list element-origin CFG tracking (static/global/borrowed-parameter/parameter-derived/straight-line local stack), C/SURU verifier+runtime+backend parity, allocation-free audits; List of Text params/returns/globals/nesting/Map/Set, user list copy/alias, iteration-view insertion, loop-reused local insertion, Text collections/Map/Set/nested, `read_text`, dynamic growth, SIR 2 rejected/deferred; legacy 84-symbol runtime remains default |
 | Bounded Text borrowing slice (0.18) | Prototype/implemented slice: borrowed Text parameters, static/parameter-derived borrowed returns, CFG provenance/lifetime dataflow, function summaries with recursive fixed point, module-qualified calls, caller-owned out-descriptor ABI, C/SURU parity; `join` with unknown-bound borrowed operand, Text collections/globals of borrowed Text, `char_code`/`gather`/`read` on borrowed Text, `fail_with`, dynamic growth, regions, SIR 2 still rejected/deferred; legacy 84-symbol runtime remains default |

@@ -488,7 +488,11 @@ Extra harnesses (also run by CTest):
   144/143, 80/79, 464/463, 320/319, 400/399, verifier OOM); 0.20 docs/safety/
   compiler/runtime/ADR/inventory (`runtime-inventory-0.20.md`)/benchmark
   (`scripts/bench-bounded-map-set-0.20.sh`) and roadmap; version `0.20.0`;
-  `scripts/test-v0200-baseline.sh`. Results in the final report.
+  `scripts/test-v0200-baseline.sh`; final report
+  `reports/SURU_0.20.0_Final_Development_Report.md`. Annotated `v0.20.0` tag
+  created after explicit approval at commit `a9d4e6e`; tagged baseline
+  49/49 green (0 warnings, 2949.73 s); v0.19.0 baseline re-run 49/49 green
+  (1241.64 s).
 
 ## Conventions
 

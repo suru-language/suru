@@ -250,8 +250,13 @@ the formal memory-safety model and ownership-verification foundations. 0.15-
 0.17 build the opt-in allocation-free bounded slice (fixed-capacity List of
 Int/Bool on stack, static Int/Bool globals, bounded Text descriptors/views/
 stack `join`/`text_of`) with C/SURU verifier parity and no legacy runtime in
-strict binaries; bounded Map/Set/nested/Text collections, Text parameters/
-returns, source regions and SIR 2 remain future work.
+strict binaries; 0.18 adds borrowed Text parameters and CFG lifetime
+verification, 0.19 adds fixed-capacity local List of Text, and 0.20 adds
+fixed-capacity local primitive Map/Set (dense `16+cap*16`/`16+cap*8` storage,
+single-identity CFG ownership with snapshot freeze, `bounded_coll` runtime)
+with C/SURU parity. Map/Set params/returns/globals/nesting/Text forms and
+`map.sorted_keys`, bounded List of Text params/returns/globals/nesting,
+source regions and SIR 2 remain future work.
 Remaining dependencies are the C bootstrap compiler (trust anchor), the C
 reference backend, LLVM 21 tools, the host linker, and the C runtime
 core/platform (including deferred/non-migrated runtime functions). A fully
