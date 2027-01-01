@@ -197,16 +197,166 @@ weave bnd_b_tclear taking t as Text
     finish choose
 finish weave
 
-weave bnd_b_lstate taking id as Text gives Text
-    give invoke join using text{@}, id
-finish weave
+vary bnd_b_alt_max as 8
 
 weave bnd_b_lid_of taking st as Text gives Text
+    choose
+        when (invoke length using st) above 1 and (invoke at using st, 0) is text{P}
+            give invoke type_substring using st, 1, (invoke length using st) minus 1
+    finish choose
+    choose
+        when (invoke length using st) above 1 and (invoke at using st, 0) is text{M}
+            give invoke type_substring using st, 1, (invoke length using st) minus 1
+    finish choose
     choose
         when (invoke length using st) above 1 and (invoke at using st, 0) is text{@}
             give invoke type_substring using st, 1, (invoke length using st) minus 1
     finish choose
     give text{}
+finish weave
+
+weave bnd_b_lstate taking id as Text gives Text
+    give invoke join using text{@}, id
+finish weave
+
+weave bnd_b_state_of taking st as Text gives Text
+    choose
+        when (invoke length using st) is 0
+            give text{absent}
+    finish choose
+    hold c0 as invoke at using st, 0
+    choose
+        when c0 is text{P} or c0 is text{@}
+            give text{present}
+    finish choose
+    choose
+        when c0 is text{M}
+            give text{maybe}
+    finish choose
+    choose
+        when c0 is text{U}
+            give text{unknown}
+    finish choose
+    give text{absent}
+finish weave
+
+weave bnd_b_alts_of taking st as Text gives List of Text
+    vary out as empty List of Text
+    vary body as st
+    choose
+        when (invoke length using st) above 0
+            hold c0 as invoke at using st, 0
+            choose
+                when c0 is text{P} or c0 is text{M}
+                    set body to invoke type_substring using st, 1, (invoke length using st) minus 1
+            finish choose
+    finish choose
+    hold n as invoke length using body
+    vary cur as empty List of Text
+    vary active as false
+    vary i as 0
+    repeat while i below n
+        hold c as invoke at using body, i
+        choose
+            when c is text{@}
+                choose
+                    when active and (invoke length using cur) above 0
+                        hold id as invoke gather using cur
+                        choose
+                            when not (invoke bnd_b_list_has using out, id)
+                                invoke append using out, id
+                        finish choose
+                finish choose
+                set cur to empty List of Text
+                set active to true
+            otherwise
+                choose
+                    when active
+                        invoke append using cur, c
+                finish choose
+        finish choose
+        set i to i plus 1
+    finish repeat
+    choose
+        when active and (invoke length using cur) above 0
+            hold id2 as invoke gather using cur
+            choose
+                when not (invoke bnd_b_list_has using out, id2)
+                    invoke append using out, id2
+            finish choose
+    finish choose
+    give out
+finish weave
+
+weave bnd_b_alts_text taking tag as Text, alts as List of Text gives Text
+    vary uniq as empty List of Text
+    repeat each a in alts
+        choose
+            when (invoke length using a) above 0 and not (invoke bnd_b_list_has using uniq, a)
+                invoke append using uniq, a
+        finish choose
+    finish repeat
+    choose
+        when (invoke length using uniq) is 0
+            give text{U}
+    finish choose
+    choose
+        when (invoke length using uniq) above bnd_b_alt_max
+            give text{U}
+    finish choose
+    vary out as tag
+    repeat each a2 in uniq
+        set out to invoke join using out, text{@}, a2
+    finish repeat
+    give out
+finish weave
+
+weave bnd_b_alt_eq taking a as Text, b as Text gives Bool
+    give a is b
+finish weave
+
+weave bnd_b_cvalid taking st as Text gives Bool
+    choose
+        when (invoke bnd_b_state_of using st) is text{present}
+            hold al as invoke bnd_b_alts_of using st
+            give (invoke length using al) above 0 and (invoke length using al) at most bnd_b_alt_max
+    finish choose
+    give false
+finish weave
+
+weave bnd_b_cknown taking st as Text gives Bool
+    hold sv as invoke bnd_b_state_of using st
+    give sv is text{present} or sv is text{maybe}
+finish weave
+
+weave bnd_b_cid taking st as Text gives Text
+    hold al as invoke bnd_b_alts_of using st
+    choose
+        when (invoke length using al) above 0
+            give al at 0
+    finish choose
+    give text{}
+finish weave
+
+weave bnd_b_calts taking st as Text gives List of Text
+    give invoke bnd_b_alts_of using st
+finish weave
+
+weave bnd_b_cpresent taking st as Text gives Bool
+    choose
+        when (invoke bnd_b_state_of using st) is text{present}
+            hold al as invoke bnd_b_alts_of using st
+            give (invoke length using al) above 0 and (invoke length using al) at most bnd_b_alt_max
+    finish choose
+    give false
+finish weave
+
+weave bnd_b_cmaybe taking st as Text gives Bool
+    give (invoke bnd_b_state_of using st) is text{maybe}
+finish weave
+
+weave bnd_b_csingle taking st as Text gives Bool
+    give (invoke length using (invoke bnd_b_alts_of using st)) is 1
 finish weave
 
 weave bnd_b_lkey taking id as Text gives Text
@@ -296,20 +446,57 @@ weave bnd_b_cclear taking id as Text
     finish choose
 finish weave
 
-weave bnd_b_cvalid taking st as Text gives Bool
+weave bnd_b_cmerge_vals taking ov as Text, nv as Text gives Text
+    hold so as invoke bnd_b_state_of using ov
+    hold sn as invoke bnd_b_state_of using nv
     choose
-        when (invoke length using st) is 0
-            give false
+        when so is text{unknown} or sn is text{unknown}
+            give text{U}
     finish choose
     choose
-        when (invoke length using (invoke bnd_b_lid_of using st)) above 0
-            give true
+        when so is text{absent} and sn is text{absent}
+            give text{}
     finish choose
-    give false
-finish weave
-
-weave bnd_b_cid taking st as Text gives Text
-    give invoke bnd_b_lid_of using st
+    vary av as empty List of Text
+    choose
+        when so is text{present} or so is text{maybe}
+            set av to invoke bnd_b_alts_of using ov
+    finish choose
+    vary an as empty List of Text
+    choose
+        when sn is text{present} or sn is text{maybe}
+            set an to invoke bnd_b_alts_of using nv
+    finish choose
+    vary un as empty List of Text
+    repeat each x in av
+        choose
+            when (invoke length using x) above 0 and not (invoke bnd_b_list_has using un, x)
+                invoke append using un, x
+        finish choose
+    finish repeat
+    repeat each y in an
+        choose
+            when (invoke length using y) above 0 and not (invoke bnd_b_list_has using un, y)
+                invoke append using un, y
+        finish choose
+    finish repeat
+    choose
+        when (invoke length using un) is 0 or (invoke length using un) above bnd_b_alt_max
+            give text{U}
+    finish choose
+    choose
+        when so is text{absent} and (sn is text{present} or sn is text{maybe})
+            give invoke bnd_b_alts_text using text{M}, un
+    finish choose
+    choose
+        when sn is text{absent} and (so is text{present} or so is text{maybe})
+            give invoke bnd_b_alts_text using text{M}, un
+    finish choose
+    choose
+        when (invoke bnd_b_state_of using ov) is text{present} and sn is text{present}
+            give invoke bnd_b_alts_text using text{P}, un
+    finish choose
+    give invoke bnd_b_alts_text using text{M}, un
 finish weave
 
 weave bnd_b_cmerge_map taking old as Map of Text to Text, src as Map of Text to Text gives Map of Text to Text
@@ -319,24 +506,11 @@ weave bnd_b_cmerge_map taking old as Map of Text to Text, src as Map of Text to 
             when not (invoke vfy_failed)
                 hold ov as invoke bnd_b_mget using old, k
                 hold nv as invoke bnd_b_mget using src, k
-                vary merged as text{}
+                hold merged as invoke bnd_b_cmerge_vals using ov, nv
                 choose
-                    when (invoke length using ov) is 0 and (invoke length using nv) is 0
-                        set merged to text{}
-                    when (invoke length using ov) is 0
-                        set merged to text{@}
-                    when (invoke length using nv) is 0
-                        set merged to text{@}
-                    when (invoke length using (invoke bnd_b_lid_of using ov)) is 0 or (invoke length using (invoke bnd_b_lid_of using nv)) is 0
-                        set merged to text{@}
-                    when (invoke bnd_b_lid_of using ov) is (invoke bnd_b_lid_of using nv)
-                        set merged to ov
+                    when (invoke length using merged) is 0
+                        invoke bnd_b_mdelete using out, k
                     otherwise
-                        invoke vfy_fail using text{unknown-storage}
-                        set merged to ov
-                finish choose
-                choose
-                    when not (invoke vfy_failed)
                         set out to invoke bnd_b_mset_text using out, k, merged
                 finish choose
         finish choose
@@ -347,8 +521,25 @@ weave bnd_b_cmerge_map taking old as Map of Text to Text, src as Map of Text to 
                 hold ov2 as invoke bnd_b_mget using old, k2
                 choose
                     when (invoke length using ov2) above 0
-                        set out to invoke bnd_b_mset_text using out, k2, text{@}
+                        hold merged2 as invoke bnd_b_cmerge_vals using ov2, text{}
+                        choose
+                            when (invoke length using merged2) is 0
+                                invoke bnd_b_mdelete using out, k2
+                            otherwise
+                                set out to invoke bnd_b_mset_text using out, k2, merged2
+                        finish choose
                 finish choose
+        finish choose
+    finish repeat
+    give out
+finish weave
+
+weave bnd_b_mdelete taking m as Map of Text to Text, k as Text gives Map of Text to Text
+    vary out as empty Map of Text to Text
+    repeat each kv in m
+        choose
+            when kv differs from k
+                invoke insert using out, kv, (invoke bnd_b_mget using m, kv)
         finish choose
     finish repeat
     give out
@@ -848,8 +1039,8 @@ finish weave
 
 weave bnd_b_exec_coll taking rec as Map of Text to Text, op as Text, aty as Text, dty as Text, dest as Text
     choose
-        when not (invoke vfy_failed) and (op is text{map.make} or op is text{set.make} or op is text{set.union} or op is text{set.intersection} or op is text{set.difference})
-            invoke bnd_b_cset using dest, (invoke join using text{@}, dest)
+        when not (invoke vfy_failed) and (op is text{map.make} or op is text{set.make} or op is text{set.union} or op is text{set.intersection} or op is text{set.difference} or op is text{set.sorted} or op is text{map.sorted_keys})
+            invoke bnd_b_cset using dest, (invoke bnd_b_lstate using dest)
     finish choose
     choose
         when not (invoke vfy_failed) and op is text{load} and ((invoke bnd_type_is_scalar_map using aty) or (invoke bnd_type_is_scalar_set using aty) or (invoke bnd_type_is_scalar_map using dty) or (invoke bnd_type_is_scalar_set using dty))
@@ -870,11 +1061,10 @@ weave bnd_b_exec_coll taking rec as Map of Text to Text, op as Text, aty as Text
     choose
         when not (invoke vfy_failed) and op is text{store} and ((invoke bnd_type_is_scalar_map using aty) or (invoke bnd_type_is_scalar_set using aty))
             hold sslot as invoke vfy_field using rec, text{slot}
-            hold ssrc as invoke vfy_field using rec, text{a}
             hold sv as invoke bnd_b_cget using (invoke vfy_field using rec, text{a})
             choose
                 when invoke bnd_b_cvalid using sv
-                    hold sid as invoke bnd_b_cid using sv
+                    invoke bnd_b_ssset using sslot, sv
                     vary bufsnap as false
                     choose
                         when (invoke length using sslot) at least 14
@@ -885,10 +1075,9 @@ weave bnd_b_exec_coll taking rec as Map of Text to Text, op as Text, aty as Text
                     finish choose
                     choose
                         when bufsnap
-                            invoke bnd_b_ssset using sslot, sv
-                            invoke bnd_b_fset using sid, text{1}
-                        otherwise
-                            invoke bnd_b_ssset using sslot, sv
+                            repeat each sid in (invoke bnd_b_calts using sv)
+                                invoke bnd_b_fset using sid, text{1}
+                            finish repeat
                     finish choose
                 otherwise
                     choose
@@ -915,7 +1104,9 @@ weave bnd_b_exec_coll taking rec as Map of Text to Text, op as Text, aty as Text
                 when op is text{collection.release}
                     choose
                         when rsnap and (invoke bnd_b_cvalid using rsv)
-                            invoke bnd_b_fset using (invoke bnd_b_cid using rsv), text{0}
+                            repeat each rid in (invoke bnd_b_calts using rsv)
+                                invoke bnd_b_fset using rid, text{0}
+                            finish repeat
                     finish choose
                     invoke bnd_b_ssset using rslot, text{}
             finish choose
@@ -931,10 +1122,15 @@ weave bnd_b_exec_coll taking rec as Map of Text to Text, op as Text, aty as Text
                             invoke vfy_fail using text{unknown-storage}
                     finish choose
                 otherwise
-                    hold mid as invoke bnd_b_cid using msv
-                    hold frz as invoke bnd_b_fget using mid
+                    vary anyfrz as false
+                    repeat each mid in (invoke bnd_b_calts using msv)
+                        choose
+                            when (invoke bnd_b_fget using mid) is text{1}
+                                set anyfrz to true
+                        finish choose
+                    finish repeat
                     choose
-                        when frz is text{1}
+                        when anyfrz
                             choose
                                 when bnd_b_strict
                                     invoke vfy_fail using text{storage-escape}
@@ -943,7 +1139,7 @@ weave bnd_b_exec_coll taking rec as Map of Text to Text, op as Text, aty as Text
             finish choose
     finish choose
     choose
-        when not (invoke vfy_failed) and (op is text{map.get} or op is text{map.contains} or op is text{map.key_at} or op is text{set.contains} or op is text{set.at} or op is text{collection.len}) and ((invoke bnd_type_is_scalar_map using aty) or (invoke bnd_type_is_scalar_set using aty))
+        when not (invoke vfy_failed) and (op is text{map.get} or op is text{map.contains} or op is text{map.key_at} or op is text{set.contains} or op is text{set.at} or op is text{set.sorted} or op is text{map.sorted_keys} or op is text{collection.len}) and ((invoke bnd_type_is_scalar_map using aty) or (invoke bnd_type_is_scalar_set using aty))
             hold rsrc as invoke vfy_field using rec, text{a}
             hold rsv as invoke bnd_b_cget using rsrc
             choose
@@ -1239,7 +1435,7 @@ weave bnd_b_exec taking rec as Map of Text to Text
             hold maybeL as invoke bnd_b_bget using bnd_b_cur_maybe, slotL
             vary validL as false
             choose
-                when presentL and (invoke length using (invoke bnd_b_lid_of using stL)) above 0 and not maybeL
+                when presentL and (invoke bnd_b_cvalid using stL) and not maybeL
                     set validL to true
             finish choose
             choose
@@ -1267,7 +1463,7 @@ weave bnd_b_exec taking rec as Map of Text to Text
             hold stS as invoke bnd_b_tget using srcS
             vary svalid as true
             choose
-                when (invoke length using (invoke bnd_b_lid_of using stS)) is 0
+                when not (invoke bnd_b_cvalid using stS)
                     set svalid to false
             finish choose
             choose
@@ -1292,15 +1488,20 @@ weave bnd_b_exec taking rec as Map of Text to Text
         when not (invoke vfy_failed) and op is text{collection.len} and (invoke bnd_b_is_text_list using aty)
             hold rtmp as invoke vfy_field using rec, text{a}
             hold rst as invoke bnd_b_tget using rtmp
-            hold rid as invoke bnd_b_lid_of using rst
-            vary lval as false
+            hold ralts as invoke bnd_b_calts using rst
+            vary lval as true
             choose
-                when (invoke length using rid) above 0 and (invoke bnd_b_lhas using rid)
-                    hold ro as invoke bnd_b_lget using rid
-                    choose
-                        when not (invoke bnd_b_has using ro, bnd_tok_unknown)
-                            set lval to true
-                    finish choose
+                when not (invoke bnd_b_cvalid using rst)
+                    set lval to false
+            finish choose
+            choose
+                when lval
+                    repeat each ridx in ralts
+                        choose
+                            when not (invoke bnd_b_lhas using ridx) or (invoke bnd_b_has using (invoke bnd_b_lget using ridx), bnd_tok_unknown)
+                                set lval to false
+                        finish choose
+                    finish repeat
             finish choose
             choose
                 when not lval and bnd_b_strict
@@ -1311,16 +1512,33 @@ weave bnd_b_exec taking rec as Map of Text to Text
         when not (invoke vfy_failed) and op is text{list.at} and (invoke bnd_b_is_text_list using aty)
             hold alist as invoke vfy_field using rec, text{a}
             hold ast as invoke bnd_b_tget using alist
-            hold aid as invoke bnd_b_lid_of using ast
-            vary aok as false
+            hold aalts as invoke bnd_b_calts using ast
+            vary aok as true
             vary aorg as text{}
             choose
-                when (invoke length using aid) above 0 and (invoke bnd_b_lhas using aid)
-                    set aorg to invoke bnd_b_lget using aid
-                    choose
-                        when (invoke length using aorg) above 0 and not (invoke bnd_b_has using aorg, bnd_tok_unknown)
-                            set aok to true
-                    finish choose
+                when not (invoke bnd_b_cvalid using ast)
+                    set aok to false
+            finish choose
+            choose
+                when aok
+                    repeat each aidx in aalts
+                        choose
+                            when not (invoke bnd_b_lhas using aidx)
+                                set aok to false
+                        finish choose
+                        choose
+                            when aok
+                                hold one as invoke bnd_b_lget using aidx
+                                choose
+                                    when (invoke length using one) is 0 or (invoke bnd_b_has using one, bnd_tok_unknown)
+                                        set aok to false
+                                finish choose
+                            finish choose
+                        choose
+                            when aok
+                                set aorg to invoke bnd_b_union using aorg, (invoke bnd_b_elem_origins using (invoke bnd_b_lget using aidx))
+                            finish choose
+                    finish repeat
             finish choose
             choose
                 when aok
@@ -1365,10 +1583,19 @@ weave bnd_b_exec taking rec as Map of Text to Text
                 otherwise
                     set mok to false
             finish choose
-            hold mid as invoke bnd_b_lid_of using mlist
+            hold malts as invoke bnd_b_calts using mlist
             choose
-                when (invoke length using mid) is 0 or not (invoke bnd_b_lhas using mid)
+                when not (invoke bnd_b_cvalid using mlist)
                     set mok to false
+            finish choose
+            choose
+                when mok
+                    repeat each midx in malts
+                        choose
+                            when not (invoke bnd_b_lhas using midx)
+                                set mok to false
+                        finish choose
+                    finish repeat
             finish choose
             choose
                 when mok and not (invoke bnd_b_known using mstL)
@@ -1396,15 +1623,28 @@ weave bnd_b_exec taking rec as Map of Text to Text
             finish choose
             choose
                 when mok
-                    hold mold as invoke bnd_b_lget using mid
+                    vary mbadorg as false
+                    repeat each midx2 in malts
+                        choose
+                            when not mbadorg
+                                hold mold as invoke bnd_b_lget using midx2
+                                choose
+                                    when invoke bnd_b_has using mold, bnd_tok_unknown
+                                        set mbadorg to true
+                                finish choose
+                        finish choose
+                    finish repeat
                     choose
-                        when invoke bnd_b_has using mold, bnd_tok_unknown
+                        when mbadorg
                             choose
-                                when bnd_b_strict
+                                when bnd_b_strict and not (invoke vfy_failed)
                                     invoke vfy_fail using text{unknown-storage}
                             finish choose
                         otherwise
-                            invoke bnd_b_lset using mid, (invoke bnd_b_union using mold, (invoke bnd_b_elem_origins using mstL))
+                            repeat each midx3 in malts
+                                hold mold2 as invoke bnd_b_lget using midx3
+                                invoke bnd_b_lset using midx3, (invoke bnd_b_union using mold2, (invoke bnd_b_elem_origins using mstL))
+                            finish repeat
                     finish choose
                 otherwise
                     choose
@@ -1424,14 +1664,23 @@ weave bnd_b_exec taking rec as Map of Text to Text
                 otherwise
                     set rmok to false
             finish choose
-            hold rmid as invoke bnd_b_lid_of using rmlist
+            hold rmalts as invoke bnd_b_calts using rmlist
             choose
-                when (invoke length using rmid) is 0 or not (invoke bnd_b_lhas using rmid)
+                when not (invoke bnd_b_cvalid using rmlist)
                     set rmok to false
             finish choose
             choose
-                when rmok and (invoke bnd_b_has using (invoke bnd_b_lget using rmid), bnd_tok_unknown)
-                    set rmok to false
+                when rmok
+                    repeat each rmidx in rmalts
+                        choose
+                            when not (invoke bnd_b_lhas using rmidx)
+                                set rmok to false
+                        finish choose
+                        choose
+                            when rmok and (invoke bnd_b_has using (invoke bnd_b_lget using rmidx), bnd_tok_unknown)
+                                set rmok to false
+                        finish choose
+                    finish repeat
             finish choose
             choose
                 when not rmok and bnd_b_strict
@@ -1444,24 +1693,30 @@ weave bnd_b_exec taking rec as Map of Text to Text
             hold eb as invoke vfy_field using rec, text{b}
             hold esta as invoke bnd_b_tget using ea
             hold estb as invoke bnd_b_tget using eb
-            hold eida as invoke bnd_b_lid_of using esta
-            hold eidb as invoke bnd_b_lid_of using estb
+            hold ealts as invoke bnd_b_calts using esta
+            hold eblts as invoke bnd_b_calts using estb
             vary eok as true
             choose
-                when (invoke length using eida) is 0 or not (invoke bnd_b_lhas using eida)
+                when not (invoke bnd_b_cvalid using esta) or not (invoke bnd_b_cvalid using estb)
                     set eok to false
             finish choose
             choose
-                when (invoke length using eidb) is 0 or not (invoke bnd_b_lhas using eidb)
-                    set eok to false
+                when eok
+                    repeat each eida in ealts
+                        choose
+                            when not (invoke bnd_b_lhas using eida) or (invoke bnd_b_has using (invoke bnd_b_lget using eida), bnd_tok_unknown)
+                                set eok to false
+                        finish choose
+                    finish repeat
             finish choose
             choose
-                when eok and (invoke bnd_b_has using (invoke bnd_b_lget using eida), bnd_tok_unknown)
-                    set eok to false
-            finish choose
-            choose
-                when eok and (invoke bnd_b_has using (invoke bnd_b_lget using eidb), bnd_tok_unknown)
-                    set eok to false
+                when eok
+                    repeat each eidb in eblts
+                        choose
+                            when not (invoke bnd_b_lhas using eidb) or (invoke bnd_b_has using (invoke bnd_b_lget using eidb), bnd_tok_unknown)
+                                set eok to false
+                        finish choose
+                    finish repeat
             finish choose
             choose
                 when not eok and bnd_b_strict
@@ -1964,7 +2219,7 @@ weave bnd_fn_uses_text taking fname as Text gives Bool
                                     set found to true
                             finish choose
                             choose
-                                when op is text{map.make} or op is text{set.make} or op is text{map.get} or op is text{map.contains} or op is text{map.insert} or op is text{map.replace} or op is text{map.remove} or op is text{map.key_at} or op is text{set.contains} or op is text{set.at} or op is text{set.add} or op is text{set.discard} or op is text{set.union} or op is text{set.intersection} or op is text{set.difference} or op is text{set.sorted}
+                                when op is text{map.make} or op is text{set.make} or op is text{map.get} or op is text{map.contains} or op is text{map.insert} or op is text{map.replace} or op is text{map.remove} or op is text{map.key_at} or op is text{set.contains} or op is text{set.at} or op is text{set.add} or op is text{set.discard} or op is text{set.union} or op is text{set.intersection} or op is text{set.difference} or op is text{set.sorted} or op is text{map.sorted_keys}
                                     set found to true
                             finish choose
                             hold aty as invoke vfy_field using rec, text{a_type}
