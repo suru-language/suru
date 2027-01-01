@@ -605,6 +605,58 @@ static int test_bounded_map_set(void) {
     CHECK(suru_bounded_map_try_get(mb, 2, 0, &out) == SURU_BND_OK && out == 0,
           "map bool get false");
 
+    /* Sorted map keys: ascending Int keys, source preserved. */
+    _Alignas(8) unsigned char ms[16 + 8 * 16];
+    _Alignas(8) unsigned char mso[16 + 8 * 8];
+    CHECK(suru_bounded_map_try_init(ms, 8, 0, 0) == SURU_BND_OK &&
+          suru_bounded_map_try_insert(ms, 3, 0, 30, 0) == SURU_BND_OK &&
+          suru_bounded_map_try_insert(ms, 1, 0, 10, 0) == SURU_BND_OK &&
+          suru_bounded_map_try_insert(ms, 2, 0, 20, 0) == SURU_BND_OK,
+          "map sorted source");
+    CHECK(suru_bounded_map_try_sorted_keys(ms, 0, 0, mso, 8) == SURU_BND_OK &&
+          suru_bounded_list_int_try_len(mso, &len) == SURU_BND_OK && len == 3 &&
+          suru_bounded_list_int_try_at(mso, 0, &out) == SURU_BND_OK &&
+          out == 1 &&
+          suru_bounded_list_int_try_at(mso, 1, &out) == SURU_BND_OK &&
+          out == 2 &&
+          suru_bounded_list_int_try_at(mso, 2, &out) == SURU_BND_OK &&
+          out == 3, "map sorted keys ascending");
+    CHECK(suru_bounded_map_try_len(ms, &len) == SURU_BND_OK && len == 3 &&
+          suru_bounded_map_try_get(ms, 2, 0, &out) == SURU_BND_OK &&
+          out == 20, "map sorted keys preserve source");
+    CHECK(suru_bounded_map_try_sorted_keys(ms, 0, 0, mso, 2) ==
+          SURU_BND_ERR_CAPACITY_EXHAUSTED, "map sorted out capacity exhausted");
+    memset(mso, 0x5a, 16 + 8 * 8);
+    CHECK(suru_bounded_map_try_sorted_keys(ms, 0, 0, mso, 2) ==
+          SURU_BND_ERR_CAPACITY_EXHAUSTED &&
+          (unsigned char)mso[0] == 0x5a, "map sorted failure preserves out");
+    CHECK(suru_bounded_map_try_init(ms, 8, 0, 0) == SURU_BND_OK &&
+          suru_bounded_map_try_sorted_keys(ms, 0, 0, mso, 8) == SURU_BND_OK &&
+          suru_bounded_list_int_try_len(mso, &len) == SURU_BND_OK && len == 0,
+          "map sorted empty source");
+    CHECK(suru_bounded_map_try_init(ms, 8, 0, 1) == SURU_BND_OK &&
+          suru_bounded_map_try_insert(ms, 3, 0, 1, 1) == SURU_BND_OK &&
+          suru_bounded_map_try_insert(ms, 1, 0, 0, 1) == SURU_BND_OK &&
+          suru_bounded_map_try_sorted_keys(ms, 0, 1, mso, 8) == SURU_BND_OK &&
+          suru_bounded_list_int_try_at(mso, 0, &out) == SURU_BND_OK &&
+          out == 1 &&
+          suru_bounded_list_int_try_at(mso, 1, &out) == SURU_BND_OK &&
+          out == 3, "map sorted Bool-valued keys");
+    CHECK(suru_bounded_map_try_sorted_keys(ms, 2, 1, mso, 8) ==
+          SURU_BND_ERR_INVALID_ELEMENT, "map sorted invalid flag");
+    {
+        _Alignas(8) unsigned char badm[16 + 8 * 16];
+        long long hdr[2] = { 1, 8 };
+        long long kv[2] = { 1, 2 };
+        memcpy(badm, hdr, 16);
+        memcpy(badm + 16, kv, 16);
+        memset(mso, 0x5a, 16 + 8 * 8);
+        CHECK(suru_bounded_map_try_sorted_keys(badm, 0, 1, mso, 8) ==
+              SURU_BND_ERR_INVALID_ELEMENT &&
+              (unsigned char)mso[0] == 0x5a,
+              "map sorted rejects malformed entries without writing out");
+    }
+
     /* Set of Int: cap 8 -> 16 + 8*8 = 80 bytes. */
     _Alignas(8) unsigned char s[16 + 8 * 8];
     _Alignas(8) unsigned char s2[16 + 8 * 8];

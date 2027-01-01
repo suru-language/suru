@@ -196,17 +196,156 @@ typedef struct {
     unsigned char reused; /* loop-reused local construction buffer */
 } BndTState;
 
-/* Bounded List of Text value state: list identity = IR_LIST_MAKE dest temp. */
+/* Feature B: explicit collection provenance/origin state.
+ * A bounded Map/Set value is described by a state plus the set of
+ * creation-site identities (path-exclusive alternatives) that may be live:
+ *   state 0 absent   - no value on any incoming path
+ *   state 1 present  - value on every path; n_alt/ids hold the alternatives
+ *   state 2 maybe    - value on some paths only (keep alternatives for
+ *                      recovery; loads still reject with the existing class)
+ *   state 3 unknown  - provenance cannot be represented safely; storage-
+ *                      sensitive ops reject with the existing class
+ * The alternative set is capped at BND_ALT_MAX; exceeding degrades to
+ * unknown, never to a guessed single identity.
+ * Bounded List of Text value state: list identity = IR_LIST_MAKE dest temp. */
+#define BND_ALT_MAX 8
 typedef struct {
-    int id;
-    unsigned char state; /* 0 absent, 1 present, 2 maybe-uninitialized */
-} BndLVal;
+    int ids[BND_ALT_MAX];
+    int n_alt; /* number of alternatives; 0 when absent */
+    unsigned char state; /* 0 absent, 1 present, 2 maybe, 3 unknown */
+} BndVal;
+
+/* Bounded List of Text value state: list identity = IR_LIST_MAKE dest temp. */
+typedef BndVal BndLVal;
 
 /* Bounded Map/Set value state: identity = make/algebra dest temp. */
-typedef struct {
-    int id;
-    unsigned char state; /* 0 absent, 1 present, 2 maybe-uninitialized */
-} BndCVal;
+typedef BndVal BndCVal;
+
+static void bnd_val_clear(BndVal *v) {
+    v->state = 0;
+    v->n_alt = 0;
+}
+
+static void bnd_val_set_single(BndVal *v, int id) {
+    v->state = 1;
+    v->n_alt = 1;
+    v->ids[0] = id;
+}
+
+#define bnd_lval_clear(v) bnd_val_clear(v)
+#define bnd_lval_set_single(v, id) bnd_val_set_single(v, id)
+#define bnd_cval_clear(v) bnd_val_clear(v)
+#define bnd_cval_set_single(v, id) bnd_val_set_single(v, id)
+
+static int bnd_alt_contains(const int *ids, int n, int id) {
+    for (int i = 0; i < n; i++)
+        if (ids[i] == id) return 1;
+    return 0;
+}
+
+static int bnd_alt_sets_equal(const int *a, int na, const int *b, int nb) {
+    if (na != nb) return 0;
+    for (int i = 0; i < na; i++)
+        if (!bnd_alt_contains(b, nb, a[i])) return 0;
+    return 1;
+}
+
+
+/* Union two identity sets. On success stores the union into dst and returns
+ * 1; if the union would exceed BND_ALT_MAX returns 0 (caller degrades to
+ * unknown). Duplicate ids are dropped. */
+static int bnd_alt_union(int *dst_ids, int *dst_n, const int *a, int na,
+                         const int *b, int nb) {
+    int tmp[BND_ALT_MAX];
+    int n = 0;
+    if (na < 0 || na > BND_ALT_MAX || nb < 0 || nb > BND_ALT_MAX) return 0;
+    for (int i = 0; i < na; i++) {
+        if (bnd_alt_contains(tmp, n, a[i])) continue;
+        if (n >= BND_ALT_MAX) return 0;
+        tmp[n++] = a[i];
+    }
+    for (int i = 0; i < nb; i++) {
+        if (bnd_alt_contains(tmp, n, b[i])) continue;
+        if (n >= BND_ALT_MAX) return 0;
+        tmp[n++] = b[i];
+    }
+    for (int i = 0; i < n; i++) dst_ids[i] = tmp[i];
+    *dst_n = n;
+    return 1;
+}
+
+/* Reads/equality run only when every path carries a known identity. */
+static int bnd_val_present(const BndVal *v) {
+    return v && v->state == 1 && v->n_alt > 0 && v->n_alt <= BND_ALT_MAX;
+}
+
+static int bnd_val_present_in_range(const BndVal *v, int max_temp) {
+    if (!bnd_val_present(v)) return 0;
+    for (int i = 0; i < v->n_alt; i++)
+        if (v->ids[i] < 0 || v->ids[i] > max_temp) return 0;
+    return 1;
+}
+
+/* Merge two collection/list provenance values at a join. This is the
+ * explicit state lattice:
+ *   absent  + absent  -> absent
+ *   unknown + any     -> unknown
+ *   absent  + present -> maybe retaining the alternatives
+ *   present + present -> present with the union of alternatives
+ *   maybe   + known   -> maybe with the union of alternatives
+ * Exceeding BND_ALT_MAX degrades to unknown, never to a guessed identity.
+ * The join never hard-fails; a changed result marks `changed` (monotone
+ * fixed-point termination). */
+static int bnd_alt_merge(const IrFunction *fn, BndVal *d, const BndVal *s,
+                         int hard_mismatch, const char *what,
+                         const char *target_label, BndCtx *ctx,
+                         int *changed) {
+    (void)fn; (void)hard_mismatch; (void)what; (void)target_label;
+    (void)ctx;
+    BndVal res;
+    bnd_val_clear(&res);
+    int ds = d->state, ss = s->state;
+    int dknown = (ds == 1 || ds == 2);
+    int sknown = (ss == 1 || ss == 2);
+    if (ds > 3 || ss > 3 ||
+        (dknown && (d->n_alt <= 0 || d->n_alt > BND_ALT_MAX)) ||
+        (sknown && (s->n_alt <= 0 || s->n_alt > BND_ALT_MAX))) {
+        res.state = 3;
+    } else if (ds == 3 || ss == 3) {
+        res.state = 3;
+    } else if (ds == 0 && ss == 0) {
+        res.state = 0;
+    } else {
+        int new_ids[BND_ALT_MAX];
+        int new_n = 0;
+        if (!bnd_alt_union(new_ids, &new_n,
+                           dknown ? d->ids : NULL, dknown ? d->n_alt : 0,
+                           sknown ? s->ids : NULL, sknown ? s->n_alt : 0) ||
+            new_n <= 0) {
+            res.state = 3;
+        } else {
+            if (ds == 1 && ss == 1)
+                res.state = 1;
+            else
+                res.state = 2;
+            res.n_alt = new_n;
+            memcpy(res.ids, new_ids, (size_t)new_n * sizeof(int));
+        }
+    }
+    int same = (d->state == res.state);
+    if (same) {
+        if (res.state == 1 || res.state == 2)
+            same = (d->n_alt == res.n_alt &&
+                    bnd_alt_sets_equal(d->ids, d->n_alt,
+                                       res.ids, res.n_alt));
+        else
+            same = (d->n_alt == 0);
+    }
+    if (same) return 1;
+    *d = res;
+    *changed = 1;
+    return 1;
+}
 
 typedef struct { const char *name; } BndSlotEnt;
 
@@ -367,6 +506,7 @@ static long long bnd_coll_temp_cap(const IrFunction *fn, int temp, int depth,
         case IR_SET_UNION: {
             long long a = bnd_coll_temp_cap(fn, def->a_temp, depth + 1, guard);
             long long b = bnd_coll_temp_cap(fn, def->b_temp, depth + 1, guard);
+            if (a == -2 || b == -2) return -2;
             if (a < 0 || b < 0) return -1;
             if (a > 1048576 - b) return -2;
             return a + b;
@@ -374,11 +514,13 @@ static long long bnd_coll_temp_cap(const IrFunction *fn, int temp, int depth,
         case IR_SET_INTERSECTION: {
             long long a = bnd_coll_temp_cap(fn, def->a_temp, depth + 1, guard);
             long long b = bnd_coll_temp_cap(fn, def->b_temp, depth + 1, guard);
+            if (a == -2 || b == -2) return -2;
             if (a < 0 || b < 0) return -1;
             return a < b ? a : b;
         }
         case IR_SET_DIFFERENCE:
         case IR_SET_SORTED:
+        case IR_MAP_SORTED_KEYS:
             return bnd_coll_temp_cap(fn, def->a_temp, depth + 1, guard);
         case IR_LOAD:
             return bnd_coll_slot_cap(fn, def->target, depth + 1, guard);
@@ -636,40 +778,8 @@ static void bnd_state_temp_clear(BndState *st, int t) {
 }
 
 static void bnd_state_tlist_clear(BndState *st, int t) {
-    if (st && t >= 0 && t <= st->max_temp && st->tlist) {
-        st->tlist[t].state = 0;
-        st->tlist[t].id = 0;
-    }
-}
-
-static int bnd_cval_merge(const IrFunction *fn, const char *what, int idx,
-                          BndCVal *d, const BndCVal *s,
-                          const char *target_label, BndCtx *ctx,
-                          int *changed) {
-    if (d->state == 0 && s->state == 0) return 1;
-    if (d->state == 0) {
-        *d = *s;
-        if (d->state == 1) {
-            d->state = 2;
-            d->id = 0;
-        }
-        *changed = 1;
-        return 1;
-    }
-    if (d->state == 1 && s->state == 1) {
-        if (d->id != s->id)
-            return bnd_fail(ctx, "unknown-storage",
-                "function '%s' join at '%s': incompatible bounded %s states",
-                fn->name, target_label ? target_label : "?", what);
-        return 1;
-    }
-    if (d->state != 2 || d->id != 0) {
-        d->state = 2;
-        d->id = 0;
-        *changed = 1;
-    }
-    (void)idx;
-    return 1;
+    if (st && t >= 0 && t <= st->max_temp && st->tlist)
+        bnd_val_clear(&st->tlist[t]);
 }
 
 static int bnd_join_state(const IrFunction *fn, const BndSlotNames *sn,
@@ -726,50 +836,14 @@ static int bnd_join_state(const IrFunction *fn, const BndSlotNames *sn,
         }
     }
     for (int t = 0; t <= dst->max_temp; t++) {
-        int dt = dst->tlist[t].state, stv = src->tlist[t].state;
-        if (!dt && stv) {
-            dst->tlist[t] = src->tlist[t];
-            if (dst->tlist[t].state == 1) dst->tlist[t].state = 2;
-            *changed = 1;
-        } else if (dt && stv) {
-            if (dt == 3 || stv == 3) {
-                if (dst->tlist[t].state != 3) {
-                    dst->tlist[t].state = 3;
-                    dst->tlist[t].id = 0;
-                    *changed = 1;
-                }
-            } else if (dst->tlist[t].id != src->tlist[t].id) {
-                return bnd_fail(ctx, "text-lifetime-conflict",
-                    "function '%s' join at '%s': incompatible List of Text states",
-                    fn->name, target_label ? target_label : "?");
-            } else if ((dt == 2 || stv == 2) && dst->tlist[t].state != 2) {
-                dst->tlist[t].state = 2;
-                *changed = 1;
-            }
-        }
+        if (!bnd_alt_merge(fn, &dst->tlist[t], &src->tlist[t], 1,
+                           "List of Text temp", target_label, ctx, changed))
+            return 0;
     }
     for (int i = 0; i < dst->n_slots; i++) {
-        int ds = dst->slist[i].state, ss2 = src->slist[i].state;
-        if (!ds && ss2) {
-            dst->slist[i] = src->slist[i];
-            if (dst->slist[i].state == 1) dst->slist[i].state = 2;
-            *changed = 1;
-        } else if (ds && ss2) {
-            if (ds == 3 || ss2 == 3) {
-                if (dst->slist[i].state != 3) {
-                    dst->slist[i].state = 3;
-                    dst->slist[i].id = 0;
-                    *changed = 1;
-                }
-            } else if (dst->slist[i].id != src->slist[i].id) {
-                return bnd_fail(ctx, "text-lifetime-conflict",
-                    "function '%s' join at '%s': incompatible List of Text slot states",
-                    fn->name, target_label ? target_label : "?");
-            } else if ((ds == 2 || ss2 == 2) && dst->slist[i].state != 2) {
-                dst->slist[i].state = 2;
-                *changed = 1;
-            }
-        }
+        if (!bnd_alt_merge(fn, &dst->slist[i], &src->slist[i], 1,
+                           "List of Text slot", target_label, ctx, changed))
+            return 0;
     }
     /* Bounded Map/Set identity state and active snapshot set. */
     for (int t = 0; t <= dst->max_temp; t++) {
@@ -779,13 +853,13 @@ static int bnd_join_state(const IrFunction *fn, const BndSlotNames *sn,
         }
     }
     for (int t = 0; t <= dst->max_temp; t++) {
-        if (!bnd_cval_merge(fn, "Map/Set temp", t, &dst->tcoll[t],
-                            &src->tcoll[t], target_label, ctx, changed))
+        if (!bnd_alt_merge(fn, &dst->tcoll[t], &src->tcoll[t], 0,
+                           "Map/Set temp", target_label, ctx, changed))
             return 0;
     }
     for (int i = 0; i < dst->n_slots; i++) {
-        if (!bnd_cval_merge(fn, "Map/Set slot", i, &dst->scoll[i],
-                            &src->scoll[i], target_label, ctx, changed))
+        if (!bnd_alt_merge(fn, &dst->scoll[i], &src->scoll[i], 0,
+                           "Map/Set slot", target_label, ctx, changed))
             return 0;
     }
     return 1;
@@ -1017,8 +1091,7 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
             in->op == IR_SET_UNION || in->op == IR_SET_INTERSECTION ||
             in->op == IR_SET_DIFFERENCE) {
             if (in->dest >= 0 && in->dest <= st->max_temp && st->tcoll) {
-                st->tcoll[in->dest].state = 1;
-                st->tcoll[in->dest].id = in->dest;
+                bnd_val_set_single(&st->tcoll[in->dest], in->dest);
             }
             continue;
         }
@@ -1028,12 +1101,13 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
              bnd_is_scalar_map(in->dest_type) ||
              bnd_is_scalar_set(in->dest_type))) {
             int si = bnd_slot_names_index(&c->slots, in->target);
-            if (si < 0 || !st->scoll || st->scoll[si].state != 1) {
+            if (si < 0 || !st->scoll ||
+                !bnd_val_present(&st->scoll[si]) ||
+                !bnd_val_present_in_range(&st->scoll[si], st->max_temp)) {
                 if (!strict) {
                     if (st->tcoll && in->dest >= 0 &&
                         in->dest <= st->max_temp) {
-                        st->tcoll[in->dest].state = 0;
-                        st->tcoll[in->dest].id = 0;
+                        bnd_val_clear(&st->tcoll[in->dest]);
                     }
                     continue;
                 }
@@ -1053,7 +1127,8 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
             BndCVal *tv = (st->tcoll && in->a_temp >= 0 &&
                            in->a_temp <= st->max_temp)
                               ? &st->tcoll[in->a_temp] : NULL;
-            if (!tv || tv->state != 1) {
+            if (!tv || !bnd_val_present(tv) ||
+                !bnd_val_present_in_range(tv, st->max_temp)) {
                 if (!strict) continue;
                 ok = bnd_fail(ctx, "unknown-storage",
                     "function '%s' line %d: storing Map/Set with unknown bounded lifetime",
@@ -1074,9 +1149,13 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
                 break;
             }
             st->scoll[si] = *tv;
-            if (strncmp(in->target, "$each_snapshot", 14) == 0 &&
-                tv->id >= 0 && tv->id <= st->max_temp && st->frozen)
-                st->frozen[tv->id] = 1;
+            if (strncmp(in->target, "$each_snapshot", 14) == 0 && st->frozen) {
+                for (int a = 0; a < tv->n_alt; a++) {
+                    int pid = tv->ids[a];
+                    if (pid >= 0 && pid <= st->max_temp)
+                        st->frozen[pid] = 1;
+                }
+            }
             continue;
         }
         if (in->op == IR_COLLECTION_RELEASE &&
@@ -1084,14 +1163,16 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
              bnd_is_scalar_set(in->a_type))) {
             int si = bnd_slot_names_index(&c->slots, in->target);
             if (si >= 0 && st->scoll) {
-                if (st->scoll[si].state == 1 && st->frozen &&
+                if (bnd_val_present(&st->scoll[si]) && st->frozen &&
                     in->target &&
-                    strncmp(in->target, "$each_snapshot", 14) == 0 &&
-                    st->scoll[si].id >= 0 &&
-                    st->scoll[si].id <= st->max_temp)
-                    st->frozen[st->scoll[si].id] = 0;
-                st->scoll[si].state = 0;
-                st->scoll[si].id = 0;
+                    strncmp(in->target, "$each_snapshot", 14) == 0) {
+                    for (int a = 0; a < st->scoll[si].n_alt; a++) {
+                        int rid = st->scoll[si].ids[a];
+                        if (rid >= 0 && rid <= st->max_temp)
+                            st->frozen[rid] = 0;
+                    }
+                }
+                bnd_val_clear(&st->scoll[si]);
             }
             continue;
         }
@@ -1099,16 +1180,24 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
             in->op == IR_MAP_REMOVE || in->op == IR_SET_ADD ||
             in->op == IR_SET_DISCARD) {
             int si = bnd_slot_names_index(&c->slots, in->target);
-            if (si < 0 || !st->scoll || st->scoll[si].state != 1) {
+            if (si < 0 || !st->scoll ||
+                !bnd_val_present(&st->scoll[si]) ||
+                !bnd_val_present_in_range(&st->scoll[si], st->max_temp)) {
                 if (!strict) continue;
                 ok = bnd_fail(ctx, "unknown-storage",
                     "function '%s' line %d: bounded Map/Set mutation requires known storage '%s'",
                     fn->name, in->line, in->target ? in->target : "?");
                 break;
             }
-            int id = st->scoll[si].id;
-            if (st->frozen && id >= 0 && id <= st->max_temp &&
-                st->frozen[id]) {
+            int frozen_any = 0;
+            if (st->frozen) {
+                for (int a = 0; a < st->scoll[si].n_alt; a++) {
+                    int id = st->scoll[si].ids[a];
+                    if (id >= 0 && id <= st->max_temp && st->frozen[id])
+                        frozen_any = 1;
+                }
+            }
+            if (frozen_any) {
                 if (!strict) continue;
                 ok = bnd_fail(ctx, "storage-escape",
                     "function '%s' line %d: mutation of a Map/Set during iteration is forbidden",
@@ -1118,15 +1207,18 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
             continue;
         }
         if (in->op == IR_MAP_GET || in->op == IR_MAP_CONTAINS ||
-            in->op == IR_MAP_KEY_AT || in->op == IR_SET_CONTAINS ||
-            in->op == IR_SET_AT || in->op == IR_LIST_LEN) {
+            in->op == IR_MAP_KEY_AT || in->op == IR_MAP_SORTED_KEYS ||
+            in->op == IR_SET_CONTAINS ||
+            in->op == IR_SET_AT || in->op == IR_SET_SORTED ||
+            in->op == IR_LIST_LEN) {
             if (!(bnd_is_scalar_map(in->a_type) ||
                   bnd_is_scalar_set(in->a_type)))
                 goto bnd_cfg_not_mapset;
             BndCVal *cv = (st->tcoll && in->a_temp >= 0 &&
                            in->a_temp <= st->max_temp)
                               ? &st->tcoll[in->a_temp] : NULL;
-            if (!cv || cv->state != 1) {
+            if (!cv || !bnd_val_present(cv) ||
+                !bnd_val_present_in_range(cv, st->max_temp)) {
                 if (!strict) continue;
                 ok = bnd_fail(ctx, "unknown-storage",
                     "function '%s' line %d: bounded Map/Set read requires known provenance",
@@ -1144,7 +1236,10 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
             BndCVal *bv = (st->tcoll && in->b_temp >= 0 &&
                            in->b_temp <= st->max_temp)
                               ? &st->tcoll[in->b_temp] : NULL;
-            if (!av || av->state != 1 || !bv || bv->state != 1) {
+            if (!bnd_val_present(av) ||
+                !bnd_val_present_in_range(av, st->max_temp) ||
+                !bnd_val_present(bv) ||
+                !bnd_val_present_in_range(bv, st->max_temp)) {
                 if (!strict) continue;
                 ok = bnd_fail(ctx, "unknown-storage",
                     "function '%s' line %d: Map/Set equality with unknown provenance",
@@ -1369,8 +1464,7 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
             if (id >= 0 && id <= st->max_temp) {
                 st->lvalid[id] = 1;
                 st->lorig[id] = origins;
-                st->tlist[id].id = id;
-                st->tlist[id].state = 1;
+                bnd_val_set_single(&st->tlist[id], id);
             }
             continue;
         }
@@ -1378,7 +1472,8 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
              (bnd_is_text_list(in->a_type) ||
               bnd_is_text_list(in->dest_type)))) {
             int si = bnd_slot_names_index(&c->slots, in->target);
-            if (si < 0 || st->slist[si].state != 1) {
+            if (si < 0 || !bnd_val_present(&st->slist[si]) ||
+                !bnd_val_present_in_range(&st->slist[si], st->max_temp)) {
                 if (!strict) {
                     bnd_state_tlist_clear(st, in->dest);
                     continue;
@@ -1401,7 +1496,8 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
             int si = bnd_slot_names_index(&c->slots, in->target);
             BndLVal *tv = (in->a_temp >= 0 && in->a_temp <= st->max_temp)
                 ? &st->tlist[in->a_temp] : NULL;
-            if (!tv || tv->state != 1) {
+            if (!tv || !bnd_val_present(tv) ||
+                !bnd_val_present_in_range(tv, st->max_temp)) {
                 if (!strict) continue;
                 ok = bnd_fail(ctx, (tv && tv->state == 2)
                         ? "text-lifetime-conflict" : "unknown-storage",
@@ -1430,7 +1526,7 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
         if (in->op == IR_LIST_LEN && bnd_is_text_list(in->a_type)) {
             BndLVal *lv = (in->a_temp >= 0 && in->a_temp <= st->max_temp)
                 ? &st->tlist[in->a_temp] : NULL;
-            if (!lv || lv->state != 1) {
+            if (!bnd_val_present_in_range(lv, st->max_temp)) {
                 if (!strict) continue;
                 ok = bnd_fail(ctx, (lv && lv->state == 2)
                         ? "text-lifetime-conflict" : "unknown-storage",
@@ -1438,26 +1534,29 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
                     fn->name, in->line);
                 break;
             }
-            if (lv->id < 0 || lv->id > st->max_temp ||
-                !st->lvalid[lv->id]) {
-                if (!strict) continue;
-                ok = bnd_fail(ctx, "unknown-storage",
-                    "function '%s' line %d: List of Text length with unknown list state",
-                    fn->name, in->line);
-                break;
+            for (int ai = 0; ai < lv->n_alt && ok; ai++) {
+                int id = lv->ids[ai];
+                if (!st->lvalid[id]) {
+                    if (!strict) continue;
+                    ok = bnd_fail(ctx, "unknown-storage",
+                        "function '%s' line %d: List of Text length with unknown list state",
+                        fn->name, in->line);
+                    break;
+                }
+                if (strict && (st->lorig[id] & BND_ORIG_UNKNOWN)) {
+                    ok = bnd_fail(ctx, "unknown-storage",
+                        "function '%s' line %d: List of Text length with unknown element origin",
+                        fn->name, in->line);
+                    break;
+                }
             }
-            if (strict && (st->lorig[lv->id] & BND_ORIG_UNKNOWN)) {
-                ok = bnd_fail(ctx, "unknown-storage",
-                    "function '%s' line %d: List of Text length with unknown element origin",
-                    fn->name, in->line);
-                break;
-            }
+            if (!ok) break;
             continue;
         }
         if (in->op == IR_LIST_AT && bnd_is_text_list(in->a_type)) {
             BndLVal *lv = (in->a_temp >= 0 && in->a_temp <= st->max_temp)
                 ? &st->tlist[in->a_temp] : NULL;
-            if (!lv || lv->state != 1) {
+            if (!bnd_val_present_in_range(lv, st->max_temp)) {
                 if (!strict) { bnd_state_temp_clear(st, in->dest); continue; }
                 ok = bnd_fail(ctx, (lv && lv->state == 2)
                         ? "text-lifetime-conflict" : "unknown-storage",
@@ -1465,11 +1564,18 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
                     fn->name, in->line);
                 break;
             }
-            int id = lv->id;
-            unsigned long long org =
-                (id >= 0 && id <= st->max_temp && st->lvalid[id])
-                    ? st->lorig[id] : 0;
-            if (org == 0 || (org & BND_ORIG_UNKNOWN)) {
+            unsigned long long org = 0;
+            int badorg = 0;
+            for (int ai = 0; ai < lv->n_alt; ai++) {
+                int id = lv->ids[ai];
+                if (!st->lvalid[id]) { badorg = 1; continue; }
+                if (st->lorig[id] == 0 || (st->lorig[id] & BND_ORIG_UNKNOWN)) {
+                    badorg = 1;
+                    continue;
+                }
+                org |= st->lorig[id];
+            }
+            if (badorg || org == 0 || (org & BND_ORIG_UNKNOWN)) {
                 if (!strict) { bnd_state_temp_clear(st, in->dest); continue; }
                 ok = bnd_fail(ctx, "unknown-storage",
                     "function '%s' line %d: List of Text element has unknown backing origin",
@@ -1486,7 +1592,7 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
         if ((in->op == IR_LIST_APPEND || in->op == IR_LIST_REPLACE) &&
             bnd_is_text_list(in->a_type)) {
             int si = bnd_slot_names_index(&c->slots, in->target);
-            if (si < 0 || st->slist[si].state != 1) {
+            if (si < 0 || !bnd_val_present_in_range(&st->slist[si], st->max_temp)) {
                 if (!strict) continue;
                 ok = bnd_fail(ctx, (si >= 0 && st->slist[si].state == 2)
                         ? "text-lifetime-conflict" : "unknown-storage",
@@ -1494,7 +1600,6 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
                     fn->name, in->line);
                 break;
             }
-            int id = st->slist[si].id;
             int vt = (in->op == IR_LIST_REPLACE) ? in->b_temp : in->a_temp;
             BndTState *vs = bnd_state_temp(st, vt);
             if (!bnd_tstate_known(vs)) {
@@ -1518,28 +1623,32 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
                     fn->name, in->line);
                 break;
             }
-            if (id < 0 || id > st->max_temp || !st->lvalid[id]) {
-                if (!strict) continue;
-                ok = bnd_fail(ctx, "unknown-storage",
-                    "function '%s' line %d: bounded List of Text state is unknown",
-                    fn->name, in->line);
-                break;
-            }
-            if (st->lorig[id] & BND_ORIG_UNKNOWN) {
-                if (strict) {
+            for (int ai = 0; ai < st->slist[si].n_alt && ok; ai++) {
+                int id = st->slist[si].ids[ai];
+                if (!st->lvalid[id]) {
+                    if (!strict) continue;
                     ok = bnd_fail(ctx, "unknown-storage",
-                        "function '%s' line %d: bounded List of Text has unknown element origin",
+                        "function '%s' line %d: bounded List of Text state is unknown",
                         fn->name, in->line);
                     break;
                 }
-            } else {
-                st->lorig[id] |= vs->origins;
+                if (st->lorig[id] & BND_ORIG_UNKNOWN) {
+                    if (strict) {
+                        ok = bnd_fail(ctx, "unknown-storage",
+                            "function '%s' line %d: bounded List of Text has unknown element origin",
+                            fn->name, in->line);
+                        break;
+                    }
+                } else {
+                    st->lorig[id] |= vs->origins;
+                }
             }
+            if (!ok) break;
             continue;
         }
         if (in->op == IR_LIST_REMOVE && bnd_is_text_list(in->a_type)) {
             int si = bnd_slot_names_index(&c->slots, in->target);
-            if (si < 0 || st->slist[si].state != 1) {
+            if (si < 0 || !bnd_val_present_in_range(&st->slist[si], st->max_temp)) {
                 if (!strict) continue;
                 ok = bnd_fail(ctx, (si >= 0 && st->slist[si].state == 2)
                         ? "text-lifetime-conflict" : "unknown-storage",
@@ -1547,38 +1656,46 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
                     fn->name, in->line);
                 break;
             }
-            int id = st->slist[si].id;
-            if (id < 0 || id > st->max_temp || !st->lvalid[id]) {
-                if (!strict) continue;
-                ok = bnd_fail(ctx, "unknown-storage",
-                    "function '%s' line %d: List of Text remove has unknown list state",
-                    fn->name, in->line);
-                break;
+            for (int ai = 0; ai < st->slist[si].n_alt && ok; ai++) {
+                int id = st->slist[si].ids[ai];
+                if (!st->lvalid[id]) {
+                    if (!strict) continue;
+                    ok = bnd_fail(ctx, "unknown-storage",
+                        "function '%s' line %d: List of Text remove has unknown list state",
+                        fn->name, in->line);
+                    break;
+                }
+                if (strict && (st->lorig[id] & BND_ORIG_UNKNOWN)) {
+                    ok = bnd_fail(ctx, "unknown-storage",
+                        "function '%s' line %d: List of Text remove from list with unknown element origin",
+                        fn->name, in->line);
+                    break;
+                }
             }
-            if (strict && (st->lorig[id] & BND_ORIG_UNKNOWN)) {
-                ok = bnd_fail(ctx, "unknown-storage",
-                    "function '%s' line %d: List of Text remove from list with unknown element origin",
-                    fn->name, in->line);
-                break;
-            }
+            if (!ok) break;
             continue;
         }
         if (in->op == IR_BINOP && bnd_is_text_list(in->a_type)) {
-            int aid = -1, bid = -1;
-            int aok = 1, bok = 1;
-            if (in->a_temp >= 0 && in->a_temp <= st->max_temp &&
-                st->tlist[in->a_temp].state == 1)
-                aid = st->tlist[in->a_temp].id;
-            else aok = 0;
-            if (in->b_temp >= 0 && in->b_temp <= st->max_temp &&
-                st->tlist[in->b_temp].state == 1)
-                bid = st->tlist[in->b_temp].id;
-            else bok = 0;
-            if (!aok || !bok || aid < 0 || bid < 0 ||
-                aid > st->max_temp || bid > st->max_temp ||
-                !st->lvalid[aid] || !st->lvalid[bid] ||
-                (st->lorig[aid] & BND_ORIG_UNKNOWN) ||
-                (st->lorig[bid] & BND_ORIG_UNKNOWN)) {
+            int aok = (in->a_temp >= 0 && in->a_temp <= st->max_temp &&
+                       bnd_val_present_in_range(&st->tlist[in->a_temp],
+                                                st->max_temp));
+            int bok = (in->b_temp >= 0 && in->b_temp <= st->max_temp &&
+                       bnd_val_present_in_range(&st->tlist[in->b_temp],
+                                                st->max_temp));
+            int badorg = 0;
+            if (aok && bok) {
+                for (int ai = 0; ai < st->tlist[in->a_temp].n_alt; ai++) {
+                    int aid = st->tlist[in->a_temp].ids[ai];
+                    if (!st->lvalid[aid] ||
+                        (st->lorig[aid] & BND_ORIG_UNKNOWN)) badorg = 1;
+                }
+                for (int bi = 0; bi < st->tlist[in->b_temp].n_alt; bi++) {
+                    int bid = st->tlist[in->b_temp].ids[bi];
+                    if (!st->lvalid[bid] ||
+                        (st->lorig[bid] & BND_ORIG_UNKNOWN)) badorg = 1;
+                }
+            }
+            if (!aok || !bok || badorg) {
                 if (strict) {
                     ok = bnd_fail(ctx, "unknown-storage",
                         "function '%s' line %d: List of Text equality with unknown provenance",
@@ -2168,6 +2285,12 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 long long ca = bnd_coll_temp_cap(fn, in->a_temp, 0, NULL);
                 long long cb = bnd_coll_temp_cap(fn, in->b_temp, 0, NULL);
                 long long out_cap = -1;
+                if (ca == -2 || cb == -2) {
+                    ok = bnd_fail(ctx, "invalid-capacity",
+                        "function '%s' line %d: invalid bounded Set algebra capacity",
+                        fn->name, in->line);
+                    break;
+                }
                 if (ca < 0 || cb < 0) {
                     ok = bnd_fail(ctx, "unknown-storage",
                         "function '%s' line %d: bounded Set algebra capacity cannot be established",
@@ -2213,6 +2336,12 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                     break;
                 }
                 long long cap = bnd_coll_temp_cap(fn, in->a_temp, 0, NULL);
+                if (cap == -2) {
+                    ok = bnd_fail(ctx, "invalid-capacity",
+                        "function '%s' line %d: invalid bounded set sorted capacity",
+                        fn->name, in->line);
+                    break;
+                }
                 if (cap < 0) {
                     ok = bnd_fail(ctx, "unknown-storage",
                         "function '%s' line %d: bounded set sorted capacity cannot be established",
@@ -2235,41 +2364,76 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                     b.bnew[in->dest] = 1;
                 }
             } else if (in->op == IR_MAP_SORTED_KEYS) {
-                ok = bnd_fail(ctx, "bounded-unsupported",
-                    "function '%s' line %d: bounded Map sorted_keys is not supported",
-                    fn->name, in->line);
-                break;
+                if (!bnd_is_scalar_map(in->a_type) ||
+                    !suru_type_is_list(in->dest_type) ||
+                    suru_type_element(in->dest_type) != TYPE_INT) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: bounded map sorted_keys requires bounded Map of Int to Int/Bool",
+                        fn->name, in->line);
+                    break;
+                }
+                long long cap = bnd_coll_temp_cap(fn, in->a_temp, 0, NULL);
+                if (cap == -2) {
+                    ok = bnd_fail(ctx, "invalid-capacity",
+                        "function '%s' line %d: invalid bounded map sorted_keys capacity",
+                        fn->name, in->line);
+                    break;
+                }
+                if (cap < 0) {
+                    ok = bnd_fail(ctx, "unknown-storage",
+                        "function '%s' line %d: bounded map sorted_keys capacity cannot be established",
+                        fn->name, in->line);
+                    break;
+                }
+                if (cap > 1048576) {
+                    ok = bnd_fail(ctx, "invalid-capacity",
+                        "function '%s' line %d: invalid bounded map sorted_keys capacity",
+                        fn->name, in->line);
+                    break;
+                }
+                long long bytes = 16LL + cap * 8LL;
+                if (!bnd_frame_add(&b, ctx, fn, bytes, in->line)) {
+                    ok = 0;
+                    break;
+                }
+                if (in->dest >= 0 && in->dest <= max_temp) {
+                    b.btemp[in->dest] = 1;
+                    b.bnew[in->dest] = 1;
+                }
             } else if (in->op == IR_STORE && in->a_temp >= 0 &&
-                       bnd_temp_bounded(&b, in->a_temp)) {
+                       (bnd_temp_bounded(&b, in->a_temp) ||
+                        (in->a_temp <= max_temp && b.ttypes &&
+                         (bnd_is_scalar_map(b.ttypes[in->a_temp]) ||
+                          bnd_is_scalar_set(b.ttypes[in->a_temp]) ||
+                          bnd_is_text_list(b.ttypes[in->a_temp]))))) {
                 if (!bnd_is_bounded_slot_name(fn, in->target, m->n_globals > 0)) {
                     ok = bnd_fail(ctx, "storage-escape",
                         "function '%s' line %d: bounded list escapes local frame via '%s'",
                         fn->name, in->line, in->target ? in->target : "?");
                     break;
                 }
-                if (bnd_name_in(b.bslots, b.n_bslots, in->target)) {
+                int is_snap = in->target &&
+                    strncmp(in->target, "$each_snapshot", 14) == 0;
+                int ckind = bnd_is_text_list(in->a_type) ||
+                            (in->a_temp >= 0 && in->a_temp <= max_temp &&
+                             b.ttypes && bnd_is_text_list(b.ttypes[in->a_temp]));
+                int mkind = bnd_is_scalar_map(in->a_type) ||
+                            bnd_is_scalar_set(in->a_type) ||
+                            (in->a_temp >= 0 && in->a_temp <= max_temp &&
+                             b.ttypes &&
+                             (bnd_is_scalar_map(b.ttypes[in->a_temp]) ||
+                              bnd_is_scalar_set(b.ttypes[in->a_temp])));
+                if ((ckind || mkind) &&
+                    !b.bnew[in->a_temp] && !is_snap) {
                     ok = bnd_fail(ctx, "storage-escape",
-                        "function '%s' line %d: bounded list assignment/copy is not supported",
+                        "function '%s' line %d: bounded collection copy/alias is not supported",
                         fn->name, in->line);
                     break;
                 }
-                if (bnd_is_text_list(in->a_type)) {
-                    int is_snap = in->target &&
-                        strncmp(in->target, "$each_snapshot", 14) == 0;
-                    if (!b.bnew[in->a_temp] && !is_snap) {
+                if (bnd_name_in(b.bslots, b.n_bslots, in->target)) {
+                    if (!(ckind || mkind)) {
                         ok = bnd_fail(ctx, "storage-escape",
-                            "function '%s' line %d: bounded List of Text copy/alias is not supported",
-                            fn->name, in->line);
-                        break;
-                    }
-                }
-                if (bnd_is_scalar_map(in->a_type) ||
-                    bnd_is_scalar_set(in->a_type)) {
-                    int is_snap = in->target &&
-                        strncmp(in->target, "$each_snapshot", 14) == 0;
-                    if (!b.bnew[in->a_temp] && !is_snap) {
-                        ok = bnd_fail(ctx, "storage-escape",
-                            "function '%s' line %d: bounded Map/Set copy/alias is not supported",
+                            "function '%s' line %d: bounded list assignment/copy is not supported",
                             fn->name, in->line);
                         break;
                     }
@@ -2455,10 +2619,18 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
                 continue;
             }
             if (in->op == IR_MAP_SORTED_KEYS) {
-                ok = bnd_fail(ctx, "bounded-unsupported",
-                    "function '%s' line %d: bounded Map sorted_keys is not supported",
-                    fn->name, in->line);
-                break;
+                if (!bnd_is_scalar_map(in->a_type) ||
+                    !suru_type_is_list(in->dest_type) ||
+                    suru_type_element(in->dest_type) != TYPE_INT ||
+                    !bnd_temp_bounded(&b, in->a_temp)) {
+                    ok = bnd_fail(ctx, "bounded-unsupported",
+                        "function '%s' line %d: bounded map sorted_keys requires local bounded Map and Int-key List result",
+                        fn->name, in->line);
+                    break;
+                }
+                ok = bnd_check_no_bounded_operands(&b, in, ctx, 1);
+                if (!ok) break;
+                continue;
             }
             if (in->op == IR_LIST_LEN) {
                 if (bnd_is_text_elem(in->a_type)) {

@@ -554,6 +554,7 @@ ms_want() {
         map_mutate) printf '0\n2\n21\n30\nfalse\n2\n3\n' ;;
         map_eq) printf 'true\nfalse\ntrue\ntrue\nfalse\n' ;;
         map_bool) printf '2\ntrue\nfalse\ntrue\ntrue\n1\n' ;;
+        map_sorted_keys) printf '3\n1\n2\n3\n3\n20\n4\n4\n0\n3\n1\n2\n1\n7\n0\n10\n1\n10\n10\n' ;;
         set_literal) printf '3\ntrue\ntrue\ntrue\nfalse\n' ;;
         set_mutate) printf '3\n2\ntrue\nfalse\n1\n2\n' ;;
         set_algebra) printf '4\n3\n1\n2\n4\n1\n2\n2\n3\n1\nfalse\nfalse\n' ;;
@@ -602,7 +603,7 @@ ms_ok() {
     "$TMP/ms_$n.o1.s" > "$TMP/ms_$n.o1.so" 2> "$TMP/ms_$n.o1.serr" || { echo "FAIL: SURU -O1 run $n"; cat "$TMP/ms_$n.o1.serr"; exit 1; }
     cmp "$TMP/ms_$n.o1.so" "$TMP/ms_$n.want"
 }
-for n in map_literal map_mutate map_eq map_bool set_literal set_mutate \
+for n in map_literal map_mutate map_eq map_bool map_sorted_keys set_literal set_mutate \
          set_algebra set_sorted set_eq set_bool set_iter_mutate_after; do
     ms_ok "$n"
 done
@@ -616,9 +617,11 @@ check_reject_parity "$PROGS/map_nested.suru" "bounded-unsupported"
 check_reject_parity "$PROGS/map_alias.suru" "storage-escape"
 check_reject_parity "$PROGS/set_alias.suru" "storage-escape"
 check_reject_parity "$PROGS/set_nested_list.suru" "bounded-unsupported"
-check_reject_parity "$PROGS/map_sorted_keys.suru" "bounded-unsupported"
 check_reject_parity "$PROGS/set_iter_mutate.suru" "storage-escape"
 check_reject_parity "$PROGS/map_iter_mutate.suru" "storage-escape"
+check_reject_parity "$PROGS/map_sorted_keys_unknown.suru" "unknown-storage"
+check_reject_parity "$PROGS/map_sorted_keys_param.suru" "bounded-unsupported"
+check_reject_parity "$PROGS/map_sorted_keys_text_value.suru" "bounded-unsupported"
 
 # Runtime failures: duplicate/missing map keys preserve empty stdout and
 # report identical deterministic messages on both pipelines.

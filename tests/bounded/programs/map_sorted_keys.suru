@@ -1,6 +1,36 @@
 weave drive
-    hold m as map{2 to 20, 1 to 10}
+    hold m as map{3 to 30, 1 to 10, 2 to 20}
     hold l as invoke sorted_keys using m
     show invoke length using l
+    show (l at 0)
+    show (l at 1)
+    show (l at 2)
+    show invoke length using m
+    show (invoke get using m, 2)
+    vary lr as invoke sorted_keys using m
+    invoke append using lr, 4
+    show invoke length using lr
+    show (lr at 3)
+    invoke replace using lr, 0, 0
+    show (lr at 0)
+    invoke remove using lr, 3
+    show invoke length using lr
+    hold mb as map{2 to true, 1 to false}
+    hold lb as invoke sorted_keys using mb
+    show (lb at 0)
+    show (lb at 1)
+    hold one as map{7 to 70}
+    hold lo as invoke sorted_keys using one
+    show invoke length using lo
+    show (lo at 0)
+    hold e as empty Map of Int to Int
+    hold el as invoke sorted_keys using e
+    show invoke length using el
+    hold big as map{10 to 1, 9 to 2, 8 to 3, 7 to 4, 6 to 5, 5 to 6, 4 to 7, 3 to 8, 2 to 9, 1 to 10}
+    hold bl as invoke sorted_keys using big
+    show invoke length using bl
+    show (bl at 0)
+    show (bl at 9)
+    show invoke length using big
 finish weave
 invoke drive

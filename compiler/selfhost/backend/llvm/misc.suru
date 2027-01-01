@@ -554,22 +554,42 @@ weave llvm_emit_sorted taking rec as Map of Text to Text, opname as Text
     choose
         when bounded_mode
             hold cap as invoke llvm_coll_temp_cap using akey
-            hold elem as invoke type_element using aty
             vary eb as 0
             choose
-                when elem is text{Bool}
-                    set eb to 1
+                when opname is text{set.sorted}
+                    choose
+                        when (invoke type_element using aty) is text{Bool}
+                            set eb to 1
+                    finish choose
+                    hold ebc as invoke llvm_emit_const using text{i32}, (invoke text_of using eb)
+                    hold capv as invoke llvm_emit_const using text{i64}, (invoke text_of using cap)
+                    hold storage as invoke llvm_entry_arr using text{i64}, (cap plus 2)
+                    vary a4 as empty List of Text
+                    invoke append using a4, a
+                    invoke append using a4, ebc
+                    invoke append using a4, storage
+                    invoke append using a4, capv
+                    invoke llvm_rt_call_void using text{suru_bounded_set_sorted}, a4
+                    invoke llvm_bind_temp using dest, storage
+                otherwise
+                    vary vb as 0
+                    choose
+                        when (invoke type_value using aty) is text{Bool}
+                            set vb to 1
+                    finish choose
+                    hold kbc as invoke llvm_emit_const using text{i32}, text{0}
+                    hold vbc as invoke llvm_emit_const using text{i32}, (invoke text_of using vb)
+                    hold capv2 as invoke llvm_emit_const using text{i64}, (invoke text_of using cap)
+                    hold storage2 as invoke llvm_entry_arr using text{i64}, (cap plus 2)
+                    vary a5 as empty List of Text
+                    invoke append using a5, a
+                    invoke append using a5, kbc
+                    invoke append using a5, vbc
+                    invoke append using a5, storage2
+                    invoke append using a5, capv2
+                    invoke llvm_rt_call_void using text{suru_bounded_map_sorted_keys}, a5
+                    invoke llvm_bind_temp using dest, storage2
             finish choose
-            hold ebc as invoke llvm_emit_const using text{i32}, (invoke text_of using eb)
-            hold capv as invoke llvm_emit_const using text{i64}, (invoke text_of using cap)
-            hold storage as invoke llvm_entry_arr using text{i64}, (cap plus 2)
-            vary a4 as empty List of Text
-            invoke append using a4, a
-            invoke append using a4, ebc
-            invoke append using a4, storage
-            invoke append using a4, capv
-            invoke llvm_rt_call_void using text{suru_bounded_set_sorted}, a4
-            invoke llvm_bind_temp using dest, storage
         otherwise
             vary fn as text{suru_set_sorted}
             choose

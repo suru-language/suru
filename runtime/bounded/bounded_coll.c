@@ -8,6 +8,7 @@
 static int bnd_coll_bool_value(long long v) { return v == 0 || v == 1; }
 
 static int bnd_coll_flag(int flag) { return flag == 0 || flag == 1; }
+static int bnd_set_out_validate(void *out, long long out_cap);
 
 static int bnd_map_validate(const void *storage, int key_bool, int val_bool,
                             const long long **data, long long *len,
@@ -249,6 +250,36 @@ int suru_bounded_map_try_equal(const void *a, const void *b, int key_bool,
     return SURU_BND_OK;
 }
 
+int suru_bounded_map_try_sorted_keys(const void *map, int key_bool,
+                                     int val_bool, void *out,
+                                     long long out_cap) {
+    const long long *data = NULL;
+    long long len = 0;
+    int st = bnd_map_validate(map, key_bool, val_bool, &data, &len, NULL);
+    if (st != SURU_BND_OK) return st;
+    st = bnd_set_out_validate(out, out_cap);
+    if (st != SURU_BND_OK) return st;
+    for (long long i = 0; i < len; i++) {
+        st = bnd_map_check_entry(data, i, key_bool, val_bool);
+        if (st != SURU_BND_OK) return st;
+    }
+    if (len > out_cap) return SURU_BND_ERR_CAPACITY_EXHAUSTED;
+    long long *h = (long long *)out;
+    for (long long i = 0; i < len; i++) h[2 + i] = data[i * 2];
+    for (long long i = 1; i < len; i++) {
+        long long v = h[2 + i];
+        long long j = i;
+        while (j > 0 && h[2 + j - 1] > v) {
+            h[2 + j] = h[2 + j - 1];
+            j--;
+        }
+        h[2 + j] = v;
+    }
+    h[0] = len;
+    h[1] = out_cap;
+    return SURU_BND_OK;
+}
+
 void suru_bounded_map_init(void *storage, long long cap, int key_bool,
                            int val_bool) {
     int st = suru_bounded_map_try_init(storage, cap, key_bool, val_bool);
@@ -310,6 +341,13 @@ long long suru_bounded_map_equal(const void *a, const void *b, int key_bool,
     int st = suru_bounded_map_try_equal(a, b, key_bool, val_bool, &out);
     if (st != SURU_BND_OK) suru_bounded_fail(st);
     return out;
+}
+
+void suru_bounded_map_sorted_keys(const void *map, int key_bool, int val_bool,
+                                  void *out, long long out_cap) {
+    int st = suru_bounded_map_try_sorted_keys(map, key_bool, val_bool, out,
+                                               out_cap);
+    if (st != SURU_BND_OK) suru_bounded_fail(st);
 }
 
 /* ---------------- Set ---------------- */

@@ -376,6 +376,7 @@ static long long coll_temp_cap(FnGen *g, int temp, int depth) {
         }
         case IR_SET_DIFFERENCE:
         case IR_SET_SORTED:
+        case IR_MAP_SORTED_KEYS:
             return coll_temp_cap(g, def->a_temp, depth + 1);
         case IR_LOAD:
             return coll_slot_cap(g, def->target, depth + 1);
@@ -1715,23 +1716,38 @@ static int gen_instr(FnGen *g, const IrInstr *in) {
             LLVMValueRef a = temp_get(g, in->a_temp);
             if (!a) return 1;
             if (be->bounded) {
-                if (in->op != IR_SET_SORTED) return 1;
-                if (!suru_type_is_set(in->a_type)) return 1;
-                SuruType elem = suru_type_element(in->a_type);
-                if (elem != TYPE_INT && elem != TYPE_BOOL) return 1;
                 long long cap = coll_temp_cap(g, in->a_temp, 0);
                 if (cap < 0 || cap > 1048576) return 1;
                 char nm[64];
                 snprintf(nm, sizeof(nm), "bsort.%d", g->list_counter++);
                 LLVMValueRef storage = entry_array_alloca(
                     g, be->ty_i64, (unsigned)(cap + 2), nm);
-                LLVMValueRef ebc = LLVMConstInt(
-                    be->ty_i32,
-                    (unsigned long long)(elem == TYPE_BOOL ? 1 : 0), 0);
                 LLVMValueRef capv = LLVMConstInt(
                     be->ty_i64, (unsigned long long)cap, 0);
-                LLVMValueRef bargs[4] = { a, ebc, storage, capv };
-                if (!rt_call(be, "suru_bounded_set_sorted", bargs, 4, ""))
+                if (in->op == IR_SET_SORTED) {
+                    if (!suru_type_is_set(in->a_type)) return 1;
+                    SuruType elem = suru_type_element(in->a_type);
+                    if (elem != TYPE_INT && elem != TYPE_BOOL) return 1;
+                    LLVMValueRef ebc = LLVMConstInt(
+                        be->ty_i32,
+                        (unsigned long long)(elem == TYPE_BOOL ? 1 : 0), 0);
+                    LLVMValueRef bargs[4] = { a, ebc, storage, capv };
+                    if (!rt_call(be, "suru_bounded_set_sorted", bargs, 4, ""))
+                        return 1;
+                    temp_set(g, in->dest, storage);
+                    return 0;
+                }
+                if (!suru_type_is_map(in->a_type) ||
+                    suru_type_key(in->a_type) != TYPE_INT)
+                    return 1;
+                SuruType vt = suru_type_value(in->a_type);
+                if (vt != TYPE_INT && vt != TYPE_BOOL) return 1;
+                LLVMValueRef kbc = LLVMConstInt(be->ty_i32, 0, 0);
+                LLVMValueRef vbc = LLVMConstInt(
+                    be->ty_i32, (unsigned long long)(vt == TYPE_BOOL ? 1 : 0),
+                    0);
+                LLVMValueRef bargs[5] = { a, kbc, vbc, storage, capv };
+                if (!rt_call(be, "suru_bounded_map_sorted_keys", bargs, 5, ""))
                     return 1;
                 temp_set(g, in->dest, storage);
                 return 0;
@@ -2448,6 +2464,11 @@ int backend_emit_object(const IrModule *m, const char *object_path,
         LLVMTypeRef ty_set_sorted = LLVMFunctionType(be.ty_void, p_set_sorted, 4, 0);
         fn_type_put(&be, "suru_bounded_set_sorted", ty_set_sorted);
         LLVMAddFunction(be.module, "suru_bounded_set_sorted", ty_set_sorted);
+        LLVMTypeRef p_map_sorted[5] = { be.ty_ptr, be.ty_i32, be.ty_i32,
+                                        be.ty_ptr, be.ty_i64 };
+        LLVMTypeRef ty_map_sorted = LLVMFunctionType(be.ty_void, p_map_sorted, 5, 0);
+        fn_type_put(&be, "suru_bounded_map_sorted_keys", ty_map_sorted);
+        LLVMAddFunction(be.module, "suru_bounded_map_sorted_keys", ty_map_sorted);
 
         be.btext_lits = NULL;
         be.n_btext_lits = 0;

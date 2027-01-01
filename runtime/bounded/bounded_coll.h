@@ -23,6 +23,9 @@ int suru_bounded_map_try_key_at(const void *storage, long long index,
                                 long long *out);
 int suru_bounded_map_try_equal(const void *a, const void *b,
                                int key_bool, int val_bool, long long *out);
+int suru_bounded_map_try_sorted_keys(const void *map, int key_bool,
+                                     int val_bool, void *out,
+                                     long long out_cap);
 
 void suru_bounded_map_init(void *storage, long long cap,
                            int key_bool, int val_bool);
@@ -39,6 +42,8 @@ void suru_bounded_map_remove(void *storage, long long key, int key_bool);
 long long suru_bounded_map_key_at(const void *storage, long long index);
 long long suru_bounded_map_equal(const void *a, const void *b,
                                  int key_bool, int val_bool);
+void suru_bounded_map_sorted_keys(const void *map, int key_bool, int val_bool,
+                                  void *out, long long out_cap);
 
 /* Set of Int / Set of Bool.
  * Layout: i64 header[2] = {len, cap}; elements at header+2 as i64[cap] in
