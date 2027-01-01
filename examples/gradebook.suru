@@ -1,0 +1,30 @@
+weave calculate_average taking scores as List of Int gives Int
+  vary total as 0
+  repeat each score in scores
+    set total to total plus score
+  finish repeat
+
+  hold count as invoke length using scores
+  give total divided by count
+finish weave
+
+weave is_passing taking average as Int, threshold as Int gives Bool
+  give average at least threshold
+finish weave
+
+hold pass_mark as 70
+vary student_scores as empty Map of Text to List of Int
+
+invoke insert using student_scores, text{Amina}, list{85, 90, 78}
+invoke insert using student_scores, text{Tariq}, list{60, 65, 58}
+
+hold students as invoke sorted_keys using student_scores
+repeat each name in students
+  hold scores as invoke get using student_scores, name
+  hold avg as invoke calculate_average using scores
+  hold passed as invoke is_passing using avg, pass_mark
+
+  show invoke join using name, text{: average = }
+  show avg
+  show passed
+finish repeat
