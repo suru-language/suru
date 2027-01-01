@@ -7,6 +7,9 @@ note{ canonical error class. }
 
 vary vfy_class as text{}
 vary vfy_fn as text{}
+vary vfy_line as text{}
+vary vfy_op as text{}
+vary vfy_variable as text{}
 vary vfy_ret as text{}
 vary vfy_def_block as empty Map of Text to Int
 vary vfy_def_idx as empty Map of Text to Int
@@ -38,6 +41,9 @@ note{ vfy_reset: clear all verifier state before verifying a module. }
 weave vfy_reset
     set vfy_class to text{}
     set vfy_fn to text{}
+    set vfy_line to text{}
+    set vfy_op to text{}
+    set vfy_variable to text{}
     set vfy_ret to text{}
     set vfy_def_block to empty Map of Text to Int
     set vfy_def_idx to empty Map of Text to Int

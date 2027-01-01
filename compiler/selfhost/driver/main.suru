@@ -406,7 +406,7 @@ finish weave
 weave report_verify_failure taking structured as Bool
     choose
         when structured
-            invoke fail_with using 3, (invoke join using text{verify_failure class=}, vfy_class)
+            invoke fail_with using 3, (invoke join using text{verify_failure class=}, vfy_class, text{ function=}, vfy_fn, text{ line=}, vfy_line, text{ op=}, vfy_op, text{ variable=}, vfy_variable)
         otherwise
             invoke fail_with using 3, text{verify_failure}
     finish choose

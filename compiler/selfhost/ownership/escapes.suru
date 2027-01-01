@@ -424,6 +424,8 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                             choose
                                                 when op is text{set.union}
                                                     choose
+                                                        when cca is 0 minus 2 or ccb is 0 minus 2
+                                                            invoke bnd_fail using text{invalid-capacity}
                                                         when cca below 0 or ccb below 0
                                                             set calg_ok to false
                                                         otherwise
@@ -436,6 +438,8 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                                     finish choose
                                                 when op is text{set.intersection}
                                                     choose
+                                                        when cca is 0 minus 2 or ccb is 0 minus 2
+                                                            invoke bnd_fail using text{invalid-capacity}
                                                         when cca below 0 or ccb below 0
                                                             set calg_ok to false
                                                         otherwise
@@ -448,6 +452,8 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                                     finish choose
                                                 when op is text{set.difference}
                                                     choose
+                                                        when cca is 0 minus 2
+                                                            invoke bnd_fail using text{invalid-capacity}
                                                         when cca below 0
                                                             set calg_ok to false
                                                         otherwise
@@ -473,6 +479,8 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                         when (invoke bnd_type_is_scalar_set using seadty) and (invoke type_is_list using secdty) and (invoke type_element using secdty) is (invoke type_element using seadty)
                                             hold csc as invoke bnd_coll_temp_cap using fname, order, seat, 0, text{}
                                             choose
+                                                when csc is 0 minus 2
+                                                    invoke bnd_fail using text{invalid-capacity}
                                                 when csc below 0
                                                     invoke bnd_fail using text{unknown-storage}
                                                 otherwise
@@ -484,7 +492,25 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                             invoke bnd_fail using text{bounded-unsupported}
                                     finish choose
                                 when op is text{map.sorted_keys}
-                                    invoke bnd_fail using text{bounded-unsupported}
+                                    hold msk_ty as invoke vfy_field using rec, text{a_type}
+                                    hold msk_dt as invoke vfy_field using rec, text{dest_type}
+                                    hold msk_a as invoke vfy_field using rec, text{a}
+                                    choose
+                                        when (invoke bnd_type_is_scalar_map using msk_ty) and (invoke type_is_list using msk_dt) and (invoke type_element using msk_dt) is text{Int}
+                                            hold msk_cap as invoke bnd_coll_temp_cap using fname, order, msk_a, 0, text{}
+                                            choose
+                                                when msk_cap is 0 minus 2
+                                                    invoke bnd_fail using text{invalid-capacity}
+                                                when msk_cap below 0
+                                                    invoke bnd_fail using text{unknown-storage}
+                                                otherwise
+                                                    invoke bnd_account_coll_bytes using (16 plus (msk_cap times 8))
+                                                    invoke bnd_mark_temp using (invoke vfy_field using rec, text{dest})
+                                                    invoke insert using newlists, (invoke vfy_field using rec, text{dest}), true
+                                            finish choose
+                                        otherwise
+                                            invoke bnd_fail using text{bounded-unsupported}
+                                    finish choose
                                 when op is text{store}
                                     hold atv as invoke vfy_field using rec, text{a}
                                     hold saty0 as invoke vfy_field using rec, text{a_type}
@@ -493,8 +519,6 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                             hold slot as invoke vfy_field using rec, text{slot}
                                             choose
                                                 when not (invoke bnd_local_slot using slot)
-                                                    invoke bnd_fail using text{storage-escape}
-                                                when invoke bnd_is_bounded_slot using slot
                                                     invoke bnd_fail using text{storage-escape}
                                                 otherwise
                                                     vary badge as true
@@ -534,6 +558,19 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                                                 when not isnewm and not issnapm
                                                                     set badge to false
                                                             finish choose
+                                                    finish choose
+                                                    vary isscalar as true
+                                                    choose
+                                                        when invoke bnd_type_is_text_list using saty0
+                                                            set isscalar to false
+                                                    finish choose
+                                                    choose
+                                                        when (invoke bnd_type_is_scalar_map using saty0) or (invoke bnd_type_is_scalar_set using saty0)
+                                                            set isscalar to false
+                                                    finish choose
+                                                    choose
+                                                        when badge and isscalar and (invoke bnd_is_bounded_slot using slot)
+                                                            set badge to false
                                                     finish choose
                                                     choose
                                                         when not badge
@@ -757,7 +794,15 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                             invoke bnd_fail using text{bounded-unsupported}
                                     finish choose
                                 when op is text{map.sorted_keys}
-                                    invoke bnd_fail using text{bounded-unsupported}
+                                    hold msk_ty2 as invoke vfy_field using rec, text{a_type}
+                                    hold msk_a2 as invoke vfy_field using rec, text{a}
+                                    hold msk_dt2 as invoke vfy_field using rec, text{dest_type}
+                                    choose
+                                        when (invoke bnd_type_is_scalar_map using msk_ty2) and (invoke bnd_is_bounded_temp using msk_a2) and (invoke type_is_list using msk_dt2) and ((invoke type_element using msk_dt2) is text{Int})
+                                            invoke bnd_check_no_bounded2 using rec, true, false
+                                        otherwise
+                                            invoke bnd_fail using text{bounded-unsupported}
+                                    finish choose
                                 when op is text{collection.len}
                                     hold lty as invoke vfy_field using rec, text{a_type}
                                     hold ltmp as invoke vfy_field using rec, text{a}
