@@ -1,46 +1,63 @@
-note{SURU Inventory Manager 0.2}
-note{Demonstrates bounded collections, stock reporting and arithmetic.}
+note{SURU Inventory Manager 0.3}
+note{Demonstrates stock receiving, product registration and inventory reporting.}
 
 weave drive
-    note{Create the inventory and initialize product quantities.}
-    vary stock as empty Map of Int to Int
+    note{Initialize the current inventory.}
+    vary stock as map{1001 to 12, 1002 to 8, 1003 to 0}
 
-    invoke insert using stock, 1001, 12
-    invoke insert using stock, 1002, 5
-    invoke insert using stock, 1003, 0
+    note{Record incoming quantities for existing and new products.}
+    hold incoming as map{1001 to 3, 1002 to 4, 1004 to 6}
 
-    note{Update the quantity of product 1002.}
-    invoke replace using stock, 1002, 8
+    note{Display the stock receiving section.}
+    show text{SURU Inventory Manager 0.3}
+    show text{Stock Receiving}
 
-    note{Register active products.}
-    vary active as empty Set of Int
+    note{Sort incoming product codes for deterministic processing.}
+    hold incoming_codes as invoke sorted_keys using incoming
 
-    invoke add using active, 1001
-    invoke add using active, 1003
+    repeat each code in incoming_codes
+        hold received as invoke get using incoming, code
+        hold exists as invoke contains using stock, code
 
-    note{Prepare sorted product codes and report counters.}
+        note{Update existing products or register new products.}
+        choose
+            when exists
+                hold previous as invoke get using stock, code
+                hold updated as previous plus received
+                invoke replace using stock, code, updated
+                show text{Existing product updated}
+            otherwise
+                invoke insert using stock, code, received
+                show text{New product registered}
+        finish choose
+
+        show code
+        show received
+    finish repeat
+
+    note{Prepare the final inventory report.}
     hold ordered_codes as invoke sorted_keys using stock
+    vary active as empty Set of Int
     vary total_units as 0
     vary replenishment_count as 0
 
-    note{Display the inventory report.}
-    show text{SURU Inventory Manager}
-    show text{Product count}
-    show invoke length using stock
+    show text{Final Inventory Report}
 
-    note{Inspect every product in ascending code order.}
     repeat each code in ordered_codes
         hold quantity as invoke get using stock, code
 
-        note{Accumulate the total inventory quantity.}
+        note{Calculate the total quantity across all products.}
         set total_units to total_units plus quantity
 
-        show text{Product code}
-        show code
-        show text{Quantity}
-        show quantity
+        note{Register products that have available stock.}
+        choose
+            when quantity above 0
+                invoke add using active, code
+            otherwise
+                show text{No available stock}
+        finish choose
 
-        note{Identify products that need replenishment.}
+        note{Count products below the replenishment threshold.}
         choose
             when quantity below 10
                 set replenishment_count to replenishment_count plus 1
@@ -49,16 +66,24 @@ weave drive
                 show text{Stock available}
         finish choose
 
-        note{Check whether the product is registered as active.}
+        show text{Product code}
+        show code
+        show text{Quantity}
+        show quantity
+        show text{Active}
         show invoke contains using active, code
     finish repeat
 
-    note{Display inventory summary totals.}
-    show text{Total units in stock}
+    note{Display the final inventory totals.}
+    show text{Inventory Summary}
+    show text{Total units}
     show total_units
 
     show text{Products requiring replenishment}
     show replenishment_count
+
+    show text{Active products}
+    show invoke length using active
 
 finish weave
 
