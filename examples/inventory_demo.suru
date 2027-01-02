@@ -1,55 +1,80 @@
-note{SURU Inventory Manager 0.3}
-note{Demonstrates stock receiving, product registration and inventory reporting.}
+note{SURU Inventory Manager 0.4}
+note{Demonstrates stock receiving, sales processing and stock protection.}
 
 weave drive
-    note{Initialize the current inventory.}
+    note{Initialize the inventory.}
     vary stock as map{1001 to 12, 1002 to 8, 1003 to 0}
 
-    note{Record incoming quantities for existing and new products.}
+    note{Receive additional inventory.}
     hold incoming as map{1001 to 3, 1002 to 4, 1004 to 6}
-
-    note{Display the stock receiving section.}
-    show text{SURU Inventory Manager 0.3}
-    show text{Stock Receiving}
-
-    note{Sort incoming product codes for deterministic processing.}
     hold incoming_codes as invoke sorted_keys using incoming
 
     repeat each code in incoming_codes
         hold received as invoke get using incoming, code
         hold exists as invoke contains using stock, code
 
-        note{Update existing products or register new products.}
         choose
             when exists
                 hold previous as invoke get using stock, code
                 hold updated as previous plus received
                 invoke replace using stock, code, updated
-                show text{Existing product updated}
             otherwise
                 invoke insert using stock, code, received
-                show text{New product registered}
         finish choose
+    finish repeat
 
+    note{Prepare the sales requests.}
+    hold sales as map{1001 to 2, 1002 to 5, 1003 to 1, 1004 to 7}
+    hold sales_codes as invoke sorted_keys using sales
+
+    vary accepted_units as 0
+    vary rejected_sales as 0
+
+    show text{SURU Inventory Manager 0.4}
+    show text{Sales Processing}
+
+    note{Process each sales request in product-code order.}
+    repeat each code in sales_codes
+        hold requested as invoke get using sales, code
+        hold available as invoke get using stock, code
+
+        show text{Product code}
         show code
-        show received
+        show text{Requested quantity}
+        show requested
+
+        choose
+            when available at least requested
+                note{Deduct stock only when the requested quantity is available.}
+                hold remaining as available minus requested
+                invoke replace using stock, code, remaining
+
+                set accepted_units to accepted_units plus requested
+
+                show text{Sale accepted}
+                show text{Remaining stock}
+                show remaining
+            otherwise
+                note{Reject the sale without modifying inventory.}
+                set rejected_sales to rejected_sales plus 1
+                show text{Sale rejected: insufficient stock}
+        finish choose
     finish repeat
 
     note{Prepare the final inventory report.}
     hold ordered_codes as invoke sorted_keys using stock
-    vary active as empty Set of Int
     vary total_units as 0
     vary replenishment_count as 0
+    vary active as empty Set of Int
 
     show text{Final Inventory Report}
 
     repeat each code in ordered_codes
         hold quantity as invoke get using stock, code
 
-        note{Calculate the total quantity across all products.}
         set total_units to total_units plus quantity
 
-        note{Register products that have available stock.}
+        note{Identify products with available stock.}
         choose
             when quantity above 0
                 invoke add using active, code
@@ -57,7 +82,7 @@ weave drive
                 show text{No available stock}
         finish choose
 
-        note{Count products below the replenishment threshold.}
+        note{Check the replenishment threshold.}
         choose
             when quantity below 10
                 set replenishment_count to replenishment_count plus 1
@@ -70,14 +95,18 @@ weave drive
         show code
         show text{Quantity}
         show quantity
-        show text{Active}
-        show invoke contains using active, code
     finish repeat
 
-    note{Display the final inventory totals.}
+    note{Display the completed inventory and sales summary.}
     show text{Inventory Summary}
-    show text{Total units}
+    show text{Total units remaining}
     show total_units
+
+    show text{Accepted sales units}
+    show accepted_units
+
+    show text{Rejected sales requests}
+    show rejected_sales
 
     show text{Products requiring replenishment}
     show replenishment_count
