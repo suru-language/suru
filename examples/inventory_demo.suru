@@ -1,0 +1,28 @@
+weave drive
+    vary stock as empty Map of Int to Int
+
+    invoke insert using stock, 1001, 12
+    invoke insert using stock, 1002, 5
+    invoke insert using stock, 1003, 0
+
+    invoke replace using stock, 1002, 8
+
+    vary active as empty Set of Int
+    invoke add using active, 1001
+    invoke add using active, 1003
+
+    hold ordered_codes as invoke sorted_keys using stock
+
+    show text{SURU Inventory Tracker}
+    show invoke length using stock
+
+    repeat each code in ordered_codes
+        show code
+        show (invoke get using stock, code)
+    finish repeat
+
+    show text{Active product check}
+    show invoke contains using active, 1003
+finish weave
+
+invoke drive
