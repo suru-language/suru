@@ -1,11 +1,11 @@
-note{SURU Inventory Manager 0.4}
-note{Demonstrates stock receiving, sales processing and stock protection.}
+note{SURU Inventory Manager 0.5}
+note{Demonstrates stock receiving, sales, stocktake and reconciliation.}
 
 weave drive
     note{Initialize the inventory.}
     vary stock as map{1001 to 12, 1002 to 8, 1003 to 0}
 
-    note{Receive additional inventory.}
+    note{Receive new stock and register a new product.}
     hold incoming as map{1001 to 3, 1002 to 4, 1004 to 6}
     hold incoming_codes as invoke sorted_keys using incoming
 
@@ -23,55 +23,87 @@ weave drive
         finish choose
     finish repeat
 
-    note{Prepare the sales requests.}
+    note{Process sales requests.}
     hold sales as map{1001 to 2, 1002 to 5, 1003 to 1, 1004 to 7}
     hold sales_codes as invoke sorted_keys using sales
 
     vary accepted_units as 0
     vary rejected_sales as 0
 
-    show text{SURU Inventory Manager 0.4}
+    show text{SURU Inventory Manager 0.5}
     show text{Sales Processing}
 
-    note{Process each sales request in product-code order.}
     repeat each code in sales_codes
         hold requested as invoke get using sales, code
         hold available as invoke get using stock, code
 
-        show text{Product code}
-        show code
-        show text{Requested quantity}
-        show requested
-
         choose
             when available at least requested
-                note{Deduct stock only when the requested quantity is available.}
                 hold remaining as available minus requested
                 invoke replace using stock, code, remaining
-
                 set accepted_units to accepted_units plus requested
-
                 show text{Sale accepted}
-                show text{Remaining stock}
-                show remaining
             otherwise
-                note{Reject the sale without modifying inventory.}
                 set rejected_sales to rejected_sales plus 1
                 show text{Sale rejected: insufficient stock}
         finish choose
     finish repeat
 
-    note{Prepare the final inventory report.}
-    hold ordered_codes as invoke sorted_keys using stock
+    note{Record the quantities from a physical stocktake.}
+    hold physical_counts as map{1001 to 12, 1002 to 8, 1003 to 0, 1004 to 5}
+    hold stock_codes as invoke sorted_keys using stock
+
+    vary shortage_units as 0
+    vary surplus_units as 0
+    vary adjusted_products as 0
+
+    show text{Physical Stocktake}
+
+    note{Compare recorded quantities with physical quantities.}
+    repeat each code in stock_codes
+        hold expected as invoke get using stock, code
+        hold counted as invoke get using physical_counts, code
+
+        show text{Product code}
+        show code
+        show text{Recorded quantity}
+        show expected
+        show text{Counted quantity}
+        show counted
+
+        choose
+            when counted below expected
+                note{Record a shortage and correct the inventory.}
+                hold missing_units as expected minus counted
+                set shortage_units to shortage_units plus missing_units
+                set adjusted_products to adjusted_products plus 1
+                invoke replace using stock, code, counted
+                show text{Stock shortage reconciled}
+            otherwise
+                choose
+                    when counted above expected
+                        note{Record a surplus and correct the inventory.}
+                        hold extra_units as counted minus expected
+                        set surplus_units to surplus_units plus extra_units
+                        set adjusted_products to adjusted_products plus 1
+                        invoke replace using stock, code, counted
+                        show text{Stock surplus reconciled}
+                    otherwise
+                        show text{Stock count matches}
+                finish choose
+        finish choose
+    finish repeat
+
+    note{Prepare the reconciled inventory report.}
+    hold final_codes as invoke sorted_keys using stock
     vary total_units as 0
     vary replenishment_count as 0
     vary active as empty Set of Int
 
     show text{Final Inventory Report}
 
-    repeat each code in ordered_codes
+    repeat each code in final_codes
         hold quantity as invoke get using stock, code
-
         set total_units to total_units plus quantity
 
         note{Identify products with available stock.}
@@ -82,7 +114,7 @@ weave drive
                 show text{No available stock}
         finish choose
 
-        note{Check the replenishment threshold.}
+        note{Identify products below the replenishment threshold.}
         choose
             when quantity below 10
                 set replenishment_count to replenishment_count plus 1
@@ -93,11 +125,11 @@ weave drive
 
         show text{Product code}
         show code
-        show text{Quantity}
+        show text{Final quantity}
         show quantity
     finish repeat
 
-    note{Display the completed inventory and sales summary.}
+    note{Display the completed inventory summary.}
     show text{Inventory Summary}
     show text{Total units remaining}
     show total_units
@@ -107,6 +139,15 @@ weave drive
 
     show text{Rejected sales requests}
     show rejected_sales
+
+    show text{Stock shortage units}
+    show shortage_units
+
+    show text{Stock surplus units}
+    show surplus_units
+
+    show text{Products adjusted}
+    show adjusted_products
 
     show text{Products requiring replenishment}
     show replenishment_count
