@@ -1,5 +1,5 @@
-note{SURU Inventory Manager}
-note{Demonstrates bounded Maps, Sets, stock updates and iteration.}
+note{SURU Inventory Manager 0.2}
+note{Demonstrates bounded collections, stock reporting and arithmetic.}
 
 weave drive
     note{Create the inventory and initialize product quantities.}
@@ -12,27 +12,53 @@ weave drive
     note{Update the quantity of product 1002.}
     invoke replace using stock, 1002, 8
 
-    note{Track products that are currently active.}
+    note{Register active products.}
     vary active as empty Set of Int
 
     invoke add using active, 1001
     invoke add using active, 1003
 
-    note{Generate product codes in ascending order.}
+    note{Prepare sorted product codes and report counters.}
     hold ordered_codes as invoke sorted_keys using stock
+    vary total_units as 0
+    vary replenishment_count as 0
 
     note{Display the inventory report.}
     show text{SURU Inventory Manager}
+    show text{Product count}
     show invoke length using stock
 
+    note{Inspect every product in ascending code order.}
     repeat each code in ordered_codes
+        hold quantity as invoke get using stock, code
+
+        note{Accumulate the total inventory quantity.}
+        set total_units to total_units plus quantity
+
+        show text{Product code}
         show code
-        show (invoke get using stock, code)
+        show text{Quantity}
+        show quantity
+
+        note{Identify products that need replenishment.}
+        choose
+            when quantity below 10
+                set replenishment_count to replenishment_count plus 1
+                show text{Replenishment required}
+            otherwise
+                show text{Stock available}
+        finish choose
+
+        note{Check whether the product is registered as active.}
+        show invoke contains using active, code
     finish repeat
 
-    note{Check whether product 1003 is active.}
-    show text{Active product check}
-    show invoke contains using active, 1003
+    note{Display inventory summary totals.}
+    show text{Total units in stock}
+    show total_units
+
+    show text{Products requiring replenishment}
+    show replenishment_count
 
 finish weave
 
