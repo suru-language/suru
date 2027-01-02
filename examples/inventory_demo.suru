@@ -1,19 +1,28 @@
+note{SURU Inventory Manager}
+note{Demonstrates bounded Maps, Sets, stock updates and iteration.}
+
 weave drive
+    note{Create the inventory and initialize product quantities.}
     vary stock as empty Map of Int to Int
 
     invoke insert using stock, 1001, 12
     invoke insert using stock, 1002, 5
     invoke insert using stock, 1003, 0
 
+    note{Update the quantity of product 1002.}
     invoke replace using stock, 1002, 8
 
+    note{Track products that are currently active.}
     vary active as empty Set of Int
+
     invoke add using active, 1001
     invoke add using active, 1003
 
+    note{Generate product codes in ascending order.}
     hold ordered_codes as invoke sorted_keys using stock
 
-    show text{SURU Inventory Tracker}
+    note{Display the inventory report.}
+    show text{SURU Inventory Manager}
     show invoke length using stock
 
     repeat each code in ordered_codes
@@ -21,8 +30,11 @@ weave drive
         show (invoke get using stock, code)
     finish repeat
 
+    note{Check whether product 1003 is active.}
     show text{Active product check}
     show invoke contains using active, 1003
+
 finish weave
 
+note{Start the inventory application.}
 invoke drive
