@@ -1,11 +1,10 @@
-note{SURU Inventory Manager 0.6}
-note{Demonstrates stock receiving, sales, reconciliation and categories.}
+note{SURU Inventory Manager 0.7}
+note{Demonstrates inventory, sales, reconciliation, categories and revenue.}
 
 weave drive
-    note{Initialize the inventory.}
+    note{Initialize stock and receive new products.}
     vary stock as map{1001 to 12, 1002 to 8, 1003 to 0}
 
-    note{Receive new stock.}
     hold incoming as map{1001 to 3, 1002 to 4, 1004 to 6}
     hold incoming_codes as invoke sorted_keys using incoming
 
@@ -23,16 +22,22 @@ weave drive
         finish choose
     finish repeat
 
-    note{Process sales requests.}
+    note{Define sample selling prices in Ugandan shillings.}
+    hold unit_prices as map{1001 to 50000, 1002 to 30000, 1003 to 20000, 1004 to 10000}
+
+    note{Prepare sales requests and the accepted-sales record.}
     hold sales as map{1001 to 2, 1002 to 5, 1003 to 1, 1004 to 7}
     hold sales_codes as invoke sorted_keys using sales
+    vary accepted_sales as empty Map of Int to Int
 
     vary accepted_units as 0
     vary rejected_sales as 0
+    vary total_revenue as 0
 
-    show text{SURU Inventory Manager 0.6}
+    show text{SURU Inventory Manager 0.7}
     show text{Sales Processing}
 
+    note{Accept sales only when sufficient stock is available.}
     repeat each code in sales_codes
         hold requested as invoke get using sales, code
         hold available as invoke get using stock, code
@@ -41,15 +46,24 @@ weave drive
             when available at least requested
                 hold remaining as available minus requested
                 invoke replace using stock, code, remaining
+                invoke insert using accepted_sales, code, requested
+
+                hold unit_price as invoke get using unit_prices, code
+                hold sale_value as requested times unit_price
+
                 set accepted_units to accepted_units plus requested
+                set total_revenue to total_revenue plus sale_value
+
                 show text{Sale accepted}
+                show text{Sale revenue}
+                show sale_value
             otherwise
                 set rejected_sales to rejected_sales plus 1
                 show text{Sale rejected: insufficient stock}
         finish choose
     finish repeat
 
-    note{Record physical stock counts.}
+    note{Compare recorded stock with physical stock counts.}
     hold physical_counts as map{1001 to 12, 1002 to 8, 1003 to 0, 1004 to 5}
     hold stock_codes as invoke sorted_keys using stock
 
@@ -84,23 +98,21 @@ weave drive
         finish choose
     finish repeat
 
-    note{Assign a numeric category to every product.}
-    note{Category 1 is Electronics and category 2 is Household.}
+    note{Assign products to numeric categories.}
     hold product_categories as map{1001 to 1, 1002 to 1, 1003 to 2, 1004 to 2}
-
-    note{Prepare category codes and aggregation Maps.}
     hold category_codes as set{1, 2}
     hold ordered_categories as invoke sorted using category_codes
 
+    note{Prepare category reporting collections.}
     vary category_units as empty Map of Int to Int
     vary category_products as empty Map of Int to Int
-
-    note{Prepare the final inventory report.}
-    hold final_codes as invoke sorted_keys using stock
+    vary category_revenue as map{1 to 0, 2 to 0}
 
     vary total_units as 0
     vary replenishment_count as 0
     vary active as empty Set of Int
+
+    hold final_codes as invoke sorted_keys using stock
 
     show text{Final Inventory Report}
 
@@ -110,7 +122,7 @@ weave drive
 
         set total_units to total_units plus quantity
 
-        note{Accumulate the available units for each category.}
+        note{Accumulate remaining inventory by category.}
         choose
             when invoke contains using category_units, category_code
                 hold previous_units as invoke get using category_units, category_code
@@ -120,7 +132,7 @@ weave drive
                 invoke insert using category_units, category_code, quantity
         finish choose
 
-        note{Count the products assigned to each category.}
+        note{Count products in each category.}
         choose
             when invoke contains using category_products, category_code
                 hold previous_count as invoke get using category_products, category_code
@@ -130,7 +142,20 @@ weave drive
                 invoke insert using category_products, category_code, 1
         finish choose
 
-        note{Register products with available stock.}
+        note{Calculate accepted sales revenue by category.}
+        choose
+            when invoke contains using accepted_sales, code
+                hold sold_quantity as invoke get using accepted_sales, code
+                hold unit_price as invoke get using unit_prices, code
+                hold product_revenue as sold_quantity times unit_price
+                hold previous_revenue as invoke get using category_revenue, category_code
+                hold updated_revenue as previous_revenue plus product_revenue
+                invoke replace using category_revenue, category_code, updated_revenue
+            otherwise
+                show text{No accepted sales for this product}
+        finish choose
+
+        note{Identify active products and replenishment requirements.}
         choose
             when quantity above 0
                 invoke add using active, code
@@ -138,7 +163,6 @@ weave drive
                 show text{No available stock}
         finish choose
 
-        note{Check the replenishment threshold.}
         choose
             when quantity below 10
                 set replenishment_count to replenishment_count plus 1
@@ -155,12 +179,13 @@ weave drive
         show quantity
     finish repeat
 
-    note{Summarize products and units by category.}
+    note{Display revenue and inventory totals for each category.}
     show text{Category Report}
 
     repeat each category_code in ordered_categories
         hold category_total as invoke get using category_units, category_code
         hold product_count as invoke get using category_products, category_code
+        hold category_sales as invoke get using category_revenue, category_code
 
         choose
             when category_code is 1
@@ -169,13 +194,15 @@ weave drive
                 show text{Household}
         finish choose
 
-        show text{Products in category}
+        show text{Products}
         show product_count
-        show text{Units in category}
+        show text{Remaining units}
         show category_total
+        show text{Sales revenue UGX}
+        show category_sales
     finish repeat
 
-    note{Display the overall inventory summary.}
+    note{Display the complete business summary.}
     show text{Inventory Summary}
     show text{Total units remaining}
     show total_units
@@ -186,10 +213,13 @@ weave drive
     show text{Rejected sales requests}
     show rejected_sales
 
-    show text{Shortage units}
+    show text{Total sales revenue UGX}
+    show total_revenue
+
+    show text{Stock shortage units}
     show shortage_units
 
-    show text{Surplus units}
+    show text{Stock surplus units}
     show surplus_units
 
     show text{Products adjusted}
