@@ -1,0 +1,44 @@
+weave f taking n as Int gives Int
+    vary m as empty Map of Int to Int
+    choose
+        when n is 1
+            set m to map{1 to 1}
+    finish choose
+    choose
+        when n is 2
+            set m to map{2 to 2}
+    finish choose
+    choose
+        when n is 3
+            set m to map{3 to 3}
+    finish choose
+    choose
+        when n is 4
+            set m to map{4 to 4}
+    finish choose
+    choose
+        when n is 5
+            set m to map{5 to 5}
+    finish choose
+    choose
+        when n is 6
+            set m to map{6 to 6}
+    finish choose
+    choose
+        when n is 7
+            set m to map{7 to 7}
+    finish choose
+    choose
+        when n is 8
+            set m to map{8 to 8}
+    finish choose
+    choose
+        when n is 9
+            set m to map{9 to 9}
+    finish choose
+    give invoke length using m
+finish weave
+weave drive
+    show invoke f using 1
+finish weave
+invoke drive

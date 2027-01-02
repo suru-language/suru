@@ -403,6 +403,203 @@ weave bnd_b_elem_origins taking state as Text gives Text
     give invoke bnd_b_join_tokens using out
 finish weave
 
+weave bnd_b_tok_prefix taking t as Text, pfx as Text gives Bool
+    choose
+        when (invoke length using t) below (invoke length using pfx)
+            give false
+    finish choose
+    give (invoke type_substring using t, 0, (invoke length using pfx)) is pfx
+finish weave
+
+weave bnd_b_const_index taking temp as Text gives Int
+    choose
+        when (invoke length using temp) is 0
+            give 0 minus 1
+    finish choose
+    hold def as invoke bnd_find_temp_def using bnd_b_fn, bnd_b_order, temp
+    choose
+        when (invoke length using def) is 0
+            give 0 minus 1
+    finish choose
+    choose
+        when (invoke vfy_op using def) is text{const.i64}
+            hold imm as invoke vfy_field using def, text{imm}
+            hold v as invoke text_to_int using imm
+            choose
+                when v at least 0 and v below 64
+                    give v
+            finish choose
+    finish choose
+    give 0 minus 1
+finish weave
+
+weave bnd_b_lx_len taking state as Text gives Int
+    vary ecount as 0
+    vary n as 0 minus 1
+    vary bad as false
+    repeat each t in invoke bnd_b_tokens using state
+        choose
+            when t is text{Z}
+                set bad to true
+            otherwise
+                choose
+                    when (invoke bnd_b_tok_prefix using t, text{E}) and (invoke length using t) above 1
+                        set ecount to ecount plus 1
+                        set n to invoke text_to_int using (invoke type_substring using t, 1, (invoke length using t) minus 1)
+                finish choose
+        finish choose
+    finish repeat
+    choose
+        when bad or ecount differs from 1 or n below 0 or n above 64
+            give 0 minus 1
+    finish choose
+    give n
+finish weave
+
+weave bnd_b_lx_valid taking state as Text gives Bool
+    hold n as invoke bnd_b_lx_len using state
+    choose
+        when n below 0
+            give false
+    finish choose
+    vary ok as true
+    vary i as 0
+    repeat while i below n
+        hold pfx as invoke join using text{X}, (invoke text_of using i), text{_}
+        vary found as false
+        repeat each t in invoke bnd_b_tokens using state
+            choose
+                when (invoke bnd_b_tok_prefix using t, pfx) and (invoke length using t) above (invoke length using pfx)
+                    set found to true
+            finish choose
+        finish repeat
+        choose
+            when not found
+                set ok to false
+        finish choose
+        set i to i plus 1
+    finish repeat
+    give ok
+finish weave
+
+weave bnd_b_lx_elem taking state as Text, idx as Int gives Text
+    hold pfx as invoke join using text{X}, (invoke text_of using idx), text{_}
+    vary out as empty List of Text
+    repeat each t in invoke bnd_b_tokens using state
+        choose
+            when (invoke bnd_b_tok_prefix using t, pfx) and (invoke length using t) above (invoke length using pfx)
+                hold tok as invoke type_substring using t, (invoke length using pfx), (invoke length using t) minus (invoke length using pfx)
+                choose
+                    when not (invoke bnd_b_list_has using out, tok)
+                        invoke append using out, tok
+                finish choose
+        finish choose
+    finish repeat
+    give invoke bnd_b_join_tokens using out
+finish weave
+
+weave bnd_b_lx_elems taking state as Text gives List of Text
+    hold n as invoke bnd_b_lx_len using state
+    vary out as empty List of Text
+    vary i as 0
+    repeat while i below n
+        invoke append using out, (invoke bnd_b_lx_elem using state, i)
+        set i to i plus 1
+    finish repeat
+    give out
+finish weave
+
+weave bnd_b_lx_encode taking elems as List of Text gives Text
+    vary acc as empty List of Text
+    repeat each e in elems
+        repeat each ot in invoke bnd_b_tokens using (invoke bnd_b_elem_origins using e)
+            choose
+                when not (invoke bnd_b_list_has using acc, ot)
+                    invoke append using acc, ot
+            finish choose
+        finish repeat
+    finish repeat
+    invoke append using acc, (invoke join using text{E}, (invoke text_of using (invoke length using elems)))
+    vary idx as 0
+    repeat each e2 in elems
+        hold pfx as invoke join using text{X}, (invoke text_of using idx), text{_}
+        repeat each ot2 in invoke bnd_b_tokens using (invoke bnd_b_elem_origins using e2)
+            invoke append using acc, (invoke join using pfx, ot2)
+        finish repeat
+        set idx to idx plus 1
+    finish repeat
+    give invoke bnd_b_join_tokens using acc
+finish weave
+
+weave bnd_b_lmake_state taking morig as Text, elems as List of Text gives Text
+    choose
+        when (invoke length using elems) above 64
+            choose
+                when (invoke length using morig) is 0
+                    give text{Z}
+                otherwise
+                    give invoke bnd_b_add using morig, text{Z}
+            finish choose
+    finish choose
+    hold ex as invoke bnd_b_lx_encode using elems
+    choose
+        when (invoke length using morig) is 0
+            give ex
+    finish choose
+    give invoke join using morig, text{,}, ex
+finish weave
+
+weave bnd_b_lx_fallback taking state as Text gives Text
+    hold w as invoke bnd_b_elem_origins using state
+    choose
+        when (invoke length using w) is 0
+            give text{Z}
+    finish choose
+    give invoke bnd_b_add using w, text{Z}
+finish weave
+
+weave bnd_b_lx_fallback_add taking state as Text, addorg as Text gives Text
+    hold u as invoke bnd_b_union using (invoke bnd_b_elem_origins using state), (invoke bnd_b_elem_origins using addorg)
+    choose
+        when (invoke length using u) is 0
+            give text{Z}
+    finish choose
+    give invoke bnd_b_add using u, text{Z}
+finish weave
+
+weave bnd_b_lx_append taking state as Text, neworg as Text gives Text
+    hold n as invoke bnd_b_lx_len using state
+    choose
+        when (invoke bnd_b_lx_valid using state) and n below 64
+            vary elems as invoke bnd_b_lx_elems using state
+            invoke append using elems, neworg
+            give invoke bnd_b_lx_encode using elems
+    finish choose
+    give invoke bnd_b_lx_fallback_add using state, neworg
+finish weave
+
+weave bnd_b_lx_replace taking state as Text, idx as Int, neworg as Text gives Text
+    hold n as invoke bnd_b_lx_len using state
+    choose
+        when (invoke bnd_b_lx_valid using state) and idx at least 0 and idx below n
+            vary elems as invoke bnd_b_lx_elems using state
+            invoke replace using elems, idx, neworg
+            give invoke bnd_b_lx_encode using elems
+    finish choose
+    give invoke bnd_b_lx_fallback_add using state, neworg
+finish weave
+
+weave bnd_b_lx_remove taking state as Text, idx as Int gives Text
+    hold n as invoke bnd_b_lx_len using state
+    choose
+        when (invoke bnd_b_lx_valid using state) and idx at least 0 and idx below n
+            vary elems as invoke bnd_b_lx_elems using state
+            invoke remove using elems, idx
+            give invoke bnd_b_lx_encode using elems
+    finish choose
+    give invoke bnd_b_lx_fallback using state
+finish weave
+
 weave bnd_b_origin_tokens taking state as Text gives Text
     vary out as empty List of Text
     repeat each t in invoke bnd_b_tokens using state
@@ -923,6 +1120,10 @@ finish weave
 
 weave bnd_b_reset taking fname as Text, order as List of Text, collect as Bool
     invoke bnd_b_treset
+    set vfy_fn to fname
+    set vfy_line to text{}
+    set vfy_op to text{}
+    set vfy_variable to text{}
     set bnd_b_fn to fname
     set bnd_b_order to order
     set bnd_b_collect to collect
@@ -1166,6 +1367,7 @@ weave bnd_b_exec taking rec as Map of Text to Text
         when invoke vfy_failed
             give
     finish choose
+    invoke vfy_set_site using rec
     hold op as invoke vfy_op using rec
     hold aty as invoke vfy_field using rec, text{a_type}
     hold dty as invoke vfy_field using rec, text{dest_type}
@@ -1376,6 +1578,7 @@ weave bnd_b_exec taking rec as Map of Text to Text
         when not (invoke vfy_failed) and op is text{list.make} and (invoke bnd_b_is_text_list using dty)
             vary morig as text{}
             vary mbad as false
+            vary melems as empty List of Text
             hold margs as invoke vfy_split_args using (invoke vfy_field using rec, text{args})
             repeat each ma in margs
                 choose
@@ -1408,6 +1611,7 @@ weave bnd_b_exec taking rec as Map of Text to Text
                         choose
                             when not mbad
                                 set morig to invoke bnd_b_union using morig, (invoke bnd_b_elem_origins using mst)
+                                invoke append using melems, (invoke bnd_b_elem_origins using mst)
                         finish choose
                 finish choose
             finish repeat
@@ -1418,7 +1622,7 @@ weave bnd_b_exec taking rec as Map of Text to Text
                             invoke bnd_b_tclear using dest
                         otherwise
                             invoke bnd_b_tset using dest, (invoke bnd_b_lstate using dest)
-                            invoke bnd_b_lset using dest, morig
+                            invoke bnd_b_lset using dest, (invoke bnd_b_lmake_state using morig, melems)
                     finish choose
             finish choose
     finish choose
@@ -1641,9 +1845,22 @@ weave bnd_b_exec taking rec as Map of Text to Text
                                     invoke vfy_fail using text{unknown-storage}
                             finish choose
                         otherwise
+                            vary ridx as 0 minus 1
+                            choose
+                                when op is text{list.replace} and (invoke length using margs) above 0
+                                    set ridx to invoke bnd_b_const_index using (margs at 0)
+                            finish choose
+                            hold mneworg as invoke bnd_b_elem_origins using mstL
                             repeat each midx3 in malts
                                 hold mold2 as invoke bnd_b_lget using midx3
-                                invoke bnd_b_lset using midx3, (invoke bnd_b_union using mold2, (invoke bnd_b_elem_origins using mstL))
+                                vary mupdated as text{}
+                                choose
+                                    when op is text{list.append}
+                                        set mupdated to invoke bnd_b_lx_append using mold2, mneworg
+                                    otherwise
+                                        set mupdated to invoke bnd_b_lx_replace using mold2, ridx, mneworg
+                                finish choose
+                                invoke bnd_b_lset using midx3, mupdated
                             finish repeat
                     finish choose
                 otherwise
@@ -1685,6 +1902,19 @@ weave bnd_b_exec taking rec as Map of Text to Text
             choose
                 when not rmok and bnd_b_strict
                     invoke vfy_fail using text{unknown-storage}
+            finish choose
+            hold rmargs as invoke vfy_split_args using (invoke vfy_field using rec, text{args})
+            vary rmcidx as 0 minus 1
+            choose
+                when (invoke length using rmargs) above 0
+                    set rmcidx to invoke bnd_b_const_index using (rmargs at 0)
+            finish choose
+            choose
+                when rmok
+                    repeat each rmidx2 in rmalts
+                        hold rold as invoke bnd_b_lget using rmidx2
+                        invoke bnd_b_lset using rmidx2, (invoke bnd_b_lx_remove using rold, rmcidx)
+                    finish repeat
             finish choose
     finish choose
     choose

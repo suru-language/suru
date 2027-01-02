@@ -183,6 +183,9 @@ note{ verify_function: verify one function of the module snapshot. }
 weave verify_function taking fname as Text
     invoke reset_fn_state
     set vfy_fn to fname
+    set vfy_line to text{}
+    set vfy_op to text{}
+    set vfy_variable to text{}
     vary order as empty List of Text
     choose
         when invoke contains using ir_mod_order, fname

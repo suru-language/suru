@@ -229,7 +229,8 @@ static int parse_bounded_stack_limit(const char *s, long long *out) {
 }
 
 static int cmd_build(const char *path, const char *out_override, int opt_level,
-                     int bounded, long long bounded_stack_limit) {
+                     int bounded, long long bounded_stack_limit,
+                     int diagnostics_structured) {
     /* 1. front end through verified IR */
     char *modules_error = NULL;
     AstNode *program = modules_load_program(path, &modules_error);
@@ -265,8 +266,13 @@ static int cmd_build(const char *path, const char *out_override, int opt_level,
     }
     char *verr = NULL;
     if (!ir_verify(ir, &verr)) {
-        fprintf(stderr, "%s: IR verification failed: %s\n",
-                path, verr ? verr : "unknown");
+        const char *detail = diagnostics_structured ? ir_last_verify_detail() : NULL;
+        if (detail) {
+            fprintf(stderr, "verify_failure %s\n", detail);
+        } else {
+            fprintf(stderr, "%s: IR verification failed: %s\n",
+                    path, verr ? verr : "unknown");
+        }
         free(verr);
         ir_free(ir);
         ast_free(program);
@@ -285,8 +291,13 @@ static int cmd_build(const char *path, const char *out_override, int opt_level,
     }
     free(oerr);
     if (!ir_verify(ir, &verr)) {
-        fprintf(stderr, "%s: IR verification failed after optimization: %s\n",
-                path, verr ? verr : "unknown");
+        const char *detail = diagnostics_structured ? ir_last_verify_detail() : NULL;
+        if (detail) {
+            fprintf(stderr, "verify_failure %s\n", detail);
+        } else {
+            fprintf(stderr, "%s: IR verification failed after optimization: %s\n",
+                    path, verr ? verr : "unknown");
+        }
         free(verr);
         ir_free(ir);
         ast_free(program);
@@ -327,12 +338,13 @@ static int cmd_build(const char *path, const char *out_override, int opt_level,
 
 /* Build then execute the produced binary. */
 static int cmd_run(const char *path, int opt_level, int bounded,
-                   long long bounded_stack_limit) {
+                   long long bounded_stack_limit, int diagnostics_structured) {
     char out_exe[1024];
     derive_out_path(path, out_exe, sizeof(out_exe));
     (void)remove(out_exe); /* force rebuild */
 
-    int rc = cmd_build(path, NULL, opt_level, bounded, bounded_stack_limit);
+    int rc = cmd_build(path, NULL, opt_level, bounded, bounded_stack_limit,
+                       diagnostics_structured);
     if (rc != 0) return rc;
     /* Relative paths without a directory component need a ./ prefix for
      * the shell to execute them. */
@@ -533,11 +545,13 @@ int main(int argc, char **argv) {
         int opt = 0;
         int bounded = 0;
         int slim_set = 0;
+        int diag_structured = 0;
         long long slim = 0;
         for (int i = 3; i < argc; i++) {
             int lvl = parse_opt_flag(argv[i]);
             if (lvl >= 0) { opt = lvl; continue; }
             if (strcmp(argv[i], "--bounded") == 0) { bounded = 1; continue; }
+            if (strcmp(argv[i], "--diagnostics=structured") == 0) { diag_structured = 1; continue; }
             if (strncmp(argv[i], "--bounded-stack-limit=", 22) == 0) {
                 if (!parse_bounded_stack_limit(argv[i] + 22, &slim)) {
                     fprintf(stderr, "invalid-stack-limit: %s\n", argv[i]);
@@ -557,18 +571,20 @@ int main(int argc, char **argv) {
             fprintf(stderr, "invalid-stack-limit: --bounded-stack-limit requires --bounded\n");
             return 2;
         }
-        return cmd_build(argv[2], out, opt, bounded, slim);
+        return cmd_build(argv[2], out, opt, bounded, slim, diag_structured);
     }
     if (strcmp(argv[1], "run") == 0) {
         if (argc < 3) { usage(stderr); return 2; }
         int opt = 0;
         int bounded = 0;
         int slim_set = 0;
+        int diag_structured = 0;
         long long slim = 0;
         for (int i = 3; i < argc; i++) {
             int lvl = parse_opt_flag(argv[i]);
             if (lvl >= 0) { opt = lvl; continue; }
             if (strcmp(argv[i], "--bounded") == 0) { bounded = 1; continue; }
+            if (strcmp(argv[i], "--diagnostics=structured") == 0) { diag_structured = 1; continue; }
             if (strncmp(argv[i], "--bounded-stack-limit=", 22) == 0) {
                 if (!parse_bounded_stack_limit(argv[i] + 22, &slim)) {
                     fprintf(stderr, "invalid-stack-limit: %s\n", argv[i]);
@@ -584,7 +600,7 @@ int main(int argc, char **argv) {
             fprintf(stderr, "invalid-stack-limit: --bounded-stack-limit requires --bounded\n");
             return 2;
         }
-        return cmd_run(argv[2], opt, bounded, slim);
+        return cmd_run(argv[2], opt, bounded, slim, diag_structured);
     }
     fprintf(stderr, "suru: unknown command '%s'\n", argv[1]);
     usage(stderr);

@@ -21,6 +21,7 @@ vary ir_lines as empty List of Text
 vary ir_entry_lines as empty List of Text
 vary ir_fn_header as text{}
 vary ir_cur as text{}
+vary ir_cur_line as 0
 vary ir_terminated as false
 vary ir_temp as 0
 vary ir_slot as 0
@@ -464,11 +465,16 @@ finish weave
 
 note{ emit: append one instruction record to the current block. }
 weave emit taking rec as Map of Text to Text
+    vary r2 as rec
+    choose
+        when ir_cur_line above 0 and not (invoke contains using r2, text{line})
+            set r2 to invoke instr_put using r2, text{line}, (invoke text_of using ir_cur_line)
+    finish choose
     vary lines as invoke get using ir_blocks, ir_cur
-    invoke append using lines, rec
+    invoke append using lines, r2
     invoke replace using ir_blocks, ir_cur, lines
     choose
-        when invoke instr_is_terminator using rec
+        when invoke instr_is_terminator using r2
             set ir_terminated to true
     finish choose
 finish weave

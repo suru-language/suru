@@ -2,6 +2,35 @@
 
 All notable changes to SURU will be documented in this file.
 
+## [0.21.0] - 2026-12-31
+
+- Bounded `map.sorted_keys` for strict `--bounded` `Map of Int to Int/Bool`:
+  fresh bounded `List of Int` with source-Map capacity and
+  `16 + cap*8` frame charge; source Map preserved; allocation-free
+  `suru_bounded_map_try_sorted_keys` / `suru_bounded_map_sorted_keys`
+  (insertion sort, validate-before-write); C/SURU verifier capacity/fresh
+  result checks and C/SURU LLVM backend lowering; expanded
+  `map_sorted_keys` fixture, rejection fixtures, runtime tests.
+- Explicit collection provenance states (absent/present/maybe/unknown) with
+  up to 8 path-exclusive alternatives in C (`BndVal`) and SURU
+  (`P@`/`M@`/`U` tokens); joins union alternatives, overflow degrades to
+  unknown; reads/mutations/freeze/equality check all alternatives;
+  path-exclusive branch/loop identities accepted, aliases/conflicts rejected.
+- Exact per-index `List of Text` element origins (cap 64) with constant
+  replace/remove/append updates, index-by-index joins for matching static
+  lengths and conservative whole-list fallback; existing `list.at` escape
+  checks preserved; C/SURU parity fixtures.
+- Canonical structured diagnostics detail (`class`, `function`, `line`, `op`,
+  `variable` with `-` unavailable and control-char sanitization); C
+  `--diagnostics=structured` for `build`/`run`, SURU driver structured mode;
+  C/SURU identical detail lines for same fixture/source; default messages,
+  classes and exit codes unchanged; internal self-hosted IR line metadata
+  with canonical IR/SIR rendering unchanged.
+- Docs/decisions/inventory/benchmark (`spec-0.21.md`, `features-0.21.md`,
+  safety/compiler/runtime 0.21 docs, ADR, `runtime-inventory-0.21.md`,
+  `scripts/bench-bounded-map-set-0.21.sh`), fixtures/harness 0.21 additions,
+  README/AGENTS/roadmap updates.
+
 ## [0.20.0] - 2026-12-30
 
 ### Added

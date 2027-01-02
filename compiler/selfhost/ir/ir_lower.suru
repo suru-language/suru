@@ -141,6 +141,7 @@ weave type_value_of taking t as Text gives Text
 finish weave
 
 weave lower_expr taking id as Int
+    set ir_cur_line to invoke node_line using id
     set ir_rt to 0 minus 1
     set ir_rtype to text{}
     set ir_rkind to text{temp}
@@ -442,6 +443,7 @@ weave join_list taking parts as List of Text gives Text
 finish weave
 
 weave lower_stmt taking id as Int
+    set ir_cur_line to invoke node_line using id
     hold kind as invoke node_kind using id
     choose
         when kind is text{VAR_DECL}
@@ -1170,6 +1172,7 @@ weave param_list taking id as Int gives Text
 finish weave
 
 weave lower_fn taking id as Int
+    set ir_cur_line to invoke node_line using id
     invoke ir_reset_temps
     hold name as invoke node_name using id
     hold params as invoke param_list using id

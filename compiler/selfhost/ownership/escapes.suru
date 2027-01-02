@@ -100,6 +100,7 @@ weave bnd_check_entry_globals
             vary last_idx as 0 minus 1
             hold instrs as invoke blocks_of using text{_suru_entry}, text{entry}
             repeat each rec in instrs
+                invoke vfy_set_site using rec
                 hold op as invoke vfy_op using rec
                 choose
                     when op is text{global.init}
@@ -279,6 +280,7 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                 when invoke vfy_failed
                                     leave repeat
                             finish choose
+                            invoke vfy_set_site using rec
                             hold op as invoke vfy_op using rec
                             choose
                                 when op is text{list.make}
@@ -631,6 +633,7 @@ weave bnd_verify_function taking fname as Text, order as List of Text
                                 when invoke vfy_failed
                                     leave repeat
                             finish choose
+                            invoke vfy_set_site using rec
                             hold op as invoke vfy_op using rec
                             choose
                                 when op is text{list.make}

@@ -1,7 +1,7 @@
 #!/bin/sh
-# SURU runtime inventory gate (0.20).
+# SURU runtime inventory gate (0.21).
 #
-# Verifies that docs/runtime/runtime-inventory-0.20.md:
+# Verifies that docs/runtime/runtime-inventory-0.21.md:
 #   - lists every public symbol declared in runtime/suru_runtime.h exactly once;
 #   - matches the C-only archive's exported suru_* symbols;
 #   - has internally consistent migrated/owner markings;
@@ -10,7 +10,7 @@
 set -u
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
-DOC="docs/runtime/runtime-inventory-0.20.md"
+DOC="docs/runtime/runtime-inventory-0.21.md"
 HDR="runtime/suru_runtime.h"
 RT="${SURU_RUNTIME_ARCHIVE:-$ROOT/build/runtime/libsuru-runtime.a}"
 TMP="$(mktemp -d /tmp/kilo/suru-rt-inventory.XXXXXX)"

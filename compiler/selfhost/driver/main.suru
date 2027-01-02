@@ -406,7 +406,32 @@ finish weave
 weave report_verify_failure taking structured as Bool
     choose
         when structured
-            invoke fail_with using 3, (invoke join using text{verify_failure class=}, vfy_class, text{ function=}, vfy_fn, text{ line=}, vfy_line, text{ op=}, vfy_op, text{ variable=}, vfy_variable)
+            vary dc as vfy_class
+            vary df as vfy_fn
+            vary dl as vfy_line
+            vary dop as vfy_op
+            vary dv as vfy_variable
+            choose
+                when (invoke length using dc) is 0
+                    set dc to text{-}
+            finish choose
+            choose
+                when (invoke length using df) is 0
+                    set df to text{-}
+            finish choose
+            choose
+                when (invoke length using dl) is 0
+                    set dl to text{-}
+            finish choose
+            choose
+                when (invoke length using dop) is 0
+                    set dop to text{-}
+            finish choose
+            choose
+                when (invoke length using dv) is 0
+                    set dv to text{-}
+            finish choose
+            invoke fail_with using 3, (invoke join using text{verify_failure class=}, dc, text{ function=}, df, text{ line=}, dl, text{ op=}, dop, text{ variable=}, dv)
         otherwise
             invoke fail_with using 3, text{verify_failure}
     finish choose

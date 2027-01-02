@@ -493,6 +493,23 @@ Extra harnesses (also run by CTest):
   created after explicit approval at commit `a9d4e6e`; tagged baseline
   49/49 green (0 warnings, 2949.73 s); v0.19.0 baseline re-run 49/49 green
   (1241.64 s).
+- v0.21.0 bounded `map.sorted_keys` and collection provenance: done. Bounded
+  `map.sorted_keys` for scalar Map (fresh bounded List of Int with source-Map
+  capacity, C/SURU verifier and backend lowering, allocation-free try/strict
+  runtime helpers, fixtures/runtime tests); explicit collection provenance
+  states with up to 8 path-exclusive alternatives (absent/present/maybe/
+  unknown, joins, all-alternative consumers, overflow degrades to unknown) in
+  C `bounded.c` and SURU `borrowing.suru`; exact per-index List of Text
+  origins (cap 64, constant replace/remove/append, conservative fallback,
+  preserved `list.at` checks); canonical structured diagnostics detail
+  (`class`/`function`/`line`/`op`/`variable`, `-` unavailable, control
+  sanitization) with C `--diagnostics=structured`, SURU driver structured
+  mode and C/SURU detail parity; default output/classes/exit codes, ABI 0.5
+  and SIR 1 unchanged; docs/ADR/inventory/benchmark/fixtures/harness updates
+  (`spec-0.21.md`, `features-0.21.md`, `docs/safety/*-0.21.md`,
+  `docs/compiler/*-0.21.md`, `docs/runtime/*-0.21.md`,
+  `scripts/bench-bounded-map-set-0.21.sh`,
+  `scripts/test-v0210-baseline.sh`); version `0.21.0`.
 
 ## Conventions
 
@@ -513,4 +530,5 @@ Extra harnesses (also run by CTest):
   `docs/language/features-0.17.md`; for 0.18.0, use
   `docs/language/features-0.18.md`; for 0.19.0, use
   `docs/language/features-0.19.md`; for 0.20.0, use
-  `docs/language/features-0.20.md`.
+  `docs/language/features-0.20.md`; for 0.21.0, use
+  `docs/language/features-0.21.md`.

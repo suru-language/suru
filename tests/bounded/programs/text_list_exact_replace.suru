@@ -1,0 +1,10 @@
+weave f gives Text
+    hold j as invoke join using text{ab}, text{cd}
+    vary xs as list{j, text{ok}}
+    invoke replace using xs, 0, text{zero}
+    give (xs at 0)
+finish weave
+weave drive
+    show invoke f
+finish weave
+invoke drive

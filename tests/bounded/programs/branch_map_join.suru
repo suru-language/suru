@@ -1,0 +1,16 @@
+weave f taking n as Int gives Int
+    vary m as empty Map of Int to Int
+    choose
+        when n is 1
+            set m to map{1 to 10}
+        otherwise
+            set m to map{2 to 20}
+    finish choose
+    hold l as invoke sorted_keys using m
+    give invoke length using l
+finish weave
+weave drive
+    show invoke f using 1
+    show invoke f using 2
+finish weave
+invoke drive

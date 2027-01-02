@@ -79,6 +79,35 @@ weave vfy_op taking rec as Map of Text to Text gives Text
     give invoke vfy_field using rec, text{op}
 finish weave
 
+weave vfy_set_site taking rec as Map of Text to Text
+    set vfy_line to invoke vfy_field using rec, text{line}
+    set vfy_op to invoke vfy_op using rec
+    vary v as text{}
+    hold sl as invoke vfy_field using rec, text{slot}
+    hold ds as invoke vfy_field using rec, text{dest}
+    hold nm as invoke vfy_field using rec, text{name}
+    choose
+        when (invoke vfy_op using rec) is text{call} and (invoke length using nm) above 0
+            set v to nm
+        otherwise
+            choose
+                when (invoke length using sl) above 0
+                    set v to sl
+                otherwise
+                    choose
+                        when (invoke length using ds) above 0
+                            set v to ds
+                        otherwise
+                            choose
+                                when (invoke length using nm) above 0
+                                    set v to nm
+                            finish choose
+                    finish choose
+            finish choose
+    finish choose
+    set vfy_variable to v
+finish weave
+
 note{ vfy_name: the binop/unop/call/make name field. }
 weave vfy_name taking rec as Map of Text to Text gives Text
     give invoke vfy_field using rec, text{name}

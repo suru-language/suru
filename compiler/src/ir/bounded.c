@@ -55,6 +55,11 @@ static void *bnd_xrealloc(void *p, size_t n) {
 typedef struct {
     const char *cls;
     char *msg;
+    const char *cur_fn;
+    int cur_line;
+    const char *cur_op;
+    char cur_var[64];
+    char *detail;
 } BndCtx;
 
 static char *bnd_strdup(const char *s) {
@@ -62,6 +67,122 @@ static char *bnd_strdup(const char *s) {
     char *r = (char *)malloc(n);
     if (r) memcpy(r, s, n);
     return r;
+}
+
+static const char *bnd_op_name(IrOp op) {
+    switch (op) {
+        case IR_CONST_I64: return "const.i64";
+        case IR_CONST_TEXT: return "const.text";
+        case IR_CONST_BOOL: return "const.bool";
+        case IR_LOAD: return "load";
+        case IR_STORE: return "store";
+        case IR_BINOP: return "binop";
+        case IR_UNOP: return "unop";
+        case IR_CALL: return "call";
+        case IR_SHOW: return "show";
+        case IR_BR_COND: return "br_cond";
+        case IR_BR: return "br";
+        case IR_RET: return "ret";
+        case IR_UNREACHABLE: return "unreachable";
+        case IR_LIST_MAKE: return "list.make";
+        case IR_LIST_AT: return "list.at";
+        case IR_LIST_LEN: return "collection.len";
+        case IR_MAP_MAKE: return "map.make";
+        case IR_MAP_GET: return "map.get";
+        case IR_MAP_CONTAINS: return "map.contains";
+        case IR_LIST_APPEND: return "list.append";
+        case IR_LIST_REPLACE: return "list.replace";
+        case IR_LIST_REMOVE: return "list.remove";
+        case IR_MAP_INSERT: return "map.insert";
+        case IR_MAP_REPLACE: return "map.replace";
+        case IR_MAP_REMOVE: return "map.remove";
+        case IR_SET_MAKE: return "set.make";
+        case IR_SET_ADD: return "set.add";
+        case IR_SET_DISCARD: return "set.discard";
+        case IR_SET_CONTAINS: return "set.contains";
+        case IR_SET_AT: return "set.at";
+        case IR_SET_UNION: return "set.union";
+        case IR_SET_INTERSECTION: return "set.intersection";
+        case IR_SET_DIFFERENCE: return "set.difference";
+        case IR_TEXT_AT: return "text.at";
+        case IR_TEXT_GATHER: return "text.gather";
+        case IR_TEXT_READ: return "text.read";
+        case IR_SET_SORTED: return "set.sorted";
+        case IR_MAP_SORTED_KEYS: return "map.sorted_keys";
+        case IR_MAP_KEY_AT: return "map.key_at";
+        case IR_TEXT_JOIN: return "text.join";
+        case IR_TEXT_OF: return "text.of";
+        case IR_TEXT_BYTE_LEN: return "text.byte_len";
+        case IR_TEXT_CHAR_AT_BYTE: return "text.char_at_byte";
+        case IR_TEXT_ADVANCE: return "text.advance";
+        case IR_ARGS_COUNT: return "args.count";
+        case IR_ARG: return "args.arg";
+        case IR_FAIL_WITH: return "fail_with";
+        case IR_FILE_EXISTS: return "file.exists";
+        case IR_TEXT_CHAR_CODE: return "text.char_code";
+        case IR_GLOBAL_LOAD: return "global.load";
+        case IR_GLOBAL_INIT: return "global.init";
+        case IR_GLOBAL_STORE: return "global.store";
+        case IR_COLLECTION_DETACH: return "collection.detach";
+        case IR_COLLECTION_RELEASE: return "collection.release";
+    }
+    return "unknown";
+}
+
+static void bnd_sanitize(char *dst, size_t cap, const char *src) {
+    if (!dst || cap == 0) return;
+    size_t j = 0;
+    if (src) {
+        for (size_t i = 0; src[i] && j + 1 < cap; i++) {
+            unsigned char ch = (unsigned char)src[i];
+            dst[j++] = (ch < 0x20 || ch == 0x7f) ? '?' : (char)ch;
+        }
+    }
+    dst[j] = '\0';
+}
+
+static void bnd_ctx_site(BndCtx *ctx, const IrFunction *fn, const IrInstr *in) {
+    if (!ctx) return;
+    ctx->cur_fn = fn ? fn->name : NULL;
+    ctx->cur_line = in ? in->line : 0;
+    ctx->cur_op = in ? bnd_op_name(in->op) : NULL;
+    ctx->cur_var[0] = '\0';
+    if (in) {
+        if (in->op == IR_CALL && in->target && in->target[0]) {
+            bnd_sanitize(ctx->cur_var, sizeof(ctx->cur_var), in->target);
+        } else if (in->target && in->target[0]) {
+            bnd_sanitize(ctx->cur_var, sizeof(ctx->cur_var), in->target);
+        } else if (in->dest >= 0) {
+            snprintf(ctx->cur_var, sizeof(ctx->cur_var), "%%t%d", in->dest);
+        } else if (in->a_var && in->a_var[0]) {
+            bnd_sanitize(ctx->cur_var, sizeof(ctx->cur_var), in->a_var);
+        }
+    }
+}
+
+static void bnd_ctx_detail(BndCtx *ctx) {
+    if (!ctx || ctx->detail) return;
+    char fn[128], op[64], var[64], linebuf[32];
+    bnd_sanitize(fn, sizeof(fn), ctx->cur_fn);
+    bnd_sanitize(op, sizeof(op), ctx->cur_op);
+    bnd_sanitize(var, sizeof(var), ctx->cur_var);
+    if (fn[0] == '\0') snprintf(fn, sizeof(fn), "-");
+    if (op[0] == '\0') snprintf(op, sizeof(op), "-");
+    if (var[0] == '\0') snprintf(var, sizeof(var), "-");
+    if (ctx->cur_line > 0) snprintf(linebuf, sizeof(linebuf), "%d", ctx->cur_line);
+    else snprintf(linebuf, sizeof(linebuf), "-");
+    const char *cls = (ctx->cls && ctx->cls[0]) ? ctx->cls : "-";
+    char clsbuf[64];
+    bnd_sanitize(clsbuf, sizeof(clsbuf), cls);
+    int n = snprintf(NULL, 0,
+        "class=%s function=%s line=%s op=%s variable=%s",
+        clsbuf, fn, linebuf, op, var);
+    if (n < 0) return;
+    ctx->detail = (char *)malloc((size_t)n + 1);
+    if (ctx->detail)
+        snprintf(ctx->detail, (size_t)n + 1,
+            "class=%s function=%s line=%s op=%s variable=%s",
+            clsbuf, fn, linebuf, op, var);
 }
 
 static int bnd_fail(BndCtx *ctx, const char *cls, const char *fmt, ...) {
@@ -78,6 +199,7 @@ static int bnd_fail(BndCtx *ctx, const char *cls, const char *fmt, ...) {
         ctx->msg = (char *)malloc((size_t)n + 1);
         if (ctx->msg) vsnprintf(ctx->msg, (size_t)n + 1, fmt, ap2);
         va_end(ap2);
+        bnd_ctx_detail(ctx);
     }
     return 0;
 }
@@ -172,6 +294,7 @@ static int bnd_utf8_count(const unsigned char *s, size_t len,
 #define BND_O_PARAM_BASE 2
 #define BND_ORIG_MAX_PARAMS 60
 #define BND_ORIG_UNKNOWN (1ULL << 63)
+#define BND_LIST_ORIGIN_EXACT_MAX 64
 
 static int bnd_has_param_origin(unsigned long long o) {
     unsigned long long mask = ~((1ULL << BND_O_STATIC) |
@@ -394,6 +517,19 @@ static const IrInstr *bnd_find_temp_def(const IrFunction *fn, int temp) {
                 return &blk->instrs[k];
     }
     return NULL;
+}
+
+/* Exact per-index List of Text origin helpers (plan B).  A list identity
+ * tracks a statically known length and one origin bitmask per element while
+ * length <= BND_LIST_ORIGIN_EXACT_MAX; otherwise exact state is dropped and
+ * callers fall back to the whole-list union `lorig`. */
+static int bnd_list_const_index(const IrFunction *fn, int temp, long long *idx) {
+    if (!fn || temp < 0) return 0;
+    const IrInstr *d = bnd_find_temp_def(fn, temp);
+    if (!d || d->op != IR_CONST_I64) return 0;
+    if (d->a_int < 0 || d->a_int >= BND_LIST_ORIGIN_EXACT_MAX) return 0;
+    *idx = d->a_int;
+    return 1;
 }
 
 static long long bnd_text_slot_bound(const IrModule *m, const IrFunction *fn,
@@ -648,6 +784,9 @@ typedef struct {
     BndLVal *slist; /* per-slot bounded List of Text state */
     unsigned long long *lorig; /* element origin union indexed by list id */
     unsigned char *lvalid;     /* list id has origin state */
+    unsigned char *lxok;       /* per list id: exact per-index table valid */
+    int *llen;                 /* per list id: static length when lxok */
+    unsigned long long *lexact; /* nt * BND_LIST_ORIGIN_EXACT_MAX origins */
     BndCVal *tcoll; /* per-temp bounded Map/Set state */
     BndCVal *scoll; /* per-slot bounded Map/Set state */
     unsigned char *frozen; /* identity is active repeat-each snapshot */
@@ -667,6 +806,12 @@ static int bnd_state_alloc(BndState *st, int max_temp, int n_slots) {
         st->tlist = (BndLVal *)calloc(nt, sizeof(BndLVal));
         st->lorig = (unsigned long long *)calloc(nt, sizeof(unsigned long long));
         st->lvalid = (unsigned char *)calloc(nt, 1);
+        st->lxok = (unsigned char *)calloc(nt, 1);
+        st->llen = (int *)calloc(nt, sizeof(int));
+        if (nt <= (size_t)-1 /
+                       (sizeof(unsigned long long) * BND_LIST_ORIGIN_EXACT_MAX))
+            st->lexact = (unsigned long long *)calloc(
+                nt * BND_LIST_ORIGIN_EXACT_MAX, sizeof(unsigned long long));
         st->tcoll = (BndCVal *)calloc(nt, sizeof(BndCVal));
         st->frozen = (unsigned char *)calloc(nt, 1);
     }
@@ -678,13 +823,15 @@ static int bnd_state_alloc(BndState *st, int max_temp, int n_slots) {
         st->scoll = (BndCVal *)calloc(ns, sizeof(BndCVal));
     }
     if ((nt && (!st->ts || !st->tv || !st->tlist || !st->lorig ||
-                !st->lvalid || !st->tcoll || !st->frozen)) ||
+                !st->lvalid || !st->lxok || !st->llen || !st->lexact ||
+                !st->tcoll || !st->frozen)) ||
         (ns && (!st->ss || !st->sa || !st->sm || !st->slist ||
                 !st->scoll))) {
         free(st->ts); free(st->tv);
         free(st->ss); free(st->sa); free(st->sm);
         free(st->tlist); free(st->slist);
         free(st->lorig); free(st->lvalid);
+        free(st->lxok); free(st->llen); free(st->lexact);
         free(st->tcoll); free(st->scoll); free(st->frozen);
         memset(st, 0, sizeof(*st));
         return 0;
@@ -698,6 +845,7 @@ static void bnd_state_free(BndState *st) {
     free(st->ss); free(st->sa); free(st->sm);
     free(st->tlist); free(st->slist);
     free(st->lorig); free(st->lvalid);
+    free(st->lxok); free(st->llen); free(st->lexact);
     free(st->tcoll); free(st->scoll); free(st->frozen);
     memset(st, 0, sizeof(*st));
 }
@@ -707,6 +855,7 @@ static int bnd_state_copy(BndState *dst, const BndState *src) {
     free(dst->ss); free(dst->sa); free(dst->sm);
     free(dst->tlist); free(dst->slist);
     free(dst->lorig); free(dst->lvalid);
+    free(dst->lxok); free(dst->llen); free(dst->lexact);
     free(dst->tcoll); free(dst->scoll); free(dst->frozen);
     memset(dst, 0, sizeof(*dst));
     if (!bnd_state_alloc(dst, src->max_temp, src->n_slots)) return 0;
@@ -718,6 +867,10 @@ static int bnd_state_copy(BndState *dst, const BndState *src) {
         memcpy(dst->tlist, src->tlist, nt * sizeof(BndLVal));
         memcpy(dst->lorig, src->lorig, nt * sizeof(unsigned long long));
         memcpy(dst->lvalid, src->lvalid, nt);
+        memcpy(dst->lxok, src->lxok, nt);
+        memcpy(dst->llen, src->llen, nt * sizeof(int));
+        memcpy(dst->lexact, src->lexact,
+               nt * BND_LIST_ORIGIN_EXACT_MAX * sizeof(unsigned long long));
         memcpy(dst->tcoll, src->tcoll, nt * sizeof(BndCVal));
         memcpy(dst->frozen, src->frozen, nt);
     }
@@ -730,6 +883,34 @@ static int bnd_state_copy(BndState *dst, const BndState *src) {
     }
     return 1;
 }
+
+static int bnd_list_exact_valid(const BndState *st, int id) {
+    return st && id >= 0 && id <= st->max_temp && st->lxok && st->lxok[id] &&
+           st->llen[id] >= 0 && st->llen[id] <= BND_LIST_ORIGIN_EXACT_MAX;
+}
+
+static unsigned long long bnd_list_exact_union(const BndState *st, int id) {
+    unsigned long long u = 0;
+    if (!bnd_list_exact_valid(st, id)) return 0;
+    const unsigned long long *tab =
+        st->lexact + (size_t)id * BND_LIST_ORIGIN_EXACT_MAX;
+    for (int i = 0; i < st->llen[id]; i++) u |= tab[i];
+    return u;
+}
+
+static void bnd_list_exact_recompute(BndState *st, int id) {
+    if (bnd_list_exact_valid(st, id))
+        st->lorig[id] = bnd_list_exact_union(st, id);
+}
+
+static void bnd_list_exact_drop(BndState *st, int id) {
+    if (st && id >= 0 && id <= st->max_temp) {
+        if (st->lxok) st->lxok[id] = 0;
+        if (st->llen) st->llen[id] = -1;
+    }
+}
+
+
 
 static int bnd_tstate_merge(BndTState *d, const BndTState *s) {
     int changed = 0;
@@ -829,10 +1010,33 @@ static int bnd_join_state(const IrFunction *fn, const BndSlotNames *sn,
         if (!dst->lvalid[t]) {
             dst->lvalid[t] = 1;
             dst->lorig[t] = src->lorig[t];
+            dst->lxok[t] = src->lxok[t];
+            dst->llen[t] = src->llen[t];
+            if (src->lxok[t])
+                memcpy(dst->lexact + (size_t)t * BND_LIST_ORIGIN_EXACT_MAX,
+                       src->lexact + (size_t)t * BND_LIST_ORIGIN_EXACT_MAX,
+                       BND_LIST_ORIGIN_EXACT_MAX * sizeof(unsigned long long));
             *changed = 1;
         } else {
             unsigned long long no = dst->lorig[t] | src->lorig[t];
             if (no != dst->lorig[t]) { dst->lorig[t] = no; *changed = 1; }
+            int dx = bnd_list_exact_valid(dst, t);
+            int sx = bnd_list_exact_valid(src, t);
+            if (dx && sx && dst->llen[t] == src->llen[t]) {
+                unsigned long long *dt =
+                    dst->lexact + (size_t)t * BND_LIST_ORIGIN_EXACT_MAX;
+                const unsigned long long *sxt =
+                    src->lexact + (size_t)t * BND_LIST_ORIGIN_EXACT_MAX;
+                for (int i = 0; i < dst->llen[t]; i++) {
+                    unsigned long long nv = dt[i] | sxt[i];
+                    if (nv != dt[i]) { dt[i] = nv; *changed = 1; }
+                }
+            } else if (dst->lxok[t]) {
+                /* Shape/length differs or the other path is non-exact:
+                 * fall back to the whole-list union. */
+                bnd_list_exact_drop(dst, t);
+                *changed = 1;
+            }
         }
     }
     for (int t = 0; t <= dst->max_temp; t++) {
@@ -1076,6 +1280,7 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
     int ok = 1;
     for (int k = 0; k < blk->n_instrs && ok; k++) {
         const IrInstr *in = &blk->instrs[k];
+        bnd_ctx_site(ctx, fn, in);
         if (in->op == IR_CONST_TEXT) {
             bnd_state_temp_set(st, in->dest, 1ULL << BND_O_STATIC,
                                BND_DESC_STATIC, BND_SCOPE_ORD);
@@ -1464,6 +1669,20 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
             if (id >= 0 && id <= st->max_temp) {
                 st->lvalid[id] = 1;
                 st->lorig[id] = origins;
+                st->lxok[id] = 0;
+                st->llen[id] = -1;
+                if (in->n_args >= 0 &&
+                    in->n_args <= BND_LIST_ORIGIN_EXACT_MAX) {
+                    st->lxok[id] = 1;
+                    st->llen[id] = in->n_args;
+                    unsigned long long *tab =
+                        st->lexact + (size_t)id * BND_LIST_ORIGIN_EXACT_MAX;
+                    for (int a = 0; a < in->n_args; a++) {
+                        BndTState *as = bnd_state_temp(st, in->arg_temps[a]);
+                        tab[a] = as ? as->origins : 0;
+                    }
+                    bnd_list_exact_recompute(st, id);
+                }
                 bnd_val_set_single(&st->tlist[id], id);
             }
             continue;
@@ -1623,6 +1842,9 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
                     fn->name, in->line);
                 break;
             }
+            long long ridx = -1;
+            int has_ridx = (in->op == IR_LIST_REPLACE) &&
+                           bnd_list_const_index(fn, in->a_temp, &ridx);
             for (int ai = 0; ai < st->slist[si].n_alt && ok; ai++) {
                 int id = st->slist[si].ids[ai];
                 if (!st->lvalid[id]) {
@@ -1639,8 +1861,27 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
                             fn->name, in->line);
                         break;
                     }
+                } else if (in->op == IR_LIST_APPEND) {
+                    if (bnd_list_exact_valid(st, id) &&
+                        st->llen[id] < BND_LIST_ORIGIN_EXACT_MAX) {
+                        st->lexact[(size_t)id * BND_LIST_ORIGIN_EXACT_MAX +
+                                   (size_t)st->llen[id]] = vs->origins;
+                        st->llen[id]++;
+                        bnd_list_exact_recompute(st, id);
+                    } else {
+                        bnd_list_exact_drop(st, id);
+                        st->lorig[id] |= vs->origins;
+                    }
                 } else {
-                    st->lorig[id] |= vs->origins;
+                    if (bnd_list_exact_valid(st, id) && has_ridx &&
+                        ridx < st->llen[id]) {
+                        st->lexact[(size_t)id * BND_LIST_ORIGIN_EXACT_MAX +
+                                   (size_t)ridx] = vs->origins;
+                        bnd_list_exact_recompute(st, id);
+                    } else {
+                        bnd_list_exact_drop(st, id);
+                        st->lorig[id] |= vs->origins;
+                    }
                 }
             }
             if (!ok) break;
@@ -1656,6 +1897,8 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
                     fn->name, in->line);
                 break;
             }
+            long long rm_idx = -1;
+            int has_rm_idx = bnd_list_const_index(fn, in->a_temp, &rm_idx);
             for (int ai = 0; ai < st->slist[si].n_alt && ok; ai++) {
                 int id = st->slist[si].ids[ai];
                 if (!st->lvalid[id]) {
@@ -1670,6 +1913,20 @@ static int bnd_cfg_transfer(const BndCfg *c, const BndSummary *sums,
                         "function '%s' line %d: List of Text remove from list with unknown element origin",
                         fn->name, in->line);
                     break;
+                }
+                if (bnd_list_exact_valid(st, id)) {
+                    if (has_rm_idx && rm_idx < st->llen[id]) {
+                        unsigned long long *tab =
+                            st->lexact +
+                            (size_t)id * BND_LIST_ORIGIN_EXACT_MAX;
+                        for (int i = (int)rm_idx; i + 1 < st->llen[id]; i++)
+                            tab[i] = tab[i + 1];
+                        tab[st->llen[id] - 1] = 0;
+                        st->llen[id]--;
+                        bnd_list_exact_recompute(st, id);
+                    } else {
+                        bnd_list_exact_drop(st, id);
+                    }
                 }
             }
             if (!ok) break;
@@ -2053,6 +2310,12 @@ static int bnd_fn_uses_text(const IrFunction *fn) {
 static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
     BndFn b;
     memset(&b, 0, sizeof(b));
+    if (ctx) {
+        ctx->cur_fn = fn->name;
+        ctx->cur_line = 0;
+        ctx->cur_op = NULL;
+        ctx->cur_var[0] = '\0';
+    }
     b.m = m;
     b.fn = fn;
     b.stack_limit = m->bounded_stack_limit > 0 ? m->bounded_stack_limit
@@ -2116,6 +2379,7 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
         const IrBlock *blk = &fn->blocks[bi];
         for (int k = 0; k < blk->n_instrs && ok; k++) {
             const IrInstr *in = &blk->instrs[k];
+            bnd_ctx_site(ctx, fn, in);
             if (in->op == IR_LIST_MAKE) {
                 if (bnd_is_text_list(in->dest_type)) {
                     for (int a = 0; a < in->n_args; a++) {
@@ -2473,6 +2737,7 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
         const IrBlock *blk = &fn->blocks[bi];
         for (int k = 0; k < blk->n_instrs && ok; k++) {
             const IrInstr *in = &blk->instrs[k];
+            bnd_ctx_site(ctx, fn, in);
             if (in->op == IR_LIST_MAKE) {
                 ok = bnd_check_no_bounded_operands(&b, in, ctx, 0);
                 if (!ok) break;
@@ -3137,13 +3402,14 @@ static int bnd_verify_fn(const IrModule *m, const IrFunction *fn, BndCtx *ctx) {
     return ok;
 }
 
-int ir_bounded_verify(const IrModule *m, char **class_out, char **err_out) {
+int ir_bounded_verify_diag(const IrModule *m, char **class_out,
+                           char **err_out, char **detail_out) {
     if (class_out) *class_out = NULL;
     if (err_out) *err_out = NULL;
+    if (detail_out) *detail_out = NULL;
     if (!m) return 0;
     BndCtx ctx;
-    ctx.cls = NULL;
-    ctx.msg = NULL;
+    memset(&ctx, 0, sizeof(ctx));
     /* Validate static scalar globals and deterministic declaration-order
      * initialization in the entry block before any call. */
     if (m->n_globals > 0) {
@@ -3183,6 +3449,7 @@ int ir_bounded_verify(const IrModule *m, char **class_out, char **err_out) {
                 if (is_entry_block) saw_entry = 1;
                 for (int k = 0; k < blk->n_instrs; k++) {
                     const IrInstr *in = &blk->instrs[k];
+                    bnd_ctx_site(&ctx, fn, in);
                     if (in->op == IR_GLOBAL_INIT) {
                         if (!is_entry_block) {
                             free(inited);
@@ -3332,6 +3599,16 @@ failed:
         *err_out = ctx.msg ? ctx.msg : bnd_strdup("bounded verification failed");
         ctx.msg = NULL;
     }
+    if (detail_out) {
+        if (!ctx.detail) bnd_ctx_detail(&ctx);
+        *detail_out = ctx.detail;
+        ctx.detail = NULL;
+    }
     free(ctx.msg);
+    free(ctx.detail);
     return 0;
+}
+
+int ir_bounded_verify(const IrModule *m, char **class_out, char **err_out) {
+    return ir_bounded_verify_diag(m, class_out, err_out, NULL);
 }

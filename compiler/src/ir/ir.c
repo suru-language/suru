@@ -74,6 +74,8 @@ static IrBlock *fn_add_block(IrFunction *fn, const char *label) {
     return b;
 }
 
+static int g_lower_line = 0;
+
 static IrInstr *block_add_instr(IrBlock *b) {
     if (b->n_instrs >= b->cap_instrs) {
         b->cap_instrs = b->cap_instrs ? b->cap_instrs * 2 : 8;
@@ -85,6 +87,7 @@ static IrInstr *block_add_instr(IrBlock *b) {
     in->dest = -1;
     in->a_temp = -1;
     in->b_temp = -1;
+    in->line = g_lower_line;
     return in;
 }
 
@@ -1368,6 +1371,7 @@ static void lower_each(LowerCtx *c, const AstNode *each) {
 
 static void lower_stmt(LowerCtx *c, const AstNode *stmt) {
     if (c->fail) return;
+    g_lower_line = stmt->line;
     switch (stmt->kind) {
         case AST_VAR_DECL: {
             Value v = lower_expr(c, stmt->init);
@@ -1621,6 +1625,7 @@ IrModule *ir_lower(const AstNode *program) {
                           fn_node->params[p]->param_type);
         }
 
+        g_lower_line = fn_node->line;
         lower_stmts(&ctx, fn_node->body, fn_node->n_body);
 
         if (!ctx.fail) {
@@ -1799,8 +1804,16 @@ static char *verify_temp_use(int temp, SuruType expected,
     return NULL;
 }
 
+static char *g_last_verify_detail = NULL;
+
+const char *ir_last_verify_detail(void) {
+    return g_last_verify_detail;
+}
+
 int ir_verify(const IrModule *m, char **err_out) {
     if (err_out) *err_out = NULL;
+    free(g_last_verify_detail);
+    g_last_verify_detail = NULL;
     if (!m) return fail_v(err_out, "null IR module");
 
     for (int fi = 0; fi < m->n_functions; fi++) {
@@ -2446,7 +2459,8 @@ int ir_verify(const IrModule *m, char **err_out) {
     if (m->bounded_mode) {
         char *bnd_cls = NULL;
         char *bnd_msg = NULL;
-        if (!ir_bounded_verify(m, &bnd_cls, &bnd_msg)) {
+        char *bnd_detail = NULL;
+        if (!ir_bounded_verify_diag(m, &bnd_cls, &bnd_msg, &bnd_detail)) {
             size_t need = strlen(bnd_cls ? bnd_cls : "bounded-unsupported") +
                           (bnd_msg ? strlen(bnd_msg) : 0) + 32;
             char *buf = (char *)malloc(need);
@@ -2460,10 +2474,12 @@ int ir_verify(const IrModule *m, char **err_out) {
             }
             free(bnd_cls);
             free(bnd_msg);
+            g_last_verify_detail = bnd_detail;
             return 0;
         }
         free(bnd_cls);
         free(bnd_msg);
+        free(bnd_detail);
     }
     return 1;
 }

@@ -229,6 +229,31 @@ check_reject_parity() {
     [ "$rc_s" -eq 3 ] && grep -q "verify_failure class=$cls" "$TMP/rej_s.err"
 }
 check_reject_parity "$PROGS/escape_return.suru" "storage-escape"
+# 0.21 canonical structured diagnostic detail parity (C vs SURU): the full
+# single-line detail must match exactly for the same fixture and source line.
+check_diag_parity() {
+    f="$1"
+    set +e
+    "$SURU_BIN" build "$f" --bounded --diagnostics=structured -o "$TMP/rej" \
+        > "$TMP/diag_c.out" 2> "$TMP/diag_c.err"
+    rc_c=$?
+    "$DRIVER" "$f" --emit=llvm --bounded --diagnostics=structured \
+        > "$TMP/diag_s.out" 2> "$TMP/diag_s.err"
+    rc_s=$?
+    set -e
+    [ "$rc_c" -ne 0 ] && grep -q '^verify_failure ' "$TMP/diag_c.err"
+    [ "$rc_s" -eq 3 ]
+    c_line=$(grep -m1 '^verify_failure ' "$TMP/diag_c.err" || true)
+    s_line=$(grep -m1 '^verify_failure ' "$TMP/diag_s.err" || true)
+    [ -n "$c_line" ] && [ "$c_line" = "$s_line" ]
+}
+check_diag_parity "$PROGS/map_alias.suru"
+check_diag_parity "$PROGS/map_sorted_keys_unknown.suru"
+check_diag_parity "$PROGS/map_sorted_keys_param.suru"
+check_diag_parity "$PROGS/text_list_return_mix.suru"
+check_diag_parity "$PROGS/escape_return.suru"
+check_diag_parity "$PROGS/map_alt_overflow.suru"
+check_diag_parity "$PROGS/text_list_dynamic_origin.suru"
 check_reject_parity "$PROGS/global_order_bad.suru" "storage-order-violation"
 check_reject_parity "$PROGS/global_ref_unsupported.suru" "bounded-unsupported"
 
@@ -308,6 +333,8 @@ text_want() {
         text_list_cfg) printf '5\n7\n' ;;
         text_list_iter_call) printf '1\n4\n1\n' ;;
         text_list_capacity_exact) printf '8\nk\n' ;;
+        text_list_exact_replace) printf 'zero\n' ;;
+        text_list_exact_remove) printf 'ok\n' ;;
     esac
 }
 text_ok() {
@@ -490,12 +517,14 @@ for n in text_list_empty text_list_literal text_list_global_elem \
          text_list_mutate text_list_iterate text_list_eq \
          text_list_local_elem text_list_param_elem text_list_cfg \
          text_list_iter_call text_list_capacity_exact \
+         text_list_exact_replace text_list_exact_remove \
          unsupported_text text_borrow_list; do
     text_ok "$n"
 done
 check_reject_parity "$PROGS/text_list_iter_escape.suru" "storage-escape"
 check_reject_parity "$PROGS/text_list_return_local.suru" "text-return-local"
 check_reject_parity "$PROGS/text_list_return_mix.suru" "text-return-local"
+check_reject_parity "$PROGS/text_list_dynamic_origin.suru" "text-return-local"
 check_reject_parity "$PROGS/text_list_return_type.suru" "storage-escape"
 check_reject_parity "$PROGS/text_list_param.suru" "bounded-unsupported"
 check_reject_parity "$PROGS/text_list_global.suru" "bounded-unsupported"
@@ -555,6 +584,7 @@ ms_want() {
         map_eq) printf 'true\nfalse\ntrue\ntrue\nfalse\n' ;;
         map_bool) printf '2\ntrue\nfalse\ntrue\ntrue\n1\n' ;;
         map_sorted_keys) printf '3\n1\n2\n3\n3\n20\n4\n4\n0\n3\n1\n2\n1\n7\n0\n10\n1\n10\n10\n' ;;
+        branch_map_join) printf '1\n1\n' ;;
         set_literal) printf '3\ntrue\ntrue\ntrue\nfalse\n' ;;
         set_mutate) printf '3\n2\ntrue\nfalse\n1\n2\n' ;;
         set_algebra) printf '4\n3\n1\n2\n4\n1\n2\n2\n3\n1\nfalse\nfalse\n' ;;
@@ -603,7 +633,7 @@ ms_ok() {
     "$TMP/ms_$n.o1.s" > "$TMP/ms_$n.o1.so" 2> "$TMP/ms_$n.o1.serr" || { echo "FAIL: SURU -O1 run $n"; cat "$TMP/ms_$n.o1.serr"; exit 1; }
     cmp "$TMP/ms_$n.o1.so" "$TMP/ms_$n.want"
 }
-for n in map_literal map_mutate map_eq map_bool map_sorted_keys set_literal set_mutate \
+for n in map_literal map_mutate map_eq map_bool map_sorted_keys branch_map_join set_literal set_mutate \
          set_algebra set_sorted set_eq set_bool set_iter_mutate_after; do
     ms_ok "$n"
 done
@@ -622,6 +652,7 @@ check_reject_parity "$PROGS/map_iter_mutate.suru" "storage-escape"
 check_reject_parity "$PROGS/map_sorted_keys_unknown.suru" "unknown-storage"
 check_reject_parity "$PROGS/map_sorted_keys_param.suru" "bounded-unsupported"
 check_reject_parity "$PROGS/map_sorted_keys_text_value.suru" "bounded-unsupported"
+check_reject_parity "$PROGS/map_alt_overflow.suru" "unknown-storage"
 
 # Runtime failures: duplicate/missing map keys preserve empty stdout and
 # report identical deterministic messages on both pipelines.

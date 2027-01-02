@@ -171,6 +171,11 @@ int ir_ownership_verify_with_contracts(const IrModule *m,
 /* 0.15 bounded-memory provenance/escape/slice verification (compiler-
  * internal side model; SIR 1 unchanged). Returns 1 valid, 0 invalid. */
 int ir_bounded_verify(const IrModule *m, char **class_out, char **err_out);
+int ir_bounded_verify_diag(const IrModule *m, char **class_out,
+                           char **err_out, char **detail_out);
+/* Canonical single-line bounded diagnostic detail from the last ir_verify
+ * failure, or NULL when unavailable. Owned by the verifier (do not free). */
+const char *ir_last_verify_detail(void);
 
 /* Pretty-print the module (for debugging / tests). */
 void ir_dump(const IrModule *m);

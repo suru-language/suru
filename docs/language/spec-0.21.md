@@ -1,88 +1,84 @@
-# SURU Specification - Version 0.20
+# SURU Specification - Version 0.21
 
 Status: release 0.21.0. Source syntax/keywords, type semantics, SIR 1, legacy
 public runtime ABI 0.5 (84 symbols) and default legacy execution are
-unchanged. Bounded `Map of Int to Int/Bool` and `Set of Int/Bool` are an
-opt-in (`--bounded`) strict slice extension.
+unchanged. Bounded `Map of Int to Int/Bool`, `Set of Int/Bool`, `List of
+Text`, and Text/collection provenance remain an opt-in (`--bounded`) strict
+slice extension.
 
-## 0.20 delta
+## 0.21 delta
 
-- Fixed-capacity local Map/Set of primitives in strict bounded mode:
-  - `Map of Int to Int`, `Map of Int to Bool`: 16-byte header `{length,
-    capacity}` followed by `capacity` dense key/value pairs (two i64 each,
-    insertion order); total frame bytes `16 + capacity*16`; capacity
-    `max(8, literal_pair_count)` / 8 for typed empty maps, limit 1,048,576.
-  - `Set of Int`, `Set of Bool`: 16-byte header followed by `capacity` i64
-    elements (insertion order); total frame bytes `16 + capacity*8`; capacity
-    `max(8, literal_count)` / 8 for typed empty sets, limit 1,048,576.
-  - Lookup/contains/remove use dense linear scan (no hashing, no tombstones);
-    `remove`/`discard` shift later entries left preserving insertion order.
-- Supported operations (existing SURU grammar): `map{k to v, ...}`,
-  `set{...}`, `empty Map of Int to Int|Bool`, `empty Set of Int|Bool`,
-  `length`, `contains`, `get`, `insert`, `replace`, `remove`, `add`,
-  `discard`, `key_at`, `at` (sets and sorted lists), `union`, `intersection`,
-  `difference`, `sorted` (sets -> bounded `List of Int`/`List of Bool`),
-  `repeat each` (Map keys, Set elements) with `skip`/`leave`, and structural
-  `is`/`differs from` equality (unordered).
-- Map contract: `insert` of an existing key traps with `duplicate map key`
-  (`SURU_BND_ERR_MAP_DUPLICATE_KEY`); `get`/`replace`/`remove` of an absent
-  key traps with `map key missing` (`SURU_BND_ERR_MAP_MISSING_KEY`), matching
-  legacy failure classes. Map literals insert sequentially, so a duplicate
-  literal key traps at run time with the duplicate-key error.
-- Set contract: `add` is idempotent; `discard` of an absent element is a
-  no-op; duplicates in `set{...}` collapse to one entry. `union` capacity is
-  `capA + capB`, `intersection` is `min(capA, capB)`, `difference` is `capA`;
-  `sorted` result capacity equals the source set capacity. Result capacity
-  above 1,048,576 rejects `invalid-capacity`; frame overflow/limit rejects
-  `stack-limit-exceeded`.
-- Bool canonicalization: Bool keys, values and set elements must be canonical
-  0/1; any other stored value rejects `invalid-element` at validation
-  boundaries (`invalid-element` runtime error).
-- Ownership/storage model: each Map/Set value has a single storage identity
-  created by `map.make`/`set.make` (or a Set-algebra result temp) and is
-  local to one function frame. Rejected: parameters (`bounded-unsupported`),
-  returns (`storage-escape`), globals (`bounded-unsupported`), nesting inside
-  List/Map/Set (`bounded-unsupported`), Text keys/values/elements
-  (`bounded-unsupported`), and user copy/alias (`storage-escape`). The
-  compiler-generated iteration snapshot (`$each_snapshot$…`) is an allowed
-  read-only alias.
-- Iteration mutation rule: mutating a Map/Set while it is being iterated
-  (`repeat each`) rejects `storage-escape`
-  (`mutation of a Map/Set during iteration is forbidden`), preserving the
-  legacy snapshot semantics without aliasing bugs. Mutation after the loop
-  completes is allowed.
-- CFG provenance: per-state Map/Set value states carry `{identity, state}`
-  (absent/present/maybe); joins merge identities and fail closed
-  (`unknown-storage`) when two different live identities reach a join; stored
-  snapshot slots freeze the identity until the snapshot is released.
-- `map.sorted_keys` is deferred (`bounded-unsupported`); `sorted` is
-  implemented for bounded Sets only.
-- Allocation-free runtime `runtime/bounded/bounded_coll.{c,h}` (try + strict
-  APIs for Map/Set init/len/contains/get/insert/replace/remove/key_at/equal,
-  set add/discard/at/algebra/sorted); added error codes 19/20; no heap, no
-  legacy runtime calls, no public ABI change.
-- Both the C reference and SURU-written LLVM backends implement the subset:
-  `i64[2 + cap*2]` (Map) / `i64[2 + cap]` (Set) entry-block arrays, static
-  capacity inference for algebra/sorted results, bounded runtime calls, and
-  no legacy retain/release or heap calls.
-- 0.19 behavior preserved (List of Text, Text borrowing, scalar lists,
-  globals); typed `unique` placeholders are not SURU source and nested
-  Map/Set programs reject through the normal bounded collection rules.
+- `map.sorted_keys` is implemented in strict bounded mode for
+  `Map of Int to Int` and `Map of Int to Bool`:
+  - Result is a fresh bounded `List of Int` with capacity equal to the
+    source Map capacity (`max(8, literal_pair_count)` for `map{...}` / typed
+    empty maps; inferred capacity for loads/set algebra/`sorted`/nested
+    `sorted_keys`), frame charge `16 + capacity*8`, and identity freshness
+    recorded like `set.sorted`.
+  - Keys are sorted ascending into a fresh List; the source Map is
+    unchanged and remains usable. `list.at`/`length`/mutation operations on
+    the sorted result use the ordinary bounded List of Int lowering.
+  - Runtime: allocation-free
+    `suru_bounded_map_try_sorted_keys` / `suru_bounded_map_sorted_keys`
+    (insertion sort, validate-before-write, source preservation, invalid
+    capacity / capacity exhaustion / invalid Bool flags preserved).
+  - Rejections: non-scalar Map, Map parameter/return/global/nested forms,
+    Text-valued maps, alias/escape of the source or result, unknown source
+    provenance or capacity, and capacity overflow reuse the existing
+    classes (`bounded-unsupported`, `unknown-storage`, `storage-escape`,
+    `invalid-capacity`).
+- Collection provenance state is explicit in C (`BndVal` states
+  absent/present/maybe/unknown with up to 8 path-exclusive alternatives) and
+  in SURU (`P@`/`M@`/`U` token encoding). Joins union alternatives up to the
+  fixed cap of 8 and degrade to unknown beyond it; every read, mutation,
+  snapshot freeze and equality checks all surviving alternatives. Path-exclusive
+  branch/loop identities are accepted while genuinely conflicting/aliased
+  identities still reject with existing classes.
+- `List of Text` element origins add exact per-index tracking (up to 64
+  elements) when length/index are statically known: constant `replace`
+  clears the replaced element's contribution, `remove` clears/shifts later
+  origins, `append` adds a new element; joins merge index-by-index when
+  static lengths match, otherwise fall back to the conservative whole-list
+  union. Existing List-of-Text escape checks are preserved (constant `at`
+  remains whole-list for compatibility; dynamic indices and dynamic lengths
+  fall back conservatively).
+- Canonical structured diagnostics detail:
+  - Class, function, source line, op name and variable/slot/temp identifier
+    are captured for bounded verifier failures; unavailable fields are `-`.
+  - C default messages/exit codes remain unchanged; the new opt-in
+    `suru build/run --diagnostics=structured` (or emitted helper) prints one
+    line: `verify_failure class=<class> function=<function> line=<line>
+    op=<op> variable=<name>`.
+  - The self-hosted driver's `--diagnostics=structured` emits the same
+    canonical detail line; C and SURU details match for the same fixture at
+    the same source location (control characters sanitized so a diagnostic
+    never splits across lines). Default `verify_failure` output unchanged.
+  - Self-hosted IR records carry an internal source line field used by
+    diagnostics; canonical IR/SIR rendering and SIR 1 are unchanged.
+- Both C reference (`compiler/src/ir/bounded.c`) and the SURU-written
+  verifier (`compiler/selfhost/ownership/{escapes,borrowing,lifetimes}.suru`)
+  implement the same rules; C and SURU LLVM backends lower `map.sorted_keys`;
+  allocation-free `bounded_coll` gains the sorted-keys try/strict APIs with
+  no new public ABI symbols or error codes.
+- 0.20 behavior preserved (bounded Map/Set, List of Text, Text borrowing,
+  scalar lists, globals).
 
 ## Not supported / deferred in bounded mode
 
 Map/Set function parameters/returns/globals; nested Map/Set or Map/Set inside
-List/Map/Set; Map/Set of Text or nested values; `map.sorted_keys`; Map/Set
-copy/alias; mutation during active iteration; `Set of Bool` with non-canonical
-values; dynamic capacity growth; hashed lookup; `fail_with` in bounded mode;
-SIR 2. Bounded mode still requires `.suru` source and rejects SIR input.
+List/Map/Set; Map/Set of Text or nested values; Map/Set copy/alias; mutation
+during active iteration; `Set of Bool` with non-canonical values; dynamic
+capacity growth; hashed lookup; `fail_with` in bounded mode; SIR 2. Bounded
+mode still requires `.suru` source and rejects SIR input. Exact List of Text
+per-index pruning is used for constant replace/remove/append origin updates;
+constant `at` remains whole-list conservative to preserve existing checks.
+`map.sorted_keys` of Bool-valued maps sorts Int keys only (keys are Int).
 
 ## Scope boundaries
 
 Implemented allocation-free slice, not a formal proof: capacity inference is
-static over expression origins (`make`, algebra, load-through-slot), Map/Set
-identities are single-assignment per frame, diagnostics reuse existing
-bounded classes (only two runtime error codes added for distinct legacy map
-failures), and no full memory-safety claim is made. See
-`docs/safety/*-0.20.md`, `docs/compiler/*-0.20.md`,
-`docs/runtime/*-0.20.md`, the 0.20 ADR and the final report.
+static over expression origins, collection identities track at most 8
+alternatives and exact List origins at most 64 elements, diagnostics reuse
+existing bounded classes, and no full memory-safety claim is made. See
+`docs/safety/*-0.21.md`, `docs/compiler/*-0.21.md`,
+`docs/runtime/*-0.21.md`, the 0.21 ADR and the final report.

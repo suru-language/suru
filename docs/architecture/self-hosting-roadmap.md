@@ -238,6 +238,26 @@ component on shared fixtures.
   user list copy/alias, iteration-view insertion, loop-reused local insertion,
   Text collections, source regions, dynamic growth, SIR 2.
 
+## 0.21 bounded `map.sorted_keys` and collection provenance
+
+- Bounded `map.sorted_keys` on scalar Maps: fresh bounded `List of Int` with
+  source-Map capacity, ascending insertion-sort runtime try/strict helpers,
+  C/SURU verifier capacity/fresh-result checks and C/SURU LLVM backend
+  lowering; source Map preserved; unsupported/unknown/alias cases reuse
+  existing rejection classes.
+- Explicit collection identity provenance (absent/present/maybe/unknown, up
+  to 8 path-exclusive alternatives, joins, all-alternative consumers,
+  overflow -> unknown) in C and SURU; exact per-index `List of Text` origins
+  (cap 64; constant replace/remove/append; conservative fallback and
+  preserved `list.at` checks).
+- Canonical structured diagnostic details (`class`, `function`, `line`, `op`,
+  `variable`, `-` unavailable) with C `--diagnostics=structured` and SURU
+  driver structured parity; default output unchanged; internal self-hosted IR
+  line metadata with canonical rendering/SIR 1 unchanged.
+- Deferred: Map/Set params/returns/globals/nesting/Text forms, mutation during
+  iteration, dynamic growth, hashed lookup, SIR 2.
+
+
 ## Next step
 
 Stages 1-10 are complete at prototype/implementation level: the compiler source
@@ -254,8 +274,10 @@ strict binaries; 0.18 adds borrowed Text parameters and CFG lifetime
 verification, 0.19 adds fixed-capacity local List of Text, and 0.20 adds
 fixed-capacity local primitive Map/Set (dense `16+cap*16`/`16+cap*8` storage,
 single-identity CFG ownership with snapshot freeze, `bounded_coll` runtime)
-with C/SURU parity. Map/Set params/returns/globals/nesting/Text forms and
-`map.sorted_keys`, bounded List of Text params/returns/globals/nesting,
+with C/SURU parity; 0.21 adds bounded `map.sorted_keys`, explicit collection
+provenance alternatives, exact List-of-Text origins and canonical structured
+diagnostics detail. Map/Set params/returns/globals/nesting/Text forms and
+bounded List of Text params/returns/globals/nesting,
 source regions and SIR 2 remain future work.
 Remaining dependencies are the C bootstrap compiler (trust anchor), the C
 reference backend, LLVM 21 tools, the host linker, and the C runtime
